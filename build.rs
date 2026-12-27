@@ -1,6 +1,12 @@
-//! Notes which commit this was built from, for the start page.
+//! Notes which commit this was built from, for the start page, and puts the app's script together.
 
+use std::collections::BTreeSet;
+use std::path::Path;
 use std::process::Command;
+use std::{env, fs};
+
+/// The files that make up the app's script, and `order.txt`, which says in which order.
+const SCRIPT: &str = "web/app";
 
 fn main() {
     // The log gets a line for every commit, switch and merge.
@@ -14,4 +20,29 @@ fn main() {
         .and_then(|output| String::from_utf8(output.stdout).ok())
         .map_or("unknown".into(), |text| text.trim().to_string());
     println!("cargo:rustc-env=FIREWALKER_BUILD={commit}");
+    println!("cargo:rerun-if-changed={SCRIPT}");
+    let folder = env::var("OUT_DIR").expect("cargo gives a folder");
+    fs::write(Path::new(&folder).join("app.js"), script()).expect("the script can be written");
+}
+
+/// All of the app's script as one file, so that a phone has only one to fetch.
+fn script() -> String {
+    let folder = Path::new(SCRIPT);
+    let read = |name: &str| {
+        fs::read_to_string(folder.join(name))
+            .unwrap_or_else(|error| panic!("{SCRIPT}/{name}: {error}"))
+    };
+    let order = read("order.txt");
+    let names: Vec<_> = order.lines().map(|name| format!("{name}.js")).collect();
+    let there: BTreeSet<_> = fs::read_dir(folder)
+        .expect("the folder is there")
+        .map(|entry| entry.expect("it can be read").file_name())
+        .filter_map(|name| name.into_string().ok())
+        .filter(|name| name.ends_with(".js"))
+        .collect();
+    assert!(
+        names.len() == there.len() && names.iter().all(|name| there.contains(name)),
+        "{SCRIPT}/order.txt has to name each file there once"
+    );
+    names.iter().map(|name| read(name)).collect()
 }

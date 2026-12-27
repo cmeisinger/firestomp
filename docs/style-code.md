@@ -41,7 +41,7 @@ What a program can check is checked: `cargo fmt`, `cargo clippy` with the lints 
 
 - **Say why, not what.** `// Windows gives the same refusal when the pedal is stuck` helps.
   `// add one` does not.
-- **Every file starts with what it is for.** So does every function in `web/app.js`, and every
+- **Every file starts with what it is for.** So does every function in `web/app/`, and every
   public type and function in Rust. A field or a one-line helper only needs one if its name does
   not say it all.
 - Describe what the caller needs: what comes back, what `None` or `null` means, what goes wrong.
@@ -90,7 +90,7 @@ What a program can check is checked: `cargo fmt`, `cargo clippy` with the lints 
 ## HTML
 
 - Two spaces for each level. What can be known beforehand is in `index.html`; what depends on the
-  pedal is made by `app.js`.
+  pedal is made by the script in `web/app/`.
 - The right element first (`button`, `dialog`, `nav`, `select`), then ARIA for what is missing.
 
 ## Python
@@ -100,7 +100,7 @@ What a program can check is checked: `cargo fmt`, `cargo clippy` with the lints 
 
 ## Tests
 
-- Everything has one. A part of `web/app.js` that no test uses fails the tests.
+- Everything has one. A part of `web/app/` that no test uses fails the tests.
 - The name is what is true if it passes: `a_save_meant_for_another_preset_is_refused`.
 - A test of the app does what a person does: it taps, types and reads, and waits for something to
   happen rather than for an amount of time.

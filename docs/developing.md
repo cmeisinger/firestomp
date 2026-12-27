@@ -31,7 +31,9 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
     cargo fetch --locked
     python tools/third-party-licenses.py
 
-- Everything has a test. A part of `web/app.js` that no test uses fails the tests.
+- Everything has a test. A part of `web/app/` that no test uses fails the tests.
+- The app's script is in `web/app/`, with a file for each page. `build.rs` puts them together in the order of `order.txt`, so
+  the browser gets one `app.js`. They share all names, and what runs right away can only use what comes before it.
 - On Windows a running server locks `target/debug/firewalker.exe`. Build elsewhere with `CARGO_TARGET_DIR`, and point
   `FIREWALKER` at that program for the app's tests.
 - `PARTS=4 node tests/app/run.mjs` uses fewer browsers at once, if the computer is busy.

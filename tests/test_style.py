@@ -12,7 +12,7 @@ FOLDERS = ["src", "tests", "tools", "web", ".github", "docs"]
 CODE = {".rs", ".js", ".mjs", ".css", ".html", ".py", ".yml"}
 LONGEST_LINE = 120
 # How each kind of file starts to say what it is for.
-OPENINGS = {".rs": "//!", ".mjs": "//", ".py": '"""', ".css": "/*"}
+OPENINGS = {".rs": "//!", ".mjs": "//", ".py": '"""', ".css": "/*", ".js": "/*"}
 
 
 def files():
@@ -70,17 +70,19 @@ class Style(unittest.TestCase):
         )
 
     def test_every_function_of_the_app_is_described(self):
-        lines = (ROOT / "web" / "app.js").read_text(encoding="utf-8").splitlines()
         self.none(
             [
-                f"app.js:{number + 1} {line}"
+                f"{path}:{number + 1} {line}"
+                for path, text in files()
+                if path.suffix == ".js"
+                for lines in [text.splitlines()]
                 for number, line in enumerate(lines)
                 if re.match(r"(async )?function ", line) and not lines[number - 1].endswith("*/")
             ]
         )
 
     def test_names_from_elsewhere_are_never_read_as_code(self):
-        text = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+        text = "".join(text for path, text in files() if path.suffix == ".js")
         unsafe = r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function"
         self.none(re.findall(unsafe, text))
 
