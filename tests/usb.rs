@@ -3409,7 +3409,7 @@ fn to(from: usize, to: usize) -> Move {
 
 #[test]
 fn a_moved_preset_makes_the_others_make_room() {
-    let mut rig = Rig::new("move");
+    let mut rig = Rig::new("move-room");
     let before = rig.xl().stored.clone();
     let epoch = rig.pedal.state().epoch;
     let name = before[1].0.clone();

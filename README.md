@@ -133,7 +133,7 @@ It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need
    one program can use the pedal.
 2. **Install the tools:** [Rust](https://rustup.rs), [Python 3](https://www.python.org/downloads/) and
    [Git](https://git-scm.com). Rust asks for Microsoft's C++ build tools on Windows, and for Apple's command line tools on a Mac:
-   say yes to those. Remote storage and the firmware check also use `curl`, which comes with Windows, macOS and
+   say yes to those. It has to be Rust 1.91 or later: `rustup update` gets the newest. Remote storage and the firmware check also use `curl`, which comes with Windows, macOS and
    Raspberry Pi OS.
 3. **Get this project.** The app is called Firewalker, and its repository Firestomp:
 
@@ -144,8 +144,8 @@ It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need
 
        cargo run -- --simulate
 
-   The first time takes some minutes. Then open http://127.0.0.1:8088. This pretend pedal can be changed as you like. Stop it
-   with Ctrl+C.
+   The first time takes some minutes. Then open http://127.0.0.1:8088. This pretend pedal can be changed as you like. It has
+   only a few dozen amps and effects, from a small practice set. The next step brings all of them. Stop it with Ctrl+C.
 5. **Copy Line 6's files from your HX Edit:**
 
        python tools/get-line6-data.py
@@ -162,7 +162,10 @@ It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need
 
        cargo run --release -- --listen 0.0.0.0:8088
 
-   and open `http://<this computer's address>:8088`. It asks once for the passcode that the server prints.
+   and open `http://<this computer's address>:8088`. It asks once for the passcode that the server prints. The address looks like
+   `192.168.1.20`: on Windows `ipconfig` shows it as IPv4 address, on a Mac it is in the settings under Wi-Fi, Details.
+   When Windows asks whether other devices may reach the program, allow it for private networks. Otherwise the phone finds
+   nothing.
 
 To have it without a computer beside the pedal, go on with a [Raspberry Pi](#on-a-raspberry-pi).
 

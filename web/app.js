@@ -894,8 +894,9 @@ const addressOf = (file) => `/pictures/${encodeURIComponent(file)}`;
 /** A list, so that a model without a picture adds nothing. Its name is always next to it, so it needs
  *  no description. */
 function picture(model) {
-  if (!imageOf(model)) return [];
-  return [element("img", { className: "picture", alt: "", loading: "lazy", src: addressOf(imageOf(model)) })];
+  // Line 6 has no drawings of microphones, and not every one has a photo.
+  const src = imageOf(model) ? addressOf(imageOf(model)) : model.category === MICROPHONE && "/microphone.svg";
+  return src ? [element("img", { className: "picture", alt: "", loading: "lazy", src })] : [];
 }
 
 /** Reuse a container's buttons, so a redraw never takes one from under a finger. */

@@ -3101,6 +3101,15 @@ test("gear shows its options, each described", async () => {
   assert.equal(await page.shown("#details"), false);
 });
 
+test("every microphone has a picture, a drawn one if there is no photo", async () => {
+  await enter("#gear");
+  await page.choose("#gear-type", "Microphone");
+  const pictures = await page.run(() => [...document.querySelectorAll(".gear > button")]
+    .map((tile) => tile.querySelector(".picture")?.getAttribute("src")));
+  assert.ok(pictures.every(Boolean), JSON.stringify(pictures));
+  assert.ok(pictures.includes("/microphone.svg") && pictures.some((src) => src.startsWith("/pictures/")));
+});
+
 test("microphones are listed by the cabs that have them", async () => {
   await enter("#gear");
   await page.choose("#gear-type", "Microphone");
@@ -3115,12 +3124,12 @@ test("microphones are listed by the cabs that have them", async () => {
   assert.match(await page.text("#details-body"), /Helix: 57 Dynamic.*choose it under Mic\./s);
   assert.equal(await count("#details-body .option"), 0);
   await page.tap("#close-details");
-  // There is no drawing of one, so no broken picture either.
+  // Line 6 has no drawing of one, so all get the same.
   await page.tap("#names-line6");
   await page.until("the other name", () => document.querySelector(".gear > button").textContent === "57 Dynamic");
   await page.type("#gear-search", "");
   assert.equal(await count(".gear > button"), 16);
-  assert.equal(await count(".gear img"), 0);
+  assert.equal(await count('.gear img[src="/microphone.svg"]'), 16);
   await page.tap(".gear > button");
   await page.until("another one", () => /Dynamic|Cond|Ribbon/.test($("details-title").textContent));
   await page.tap("#close-details");
@@ -3326,7 +3335,7 @@ test("everything can go by Line 6's own names and pictures", async () => {
   assert.ok(names.some((n) => n.includes("Red Squeeze")) && !names.some((n) => n.includes("MXR")), "no real names");
   assert.ok(!names.some((n) => n.includes("Helix:")));
   assert.ok(names.some((n) => n.includes("Matching cab: 2x12 Blue Bell")));
-  assert.ok((await drawings()).every((src) => src.endsWith(".png")), "no photos");
+  assert.ok((await drawings()).every((src) => /\.(png|svg)$/.test(src)), "no photos");
   const [first] = await page.run(
     () => [...document.querySelectorAll(".gear")].map(
       (group) => [...group.querySelectorAll("button > div:first-of-type")].map((n) => n.textContent),
