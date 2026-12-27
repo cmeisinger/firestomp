@@ -105,7 +105,8 @@ It cannot install firmware. HX Edit does that.
 
 Some of it has only been tried with the pretend pedal, not a real one: changing device settings and
 preset numbering, adding, renaming and deleting impulse responses, restoring anything but presets, and whether a block
-keeps its footswitch, and stays off, when it is changed for another.
+keeps its footswitch, and stays off, when it is changed for another. Restoring from a real
+S3 bucket has only been tried out with `--try-restore`, which changes nothing.
 
 After an update of the server, the app loads itself again, once nothing is open or being moved,
 and goes back to the page it was on.
@@ -507,11 +508,10 @@ anything is written. Whatever an import replaces is first copied to `backups/`.
 
 Restoring puts back one preset, one part of a full backup, or all of it. It first compares,
 then copies everything it is about to replace to a folder of its own, which shows up in the
-list, so a restore can be undone. Only then does it write, one thing at a time, and only
+list, so what it replaced can be put back. Only then does it write, one thing at a time, and only
 what differs. It reads each one back and stops at the first that is not as it should be,
 except that settings the pedal does not take are counted and skipped. Preset slots that
-were empty in the backup are emptied. Impulse responses and favorite blocks added since
-then stay. If the preset that is playing is replaced, it is loaded again. The tempo, and
+were empty in the backup are emptied. Impulse responses and favorite blocks added since then stay, and those that a restore put into free slots stay if you put the rest back. If the preset that is playing is replaced, it is loaded again. The tempo, and
 where the volume knob stands, are not treated as settings.
 
 ### Line 6's files

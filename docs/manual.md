@@ -37,7 +37,7 @@ I…?](#how-do-i).
 |---|---|
 | **Pedal** | Your HX Stomp XL |
 | **Server** | The program that speaks with the pedal over USB. It runs on the computer that the pedal is plugged into, such as a Raspberry Pi |
-| **App** | What you see in the browser of your phone, tablet or computer. Several can be open at once, and all show the same |
+| **App** | What you see in the browser of your phone, tablet or computer. Several can be open at once, and all follow the same pedal |
 | **Preset** | A whole sound: its blocks, their knobs, its snapshots and its tempo |
 | **Slot** | One of the 128 places for a preset, from 01A to 32D |
 | **Block** | One amp, cab or effect in a preset. A preset has room for 8. An amp with its own cab counts as one |
@@ -94,19 +94,23 @@ drops what you are dragging where it was.
 
 <img src="screenshots/sound.jpg" alt="A preset with its snapshots and blocks" width="230">
 
+On a wide screen, such as a computer or an iPad on its side, the blocks are on the right. The tempo, and the buttons
+that this manual calls "at the end of the page", are then on the left, under the snapshots.
+
 - **Another preset:** tap the arrows beside the name. Quick taps all count. Tap the name itself for the list of all
   presets.
 - **Another snapshot:** tap **S1** to **S4**. If a snapshot has a name of its own, it is shown below the number.
 - **A block on or off:** tap it in the row, or tap **On** on its card. A block that is off is grayed out.
-- **Tempo:** drag the bar below the blocks, from 40 to 240 beats a minute. In the [Stage
-  look](#three-looks-for-the-live-page) you can tap it.
+- **Tempo:** drag its bar, from 40 to 240 beats a minute. In the [Stage look](#three-looks-for-the-live-page) you can
+  tap it.
 - **A note** that you keep with a preset, such as "neck pickup, tune down to D", shows below the name. Tap it to
   change it. To write the first one, tap **Add a note…** at the end of the page.
 
 What you do on the pedal itself shows in the app right away.
 
 **If you have changed something** and go to another preset, the app asks first: **Save, then load**, **Load without
-saving**, or **Stay here**.
+saving**, or **Stay here**. It cannot ask if you change presets on the pedal itself: your changes are then lost, as
+they are without the app.
 
 ## Live: changing a sound
 
@@ -147,9 +151,10 @@ own settings.
 
 ### Adding, moving and removing blocks
 
-- **Add:** tap a **+** in the row, choose a type or search by name, then tap **Add**. The one at the beginning of the
-  row adds something before all others. Some effects can be mono or stereo: stereo keeps left and right apart, and
-  mono makes one signal of both, which changes nothing before an amp.
+- **Add:** tap a **+** in the row, choose a type or search by name, then tap **Add**, or the kind you want, such as
+  **Mono** or **With cab**. The one at the beginning of the row adds something before all others. Some effects can be
+  mono or stereo: stereo keeps left and right apart, and mono makes one signal of both, which changes nothing before
+  an amp.
 - **Move:** press a block for a moment until it lifts, and drag it, in the row or in the list. Or open its card, tap
   **Move**, and tap where it should go.
 - **Remove:** open its card, and tap **Remove** at its end. Its settings go too, and everything that a footswitch or
@@ -232,8 +237,9 @@ with each.
 ### Changes from before the pedal was switched off
 
 If you switch the pedal off with unsaved changes, the Live page offers them the next time. **Bring back** loads that
-preset with your changes, so that you can save them. **Leave them** keeps them under Earlier versions. This works for
-changes that were made more than a few seconds before the pedal went off.
+preset with your changes, so that you can save them. If that slot was changed meanwhile, they are under Earlier
+versions right away. **Leave them** keeps them under Earlier versions. This works for changes that were made more than
+a few seconds before the pedal went off.
 
 ### At the end of the page
 
@@ -274,8 +280,8 @@ Choose one under **Settings**, then **Look**. Each phone or tablet remembers its
 - **Favorites:** tap the star. **Favorites** at the top shows only those, and the Stage look has a button for each.
 - **Move:** press a preset for a moment until it lifts, and drag it to another slot. Or tap **Move…**, the preset, and
   then the slot. The app asks what to do with the ones in the way: **Make room** moves all in between by one slot, and
-  **Swap** only changes the two. Stars and notes go along. On a real pedal it takes a moment, and the app says how far
-  it is. Leave the pedal alone meanwhile.
+  **Swap** only changes the two. For the slot right beside it, there is just **Move**. Stars and notes go along. On a
+  real pedal it takes a moment, and the app says how far it is. Leave the pedal alone meanwhile.
 - **Delete:** tap **Delete…**, then the preset. A copy is kept on the server. Tap **Done** to stop.
 - **Unused slots** are hidden. **Show … New Presets** at the end of the list shows them.
 
@@ -339,8 +345,8 @@ low A of a bass that is tuned down. For another tuning, such as E flat, tune to 
 crackle. The sound comes back when you leave the page, and the app remembers what you chose for the next time. If the
 pedal's tuner is still open after that, close it on the pedal.
 
-Like the tracks, the tuner needs a Raspberry Pi. A track pauses while the tuner is open, as both need the same way to
-the pedal.
+Like the tracks, the tuner needs a Raspberry Pi. A track pauses when the tuner opens, as both need the same way to the
+pedal. Tap it to go on afterwards.
 
 ## Settings
 
@@ -360,8 +366,9 @@ Backups are kept on the server.
 - **"Replaced or deleted"** in the list is what the app copied before it overwrote or deleted something.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
-will be replaced, copies that first, and checks each thing after writing it. So a restore can be undone, by restoring
-the copy that it made. **Leave the pedal alone until it is done.**
+will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put
+back, from the copy that it made. IRs and favorite blocks that it put into free slots stay. **Leave the pedal alone
+until it is done.**
 
 If there has been no backup for days, the Live page says so. These backups are not HX Edit's kind: each program can
 only restore its own.
@@ -377,7 +384,9 @@ deleted there. [The README](../README.md#remote-storage) says how to make the bu
 3. The line at the top says how it goes. **Copy now** does not wait for the next time.
 
 **Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi. It replaces nothing
-here, and changes nothing on the pedal. For that, open one of the backups afterwards.
+here, and changes nothing on the pedal. For that, open one of the backups afterwards. From a real bucket this was only
+tried out with `--try-restore`, which changes nothing. [The README](../README.md#remote-storage) says how to do that
+yourself.
 
 ### Files
 
@@ -386,7 +395,8 @@ here, and changes nothing on the pedal. For that, open one of the backups afterw
 - **Export this preset** or **Export the whole setlist** saves a file on the phone or computer you hold, such as to
   give a sound to a friend. It has what is saved on the pedal, without unsaved changes.
 - **Choose a file** imports presets (`.hlx`) and setlists (`.hls`), from this app or from HX Edit. You see what is in
-  it, and choose the slot, before anything changes.
+  it before anything changes. For a single preset you choose the slot. **Import all** of a setlist replaces every slot
+  from the first one on, and empties those that are empty in the file. What is replaced is copied to the server first.
 
 A file from this app comes back exactly as it was. From one by HX Edit, the app takes the blocks, their settings and
 the tempo, but **not** snapshots, footswitches and other assignments. IRs are never in a file: a preset only says
@@ -404,8 +414,9 @@ These belong to the pedal, not to a preset. A change counts at once, for every p
 | **Tap Function** | Tap/Tuner, or all blocks off |
 | **FS7** and **FS8 Function** | Tap/Tuner, a stomp switch, the next or previous bank, preset or snapshot, all blocks off, or EXP 1 and 2 changing places |
 
-Under **Presets and IRs** you choose whether presets are numbered 01A to 32D or 000 to 127, and which side of a stereo
-IR to use. The pedal keeps only one side.
+Under **Presets and IRs** you choose whether presets are numbered 01A to 32D or 000 to 127, and what to use of a
+stereo IR: its left side, its right side or a mix of both, as the pedal keeps only one. That last choice is remembered
+on each phone, and only counts when you add an IR.
 
 ### Impulse responses
 
@@ -508,7 +519,7 @@ files](../README.md#line-6s-files).
 | The start page does not find the pedal | Is it on, and is the USB cable in? Is HX Edit closed? Then tap **Reconnect**. If that does not help, switch the pedal off and on |
 | The phone does not find the app | Is it in the same network? On a Raspberry Pi, wait a minute after switching it on. If `firewalker.local` does not open, try the Pi's address, which your router lists. On a PC, start the server with `--listen 0.0.0.0:8088`, and let it through the firewall |
 | It works on the computer, but not on the phone | The same: without `--listen`, only the computer itself can open it |
-| It asks for a passcode | The server printed it, and it is in `passcode.txt` beside the program |
+| It asks for a passcode | The server printed it when it started. It is also in `passcode.txt`, in the folder that has `line6-data`, or beside the program if there is none. On a Raspberry Pi: `sudo cat /opt/firewalker/passcode.txt` |
 | The app says "Viewing only" | The server was started with `--view-only`. Start it without |
 | The pedal does not answer any more | Switch it off, wait a few seconds, and switch it on. The app connects by itself |
 | A block cannot be added | All 8 are in use, or the pedal has no processing power left. Remove one, or take a simpler amp or reverb |
@@ -527,7 +538,8 @@ first and leave out what is private, and do not send Line 6's files along.
 ## Good to know
 
 - **Your sounds are on the pedal**, not in the app. Without the app, the pedal works as always.
-- **Stars and notes** are on the server, so every phone shows the same. Looks and colors are on each phone.
+- **Stars and notes** are on the server, so every phone shows the same. Looks, colors, and whether gear goes by its
+  real name are on each phone.
 - **Everybody in your network** can use the app on a Raspberry Pi, unless you switch the passcode on. Do not make it
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.
