@@ -2015,8 +2015,8 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
-#[tokio::test]
-async fn phones_hear_the_same_string_and_other_websites_do_not() {
+/// Where the tuner is, on a server of its own with a string that nobody plays.
+async fn open_tuner() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let app = web::router(
@@ -2030,7 +2030,12 @@ async fn phones_hear_the_same_string_and_other_websites_do_not() {
     );
     let app = web::with_tuner(app, Tuner::pretend(true));
     tokio::spawn(web::serve(listener, app, Limits::default()));
-    let place = format!("ws://{address}/tuner");
+    format!("ws://{address}/tuner")
+}
+
+#[tokio::test]
+async fn phones_hear_the_same_string_and_other_websites_do_not() {
+    let place = open_tuner().await;
     for _ in 0..2 {
         let (socket, _) = tokio_tungstenite::connect_async(&place).await.unwrap();
         let low_e = |m: &Value| {
@@ -2040,7 +2045,8 @@ async fn phones_hear_the_same_string_and_other_websites_do_not() {
         };
         Phone(socket).until(low_e).await;
     }
-    // One of them mutes it, and the other one is told.
+    // One of them mutes it, and the other one is told. Those from before could still be leaving, which ends a mute.
+    let place = open_tuner().await;
     let connect = async || Phone(tokio_tungstenite::connect_async(&place).await.unwrap().0);
     let (mut one, mut other) = (connect().await, connect().await);
     one.send(json!({"mute": true})).await;
