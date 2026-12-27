@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::watch;
 
-use crate::device::{Move, PRESETS};
+use crate::device::Move;
+use crate::xl::PRESETS;
 
 /// The most characters a note can have. It has to fit above the snapshots on a phone.
 const LONGEST: usize = 200;

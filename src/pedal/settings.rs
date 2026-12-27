@@ -1,20 +1,10 @@
 //! The pedal's global settings, which it knows by number.
 
-use std::ops::Range;
-
 use hx_proto::msgpack::Value;
 use serde_json::Value as Json;
 
 use super::link::Link;
 use crate::settings::{SHOWN, Settings, has_choice};
-
-/// The tempo's number.
-pub(super) const TEMPO: i64 = 16;
-/// The numbers that can be settings. An XL (firmware 3.80) knows 154 of them.
-pub(super) const SETTINGS: Range<i64> = 0..256;
-/// Numbers for what the pedal is doing, not how it is set up: the tempo and
-/// number of the preset that is playing, and where its volume knob stands.
-pub(super) const NOT_SETTINGS: [i64; 3] = [TEMPO, 28, 157];
 
 /// Put one setting back. False if the pedal would not have it, as for one that
 /// only says what is plugged in.

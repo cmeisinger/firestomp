@@ -14,18 +14,15 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tokio::sync::watch;
 
-use crate::card::{CARDS, Card, DRY, SAMPLE, Turn, find_card, run, stop};
+use crate::card::{CARDS, Card, SAMPLE, Turn, find_card, run, stop};
 use crate::mute::{Mute, Muting};
 use crate::pitch::{Listener, RATE};
+use crate::xl::{DRY, SOUND, SWITCH_TUNER};
 
-/// The two that have the pedal's own sound.
-const SOUND: [usize; 2] = [0, 1];
 /// Quieter than this is the pedal's tuner. The noise of a real one is a thousand times as loud, even at rest.
 const SILENT: f32 = 1e-7;
 /// How many samples of a channel are looked at together.
 const PIECE: usize = RATE / 50;
-/// Opens or closes the pedal's own tuner, as MIDI: controller 68 on channel 1.
-const SWITCH_TUNER: &str = "B0 44 7F";
 /// How long to wait when the program stops, in steps of 20 ms. A piece of sound is as long.
 const STOPPING: usize = LEAVING + 10;
 /// For how many pieces of sound to listen for the pedal to be heard again when everybody has gone.

@@ -8,6 +8,7 @@ use crate::files::Incoming;
 use crate::responses::{NewResponse, Response};
 use crate::settings::Settings;
 use crate::undo::{NOTHING_THERE, Turning, Way};
+use crate::xl::{PER_BANK, PRESETS};
 
 /// An error is a sentence to show to whoever is holding the phone.
 pub type Result<T> = std::result::Result<T, String>;
@@ -274,11 +275,6 @@ pub enum PanelAction {
     NextSnapshot,
 }
 
-/// How many preset slots an XL has.
-pub const PRESETS: usize = 128;
-/// 32 banks of A to D. A real XL's screen calls the fourth preset 01D.
-const PER_BANK: usize = 4;
-
 /// What the pedal's screen calls a preset slot.
 pub fn slot_label(index: usize) -> String {
     let letter = (b'A' + (index % PER_BANK) as u8) as char;
@@ -540,9 +536,6 @@ pub struct Backups {
     /// Goes up when there is another one to list.
     pub version: u64,
 }
-
-/// The most blocks an XL holds. An amp and cab sharing one count once.
-pub const MOST_BLOCKS: usize = 8;
 
 /// An empty place in the chain. Its lane and position are as for a block.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -4,11 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::device::{Param, Result, checked_name};
+use crate::xl::{FOOTSWITCHES, PEDALS};
 
-/// How many footswitches an XL can give something to do.
-pub const FOOTSWITCHES: u8 = 8;
-/// How many expression pedals it takes.
-const PEDALS: u8 = 2;
 /// The highest number of a MIDI control. HX Edit has 0 stand for none.
 const MOST_CC: u8 = 127;
 /// The most letters in a footswitch's name.

@@ -9,13 +9,13 @@ use hx_usb::Error;
 use hx_usb::replay::{self, Dir, Log};
 
 use super::HEARTBEAT;
-use super::settings::TEMPO;
 use super::unreadable::{self, Unreadable};
 use super::values::Knob;
 use super::wire;
 use crate::assignments::End;
 use crate::calm::Calm;
 use crate::log;
+use crate::xl::{SEND_WINDOW, TEMPO};
 
 /// Everything this program can ask of a pedal. Nothing behind it can erase a
 /// favorite, whatever the rest of the program does.
@@ -46,11 +46,6 @@ pub(super) fn plugged_in(calm: &Calm) -> hx_usb::Result<Option<Reached>> {
     let session = wire::open(within_limits, calm, &said)?;
     Ok(session.map(|session| Reached { session, said }))
 }
-
-/// How much an XL can be sent before it has said it took it. Going over locks
-/// a pedal up until its power is pulled. A real XL (firmware 3.80) gives this
-/// figure in every reply, but the USB library only knows it for the HX Stomp.
-const SEND_WINDOW: u32 = 0x200;
 
 /// The same pedal, with the limits that the USB library does not know.
 pub fn within_limits(mut profile: hx_proto::DeviceProfile) -> hx_proto::DeviceProfile {

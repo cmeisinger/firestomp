@@ -218,7 +218,7 @@ impl Pedal {
             unknown: BTreeSet::new(),
             failed: (0, String::new()),
             state: State {
-                device: "HX Stomp XL".into(),
+                device: crate::xl::NAME.into(),
                 firmware: None,
                 simulated: false,
                 read_only,

@@ -16,18 +16,17 @@ use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::{Compression, Crc};
 use hx_catalog::{Param, resolve, to_hlx_for_device};
-use hx_proto::{HX_STOMP_XL, Preset};
+use hx_proto::Preset;
 use serde::Serialize;
 use serde_json::{Map, Value as Json, json};
 
 use crate::backup::Kept;
-use crate::device::{MOST_BLOCKS, Paths, Result, arrange, tidy_name};
+use crate::device::{Paths, Result, arrange, tidy_name};
 use crate::models::Models;
+use crate::xl::{self, MOST_BLOCKS};
 
 /// Where a file has the pedal's own copy of a preset. HX Edit has no use for it.
 const OWN_COPY: &str = "firewalker";
-/// The pedal's software these files are for, 3.80, as HX Edit writes it.
-const PEDAL_VERSION: u32 = 0x0380_0000;
 /// Far more than a full setlist unpacks to, in bytes. A small file can claim to
 /// hold any amount.
 const MOST_UNPACKED: u64 = 4 * 1024 * 1024;
@@ -177,8 +176,8 @@ pub fn setlist_file(slots: &[Kept], models: &Models) -> Result<String> {
         "meta": {
             "name": name,
             "application": "firewalker",
-            "device": HX_STOMP_XL.device_id,
-            "device_version": PEDAL_VERSION,
+            "device": xl::PROFILE.device_id,
+            "device_version": xl::FILE_VERSION,
             "modifieddate": Local::now().timestamp(),
         },
         "encoded_data": BASE64.encode(packed),
@@ -195,8 +194,8 @@ fn described(kept: &Kept, models: &Models) -> Result<Option<Map<String, Json>>> 
     let tone = tone_of(bytes, models).ok_or("The app cannot read that preset.")?;
     let mut data = Map::new();
     data.insert("meta".into(), json!({ "name": kept.name }));
-    data.insert("device".into(), HX_STOMP_XL.device_id.into());
-    data.insert("device_version".into(), PEDAL_VERSION.into());
+    data.insert("device".into(), xl::PROFILE.device_id.into());
+    data.insert("device_version".into(), xl::FILE_VERSION.into());
     data.insert("tone".into(), tone);
     data.insert(OWN_COPY.into(), BASE64.encode(bytes).into());
     Ok(Some(data))
@@ -205,7 +204,7 @@ fn described(kept: &Kept, models: &Models) -> Result<Option<Map<String, Json>>> 
 /// The part of a file that describes the sound of a stored preset.
 fn tone_of(bytes: &[u8], models: &Models) -> Option<Json> {
     let preset = Preset::parse(bytes)?;
-    let mut written = to_hlx_for_device(&preset, models.catalog(), &HX_STOMP_XL, "");
+    let mut written = to_hlx_for_device(&preset, models.catalog(), &xl::PROFILE, "");
     Some(written.document["data"]["tone"].take())
 }
 
@@ -298,7 +297,7 @@ fn incoming(index: usize, data: &Json, models: &Models) -> Incoming {
 /// refused, because some pedals take one and then stay silent.
 fn own_copy(data: &Json, models: &Models) -> Option<Vec<u8>> {
     let bytes = BASE64.decode(data[OWN_COPY].as_str()?).ok()?;
-    if data["device"] != HX_STOMP_XL.device_id {
+    if data["device"] != xl::PROFILE.device_id {
         return None;
     }
     // Written and read once more, as the file was, so that both are rounded alike.

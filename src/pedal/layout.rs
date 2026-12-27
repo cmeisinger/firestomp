@@ -7,8 +7,9 @@ use hx_proto::msgpack::Value;
 use hx_proto::preset::{Kind, Layout};
 
 use super::values::SECOND_HALF;
-use crate::device::{Block, Fork, MOST_BLOCKS, NOT_PATHS, Paths, Result, Spot, arrange, gaps};
+use crate::device::{Block, Fork, NOT_PATHS, Paths, Result, Spot, arrange, gaps};
 use crate::models::Models;
+use crate::xl::MOST_BLOCKS;
 
 /// Where a preset keeps the slots of its first path. An XL has no other.
 const SLOTS: [i64; 2] = [0, 22];
