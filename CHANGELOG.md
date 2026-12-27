@@ -8,42 +8,75 @@ The first public release.
 
 ### Playing and changing sounds
 
-- Control an HX Stomp XL from a phone, a tablet or a computer: presets, snapshots, tempo, blocks and their knobs
+- Control an HX Stomp XL from a phone, a tablet or a computer: presets, snapshots, tempo, blocks and their knobs. What is
+  changed on the pedal shows at once
 - Add, remove, replace and move blocks, and split a preset into two signal paths
 - Undo and redo, compare with the saved version, and see what was changed before saving
+- Save changes as a new preset, and leave the old one as it was
 - Step through amps with arrows. Each comes back as it was left, and knobs can be kept
 - Assign footswitches, pedals, MIDI and snapshots, with the color of a switch
+- Rename snapshots, and copy one over another
 - Unsaved changes are offered again after the pedal was off
-- See where the mic stands on the speaker
-- A tuner, which can mute the pedal
-- Backing tracks through the pedal, with a part to repeat, a volume and a tempo for each
-- Three looks for the Live page, and color palettes
+- See where the mic stands on the speaker, and drag it
+- A tuner for guitar and bass, which can mute the pedal. It needs a Raspberry Pi
+
+### Backing tracks
+
+- Songs from a phone or computer play through the pedal, and come out of the amp together with the guitar. This needs a
+  Raspberry Pi
+- MP3, M4A, FLAC, WAV, AIFF and Ogg, up to 15 minutes and 200 MB each, and 5 GB in all
+- A part to repeat, a volume for each track, and a tempo from 50 to 120%, at which the notes stay as high as they are
+- A track goes on when presets change or the phone is locked
+- Three drum tracks to start with
+- A Raspberry Pi 3 runs slower while a track plays, and asks the pedal for news less often. That
+  makes it crackle much less, but it still can
 
 ### Presets and gear
 
 - All presets on one page, with favorites, notes, search and moving by dragging
+- Rename, copy and delete presets
 - Export and import presets and setlists as HX Edit's files
 - What each amp, effect and microphone is based on, what it is like, and what its knobs do
+- Which presets have an amp or effect
+- Real names, which can be corrected in a file, or Line 6's names and drawings from your own HX Edit
+- Photos of some of the real gear, with their credits
+- Players and videos of a piece of gear, if you add them to your own copy of the notes. None are included
 
 ### Backups
 
 - Back up and restore the presets or the whole pedal, by hand and once a day
 - Earlier versions of each preset, which can be heard before one is put back
-- Copies in an S3 bucket, and restoring from there
+- Copies in an S3 bucket, restoring from there, and a way to try that out beforehand
+- Word on the Live page if backups or copies have stopped
 
 ### The pedal
 
-- Device settings, impulse responses, how presets are numbered, and the firmware's version
+- Device settings, impulse responses, and how presets are numbered
+- The firmware's version, and whether there is a newer one. HX Edit installs it
+
+### Looks and use
+
+- Three looks for the Live page, and fifteen color palettes
+- Fits phones, tablets and computers, and works with a mouse and a keyboard
+- A start page that waits for the pedal, and lets go of it so that HX Edit can use it
+- An offline mode with placeholder presets, to look around without the pedal
 
 ### Raspberry Pi
 
 - A package that installs and updates it, with a user of its own that has few rights
-- HTTPS with a certificate that renews itself
+- HTTPS with a certificate that renews itself, for a name in Amazon Route 53
 - A Wi-Fi of its own for playing away from home, and joining others from the app
 - The start page says how long it has been on
+
+### Who gets in
+
+- A passcode for other devices, which can be switched off. **The installer for the Raspberry Pi switches it off**
+- An option to only look at the pedal, `--view-only`
+- Other websites cannot reach the server
 
 ### To know
 
 - **Nothing of Line 6's is included.** A real pedal needs files that you copy from your own HX Edit. README.md says how.
 - Without them there is a pretend pedal, with a small practice set of amps and effects.
 - Some things were only tried with the pretend pedal so far. README.md lists them.
+- It was tried with an HX Stomp XL on firmware 3.80, and with no other pedal.
