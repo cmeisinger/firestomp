@@ -5,7 +5,8 @@
 #
 # The name only counts the first time. After that it is in /etc/firewalker.conf.
 # Backups, favorites, the passcode, S3 keys, line6-data and /etc/firewalker.conf stay as they are.
-# If there is a line6-data folder beside this file, it goes to the app, in place of an earlier one.
+# If there is a line6-data folder beside this file, it goes to the app, in place of an earlier one. So does my-gear, with
+# names, notes and photos of your own.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -65,11 +66,17 @@ if [ -e "$here/line6-data/HX_ModelCatalog.json" ]; then
     rm -rf "$home/line6-data"
     cp -r "$here/line6-data" "$home/line6-data"
 fi
-# The app may write beside it. So a link there is left alone, as it could lead to files of root's.
-if [ -d "$home/line6-data" ] && [ ! -L "$home/line6-data" ]; then
-    chown -R root: "$home/line6-data"
-    chmod -R u=rwX,go=rX "$home/line6-data"
+if [ -d "$here/my-gear" ]; then
+    rm -rf "$home/my-gear"
+    cp -r "$here/my-gear" "$home/my-gear"
 fi
+# The app may write beside them. So a link there is left alone, as it could lead to files of root's.
+for part in line6-data my-gear; do
+    if [ -d "$home/$part" ] && [ ! -L "$home/$part" ]; then
+        chown -R root: "$home/$part"
+        chmod -R u=rwX,go=rX "$home/$part"
+    fi
+done
 
 if [ ! -e /etc/firewalker.conf ]; then
     cat >/etc/firewalker.conf <<CONF

@@ -1,6 +1,8 @@
 /target
 # Line 6's files, which everybody copies from their own HX Edit. They may not be passed on.
 /line6-data/
+# Somebody's own names, notes and photos.
+/my-gear/
 /passcode.txt
 /favorites.json
 /favorites.new

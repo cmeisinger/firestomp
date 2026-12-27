@@ -18,6 +18,7 @@ pub mod firmware;
 pub mod log;
 pub mod models;
 pub mod mute;
+pub mod my_gear;
 pub mod notes;
 pub mod passcode;
 pub mod pedal;

@@ -93,6 +93,15 @@ pub fn router(
     let to_open = library.clone();
     let models_to_read = models.clone();
     let to_show = models.clone();
+    let to_dress = models.clone();
+    // Somebody can have stripes of their own.
+    let stripes = |theirs: &'static [u8], name: &str| {
+        let mine = to_dress.as_ref().and_then(|models| models.art(name));
+        always(Ready::packed(
+            "image/svg+xml",
+            mine.map_or(theirs.into(), Bytes::from),
+        ))
+    };
     let files = Files::default();
     let private = Router::new()
         .route("/photos", always(Ready::json(&photos)))
@@ -167,14 +176,23 @@ pub fn router(
         )
         .route("/logo.svg", asset!("image/svg+xml", "logo.svg"))
         .route("/microphone.svg", asset!("image/svg+xml", "microphone.svg"))
-        .route("/stripes.svg", asset!("image/svg+xml", "stripes.svg"))
+        .route(
+            "/stripes.svg",
+            stripes(include_bytes!("../web/stripes.svg"), "stripes.svg"),
+        )
         .route(
             "/stripes-yellow.svg",
-            asset!("image/svg+xml", "stripes-yellow.svg"),
+            stripes(
+                include_bytes!("../web/stripes-yellow.svg"),
+                "stripes-yellow.svg",
+            ),
         )
         .route(
             "/stripes-white.svg",
-            asset!("image/svg+xml", "stripes-white.svg"),
+            stripes(
+                include_bytes!("../web/stripes-white.svg"),
+                "stripes-white.svg",
+            ),
         )
         .route("/icon-180.png", asset!("image/png", "icon-180.png"))
         .route("/icon-512.png", asset!("image/png", "icon-512.png"))
