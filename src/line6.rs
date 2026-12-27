@@ -643,8 +643,30 @@ mod tests {
             assert!(problem.contains("not a file name"), "{place}: {problem}");
             desk.0.lock().unwrap().copying = None;
         }
-        let files = with("amp.models", "\"max\": 2,", "\"max\": 3000000,");
-        assert!(send(&desk, &files).unwrap_err().contains("too long"));
+        let many = format!("\"{}\"", vec!["MidFreq"; 3000].join("\", \""));
+        for (name, old, new, wanted) in [
+            ("amp.models", "\"max\": 2,", "\"max\": 3000000,", "too much"),
+            (
+                "amp.models",
+                "\"min\": 0,",
+                "\"min\": -3000000,",
+                "too much",
+            ),
+            ("Helix.sym", "\"MidFreq\"", &many, "too much"),
+            (
+                "amp.models",
+                "\"Mid Freq\"",
+                &format!("\"{}\"", "x".repeat(201)),
+                "too long",
+            ),
+            ("HelixControls.json", "%.1f", "%20000000d", "too long"),
+            ("HelixControls.json", "%.1f", "%.70000f", "too long"),
+            ("HelixControls.json", "%.1f", "\\u00259999999d", "too long"),
+        ] {
+            let problem = send(&desk, &with(name, old, new)).unwrap_err();
+            assert!(problem.contains(wanted), "{name} {old}: {problem}");
+            desk.0.lock().unwrap().copying = None;
+        }
         assert!(!home.files().exists());
     }
 
