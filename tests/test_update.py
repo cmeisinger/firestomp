@@ -190,12 +190,44 @@ class Update(unittest.TestCase):
         self.assertIn("Neither", self.ask("update 1.2.0")["words"])
         self.assertEqual(self.pi.installed, ["1.2.0", "1.1.0"])
 
+    def test_a_new_copy_that_cannot_be_read_goes_back_too(self):
+        self.pi.publish("1.2.0", packed(package("1.2.0", "bad1234")))
+        install = self.pi.run_installer
+
+        def full_card(folder):
+            """The first time, the new version's files are not all there."""
+            is_first = not self.pi.installed
+            is_done = install(folder)
+            if is_first:
+                (self.pi.keep / "package/VERSION").unlink()
+                return False
+            return is_done
+
+        with mock.patch.object(self.pi, "run_installer", full_card):
+            self.assertEqual(self.ask("update 1.2.0")["state"], "back")
+        self.assertEqual(self.pi.version_of(self.pi.keep / "package")[0], "1.1.0")
+
     def test_what_was_cut_off_is_finished(self):
         (self.pi.keep / "unfinished").touch()
         (self.pi.app / "firewalker").write_bytes(b"half")
         (self.pi.keep / "package").rename(self.pi.keep / "package.new")
         self.pi.carry_out()
         self.assertEqual((self.pi.app / "firewalker").read_bytes(), b"firewalker")
+        # The new one did not run, and the power went when the good one was about to take its place again.
+        self.pi.broken = {"1.2.0"}
+        self.put("1.2.0")
+        shutil.rmtree(self.pi.keep / "previous")
+        update.unpack(packed(package("1.1.0")), self.pi.keep / "package.new")
+        (self.pi.keep / "unfinished").touch()
+        self.pi.carry_out()
+        self.assertEqual((self.pi.installed, self.pi.runs), (["1.1.0"], "abc1234"))
+        # Half of one counts for nothing.
+        update.unpack(packed(package("1.3.0")), self.pi.keep / "package.new")
+        (self.pi.keep / "package.new/firewalker").unlink()
+        (self.pi.keep / "unfinished").touch()
+        self.pi.carry_out()
+        self.assertEqual(self.pi.installed, ["1.1.0", "1.1.0"])
+        shutil.rmtree(self.pi.keep / "previous", ignore_errors=True)
         # Not at every start again, if root's own copy is broken as well.
         self.pi.installed.clear()
         (self.pi.keep / "unfinished").touch()

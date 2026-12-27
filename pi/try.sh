@@ -242,18 +242,24 @@ if rehearse running; then fail "it stops what still sets up the Pi"; fi
 rehearse "done" || fail "what sets up a new Pi runs at every start"
 
 # Updates that somebody asks for in the app. A pretend curl has GitHub's answers, so nothing is published for this.
-releases=$work/releases
-mkdir "$releases"
+# Not below /tmp or /var/tmp, as the app has its own of those.
+releases=/srv/firewalker-releases
+sudo install -d -o "$(id -u)" "$releases"
 sudo tee /usr/local/bin/curl >/dev/null <<CURL
 #!/bin/sh
-for last in "\$@"; do :; done
+number=
+for last in "\$@"; do [ "\$last" != --write-out ] || number=yes; done
 case \$last in
-    https://api.github.com/*/releases/latest) exec cat "$releases/latest" ;;
-    https://github.com/*) cat "$releases/\${last##*/download/}" 2>/dev/null || exit 22 ;;
+    https://api.github.com/*/releases/latest) file=$releases/latest ;;
+    https://github.com/*) file=$releases/\${last##*/download/} ;;
     *) exec /usr/bin/curl "\$@" ;;
 esac
+code=200
+cat "\$file" 2>/dev/null || code=404
+[ -z "\$number" ] || printf %s "\$code"
+[ "\$code" = 200 ] || exit 22
 CURL
-sudo chmod 755 "$work" /usr/local/bin/curl
+sudo chmod 755 "$releases" /usr/local/bin/curl
 # Make a release of what is in a folder.
 publish() {
     version=$1; commit=$2; folder=$3
@@ -325,6 +331,13 @@ for made in "ln -s /etc/shadow" "mkfifo" "mkdir"; do
     done
 done
 systemctl is-active --quiet firewalker-update.path || fail "it no longer waits for a wish"
+
+# A package that is not whole changes nothing.
+cp -r "$work/good/firewalker" "$work/damaged"
+echo damaged >>"$work/damaged/wifi.sh"
+if sudo sh "$work/damaged/install.sh" >/dev/null 2>&1; then fail "it installs a damaged package"; fi
+page /build >/dev/null || fail "a damaged package stops the app"
+verify >/dev/null || fail "a damaged package changes something"
 
 # Switched off in the middle.
 sudo touch /usr/local/lib/firewalker/unfinished

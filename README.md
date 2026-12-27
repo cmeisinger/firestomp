@@ -202,7 +202,7 @@ there is a newer one, at most once an hour.
 
 - **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
 - **What it did** is shown by `journalctl -u firewalker-update`.
-- **To switch it off**: `sudo systemctl mask --now firewalker-update.path`
+- **To switch it off**: `sudo systemctl disable --now firewalker-update.path`. Installing a version by hand switches it on again
 
 ### A new Pi, or another one
 

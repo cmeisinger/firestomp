@@ -67,9 +67,15 @@ if [ "$here" != "$keep/package" ]; then
     mkdir "$keep/package.new"
     # Line 6's files and one's own are no part of a version.
     (cd "$here" && find . -mindepth 1 -maxdepth 1 ! -name line6-data ! -name my-gear \
-        -exec cp -R {} "$keep/package.new/" \;)
+        -exec cp -R -t "$keep/package.new" {} +)
     chown -R root: "$keep/package.new"
     chmod -R u=rwX,go=rX "$keep/package.new"
+    # Before anything is touched: the card can be full, or the package damaged.
+    if ! (cd "$keep/package.new" && sha256sum --check --quiet SHA256SUMS); then
+        rm -rf "$keep/package.new"
+        echo "The package is not whole, or did not fit on the card. Nothing was changed." >&2
+        exit 1
+    fi
     sync
     touch "$keep/unfinished"
     if [ -e "$keep/package" ] && ! cmp -s "$here/VERSION" "$keep/package/VERSION"; then

@@ -304,17 +304,18 @@ class Pi:
 
     def install(self, folder):
         """Install a package that was checked. If it does not run, the one before comes back."""
-        version, commit = self.version_of(folder)
+        version = self.version_of(folder)[0]
         before = self.version_of(self.keep / "package")
         did_ask = self.asks_for_files()
         # One that can no longer read Line 6's files does not run either.
         if self.brings_up(folder) and (did_ask or not self.asks_for_files()):
             return {"state": "done", "version": version}
         previous = self.keep / "previous"
-        is_replaced = self.version_of(self.keep / "package") == (version, commit)
-        if before is None or before == (version, commit) or not is_replaced or self.version_of(previous) != before:
+        is_replaced = self.version_of(self.keep / "package") != before
+        if before is None or not is_replaced or self.version_of(previous) != before:
             raise Problem(f"Version {version} could not be installed. The log of firewalker-update says more.")
-        # Only once, and only to the one that was replaced just now.
+        # Only once, and only to the one that was replaced just now. That needs the room of the other.
+        shutil.rmtree(folder, ignore_errors=True)
         if not self.brings_up(previous):
             raise Problem(f"Neither version {version} nor {before[0]} runs. The log of firewalker says more.")
         return {"state": "back", "version": version, "words": f"Version {version} did not run, so {before[0]} is back."}
@@ -329,12 +330,15 @@ class Pi:
 
         The mark for that is only taken away once the app answers. If it does not, the version before has its turn.
         """
-        package, coming = self.keep / "package", self.keep / "package.new"
-        if not package.exists() and coming.exists():
-            coming.rename(package)
         if not (self.keep / "unfinished").exists():
             return
-        previous = self.keep / "previous"
+        package, previous, coming = (self.keep / name for name in ("package", "previous", "package.new"))
+        if coming.exists() and not self.unlike(coming, coming):
+            # install.sh had only begun to put it in place. On the way back, it is the good one.
+            if package.exists():
+                shutil.rmtree(previous, ignore_errors=True)
+                package.rename(previous)
+            coming.rename(package)
         version = (self.version_of(package) or [""])[0]
         before = (self.version_of(previous) or [""])[0]
         told = {"state": "failed", "version": version,

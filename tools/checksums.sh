@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes down what is in a package, as the last step of packing it: VERSION, with its number and commit, and
-# SHA256SUMS, with the SHA-256 of each file. `firewalker --verify` and the update compare with them.
+# SHA256SUMS, with the SHA-256 of each file. `pi/update.py` compares with them.
 #
 #     sh tools/checksums.sh <the folder that becomes the package>
 set -eu
