@@ -82,6 +82,12 @@ pub struct Listed {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct About {
     pub about: String,
+    /// Musicians known for using the real thing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub users: Vec<String>,
+    /// What follows `watch?v=` in the addresses of videos about it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub videos: Vec<String>,
 }
 
 /// What the app shows about one model.

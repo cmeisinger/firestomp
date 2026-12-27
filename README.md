@@ -541,7 +541,8 @@ every control of that name. To say something else for one type or one model, put
 by its Helix name: `"Delay: Speed"` or `"Freq Shift: Speed"`. The tests of `tests/models.rs` say which are missing. To ask
 for all models, let `GEAR_FOLDER` name your own `line6-data` folder.
 
-`gear-notes.json` says what the gear is like, in our own words. Gear that is not in the file is shown without a description.
+`gear-notes.json` says what the gear is like, in our own words. Gear that is not in the file is shown without a description. In your own copy, an entry may also have `users`, a list of
+names, and `videos`, a list of YouTube's ids. The app then shows both.
 
 Microphones are in both files as well, by the names that a cab's Mic menu has for them.
 
