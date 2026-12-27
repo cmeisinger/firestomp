@@ -36,6 +36,8 @@ Much of the code was written with AI.
 These show the pretend pedal. `node tools/screenshots.mjs` takes them again. They
 have drawings where the app also has photos.
 
+**[The manual](docs/manual.md)** says how to use the app, page by page.
+
 ## What it does
 
 - Follows the pedal live, and changes presets, snapshots, block switches (a tap on the block), knobs and tempo
@@ -102,7 +104,8 @@ have drawings where the app also has photos.
 It cannot install firmware. HX Edit does that.
 
 Some of it has only been tried with the pretend pedal, not a real one: changing device settings and
-preset numbering, adding, renaming and deleting impulse responses, and restoring anything but presets.
+preset numbering, adding, renaming and deleting impulse responses, restoring anything but presets, and whether a block
+keeps its footswitch, and stays off, when it is changed for another.
 
 After an update of the server, the app loads itself again, once nothing is open or being moved,
 and goes back to the page it was on.

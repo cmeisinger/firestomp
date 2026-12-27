@@ -2,6 +2,10 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- A manual for everybody who uses the app: docs/manual.md
+
 ## 1.0.0 – 2026-12-27
 
 The first public release.

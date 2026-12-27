@@ -1,4 +1,4 @@
-// Takes the README's screenshots again, from the pretend pedal.
+// Takes the screenshots of the README and the manual again, from the pretend pedal.
 // From this folder's parent, after `cargo build`: node tools/screenshots.mjs
 
 import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -17,7 +17,7 @@ for (const name of ["sample-data", "real-names.json", "option-notes.json", "gear
 }
 const { startBrowser, startServer } = await import("../tests/app/browser.mjs");
 
-const folder = "docs/screenshots";
+let folder = "docs/screenshots";
 await mkdir(folder, { recursive: true });
 const song = await readFile("tests/fixtures/tone.mp3", "base64");
 const server = await startServer();
@@ -33,6 +33,99 @@ async function shoot(name) {
   const { data } = await page.ask("Page.captureScreenshot", { format: "jpeg", quality: 85 });
   await writeFile(`${folder}/${name}.jpg`, Buffer.from(data, "base64"));
 }
+/** Go to a page by its tab and the rows after that. */
+async function visit(...rows) {
+  for (const row of rows) await page.tap(row);
+  await page.run(() => scrollTo(0, 0));
+}
+
+/** What the manual shows and the README does not. */
+async function shootManual() {
+  folder = "docs/manual";
+  await mkdir(folder, { recursive: true });
+  await size(393, 852);
+  await page.enter(server.address);
+  await page.tap(".piece:has(#piece-2) .toggle");
+  await page.run(() => edit({ type: "set_param", epoch: state.epoch, block: 2, param: 0, value: 0.7 }));
+  await page.until("something to save", () => !$("open-save").hidden);
+  await page.tap("#open-save");
+  await page.until("what changed", () => $("save-changes").children.length);
+  await shoot("save");
+  await page.tap("#cancel-save");
+  await page.tap("#piece-2 .all-amps");
+  await shoot("choose-amp");
+  await page.tap("#close-models");
+  await page.run(() => openAssign(state.blocks.find((block) => block.id === 1)));
+  await shoot("assign");
+  await page.tap("#close-assign");
+  await page.tap("#open-snapshot");
+  await shoot("snapshot");
+  await page.tap("#close-snapshot");
+  await page.tap("#open-paths");
+  await page.tap("#paths-blocks button:nth-child(3)");
+  await shoot("paths");
+  await page.tap("#cancel-paths");
+  await page.movement(true);
+  await visit("#tab-tuner");
+  await page.until("a string in tune", () => $("tuner").classList.contains("right"));
+  await shoot("tuner");
+  await visit("#tab-system", "#open-look");
+  await shoot("look");
+  await page.tap("[data-look=board]");
+  await visit("#tab-sound");
+  await shoot("board");
+  await visit("#tab-system", "#open-look");
+  await page.tap("[data-look=stage]");
+  await visit("#tab-sound");
+  await shoot("stage");
+  await visit("#tab-system", "#open-look");
+  await page.tap("[data-look=cards]");
+  await visit("#tab-system", "#open-settings");
+  await page.until("the settings", () => document.querySelector("#settings-list select"));
+  await shoot("device-settings");
+  await visit("#tab-system", "#open-wifi");
+  await page.until("the networks", () => $("networks").checkVisibility());
+  await page.run(() => { $("own-address").textContent = "http://firewalker.local"; });
+  await shoot("wifi");
+  await shootReal();
+}
+
+/** What only a real pedal has. The answers for it are made up here, and nothing is sent. */
+async function shootReal() {
+  await page.run(() => {
+    const ask = window.fetch;
+    const answers = {
+      "/backups": [
+        { id: "a", taken: 1766860000, replaced: false, full: true, presets: 41, slots: Array(128).fill("x"),
+          settings: 180, responses: [1, 2, 3], favorites: [1] },
+        { id: "b", taken: 1766850000, replaced: true, full: false, presets: 1, slots: ["01B"],
+          settings: 0, responses: [], favorites: [] },
+        { id: "c", taken: 1766770000, replaced: false, full: false, presets: 41, slots: Array(128).fill("x"),
+          settings: 0, responses: [], favorites: [] },
+      ],
+      "/versions/0": [
+        { id: "a", taken: 1766850000, name: "Glass Morning" }, { id: "b", taken: 1766440000, name: "Glass Evening" },
+      ],
+    };
+    window.fetch = async (path, options) => (answers[path]
+      ? new Response(JSON.stringify(answers[path])) : ask(path, options));
+    send = () => true;
+    const latest = 1766860000;
+    const backups = { running: null, restoring: null, latest, problem: null, restored: null, version: 1 };
+    receive({ ...heard.state, simulated: false, backups, type: "state" });
+  });
+  await visit("#tab-system", "#open-backups");
+  await page.until("the backups", () => document.querySelectorAll("#backup-list button").length === 3);
+  await shoot("backups");
+  await visit("#tab-system", "#open-files");
+  await shoot("files");
+  await visit("#tab-sound");
+  await page.tap("#open-versions");
+  await page.until("the versions", () => $("version-list").children.length === 2);
+  await page.tap("#version-list button:last-child");
+  await shoot("version");
+}
+
 const size = (width, height) => page.ask(
   "Emulation.setDeviceMetricsOverride",
   { width, height, deviceScaleFactor: 2, mobile: true },
@@ -87,6 +180,7 @@ try {
   await size(1180, 820);
   await page.tap("#tab-sound");
   await shoot("ipad");
+  await shootManual();
 } finally {
   await page.close();
   await browser.stop();
