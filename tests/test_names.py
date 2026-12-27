@@ -130,7 +130,7 @@ class Kept(unittest.TestCase):
         done = subprocess.run(command, cwd=root, capture_output=True, encoding="utf-8", check=False)
         if done.returncode:
             self.skipTest("this is no copy from git")
-        theirs = re.compile(r"(^|/)(line6-data/|icons_models/([A-Z]|icon-|placeholder))|\.(hxf|hxb|exe|dmg)$")
+        theirs = re.compile(r"(^|/)(line6-data[^/]*/|icons_models/([A-Z]|icon-|placeholder))|\.(hxf|hxb|exe|dmg)$")
         self.assertEqual([path for path in done.stdout.splitlines() if theirs.search(path)], [])
 
 

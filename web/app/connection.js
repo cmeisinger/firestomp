@@ -75,7 +75,11 @@ function connect() {
     forgetAnswers();
     setOnline(false);
     // A refusal looks the same as being out of reach, so ask which it was.
-    fetch("/models").then(({ status }) => { if (status === 401) askPasscode(); }, () => {});
+    // Without Line 6's files, the server has another page in place of the app, and none of this.
+    fetch("/models").then(({ status }) => {
+      if (status === 401) askPasscode();
+      if (status === 404) location.reload();
+    }, () => {});
     retryTimer = setTimeout(connect, Math.min(500 * 2 ** retry++, 5000));
   };
 }

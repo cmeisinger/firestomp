@@ -12,6 +12,7 @@ use firewalker::device::Device;
 use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
 use firewalker::firmware::Newest;
+use firewalker::line6::{self, Came, Desk};
 use firewalker::log::{self, Level};
 use firewalker::models::Models;
 use firewalker::passcode::Passcode;
@@ -23,6 +24,7 @@ use firewalker::tracks::{Tracks, sound};
 use firewalker::tuner::Tuner;
 use firewalker::web::{self, Name};
 use firewalker::wifi::Wifi;
+use tokio::net::TcpListener;
 
 /// What sets the log level if the command line does not.
 const LOG_SETTING: &str = "FIREWALKER_LOG";
@@ -31,7 +33,8 @@ const HELP: &str = "\
 firewalker: control an HX pedal from a phone
 
 Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
-                  [--view-only] [--simulate] [--log-level LEVEL] [--log]
+                  [--view-only] [--simulate] [--no-practice-set]
+                  [--log-level LEVEL] [--log]
        firewalker --try-restore
 
   --listen   Where to serve the app. Default 127.0.0.1:8088, which only this
@@ -43,6 +46,8 @@ Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
              Anyone on your network can then change and save presets.
   --view-only Look at the pedal, but refuse to change it.
   --simulate Use a pretend pedal instead of the one plugged in.
+  --no-practice-set With --simulate: do without the small set of amps and
+             effects in sample-data, so that the page for Line 6's files shows.
   --log-level How much to print: error, warn, info, debug or trace. Each has
              what those before it have. Default info. Without this option,
              FIREWALKER_LOG in the environment sets it.
@@ -53,7 +58,8 @@ Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
              pedal, and can run beside the server.
 
 Real amp and pedal names come from the line6-data folder, looked for beside
-this program and in the folders above it. tools/get-line6-data.py makes it.
+this program and in the folders above it. Without it, a real pedal cannot be
+used. The page then asks for the files of your own HX Edit instead.
 
 It can save over the preset that is playing, after copying the old version to the
 backups folder. It can back up the whole pedal and put that back, after copying
@@ -64,7 +70,7 @@ async fn main() -> ExitCode {
     if let Some(ended) = read_song() {
         return ended;
     }
-    let options = match parse(std::env::args().skip(1), std::env::var(LOG_SETTING).ok()) {
+    let mut options = match parse(std::env::args().skip(1), std::env::var(LOG_SETTING).ok()) {
         Ok(Some(options)) => options,
         Ok(None) => {
             println!("{HELP}");
@@ -87,15 +93,20 @@ async fn main() -> ExitCode {
         return show_trial(home).await;
     }
     let listen = options.listen;
-    let listener = match tokio::net::TcpListener::bind(listen).await {
+    let listener = match TcpListener::bind(listen).await {
         Ok(listener) => listener,
         Err(error) => {
             eprintln!("Could not listen on {listen}: {error}");
             return ExitCode::FAILURE;
         }
     };
+    let models = match find_models(&listener, &mut options).await {
+        Ok(models) => models,
+        Err(ended) => return ended,
+    };
+    // Files that have just come may be in another folder, and everything is kept beside them.
+    let home = self::home().unwrap_or(home);
     log::debug(format_args!("Keeping files in {}", home.display()));
-    let models = real_models(options.simulate);
     let library = Library::new(home.join("backups"));
     let calm = Calm::default();
     let pedal: Box<dyn Device> = match (&models, options.simulate) {
@@ -114,32 +125,13 @@ async fn main() -> ExitCode {
         }
         (None, true) => Box::new(SimulatedPedal::new().read_only(options.view_only)),
         (None, false) => {
-            eprintln!(
-                "A real pedal needs the line6-data folder, to know what its models are called.\n\
-                 Make it with tools/get-line6-data.py, or add --simulate for a pretend pedal."
-            );
+            eprintln!("A real pedal needs the line6-data folder.");
             return ExitCode::FAILURE;
         }
     };
-    // With a name, there is something in front that others can reach.
-    let passcode = if listen.ip().is_loopback() && options.name.is_none() {
-        None
-    } else if options.no_passcode {
-        log::warn(format_args!(
-            "No passcode: anyone on your network can use the pedal."
-        ));
-        None
-    } else {
-        match Passcode::load_or_create(&home.join("passcode.txt")) {
-            Ok(passcode) => {
-                println!("Passcode for phones: {}", passcode.code());
-                Some(passcode)
-            }
-            Err(error) => {
-                eprintln!("Not letting phones in, because the passcode has a problem. {error}");
-                return ExitCode::FAILURE;
-            }
-        }
+    let passcode = match passcode(&options, &home) {
+        Ok(passcode) => passcode,
+        Err(ended) => return ended,
     };
     // A pretend pedal has other presets, so its stars are not worth keeping.
     let file = (!options.simulate).then(|| home.join("favorites.json"));
@@ -219,7 +211,7 @@ async fn main() -> ExitCode {
     };
     println!("Ready at http://{listen}. Press Ctrl+C to stop.");
     tokio::select! {
-        () = web::serve(listener, app, Limits::default()) => {}
+        () = web::serve(&listener, app, Limits::default()) => {}
         () = asked_to_stop() => {}
     }
     tracks.stop();
@@ -227,6 +219,93 @@ async fn main() -> ExitCode {
     engine.stop();
     log::info(format_args!("Stopped"));
     ExitCode::SUCCESS
+}
+
+/// What phones have to give to be let in, if they have to give anything.
+fn passcode(options: &Options, home: &Path) -> Result<Option<Passcode>, ExitCode> {
+    // With a name, there is something in front that others can reach.
+    if options.listen.ip().is_loopback() && options.name.is_none() {
+        return Ok(None);
+    }
+    if options.no_passcode {
+        log::warn(format_args!(
+            "No passcode: anyone on your network can use the pedal."
+        ));
+        return Ok(None);
+    }
+    match Passcode::load_or_create(&home.join("passcode.txt")) {
+        Ok(passcode) => {
+            println!("Passcode for phones: {}", passcode.code());
+            Ok(Some(passcode))
+        }
+        Err(error) => {
+            eprintln!("Not letting phones in, because the passcode has a problem. {error}");
+            Err(ExitCode::FAILURE)
+        }
+    }
+}
+
+/// Everything known about the gear. If a real pedal needs it and it is not there, ask for it in the browser until it
+/// is, or until somebody chooses the pretend pedal. `None` is only for that one.
+async fn find_models(
+    listener: &TcpListener,
+    options: &mut Options,
+) -> Result<Option<Arc<Models>>, ExitCode> {
+    loop {
+        let problem = match real_models(options.simulate, options.practice_set) {
+            Ok(Some(models)) => return Ok(Some(models)),
+            Ok(None) if options.simulate && options.practice_set => return Ok(None),
+            Ok(None) => None,
+            Err(problem) => {
+                log::error(format_args!("{problem}"));
+                Some(problem)
+            }
+        };
+        if options.simulate && options.practice_set {
+            return Ok(None);
+        }
+        match ask_for_files(listener, options, problem).await? {
+            Came::Files => log::info(format_args!("Line 6's files were added")),
+            Came::Pretend => {
+                log::info(format_args!(
+                    "A pretend pedal was chosen, until the next start"
+                ));
+                options.simulate = true;
+                options.practice_set = true;
+            }
+        }
+    }
+}
+
+/// Show the page that takes in Line 6's files, in place of the app.
+async fn ask_for_files(
+    listener: &TcpListener,
+    options: &Options,
+    problem: Option<String>,
+) -> Result<Came, ExitCode> {
+    let Ok(program) = std::env::current_exe() else {
+        return Err(ExitCode::FAILURE);
+    };
+    let folder = place_for_files(&program);
+    let passcode = passcode(options, folder.parent().unwrap_or(&folder))?;
+    let (desk, came) = Desk::new(folder, problem);
+    let page = web::setup(line6::router(desk), passcode);
+    let page = match &options.name {
+        Some(name) => web::also_known_as(page, name.clone()),
+        None => page,
+    };
+    println!(
+        "Ready at http://{}, but only to ask for Line 6's files. Open it on the PC or Mac that has HX Edit.",
+        options.listen
+    );
+    tokio::select! {
+        () = web::serve(listener, page, Limits::default()) => Err(ExitCode::FAILURE),
+        came = came => came.map_err(|_| ExitCode::FAILURE),
+        () = asked_to_stop() => {
+            log::info(format_args!("Stopped"));
+            Err(ExitCode::SUCCESS)
+        }
+    }
 }
 
 /// Read a song for the server, which starts this program once more for each. `None` if it was not started for that.
@@ -299,32 +378,41 @@ fn home() -> std::io::Result<PathBuf> {
     Ok(home.into())
 }
 
+/// Where Line 6's files belong: beside the real names, or beside the program if there are none.
+fn place_for_files(program: &Path) -> PathBuf {
+    let beside = program.parent().unwrap_or(program);
+    let mut folders = program.ancestors().skip(1);
+    let home = folders.find(|folder| folder.join("real-names.json").is_file());
+    home.unwrap_or(beside).join(line6::FOLDER)
+}
+
 /// The folder with the user's own copy of Line 6's files, if they have made one. A pretend pedal
-/// can do with the practice set. Many of its ranges are not the pedal's, so a real one never gets
+/// can do with the `practice_set`. Many of its ranges are not the pedal's, so a real one never gets
 /// it, also not if somebody gave it the other name.
-fn gear_folder(program: &Path, simulate: bool) -> Option<PathBuf> {
+fn gear_folder(program: &Path, simulate: bool, practice_set: bool) -> Option<PathBuf> {
     let find = |name: &str| {
         let folders = program.ancestors().skip(1);
         let mut folders = folders.map(|folder| folder.join(name));
         folders.find(|folder| folder.is_dir())
     };
-    let practice = || find("sample-data").filter(|_| simulate);
+    let practice = || find("sample-data").filter(|_| simulate && practice_set);
     let folder = find("line6-data").or_else(practice)?;
     (simulate || !folder.join("PRACTICE-SET").exists()).then_some(folder)
 }
 
-/// The real names and everything else that is known about the gear.
-fn real_models(simulate: bool) -> Option<Arc<Models>> {
-    let folder = gear_folder(&std::env::current_exe().ok()?, simulate)?;
+/// The real names and everything else that is known about the gear. `None` if there is no folder with it. An error says
+/// what is wrong with the one there is.
+fn real_models(simulate: bool, practice_set: bool) -> Result<Option<Arc<Models>>, String> {
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let Some(folder) = gear_folder(&program, simulate, practice_set) else {
+        return Ok(None);
+    };
     match Models::load(&folder) {
         Ok(models) => {
             log::info(format_args!("Using real names from {}", folder.display()));
-            Some(Arc::new(models))
+            Ok(Some(Arc::new(models)))
         }
-        Err(error) => {
-            log::error(format_args!("Could not use {}: {error}", folder.display()));
-            None
-        }
+        Err(error) => Err(format!("Could not use {}: {error}", folder.display())),
     }
 }
 
@@ -333,6 +421,8 @@ struct Options {
     listen: SocketAddr,
     name: Option<Name>,
     simulate: bool,
+    /// Whether a pretend pedal may use `sample-data`.
+    practice_set: bool,
     no_passcode: bool,
     view_only: bool,
     try_restore: bool,
@@ -348,6 +438,7 @@ fn parse(
     let mut listen = SocketAddr::from(([127, 0, 0, 1], 8088));
     let mut name = None;
     let mut simulate = false;
+    let mut practice_set = true;
     let mut no_passcode = false;
     let mut view_only = false;
     let mut try_restore = false;
@@ -365,6 +456,7 @@ fn parse(
                 name = Some(value.parse()?);
             }
             "--simulate" => simulate = true,
+            "--no-practice-set" => practice_set = false,
             "--no-passcode" => no_passcode = true,
             "--view-only" => view_only = true,
             "--try-restore" => try_restore = true,
@@ -376,6 +468,9 @@ fn parse(
             "--help" | "-h" => return Ok(None),
             other => return Err(format!("Unknown option {other}")),
         }
+    }
+    if !practice_set && !simulate {
+        return Err("--no-practice-set only makes sense with --simulate.".into());
     }
     if try_restore && simulate {
         return Err("With a pretend pedal, nothing is on S3 to try out.".into());
@@ -391,6 +486,7 @@ fn parse(
         listen,
         name,
         simulate,
+        practice_set,
         no_passcode,
         view_only,
         try_restore,
@@ -409,20 +505,37 @@ mod tests {
         let practice = home.join("sample-data");
         std::fs::create_dir_all(&practice).unwrap();
         std::fs::write(practice.join("PRACTICE-SET"), "").unwrap();
-        assert_eq!(gear_folder(&program, false), None);
-        assert_eq!(gear_folder(&program, true), Some(practice.clone()));
+        assert_eq!(gear_folder(&program, false, true), None);
+        assert_eq!(gear_folder(&program, true, false), None);
+        let found = gear_folder(&program, true, true);
+        assert_eq!(found, Some(practice.clone()));
         // Somebody gives it the name of the real one.
         let real = home.join("line6-data");
         std::fs::rename(&practice, &real).unwrap();
-        assert_eq!(gear_folder(&program, false), None);
+        assert_eq!(gear_folder(&program, false, true), None);
         std::fs::remove_file(real.join("PRACTICE-SET")).unwrap();
         for simulate in [false, true] {
-            assert_eq!(gear_folder(&program, simulate), Some(real.clone()));
+            let found = gear_folder(&program, simulate, true);
+            assert_eq!(found, Some(real.clone()));
         }
         std::fs::remove_dir_all(home).unwrap();
         // And the one that is here has the mark.
         let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data/PRACTICE-SET");
         assert!(here.is_file());
+    }
+
+    #[test]
+    fn line_6_files_go_beside_the_real_names() {
+        let home = std::env::temp_dir().join(format!("firewalker-place-{}", std::process::id()));
+        let program = home.join("target/debug/firewalker");
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        assert_eq!(
+            place_for_files(&program),
+            home.join("target/debug/line6-data")
+        );
+        std::fs::write(home.join("real-names.json"), "[]").unwrap();
+        assert_eq!(place_for_files(&program), home.join("line6-data"));
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     fn asked(options: &str) -> Result<Option<Options>, String> {
@@ -453,6 +566,9 @@ mod tests {
         assert_eq!(options.listen, "0.0.0.0:80".parse().unwrap());
         assert_eq!(options.name, "pedal.example.com".parse().ok());
         assert!(options.simulate && options.no_passcode && options.view_only);
+        assert!(options.practice_set);
+        let without = asked("--simulate --no-practice-set").unwrap().unwrap();
+        assert!(!without.practice_set);
         assert_eq!(options.log, Level::Debug);
         assert!(asked("--help").unwrap().is_none());
         assert!(asked("--simulate -h").unwrap().is_none());
@@ -464,6 +580,7 @@ mod tests {
             "--name a/b",
             "--simulated",
             "--simulate --try-restore",
+            "--no-practice-set",
         ] {
             assert!(asked(bad).is_err(), "{bad}");
         }

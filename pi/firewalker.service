@@ -8,8 +8,6 @@ StartLimitIntervalSec=0
 [Service]
 # Has OPTIONS, to change how it runs. An update leaves that file alone.
 EnvironmentFile=/etc/firewalker.conf
-# A real pedal needs line6-data, which everybody copies there themselves. Without it the app could only stop again.
-ExecCondition=/bin/sh -c 'test -e /opt/firewalker/line6-data/HX_ModelCatalog.json || echo "$OPTIONS" | grep -q -e --simulate'
 # While a track plays, the app slows the processor of a Raspberry Pi 3 down, or of a Zero 2, which has the same one: a
 # fast one loses bits of the sound on USB. So it may change the limit there, and only that.
 ExecStartPre=-+/bin/sh -c 'grep -qa "Raspberry Pi 3\\|Zero 2" /proc/device-tree/model && cd /sys/devices/system/cpu/cpufreq/policy0 && cat cpuinfo_max_freq >scaling_max_freq && chgrp firewalker-app scaling_max_freq && chmod g+w scaling_max_freq'

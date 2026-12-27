@@ -60,11 +60,15 @@ for part in sample-data photos real-names.json option-notes.json gear-notes.json
     cp -r "$here/$part" "$home/$part"
     chmod -R u=rwX,go=rX "$home/$part"
 done
-# Line 6's files, which everybody copies from their own HX Edit. They are not in the package.
+# Line 6's files, which everybody copies from their own HX Edit. They are not in the package. Without them the app asks
+# for them in the browser, and puts them there itself. Until the next update they are its own then, as it runs without
+# the rights to give them to root. That is no more than it can do anyway: the folder that they are in is its own, too.
 if [ -e "$here/line6-data/HX_ModelCatalog.json" ]; then
     rm -rf "$home/line6-data"
     cp -r "$here/line6-data" "$home/line6-data"
 fi
+# What a copy in the browser left behind.
+rm -rf "$home/line6-data.partial" "$home/line6-data.old"
 # The app may write beside it. So a link there is left alone, as it could lead to files of root's.
 if [ -d "$home/line6-data" ] && [ ! -L "$home/line6-data" ]; then
     chown -R root: "$home/line6-data"
@@ -96,20 +100,6 @@ sh "$here/ports.sh"
 sh /usr/local/lib/firewalker/wifi.sh name
 if systemctl is-enabled --quiet firewalker-wifi; then systemctl restart firewalker-wifi; fi
 systemctl enable --quiet firewalker
-# firewalker.service looks for the same, so it does not start again and again without them.
-if [ ! -e "$home/line6-data/HX_ModelCatalog.json" ] && ! grep -q '^OPTIONS=.*--simulate' /etc/firewalker.conf; then
-    cat <<TEXT
-Firewalker is installed, but not running yet. It needs the folder line6-data to understand a real pedal. That comes
-from your own HX Edit and is Line 6's, so it cannot be in this package.
-
-1. On a PC or Mac with HX Edit, in the folder of the project: python tools/get-line6-data.py
-2. From there, copy it here: scp -r line6-data ${SUDO_USER:-you}@$(hostname).local:$here/
-3. Then run this again on the Pi: sudo sh $here/install.sh
-
-To only look around with a pretend pedal, add --simulate to OPTIONS in /etc/firewalker.conf, and run this again.
-TEXT
-    exit 0
-fi
 systemctl start firewalker
 
 # It may take a moment, and a port that is taken shows only then.
@@ -128,7 +118,13 @@ echo "Firewalker is running, build $(curl --silent http://127.0.0.1/build)."
 known=$(sed -n 's/^OPTIONS=.*--name \([^ "]*\).*/\1/p' /etc/firewalker.conf)
 scheme=http
 if [ -n "$known" ] && [ -e /etc/nginx/conf.d/firewalker.conf ]; then scheme=https; fi
-echo "Open $scheme://${known:-$(hostname).local} on a phone in the same network."
+address=$scheme://${known:-$(hostname).local}
+if [ -e "$home/line6-data/HX_ModelCatalog.json" ] || grep -q '^OPTIONS=.*--simulate' /etc/firewalker.conf; then
+    echo "Open $address on a phone in the same network."
+else
+    echo "One thing is missing: some files of Line 6's, which cannot be in this package. Open $address"
+    echo "on the PC or Mac that has HX Edit. The page there copies them, and then the app begins."
+fi
 
 sh "$here/quick.sh" || echo "The Pi will not start sooner, but everything else works." >&2
 

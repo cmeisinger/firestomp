@@ -1,5 +1,6 @@
 //! Serves the phone app and its live connection.
 
+use std::borrow::Borrow;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -178,10 +179,43 @@ pub fn router(
         )
         .route("/icon-180.png", asset!("image/png", "icon-180.png"))
         .route("/icon-512.png", asset!("image/png", "icon-512.png"))
+        .merge(private)
+        .merge(way_in(passcode))
+        .layer(middleware::from_fn(guard))
+}
+
+/// What everybody may ask, whichever page there is: which build this is, and to be let in.
+fn way_in(passcode: Option<Passcode>) -> Router {
+    Router::new()
         .route("/build", get(|| async { env!("FIREWALKER_BUILD") }))
         .route("/passcode", post(sign_in).with_state(passcode))
+}
+
+/// The page that asks for Line 6's files, in place of the app for as long as there are none. `files` takes them in.
+/// It is as careful about who asks as the app is.
+pub fn setup(files: Router, passcode: Option<Passcode>) -> Router {
+    let private = files.layer(middleware::from_fn_with_state(
+        passcode.clone(),
+        known_phones,
+    ));
+    // Every answer ends its connection. Otherwise a browser would go on asking this page when the app is there.
+    let last = middleware::map_response(async |mut response: Response| {
+        let close = HeaderValue::from_static("close");
+        response.headers_mut().insert(header::CONNECTION, close);
+        response
+    });
+    Router::new()
+        .route("/", asset!("text/html; charset=utf-8", "setup.html"))
+        .route(
+            "/setup.js",
+            asset!("text/javascript; charset=utf-8", "setup.js"),
+        )
+        .route("/app.css", asset!("text/css; charset=utf-8", "app.css"))
+        .route("/icon-180.png", asset!("image/png", "icon-180.png"))
         .merge(private)
+        .merge(way_in(passcode))
         .layer(middleware::from_fn(guard))
+        .layer(last)
 }
 
 /// A public name that this server has, such as `pedal.example.com`, in small letters.
@@ -290,7 +324,8 @@ struct Shared {
 /// `axum::serve` waits forever for a request to be finished, or for an answer to
 /// be taken, so anyone could hold on to connections until there are none left for
 /// the phones. This keeps to `limits`.
-pub async fn serve(listener: TcpListener, app: Router, limits: Limits) {
+pub async fn serve(listener: impl Borrow<TcpListener>, app: Router, limits: Limits) {
+    let listener = listener.borrow();
     let seats = Seats::new(limits);
     loop {
         let Ok((socket, address)) = listener.accept().await else {

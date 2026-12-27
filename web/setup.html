@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Firewalker needs Line 6's files</title>
+  <meta name="theme-color" content="#15181c">
+  <link rel="icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/setup.js" defer></script>
+</head>
+<body>
+  <main id="setup" class="setup">
+    <h1>One thing is missing</h1>
+    <p>Firewalker needs some files from your own HX Edit. They say what the amps, effects and knobs of your pedal are
+      called. They cannot come with Firewalker, because they are Line 6's.</p>
+    <p id="broken" class="wrong" hidden></p>
+
+    <section id="on-a-phone" hidden>
+      <h2>Not on this device</h2>
+      <p>HX Edit does not run on a phone or tablet, so its files are not here. Open this page on the PC or Mac that has
+        HX Edit:</p>
+      <p class="address"></p>
+      <p>When the files are copied, the app opens here by itself.</p>
+    </section>
+
+    <form id="copy" hidden>
+      <section>
+        <h2>1. Line 6's files are for you alone</h2>
+        <p>They belong to Line 6, and the license of Firewalker does not cover them. The license that HX Edit came with
+          does. Do not pass them on to anybody.</p>
+        <label class="agree">
+          <input id="agreed" type="checkbox">
+          <span>Yes, they are from my own HX Edit, and I use them only for myself.</span>
+        </label>
+      </section>
+      <section>
+        <h2>2. Choose the folder</h2>
+        <p>On <strong>Windows</strong> it is <code>C:\Program Files (x86)\Line6\HX Edit\res</code>. You can copy that
+          into the window that opens.</p>
+        <p>On a <strong>Mac</strong>, open Applications in the Finder, then Line6. Hold Control, click HX Edit and
+          choose Show Package Contents. In Contents is the folder Resources. Copy it to your desktop, and choose that
+          copy here. You can delete it afterwards.</p>
+        <button id="choose" type="button">Choose folder…</button>
+        <input id="folder" type="file" webkitdirectory multiple hidden>
+        <p id="found" role="status"></p>
+        <p class="small">Your browser may ask whether to upload all files. Only the ones that Firewalker uses are
+          sent, and only to your own server, not to the internet. Nothing in the folder is changed.</p>
+      </section>
+      <button id="go" class="main" type="submit" disabled>Copy the files</button>
+      <progress id="progress" max="1" value="0" aria-label="Files copied" hidden></progress>
+      <p id="state" role="status"></p>
+    </form>
+
+    <section id="without">
+      <h2>No HX Edit at hand?</h2>
+      <p>Look around with a pretend pedal and a few made-up amps. This page comes back when the server is switched off
+        and on.</p>
+      <button id="pretend" type="button">Use the pretend pedal</button>
+      <p id="pretending" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>
