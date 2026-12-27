@@ -102,6 +102,16 @@ grep -q '^# mine' /etc/firewalker.conf || fail "the update replaced the settings
 [ "$(sudo cat /opt/firewalker/backups/mine)" = kept ] || fail "the update lost a backup"
 sudo test -e /opt/firewalker/line6-data/mine || fail "the update lost line6-data"
 [ "$(sudo stat --format %U /opt/firewalker/line6-data/mine)" = root ] || fail "the app could change line6-data"
+# A link in its place does not open what it leads to.
+sudo install -d -m 700 "$work/secret"
+sudo touch "$work/secret/HX_ModelCatalog.json"
+sudo mv /opt/firewalker/line6-data "$work/aside"
+sudo ln -s "$work/secret" /opt/firewalker/line6-data
+sudo sh "$work/firewalker/install.sh" >/dev/null 2>&1 || true
+[ "$(sudo stat --format %a "$work/secret")" = 700 ] || fail "an update opens what a link leads to"
+sudo rm /opt/firewalker/line6-data
+sudo mv "$work/aside" /opt/firewalker/line6-data
+sudo sh "$work/firewalker/install.sh"
 # From the network, as a phone. The computer it runs on never needs the passcode.
 address=$(hostname -I | cut -d ' ' -f 1)
 [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/models")" = 401 ] \

@@ -1,6 +1,7 @@
 //! Brings what is in S3 back to the running server: the backups that are missing
 //! here, the starred presets, the notes and the backing tracks. Nothing that is here is replaced or deleted.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -10,6 +11,7 @@ use serde::de::DeserializeOwned;
 use super::{AT_ONCE, Choice, Inner, version_of};
 use crate::backup::REPLACED;
 use crate::favorites::NOTES;
+use crate::log;
 use crate::notes::ByPreset;
 use crate::s3::{Bucket, Found};
 use crate::tracks;
@@ -226,12 +228,13 @@ fn lists_there(
     }
     // Only the ones that were put there by a server. Others could push those out.
     let now = super::seconds_since_1970(SystemTime::now());
-    let is_put_aside = |name: &str| {
-        let time = name.rsplit('/').nth(1).and_then(|time| time.parse().ok());
-        time.is_some_and(|time: u64| time <= now)
+    let put_aside_at = |file: &Found| {
+        let time = file.name.rsplit('/').nth(1)?.parse::<u64>().ok()?;
+        (file.size <= LARGEST && time <= now).then_some(time)
     };
-    earlier.retain(|file| file.size <= LARGEST && is_put_aside(&file.name));
-    earlier.sort_by(|a, b| b.name.cmp(&a.name));
+    earlier.retain(|file| put_aside_at(file).is_some());
+    // By the number: as text, 9 comes after 1700000000.
+    earlier.sort_by_key(|file| Reverse(put_aside_at(file)));
     let mut found = [vec![], vec![], vec![]];
     for (place, list) in LISTS.iter().enumerate() {
         let now = there(choice, list);
@@ -239,6 +242,12 @@ fn lists_there(
         found[place].extend(is_there.then_some(now));
         let end = format!("/{list}");
         let older = earlier.iter().filter(|file| file.name.ends_with(&end));
+        let many = older.clone().count();
+        if many > MOST_EARLIER {
+            log::warn(format_args!(
+                "Of {many} earlier copies of {list}, only the newest {MOST_EARLIER} are used"
+            ));
+        }
         found[place].extend(older.take(MOST_EARLIER).map(|file| file.name.clone()));
     }
     Ok(found)
