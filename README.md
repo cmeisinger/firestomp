@@ -331,6 +331,8 @@ ever deleted, after about a month, and nothing on S3. With a number, the oldest 
 
 - The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the one made
   last, and the one that was last restored from.
+- If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here, and
+  otherwise only the newest of all.
 - S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder that is lost
   does not empty the bucket. The server only counts and deletes what it copied there itself, as `remote-storage.json` says. What
   an earlier server left, such as before a card broke, stays until you delete it. Give each server a folder of its own. A bucket with versioning keeps what was deleted as an old version, until its own rules remove that.

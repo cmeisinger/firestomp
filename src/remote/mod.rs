@@ -305,6 +305,7 @@ impl Remote {
         now.kept = kept;
         now.turn += 1;
         now.waiting = 0;
+        now.refused = None;
         now.problem = None;
         now.restored = None;
         self.inner.store(&now.kept)?;

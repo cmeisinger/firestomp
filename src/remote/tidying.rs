@@ -81,7 +81,8 @@ impl Inner {
     }
 }
 
-/// The oldest backup that is too much among the files that were copied, and those files.
+/// The next backup to remove among the files that were copied, and those files: half a one that is not here any more,
+/// or the oldest that is too much.
 fn next_to_go(
     home: &Path,
     copied: impl Iterator<Item = String>,
@@ -100,15 +101,54 @@ fn next_to_go(
         let there = home.join(FOLDER).join(backup).try_exists();
         there.unwrap_or(true)
     };
-    let dated = backups.keys().map(|backup| Dated {
+    // Copying one stopped halfway. Nobody can restore that, so it must not count as the newest full one.
+    let (whole, half): (Vec<_>, Vec<_>) = backups
+        .keys()
+        .partition(|backup| backups[*backup].iter().any(is_index));
+    let left = half.into_iter().find(|backup| !is_here(backup)).cloned();
+    let dated = whole.into_iter().map(|backup| Dated {
         name: backup.clone(),
         device: String::new(),
         // It would only be missing there. When it goes here, it goes there the next time.
         stays: is_here(backup),
     });
-    let backup = too_many(dated.collect(), most).into_iter().next()?;
+    let surplus = too_many(dated.collect(), most).into_iter().next();
+    let backup = left.or(surplus)?;
     let mut files = backups.remove(&backup)?;
     // Without its list it does not count any more, so nobody gets half of it back.
     files.sort_by_key(|name| !is_index(name));
     Some((backup, files))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_a_backup_does_not_push_out_a_whole_one() {
+        let home =
+            std::env::temp_dir().join(format!("firewalker-half-on-s3-{}", std::process::id()));
+        let full = |day: u8| format!("2026-01-0{day} 10.00.00 full system");
+        let list = |day| format!("{FOLDER}{}/backup.json", full(day));
+        let preset = |day| format!("{FOLDER}{}/01A Lead.hxpreset", full(day));
+        let small = |day| format!("{FOLDER}2026-01-0{day} 10.00.00 before restoring/backup.json");
+        let mut copied = vec![list(1), preset(1), preset(2), small(3), small(4)];
+        let next = |copied: &[String], most| next_to_go(&home, copied.iter().cloned(), most);
+        // Nobody can use the half, so it goes, and the whole one stays.
+        assert_eq!(next(&copied, 2), Some((full(2), vec![preset(2)])));
+        copied.remove(2);
+        let oldest_small = "2026-01-03 10.00.00 before restoring".to_string();
+        assert_eq!(next(&copied, 2), Some((oldest_small, vec![small(3)])));
+        copied.remove(2);
+        assert_eq!(next(&copied, 2), None);
+        // While it is here, the rest of it is still on its way.
+        copied.push(preset(2));
+        std::fs::create_dir_all(home.join(FOLDER).join(full(2))).unwrap();
+        let on_its_way = next(&copied, 2);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(on_its_way, None);
+        // Its list goes first.
+        copied.extend([list(2), small(5)]);
+        assert_eq!(next(&copied, 2), Some((full(1), vec![list(1), preset(1)])));
+    }
 }

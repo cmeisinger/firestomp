@@ -514,13 +514,14 @@ impl Library {
         noted.trim().parse().ok()
     }
 
-    /// Remove the automatic backups that are too old. The newest of those stays, as it is how
+    /// Remove the automatic backups that are too old. The newest of those stays for each pedal, as it is how
     /// everything was at the beginning of the time they are kept for.
     fn drop_old(&self, now: i64) {
         let mut all = self.finished();
         all.retain(|(_, c)| c.automatic);
-        for pair in all.windows(2) {
-            let [(folder, _), (_, next)] = pair else {
+        for (at, (folder, contents)) in all.iter().enumerate() {
+            let mut later = all[at + 1..].iter();
+            let Some((_, next)) = later.find(|(_, c)| c.device == contents.device) else {
                 continue;
             };
             if next.taken < now - KEPT_FOR
@@ -1279,6 +1280,12 @@ mod tests {
         assert_eq!(days(), [141, 102, 1]);
         assert!(automatic(&library, 4, 160));
         assert_eq!(days(), [160, 141, 102, 1]);
+        // Another pedal has its own.
+        let mut other = library.begin("HX Stomp", Kind::Automatic).unwrap();
+        other.contents.taken = 100 * 24 * 60 * 60;
+        library.finish_if_new(other).unwrap();
+        assert!(automatic(&library, 5, 161));
+        assert_eq!(days(), [161, 160, 141, 102, 100, 1]);
         assert!(!folder.0.join(NOT_YET).exists());
     }
 
