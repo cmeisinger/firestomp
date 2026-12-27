@@ -469,6 +469,10 @@ itself:
 
     sudo python3 -I /usr/local/lib/firewalker/update.py verify
 
+If the app no longer starts, this installs the same version again from the copy that the Pi keeps, without the internet:
+
+    sudo sh /usr/local/lib/firewalker/package/install.sh
+
 ### Photo credits
 
 Who took each photo in the app, and under which license.

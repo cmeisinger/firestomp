@@ -276,7 +276,7 @@ told() {
     tries=0
     until page /update | grep -q "$1"; do
         tries=$((tries + 1))
-        [ "$tries" -lt 90 ] || { page /update; sudo journalctl --unit firewalker-update --no-pager; fail "$2"; }
+        [ "$tries" -lt 90 ] || { page /update || true; sudo journalctl --unit firewalker-update --no-pager; fail "$2"; }
         sleep 1
     done
 }
@@ -287,9 +287,10 @@ cp -r "$work/firewalker" "$work/bad/"
 
 verify() { sudo python3 -I /usr/local/lib/firewalker/update.py verify; }
 verify >"$work/said" || { cat "$work/said" >&2; fail "a new installation is not as it should be"; }
-echo damaged | sudo tee --append /opt/firewalker/photos/photos.json >/dev/null
+# One that the app does not need to start.
+echo damaged | sudo tee --append /opt/firewalker/NOTICE >/dev/null
 wish '{"to": "check"}' || fail "the app cannot ask for a check"
-told '"changed":\["photos/photos.json"\]' "a damaged file is not found"
+told '"changed":\["NOTICE"\]' "a damaged file is not found"
 
 publish 9.0.0 "$commit" "$work/good/firewalker"
 # The server remembers what it heard from the real GitHub, if that was reached.
