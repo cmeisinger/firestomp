@@ -5,17 +5,19 @@
 //! written last, so a folder without one is not a finished backup. A full one
 //! also has the global settings, in `backup.json`, a sound file for each impulse
 //! response, and the favorite blocks. One can also be of just the impulse responses.
-//! Nothing here replaces an older copy, except that automatic ones go after a while.
+//! Nothing here replaces an older copy. Automatic ones go after a while, and if somebody chose how many
+//! to keep, the oldest of all kinds go for a new one.
 //!
 //! Restoring keeps what it replaces the same way, in a folder with just that,
 //! so it can be undone by restoring that one.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use chrono::{DateTime, Local, NaiveDateTime};
+use chrono::{DateTime, Days, Local, NaiveDateTime};
 use hx_proto::Preset;
 use hx_proto::msgpack::{Decoder, Encoder, Value};
 use serde::{Deserialize, Serialize};
@@ -44,11 +46,88 @@ const UNSAVED: &str = ".unsaved.json";
 const CHECKED: &str = ".checked";
 /// How long automatic backups are kept, in seconds: 30 days.
 const KEPT_FOR: i64 = 30 * 24 * 60 * 60;
+/// How the names of backups begin, and how long that is.
+const NAMED_BY: &str = "%Y-%m-%d %H.%M.%S";
+const NAMED_BY_LENGTH: usize = 19;
+/// The file that says how many backups to keep. Without it, all are.
+const MOST: &str = ".at-most";
+/// What somebody may choose. With fewer, there would be no room beside the newest full one.
+pub const CHOICES: std::ops::RangeInclusive<usize> = 2..=1000;
+/// Where a backup is while its files are removed, so that nobody sees half of one.
+const GOING: &str = ".going";
 
 /// The folder with all backups.
 #[derive(Clone)]
 pub struct Library {
     folder: PathBuf,
+    care: Arc<Mutex<Care>>,
+}
+
+/// What to know when old backups make room.
+struct Care {
+    /// Something changed since it was looked whether there are too many.
+    is_due: bool,
+    /// The one made last. It stays, also if the clock was wrong and it looks old.
+    made: Option<String>,
+    /// The one opened last to restore from. It stays, as a restore can fail and be tried again.
+    opened: Option<String>,
+}
+
+/// A backup, as far as it matters for which ones go.
+pub struct Dated {
+    /// Of its folder, which begins with the date.
+    pub name: String,
+    /// Which kind of pedal it is of. The newest full one of each stays.
+    pub device: String,
+    /// It stays, whatever its age.
+    pub stays: bool,
+}
+
+/// When the backup in a folder of this name was made. `None` if it is not a name that the app gives, as then
+/// somebody chose it, also if only a word was added.
+pub fn date_in(name: &str) -> Option<NaiveDateTime> {
+    let (date, what) = name.split_at_checked(NAMED_BY_LENGTH)?;
+    let date = NaiveDateTime::parse_from_str(date, NAMED_BY).ok()?;
+    let what = what.strip_prefix(' ')?;
+    let after = Kind::ALL
+        .iter()
+        .find_map(|kind| what.strip_prefix(kind.words()))?;
+    // Another one of the same second has a number.
+    let is_number = |n: &str| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+    (after.is_empty() || after.strip_prefix(' ').is_some_and(is_number)).then_some(date)
+}
+
+/// Which of these backups have to go so that there are at most so many, the oldest first. Those with
+/// names of somebody's own neither count nor go.
+pub fn too_many(mut all: Vec<Dated>, most: usize) -> Vec<String> {
+    all.retain(|backup| date_in(&backup.name).is_some());
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    // Ten small ones could otherwise push out the only one with everything. One from the future, made while the
+    // clock was wrong, would be the newest for years. But the clock can be wrong now, too, so both stay.
+    let tomorrow = Local::now().naive_local() + Days::new(1);
+    let is_of = |name: &str, kind: Kind| {
+        name[NAMED_BY_LENGTH..]
+            .trim_start()
+            .starts_with(kind.words())
+    };
+    let is_full = |name: &str| is_of(name, Kind::Full) || is_of(name, Kind::Automatic);
+    let is_past = |name: &str| date_in(name).is_some_and(|date| date <= tomorrow);
+    let mut newest = BTreeSet::new();
+    let mut newest_past = BTreeSet::new();
+    for backup in all.iter_mut().rev().filter(|b| is_full(&b.name)) {
+        backup.stays |= newest.insert(backup.device.clone());
+        backup.stays |= is_past(&backup.name) && newest_past.insert(backup.device.clone());
+    }
+    for backup in all
+        .iter_mut()
+        .rev()
+        .filter(|b| is_of(&b.name, Kind::Presets))
+    {
+        backup.stays |= newest.insert(backup.device.clone());
+    }
+    let surplus = all.len().saturating_sub(most);
+    let going = all.into_iter().filter(|backup| !backup.stays);
+    going.take(surplus).map(|backup| backup.name).collect()
 }
 
 /// What is written in a backup's `backup.json`.
@@ -96,6 +175,27 @@ pub enum Kind {
     Responses,
     /// What a restore is about to replace.
     Replaced,
+}
+
+impl Kind {
+    const ALL: [Self; 5] = [
+        Self::Presets,
+        Self::Full,
+        Self::Automatic,
+        Self::Responses,
+        Self::Replaced,
+    ];
+
+    /// What the name of its folder says after the date.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Presets => "all presets",
+            Self::Full => "full system",
+            Self::Automatic => "automatic",
+            Self::Responses => "impulse responses",
+            Self::Replaced => "before restoring",
+        }
+    }
 }
 
 /// A backup, for choosing one from a list.
@@ -226,20 +326,108 @@ fn holds_blocks(bytes: &[u8]) -> Option<bool> {
 impl Library {
     /// The folder is made when something is first put in it.
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder }
+        let care = Care {
+            is_due: true,
+            made: None,
+            opened: None,
+        };
+        Self {
+            folder,
+            care: Arc::new(Mutex::new(care)),
+        }
+    }
+
+    fn care(&self) -> MutexGuard<'_, Care> {
+        self.care.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How many backups to keep. `None` keeps all.
+    pub fn most(&self) -> Option<usize> {
+        let chosen = fs::read_to_string(self.folder.join(MOST)).ok()?;
+        let most = chosen.trim().parse().ok()?;
+        CHOICES.contains(&most).then_some(most)
+    }
+
+    /// Keep at most so many from now on. The others go when nothing is being copied or restored.
+    pub fn keep_at_most(&self, most: Option<usize>) -> Result<()> {
+        let file = self.folder.join(MOST);
+        let new = self.folder.join(format!("{MOST}.new"));
+        let done = match most {
+            // Swapped in whole, as half a number is another one.
+            Some(most) if CHOICES.contains(&most) => fs::create_dir_all(&self.folder)
+                .and_then(|()| fs::write(&new, most.to_string()))
+                .and_then(|()| fs::rename(&new, &file)),
+            Some(_) => return Err("That many backups cannot be chosen.".into()),
+            None => match fs::remove_file(&file) {
+                Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+                _ => Ok(()),
+            },
+        };
+        done.map_err(|e| trouble(&file, &e))?;
+        self.care().is_due = true;
+        Ok(())
+    }
+
+    /// The backups that would go if at most so many were kept, the oldest first.
+    pub fn going(&self, most: usize) -> Vec<String> {
+        let (made, opened) = {
+            let care = self.care();
+            (care.made.clone(), care.opened.clone())
+        };
+        let dated = |(folder, contents): (PathBuf, Contents)| {
+            let name = folder.file_name()?.to_str()?.to_string();
+            let stays = [&made, &opened].contains(&&Some(name.clone()));
+            Some(Dated {
+                name,
+                device: contents.device,
+                stays,
+            })
+        };
+        too_many(
+            self.finished().into_iter().filter_map(dated).collect(),
+            most,
+        )
+    }
+
+    /// Remove the oldest backup if there are too many. One at a time, as phones wait meanwhile. This may only be
+    /// asked while nothing is being copied or restored. True if one went.
+    pub fn tidy(&self) -> bool {
+        if !std::mem::take(&mut self.care().is_due) {
+            return false;
+        }
+        // Left behind if the power went.
+        let _ = fs::remove_dir_all(self.folder.join(GOING));
+        let oldest = self
+            .most()
+            .and_then(|most| self.going(most).into_iter().next());
+        let Some(name) = oldest else {
+            return false;
+        };
+        match self.remove(&self.folder.join(&name)) {
+            Ok(()) => {
+                log::info(format_args!("Removed an old backup: {name}"));
+                self.care().is_due = true;
+                true
+            }
+            Err(error) => {
+                log::error(format_args!("{}", trouble(&self.folder.join(name), &error)));
+                false
+            }
+        }
+    }
+
+    /// Remove a backup. It is gone from the list at once, and its files then.
+    fn remove(&self, folder: &Path) -> io::Result<()> {
+        let going = self.folder.join(GOING);
+        let _ = fs::remove_dir_all(&going);
+        fs::rename(folder, &going)?;
+        fs::remove_dir_all(going)
     }
 
     /// Start a backup. It counts once it is finished.
     pub fn begin(&self, device: &str, kind: Kind) -> Result<Backup> {
         let now = Local::now();
-        let what = match kind {
-            Kind::Presets => "all presets",
-            Kind::Full => "full system",
-            Kind::Automatic => "automatic",
-            Kind::Responses => "impulse responses",
-            Kind::Replaced => "before restoring",
-        };
-        let name = format!("{} {what}", now.format("%Y-%m-%d %H.%M.%S"));
+        let name = format!("{} {}", now.format(NAMED_BY), kind.words());
         fs::create_dir_all(&self.folder).map_err(|e| trouble(&self.folder, &e))?;
         let folder = if kind == Kind::Automatic {
             let folder = self.folder.join(NOT_YET);
@@ -253,6 +441,7 @@ impl Library {
         Ok(Backup {
             folder,
             name,
+            care: self.care.clone(),
             finished: false,
             contents: Contents {
                 version: 1,
@@ -325,17 +514,18 @@ impl Library {
         noted.trim().parse().ok()
     }
 
-    /// Remove the automatic backups that are too old. The newest of those stays, as it is how
+    /// Remove the automatic backups that are too old. The newest of those stays for each pedal, as it is how
     /// everything was at the beginning of the time they are kept for.
     fn drop_old(&self, now: i64) {
         let mut all = self.finished();
         all.retain(|(_, c)| c.automatic);
-        for pair in all.windows(2) {
-            let [(folder, _), (_, next)] = pair else {
+        for (at, (folder, contents)) in all.iter().enumerate() {
+            let mut later = all[at + 1..].iter();
+            let Some((_, next)) = later.find(|(_, c)| c.device == contents.device) else {
                 continue;
             };
             if next.taken < now - KEPT_FOR
-                && let Err(error) = fs::remove_dir_all(folder)
+                && let Err(error) = self.remove(folder)
             {
                 log::error(format_args!("{}", trouble(folder, &error)));
             }
@@ -624,6 +814,7 @@ impl Library {
                 contents.device
             ));
         }
+        self.care().opened = Some(id.into());
         Ok((folder, contents))
     }
 
@@ -686,6 +877,7 @@ pub struct Backup {
     /// What its folder is to be called.
     name: String,
     contents: Contents,
+    care: Arc<Mutex<Care>>,
     finished: bool,
 }
 
@@ -770,6 +962,14 @@ impl Backup {
         let text = serde_json::to_vec_pretty(&self.contents).map_err(|e| e.to_string())?;
         write_new(&self.folder.join(INDEX), &text)?;
         self.finished = true;
+        let mut care = self.care.lock().unwrap_or_else(PoisonError::into_inner);
+        care.made = self
+            .folder
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(Into::into);
+        care.is_due = true;
+        drop(care);
         Ok(self.contents.taken)
     }
 }
@@ -1080,6 +1280,12 @@ mod tests {
         assert_eq!(days(), [141, 102, 1]);
         assert!(automatic(&library, 4, 160));
         assert_eq!(days(), [160, 141, 102, 1]);
+        // Another pedal has its own.
+        let mut other = library.begin("HX Stomp", Kind::Automatic).unwrap();
+        other.contents.taken = 100 * 24 * 60 * 60;
+        library.finish_if_new(other).unwrap();
+        assert!(automatic(&library, 5, 161));
+        assert_eq!(days(), [161, 160, 141, 102, 100, 1]);
         assert!(!folder.0.join(NOT_YET).exists());
     }
 
@@ -1094,6 +1300,148 @@ mod tests {
         assert!(library.list().is_empty());
         assert!(automatic(&library, 1, 100));
         assert_eq!(library.list().len(), 1);
+    }
+
+    /// Whole backups with these names, and nothing in them. Gives those that are left after tidying up.
+    fn left(folder: &Folder, library: &Library, names: &[&str]) -> Vec<String> {
+        for name in names {
+            let mut backup = library.begin("HX Stomp XL", Kind::Presets).unwrap();
+            let named = folder.0.join(name);
+            fs::rename(&backup.folder, &named).unwrap();
+            backup.folder = named;
+            backup.finish().unwrap();
+        }
+        while library.tidy() {}
+        let mut left: Vec<_> = library.list().into_iter().map(|b| b.id).collect();
+        left.sort();
+        left
+    }
+
+    #[test]
+    fn only_as_many_as_somebody_chose_are_kept() {
+        let folder = Folder::new("at-most");
+        let library = Library::new(folder.0.clone());
+        let full = "2026-01-01 10.00.00 full system";
+        let one = "2026-01-02 10.00.00 before restoring";
+        let two = "2026-01-03 10.00.00 before restoring 2";
+        let own = "The good old days";
+        let presets = "2025-01-01 10.00.00 all presets";
+        let all = [own, presets, full, one, two];
+        assert_eq!(library.most(), None);
+        assert_eq!(
+            left(&folder, &library, &all).len(),
+            5,
+            "all, unless somebody chose"
+        );
+        let copy = library.keep(0, "Lead", b"one").unwrap();
+        assert_eq!(library.going(3), [presets]);
+        assert!(library.keep_at_most(Some(1)).is_err());
+        library.keep_at_most(Some(2)).unwrap();
+        // The newest full one stays, and what has a name of its own does not count.
+        assert_eq!(left(&folder, &library, &[]), [full, two, own]);
+        assert!(copy.exists(), "it is no backup");
+        // The one just made stays also if the clock is wrong.
+        let early = "1970-01-01 00.00.10 before restoring";
+        assert_eq!(left(&folder, &library, &[early]), [early, full, own]);
+        // A newer full one takes the place of the other, and one of a wrong date does not.
+        let (newer, future) = (
+            "2026-02-01 10.00.00 automatic",
+            "2099-01-01 10.00.00 full system",
+        );
+        assert_eq!(
+            left(&folder, &library, &[newer, future]),
+            [newer, future, own]
+        );
+        assert!(!folder.0.join(GOING).exists());
+        // Nothing went away with the choice, and another start knows it.
+        assert_eq!(Library::new(folder.0.clone()).most(), Some(2));
+        library.keep_at_most(None).unwrap();
+        library.keep_at_most(None).unwrap();
+        assert_eq!(library.most(), None);
+        assert_eq!(left(&folder, &library, &[one, two]).len(), 5);
+    }
+
+    #[test]
+    fn what_is_being_restored_stays() {
+        let folder = Folder::new("source");
+        let library = Library::new(folder.0.clone());
+        let source = "2026-01-01 10.00.00 before restoring";
+        let full = "2026-01-02 10.00.00 full system";
+        left(&folder, &library, &[source, full]);
+        library.keep_at_most(Some(2)).unwrap();
+        assert!(
+            library.read(source, "HX Stomp XL", None).is_err(),
+            "it is empty"
+        );
+        let copy = "2026-01-03 10.00.00 before restoring";
+        assert_eq!(left(&folder, &library, &[copy]), [source, full, copy]);
+        // Until another one is.
+        assert!(library.read(full, "HX Stomp XL", None).is_err());
+        library.keep_at_most(Some(2)).unwrap();
+        assert_eq!(left(&folder, &library, &[]), [full, copy]);
+    }
+
+    #[test]
+    fn each_pedal_keeps_its_newest_full_backup() {
+        let dated = |name: &str, device: &str| Dated {
+            name: name.into(),
+            device: device.into(),
+            stays: false,
+        };
+        let all = vec![
+            dated("2026-01-01 10.00.00 automatic", "HX Stomp"),
+            dated("2026-01-02 10.00.00 all presets", "Helix"),
+            dated("2026-01-03 10.00.00 full system", "HX Stomp XL"),
+            dated("2026-01-04 10.00.00 impulse responses", "HX Stomp XL"),
+            dated("2026-01-05 10.00.00 before restoring", "HX Stomp XL"),
+        ];
+        assert_eq!(
+            too_many(all, 2),
+            [
+                "2026-01-04 10.00.00 impulse responses",
+                "2026-01-05 10.00.00 before restoring"
+            ]
+        );
+        // With the clock far behind, the newest one still stays, as does the newest before that.
+        let ahead = vec![
+            dated("2026-01-01 10.00.00 full system", "HX Stomp XL"),
+            dated("2026-01-02 10.00.00 full system", "HX Stomp XL"),
+            dated("2098-01-01 10.00.00 full system", "HX Stomp XL"),
+            dated("2099-01-01 10.00.00 full system", "HX Stomp XL"),
+            dated("2099-01-02 10.00.00 before restoring", "HX Stomp XL"),
+        ];
+        let going = [
+            "2026-01-01 10.00.00 full system",
+            "2098-01-01 10.00.00 full system",
+        ];
+        assert_eq!(too_many(ahead, 3), going);
+        for given in ["automatic", "full system 2", "before restoring 99"] {
+            assert!(
+                date_in(&format!("2026-01-04 10.00.00 {given}")).is_some(),
+                "{given}"
+            );
+        }
+        for own in [
+            "full system - my best",
+            "full system 2 best",
+            "my full system",
+            "automatic ",
+            "full system 2026",
+        ] {
+            assert!(
+                date_in(&format!("2026-01-04 10.00.00 {own}")).is_none(),
+                "{own}"
+            );
+        }
+        for own in [
+            "",
+            "2026-01-04",
+            "2026-01-04 10.00.00",
+            "2026-13-04 10.00.00 automatic",
+            "Größe größe größe größe",
+        ] {
+            assert!(date_in(own).is_none(), "{own}");
+        }
     }
 
     #[test]

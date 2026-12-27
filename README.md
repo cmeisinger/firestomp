@@ -324,24 +324,38 @@ the same. Saving them, or loading another preset, removes the file. It is not co
 **Earlier versions…** on the Live page lists how the preset in that slot once was, from these copies and from every
 backup, each version only once. **Hear it** plays one as a change that is not saved, so Undo takes it back. Unsaved
 changes that were playing join the list first. **Put back** saves it, and first copies what is there. The list goes by
-the slot, so after a move it can have another preset's versions. It shows the name of each. Only automatic
-backups are ever deleted from `backups/`, so clear out old ones of the other kinds yourself. What
-was copied to S3 stays there.
+the slot, so after a move it can have another preset's versions. It shows the name of each.
+
+**Keep at most** on the Backups page says how many backups there may be. As long as it says **All of them**, only automatic ones are
+ever deleted, after about a month, and nothing on S3. With a number, the oldest go, of whatever kind, whenever there are more:
+
+- The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the one made
+  last, and the one that was last restored from.
+- If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here, and
+  otherwise only the newest of all.
+- S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder that is lost
+  does not empty the bucket. The server only counts and deletes what it copied there itself, as `remote-storage.json` says. What
+  an earlier server left, such as before a card broke, stays until you delete it. Give each server a folder of its own. A bucket with versioning keeps what was deleted as an old version, until its own rules remove that.
+- The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a name of
+  your own, also if you only add a word to it.
+- Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the next new
+  backup.
 
 ### Remote storage
 
 Settings > Remote storage keeps a copy in S3 of everything the server has: the backups, with all presets, settings,
 impulse responses and favorite blocks of the pedal, the starred presets, the notes, the backing tracks, and how a
 Raspberry Pi is set up. The server makes a full backup of the pedal by itself once a day. It sends
-what is new every minute or so, by itself, and nothing waits for it. It never deletes
-anything there. The passcode is not copied. While it is on, the server also reads the pedal's
+what is new every minute or so, by itself, and nothing waits for it. It deletes nothing
+there, except old backups if **Keep at most** has a number. The passcode is not copied. While it is on, the server also reads the pedal's
 impulse responses after connecting and after each change to them. If they are not as in the newest
 copy, it makes a new one, which is in the list under Settings > Backups like any other. To set it up:
 
 1. Make a bucket, and leave its public access blocked.
 2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it
    also needs `s3:GetObject`, and `s3:ListBucket` on the bucket itself. Without those, the server cannot
-   see the lists of an earlier one either, and replaces them.
+   see the lists of an earlier one either, and replaces them. To keep only so many backups there, it needs
+   `s3:DeleteObject`. Without it, copying goes on, and the Backups page says that the old ones stay.
 3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
    ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
    the secret, and neither is copied to S3. The connection to the server is not encrypted, so type
@@ -364,7 +378,7 @@ address before starting the server. The choices, and what was copied, are in
 
 **Restore from S3**, on the same page, brings everything back to the running server, such as after
 moving it to another computer. It fetches the backups and backing tracks that are missing here, and adds the starred
-presets and notes to those here. It never replaces or deletes anything here, and changes nothing on the pedal. For
+presets and notes to those here. It replaces and deletes nothing here, and changes nothing on the pedal. For
 that, open one of the backups under Settings > Backups. A file counts only once it has arrived whole, and names that
 would lead elsewhere are skipped.
 
@@ -505,7 +519,7 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/responses.rs` | Turns a sound file into what the pedal keeps as an impulse response |
 | `src/settings.rs` | The pedal's own settings that the app shows, with their numbers and choices |
 | `src/remote/` | Copies backups, impulse responses and favorites to S3, brings or tries bringing them back, keeps the key |
-| `src/s3.rs` | Puts files in S3, lists and fetches them, with the program `curl` |
+| `src/s3.rs` | Puts files in S3, lists, fetches and removes them, with the program `curl` |
 | `src/favorites.rs` | Starred presets, kept in `favorites.json` |
 | `src/notes.rs` | Notes about presets, kept in `notes.json` |
 | `src/log.rs` | What the server prints, and how much of it |

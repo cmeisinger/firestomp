@@ -568,6 +568,56 @@ async fn backups_can_be_looked_through() {
 }
 
 #[tokio::test]
+async fn how_many_backups_to_keep_is_chosen_from_the_app_only() {
+    let folder = std::env::temp_dir().join(format!("firewalker-most-{}", std::process::id()));
+    let library = firewalker::backup::Library::new(folder.clone());
+    for _ in 0..3 {
+        let kind = firewalker::backup::Kind::Replaced;
+        library
+            .begin("HX Stomp XL", kind)
+            .unwrap()
+            .finish()
+            .unwrap();
+    }
+    let address = serve_with(SimulatedPedal::new(), None, Some(library.clone()), None).await;
+    let json = "X-Firewalker: 1\r\nContent-Type: application/json\r\n";
+    let most = async || String::from_utf8(fetch(address, "/most-backups").await.1).unwrap();
+    assert_eq!(most().await, r#"{"most":null}"#);
+    let count: Value = serde_json::from_slice(&fetch(address, "/most-backups/2").await.1).unwrap();
+    assert_eq!(count["going"], 1);
+    let oldest = &library.going(2)[0];
+    let until = oldest[..19].replace(' ', "T").replace('.', ":");
+    assert_eq!(count["until"], until);
+    let foreign = "Origin: http://evil.example\r\nContent-Type: application/json\r\n";
+    let answers = [
+        (foreign, r#"{"most":2}"#, "403"),
+        (json, r#"{"most":0}"#, "422"),
+        (json, r#"{"most":"all"}"#, "422"),
+        (json, r#"{"most":2}"#, "204"),
+    ];
+    for (headers, body, right) in answers {
+        let answer = asked_with(address, "POST /most-backups", headers, body.as_bytes()).await;
+        assert_eq!(answer.split(' ').nth(1), Some(right), "{headers} {body}");
+    }
+    assert_eq!(most().await, r#"{"most":2}"#);
+    assert_eq!(library.most(), Some(2));
+    assert_eq!(
+        library.list().len(),
+        3,
+        "it is the pedal's thread that removes them"
+    );
+    std::fs::remove_dir_all(&folder).unwrap();
+    // A pretend pedal has no backups.
+    let address = server().await;
+    assert_eq!(
+        fetch(address, "/most-backups/2").await.1,
+        br#"{"going":0,"until":null}"#
+    );
+    let answer = asked_with(address, "POST /most-backups", json, br#"{"most":2}"#).await;
+    assert_eq!(answer.split(' ').nth(1), Some("404"));
+}
+
+#[tokio::test]
 async fn a_quiet_phone_still_hears_from_the_server() {
     let (mut phone, _) = Phone::join(server().await).await;
     phone.next("tick").await;

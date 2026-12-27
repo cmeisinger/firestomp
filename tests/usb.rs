@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use fake::{PRESETS, Rig, fixture};
 use firewalker::assignments::{Assignment, Controller, End, Footswitch, Travel};
+use firewalker::backup::Kind;
 use firewalker::device::{Block, Device, Fork, Move, Part, Paths, State};
 use firewalker::edits::differs;
 use firewalker::engine::{Command, Engine};
@@ -2046,6 +2047,38 @@ fn look_everywhere(rig: &mut Rig) {
     for _ in 0..PRESETS + 10 {
         rig.pedal.poll().unwrap();
     }
+}
+
+#[test]
+fn old_backups_go_but_never_the_one_being_restored() {
+    let mut rig = Rig::new("at-most");
+    rig.settle();
+    let copy = |rig: &Rig, kind| {
+        let mut backup = library(rig).begin("HX Stomp XL", kind).unwrap();
+        backup.add(5, "New Preset", None).unwrap();
+        backup.finish().unwrap();
+    };
+    copy(&rig, Kind::Replaced);
+    copy(&rig, Kind::Full);
+    copy(&rig, Kind::Replaced);
+    rig.settle();
+    assert_eq!(library(&rig).list().len(), 3, "all, unless somebody chose");
+    let before = rig.pedal.state().backups.unwrap().version;
+    library(&rig).keep_at_most(Some(2)).unwrap();
+    rig.restart();
+    rig.settle();
+    let left: Vec<_> = library(&rig).list().iter().map(|b| b.replaced).collect();
+    assert_eq!(
+        left.iter().filter(|replaced| !**replaced).count(),
+        1,
+        "the full one stays"
+    );
+    assert_eq!(left.len(), 2);
+    assert_ne!(
+        rig.pedal.state().backups.unwrap().version,
+        before,
+        "phones list them again"
+    );
 }
 
 #[test]

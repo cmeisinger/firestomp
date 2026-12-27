@@ -1,4 +1,4 @@
-//! Puts files in S3 and fetches them, Amazon's or any storage that works the same way. curl does
+//! Puts files in S3, fetches them and removes them, Amazon's or any storage that works the same way. curl does
 //! the sending and the signing. Windows and Raspberry Pi OS come with it.
 
 use std::collections::HashMap;
@@ -135,6 +135,24 @@ impl Bucket {
             String::from_utf8_lossy(&read).into_owned()
         };
         arrived(files.len(), said, "read files in", answer)
+    }
+
+    /// Remove files by their names there. Says the same. One that is not there counts as removed.
+    pub fn remove(&self, names: &[String]) -> (usize, Option<String>) {
+        // curl makes "a/../b" into "b", which is another file, and no name at all is the bucket itself.
+        let is_exact = |name: &String| !name.split('/').any(|part| ["", ".", ".."].contains(&part));
+        if !names.iter().all(is_exact) {
+            return (
+                0,
+                Some("A file in that bucket has a name that cannot be deleted safely.".into()),
+            );
+        }
+        let step = |name: &String| self.step(&encoded(name, "/"), &[("request", "DELETE".into())]);
+        let said = Self::run(&together(names.iter().map(step))).map(|said| {
+            let fine = |(status, answer)| (if status == 204 { 200 } else { status }, answer);
+            said.into_iter().map(fine).collect()
+        });
+        arrived(names.len(), said, "delete files in", |_| String::new())
     }
 
     /// Everything there of which the name starts like this.
@@ -399,6 +417,23 @@ mod tests {
         }
         // Whatever this computer has, looking does not fail.
         let _ = Access::of_this_computer();
+    }
+
+    #[test]
+    fn nothing_but_the_named_file_can_be_removed() {
+        let access = Access {
+            keys: Some(keys()),
+            // Nobody answers there, so it would say something else if it asked.
+            endpoint: Some("http://127.0.0.1:1".into()),
+        };
+        let bucket = Bucket::new("mine", "eu-west-1", &access).unwrap();
+        for bad in ["", "a/../b", "a/./b", "a//b", "/a", "a/", ".."] {
+            let (gone, problem) = bucket.remove(&["fine".into(), bad.into()]);
+            assert_eq!(gone, 0);
+            assert!(problem.unwrap().contains("safely"), "{bad}");
+        }
+        let (_, problem) = bucket.remove(&["a/..b/c d".into()]);
+        assert!(!problem.unwrap().contains("safely"));
     }
 
     #[test]
