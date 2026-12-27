@@ -11,6 +11,17 @@ fail() {
 }
 page() { curl --silent --fail --max-time 5 "http://127.0.0.1$1"; }
 main_process() { systemctl show --property MainPID --value firewalker; }
+# Until the page has these words in it. Between the page for Line 6's files and the app, it takes a moment.
+shows() {
+    tries=0
+    until page / | grep -q "$1"; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 20 ] || return 1
+        sleep 1
+    done
+}
+asks="One thing is missing"
+app="<title>Firewalker</title>"
 runs_as() { stat --format %U "/proc/$(main_process)"; }
 
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
@@ -34,19 +45,64 @@ sudo useradd --create-home firewalker
 if sh "$work/firewalker/install.sh" 2>/dev/null; then fail "it installs without sudo"; fi
 if sudo sh "$work/firewalker/install.sh" "http://a" 2>/dev/null; then fail "it takes an address for a name"; fi
 
-# Without Line 6's files it says what to do, and does not start again and again.
+# Without Line 6's files it runs, and asks for them in the browser.
 sudo sh "$work/firewalker/install.sh" pedal.example.com >"$work/said" || fail "it does not install without line6-data"
-grep -q "scp -r line6-data" "$work/said" || fail "it does not say how to add line6-data"
-sudo systemctl start firewalker || true
-sleep 7
-[ "$(systemctl show --property ActiveState --value firewalker)" = inactive ] || fail "it runs without line6-data"
+grep -q "the PC or Mac that has HX Edit" "$work/said" || fail "it does not say how to add line6-data"
+shows "$asks" || fail "it does not ask for Line 6's files"
 [ "$(systemctl show --property NRestarts --value firewalker)" = 0 ] || fail "it starts again and again"
+[ "$(runs_as)" = firewalker-app ] || fail "the page for the files does not run as its own user"
+curl --silent --fail --output /dev/null --header "Host: pedal.example.com" http://127.0.0.1/ \
+    || fail "the page for the files does not answer to its public name"
+
+# Somebody only looks around, until the next start.
+curl --silent --fail --request POST http://127.0.0.1/line6/pretend || fail "it refuses the pretend pedal"
+shows "$app" || fail "no pretend pedal from the page"
+sudo systemctl restart firewalker
+shows "$asks" || fail "it does not ask again after the pretend pedal"
+
+# A browser copies the files. These are made up, in the same form. With `half` it goes away before the last one.
+as_browser() {
+    python3 - "$work/firewalker/sample-data" "$@" <<'PYTHON'
+import json, pathlib, sys, urllib.request
+
+top = pathlib.Path(sys.argv[1])
+paths = [path for path in top.rglob("*") if path.is_file() and path.name not in ("PRACTICE-SET", "README.md")]
+
+def post(where, body=b""):
+    return urllib.request.urlopen(urllib.request.Request("http://127.0.0.1/line6" + where, body), timeout=20).read()
+
+files = [{"name": path.relative_to(top).as_posix(), "size": path.stat().st_size} for path in paths]
+number = json.loads(post("", json.dumps({"agreed": True, "files": files}).encode()))["id"]
+for at, path in enumerate(paths[:-1] if "half" in sys.argv else paths):
+    post(f"/{number}/{at}", path.read_bytes())
+if "half" not in sys.argv:
+    post(f"/{number}/done")
+PYTHON
+}
+as_browser half || fail "it does not take Line 6's files"
+sudo test -d /opt/firewalker/line6-data.partial || fail "nothing arrived, so half a copy proves nothing"
+sudo systemctl restart firewalker
+shows "$asks" || fail "half a copy looks whole"
+sudo test ! -e /opt/firewalker/line6-data.partial || fail "half a copy stays"
+as_browser || fail "it does not take all of Line 6's files"
+shows "$app" || fail "the app does not begin when the files are there"
+page /models | grep -q "Klon Centaur" || fail "no real names from the files that a browser sent"
+[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --request POST http://127.0.0.1/line6)" = 404 ] \
+    || fail "it takes files although it has some"
+sudo sh "$work/firewalker/install.sh" >/dev/null || fail "no update after files from a browser"
+shows "$app" || fail "an update loses the files that a browser sent"
+[ "$(sudo stat --format %U /opt/firewalker/line6-data/Helix.sym)" = root ] || fail "an update leaves them to the app"
+# As the manual says it, for after an update of HX Edit.
+sudo rm -r /opt/firewalker/line6-data
+sudo systemctl restart firewalker
+shows "$asks" || fail "it does not ask for new files"
+
 sudo sed -i 's/^OPTIONS="/&--simulate /' /etc/firewalker.conf
 sudo sh "$work/firewalker/install.sh"
 page /build >/dev/null || fail "no pretend pedal without line6-data"
 sudo sed -i 's/--simulate //' /etc/firewalker.conf
 
-# Then with them. These are made up, in the same form.
+# Or copied beside install.sh, with scp.
 cp -r "$work/firewalker/sample-data" "$work/firewalker/line6-data"
 rm "$work/firewalker/line6-data/PRACTICE-SET"
 sudo sh "$work/firewalker/install.sh"
@@ -55,7 +111,7 @@ rm -r "$work/firewalker/line6-data"
 sudo touch /opt/firewalker/line6-data/mine
 
 command -v arecord >/dev/null || fail "without what the tuner needs"
-page / | grep -q "<title>Firewalker</title>" || fail "no app on port 80"
+shows "$app" || fail "no app on port 80"
 page /models | grep -q "Klon Centaur" || fail "no real names"
 curl --silent --fail --output /dev/null --header "Host: firewalker.local" http://127.0.0.1/ \
     || fail "it does not answer to its .local name"

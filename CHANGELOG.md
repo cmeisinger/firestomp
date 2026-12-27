@@ -5,6 +5,11 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 ## Unreleased
 
 - A manual for everybody who uses the app: docs/manual.md
+- Raspberry Pi OS (64-bit) is the official way to run the app. Installing it takes no more than the package of a
+  release: no Rust, no Python and no Git
+- Line 6's files are copied in the browser of the PC or Mac that has HX Edit. Without them the server shows a page that
+  asks for them, where it did not run before. The same page has a pretend pedal to look around with
+- How to build it, also for a PC or a Mac, is in docs/building.md
 
 ## 1.0.0 – 2026-12-27
 
