@@ -4528,9 +4528,13 @@ function goTo(index) {
   else load(index, true);
 }
 
-/** What the real gear is like. */
-function storyOf({ about }) {
-  return [element("p", { className: "note", textContent: about })];
+/** What the real gear is like, and if somebody noted it down, who plays it and where to hear it. */
+function storyOf({ about, users = [], videos = [] }) {
+  const watch = (id) => element("p", {},
+    outside(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, "Watch a video on YouTube"));
+  return [element("p", { className: "note", textContent: about }),
+    ...users.length ? [element("p", {}, element("b", { textContent: "Notable users: " }), users.join(", "))] : [],
+    ...videos.map(watch)];
 }
 
 /** One of the things to set on it. */

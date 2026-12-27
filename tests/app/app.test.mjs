@@ -3055,6 +3055,29 @@ test("all gear is listed, in order, and can be found", async () => {
   assert.equal(await page.text("#gear-list"), "Nothing matches.");
 });
 
+test("gear shows who plays it and a video, if its notes have them", async () => {
+  await enter("#gear");
+  await page.run(() => {
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      const answer = await ask(path, options);
+      if (!path.startsWith("/models/")) return answer;
+      const details = await answer.json();
+      const about = { about: "Loud.", users: ["Somebody", "Somebody else"], videos: ["abcdefghijk"] };
+      return Response.json({ ...details, about });
+    };
+  });
+  await page.type("#gear-search", "whowatt");
+  await page.tap(".gear > button");
+  await page.until("the link", () => document.querySelector(".story a"));
+  assert.match(await page.text(".story"), /^Loud\..*Notable users: Somebody, Somebody else/s);
+  const link = await page.run(() => {
+    const { href, rel, target } = document.querySelector(".story a");
+    return { href, rel, target };
+  });
+  assert.deepEqual(link, { href: "https://www.youtube.com/watch?v=abcdefghijk", rel: "noreferrer", target: "_blank" });
+});
+
 test("gear shows its options, each described", async () => {
   await enter("#gear");
   await page.type("#gear-search", "whowatt");
@@ -3073,6 +3096,7 @@ test("gear shows its options, each described", async () => {
   assert.equal(options[0].range, "0.0 to 10.0");
   assert.ok(options.every((o) => o.starts && o.note));
   assert.match(await page.text(".story"), /chiming/);
+  assert.doesNotMatch(await page.text(".story"), /Notable users|video/);
   await page.tap("#close-details");
   assert.equal(await page.shown("#details"), false);
 });

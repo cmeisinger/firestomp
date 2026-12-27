@@ -331,6 +331,18 @@ fn what_is_written_about_gear_can_be_shown() {
 }
 
 #[test]
+fn notes_may_say_who_plays_it_and_where_to_hear_it() {
+    let read = |text| serde_json::from_str::<firewalker::models::About>(text).unwrap();
+    let both = r#"{"about":"Loud.","users":["Somebody"],"videos":["abcdefghijk"]}"#;
+    let about = read(both);
+    assert_eq!((about.users.len(), about.videos.len()), (1, 1));
+    assert_eq!(serde_json::to_string(&about).unwrap(), both);
+    // Without them, nothing is said.
+    let plain = r#"{"about":"Loud."}"#;
+    assert_eq!(serde_json::to_string(&read(plain)).unwrap(), plain);
+}
+
+#[test]
 fn microphones_are_listed_with_their_real_names() {
     let models = models();
     let all = models.list().iter().filter(|m| m.category == "Microphone");
