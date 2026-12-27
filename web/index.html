@@ -272,6 +272,11 @@
         <span>Firmware <span class="what">Which version the pedal has, and whether there is a newer one.</span></span>
         <span aria-hidden="true">›</span>
       </a>
+      <a id="open-updates" class="option-row" href="#updates">
+        <span>Updates
+          <span id="update-summary" class="what">Newer versions of this app, and a check of its files.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
       <button id="open-credits" class="quiet" aria-haspopup="dialog" hidden>Photo credits</button>
       <p class="build">Not made, endorsed or supported by Line 6 or Yamaha Guitar Group.</p>
     </section>
@@ -406,6 +411,31 @@
           <li>Follow its steps, and leave the pedal alone until it has started again.</li>
           <li>Close HX Edit, and tap Reconnect on the start page here.</li>
         </ol>
+      </div>
+    </section>
+
+    <section id="updates" class="page backups" aria-labelledby="updates-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <div class="backup-now">
+        <h1 id="updates-title">Updates</h1>
+        <p id="version-now"></p>
+        <button id="look-for-update">Check for updates</button>
+        <p id="update-status" role="status"></p>
+      </div>
+      <div id="update-offer" hidden>
+        <h2 id="offer-title"></h2>
+        <p id="offer-notes"></p>
+        <button id="install-update" class="go">Install</button>
+        <p><a id="offer-page" target="_blank" rel="noopener">Read about it on GitHub</a></p>
+      </div>
+      <div id="installation">
+        <h2>Check the installed files</h2>
+        <p>Compares every file of the app with the checksum it came with. This finds damage and updates that were cut
+          off. It cannot rule out that somebody took over the Pi, as this page could then be wrong too.</p>
+        <button id="check-installation" class="option-row">Check the files</button>
+        <p id="check-status" role="status"></p>
+        <ul id="check-list"></ul>
+        <button id="repair" class="option-row" hidden></button>
       </div>
     </section>
 
@@ -702,6 +732,15 @@
       <button id="save-first" class="go">Save, then load</button>
       <button id="lose" class="danger">Load without saving</button>
       <button id="keep">Stay here</button>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-update" class="ask" aria-labelledby="confirm-update-title">
+    <h2 id="confirm-update-title"></h2>
+    <p id="confirm-update-text"></p>
+    <div class="stack">
+      <button id="no-update">Not now</button>
+      <button id="yes-update" class="go">Install</button>
     </div>
   </dialog>
 

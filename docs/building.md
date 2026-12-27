@@ -30,7 +30,7 @@ that you give to it go to `line6-data/` in this folder.
 
 ## With a real pedal, on a PC or a Mac
 
-A Raspberry Pi is the official way to run it. Tracks, the tuner and Wi-Fi only work there. The rest also works on a PC or a Mac.
+Raspberry Pi OS (64-bit) is the system this app is made for. Tracks, the tuner and Wi-Fi only work there. The rest also works on a PC or a Mac.
 
 1. Plug the pedal in, and close HX Edit: only one program can use the pedal. Make a backup there before.
 2. Start it. To begin with, look only:
@@ -71,7 +71,7 @@ On Linux, or on Windows with WSL:
         cargo build --release --locked --target aarch64-unknown-linux-musl
     sh pi/pack.sh target/aarch64-unknown-linux-musl/release/firewalker
 
-That makes `firewalker-pi.tar.gz`, the same package as in a release. With musl it needs nothing from the system, so it runs on any
+That makes `firewalker-pi-64bit.tar.gz`, the same package as in a release. With musl it needs nothing from the system, so it runs on any
 version of the 64-bit Raspberry Pi OS. `pi/pack.sh` leaves Line 6's files out, even if you have them.
 
 ## How GitHub does it

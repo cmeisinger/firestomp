@@ -403,6 +403,120 @@ fn missing_or_broken_files_are_named() {
 }
 
 #[test]
+fn somebodys_own_names_notes_and_photos_come_first() {
+    let real = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let folder = std::env::temp_dir().join(format!("firewalker-my-gear-{}", std::process::id()));
+    copy_all(&real.join("sample-data"), &folder.join("sample-data"));
+    copy_all(&real.join("photos"), &folder.join("photos"));
+    for name in ["real-names.json", "option-notes.json", "gear-notes.json"] {
+        std::fs::copy(real.join(name), folder.join(name)).unwrap();
+    }
+    let load = || Models::load(&folder.join("sample-data")).unwrap();
+    let theirs = load();
+    let with_photo = |m: &Models| {
+        m.list()
+            .iter()
+            .filter(|l| l.picture != l.drawing)
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let [one, other] = &with_photo(&theirs)[..2] else {
+        panic!("there are two")
+    };
+    let gear = one.based_on.clone().unwrap();
+
+    let mine = folder.join("my-gear");
+    std::fs::create_dir_all(mine.join("photos")).unwrap();
+    std::fs::write(mine.join("photos/mine.jpg"), "mine").unwrap();
+    std::fs::write(folder.join("secret.jpg"), "secret").unwrap();
+    let photo = |file: &str, gear: &str| {
+        let mut photo =
+            serde_json::json!({ "title": "", "author": "Me", "license": "", "source": "" });
+        photo["file"] = file.into();
+        photo["gear"] = serde_json::json!([gear]);
+        photo
+    };
+    let photos = [
+        photo("mine.jpg", &gear),
+        photo("gone.jpg", &gear),
+        photo("../../secret.jpg", "My own"),
+    ];
+    std::fs::write(
+        mine.join("photos/photos.json"),
+        serde_json::to_vec(&photos).unwrap(),
+    )
+    .unwrap();
+    let names = serde_json::json!([{ "real": "My own", "ids": [other.id] }]);
+    std::fs::write(mine.join("real-names.json"), names.to_string()).unwrap();
+    let notes = serde_json::json!([{ "ids": [one.id], "users": ["Me"] }]);
+    std::fs::write(mine.join("gear-notes.json"), notes.to_string()).unwrap();
+    std::fs::write(mine.join("stripes.svg"), "<svg/>").unwrap();
+
+    let models = load();
+    assert_eq!(models.picture(&one.id), Some("mine.jpg"));
+    assert_eq!(
+        std::fs::read(models.picture_path("mine.jpg").unwrap()).unwrap(),
+        b"mine"
+    );
+    for name in ["gone.jpg", "../../secret.jpg", "secret.jpg"] {
+        assert_eq!(models.picture_path(name), None, "{name}");
+    }
+    assert!(
+        models
+            .photos()
+            .iter()
+            .filter(|p| p.gear.contains(&gear))
+            .count()
+            == 1,
+        "only mine is credited"
+    );
+    assert_eq!(models.based_on(&other.id), Some("My own"));
+    let (before, after) = (
+        theirs.details(&one.id).unwrap(),
+        models.details(&one.id).unwrap(),
+    );
+    let (before, after) = (before.about.unwrap(), after.about.unwrap());
+    assert_eq!(
+        (after.about, after.videos),
+        (before.about, before.videos),
+        "what I left out stays"
+    );
+    assert_eq!(after.users, ["Me"]);
+    assert_eq!(models.art("stripes.svg").unwrap(), b"<svg/>");
+    assert_eq!(
+        (
+            models.art("stripes-white.svg"),
+            models.art("gear-notes.json")
+        ),
+        (None, None)
+    );
+
+    // A mistake there keeps nobody from playing.
+    for file in ["photos/photos.json", "real-names.json", "gear-notes.json"] {
+        std::fs::write(mine.join(file), "[{").unwrap();
+    }
+    std::fs::write(mine.join("stripes.svg"), vec![b' '; 300_000]).unwrap();
+    let models = load();
+    assert_eq!(models.picture(&one.id), theirs.picture(&one.id));
+    assert_eq!(models.based_on(&other.id), theirs.based_on(&other.id));
+    assert_eq!(models.art("stripes.svg"), None);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+fn copy_all(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let to = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_all(&path, &to);
+        } else {
+            std::fs::copy(path, to).unwrap();
+        }
+    }
+}
+
+#[test]
 fn every_photo_is_credited() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("photos");
     let list = std::fs::read(folder.join("photos.json")).unwrap();

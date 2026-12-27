@@ -30,6 +30,7 @@ use crate::firmware::Newest;
 use crate::models::Models;
 use crate::passcode::{Guess, Passcode};
 use crate::ready::{self, Ready};
+use crate::releases::Releases;
 use crate::remote::{self, Remote};
 use crate::settings::SHOWN;
 use crate::sim::Placeholder;
@@ -94,6 +95,15 @@ pub fn router(
     let to_open = library.clone();
     let models_to_read = models.clone();
     let to_show = models.clone();
+    let to_dress = models.clone();
+    // Somebody can have stripes of their own.
+    let stripes = |theirs: &'static [u8], name: &str| {
+        let mine = to_dress.as_ref().and_then(|models| models.art(name));
+        always(Ready::packed(
+            "image/svg+xml",
+            mine.map_or(theirs.into(), Bytes::from),
+        ))
+    };
     let files = Files::default();
     let private = Router::new()
         .route("/photos", always(Ready::json(&photos)))
@@ -146,6 +156,7 @@ pub fn router(
         .merge(exchange::router(engine, models_to_read, files))
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
+        .merge(crate::releases::router())
         .merge(tracks::router())
         .layer(middleware::from_fn_with_state(
             passcode.clone(),
@@ -168,14 +179,23 @@ pub fn router(
         )
         .route("/logo.svg", asset!("image/svg+xml", "logo.svg"))
         .route("/microphone.svg", asset!("image/svg+xml", "microphone.svg"))
-        .route("/stripes.svg", asset!("image/svg+xml", "stripes.svg"))
+        .route(
+            "/stripes.svg",
+            stripes(include_bytes!("../web/stripes.svg"), "stripes.svg"),
+        )
         .route(
             "/stripes-yellow.svg",
-            asset!("image/svg+xml", "stripes-yellow.svg"),
+            stripes(
+                include_bytes!("../web/stripes-yellow.svg"),
+                "stripes-yellow.svg",
+            ),
         )
         .route(
             "/stripes-white.svg",
-            asset!("image/svg+xml", "stripes-white.svg"),
+            stripes(
+                include_bytes!("../web/stripes-white.svg"),
+                "stripes-white.svg",
+            ),
         )
         .route("/icon-180.png", asset!("image/png", "icon-180.png"))
         .route("/icon-512.png", asset!("image/png", "icon-512.png"))
@@ -255,6 +275,11 @@ pub fn with_tracks(app: Router, tracks: Tracks) -> Router {
 /// The same, for a computer whose Wi-Fi can be changed.
 pub fn with_wifi(app: Router, wifi: Wifi) -> Router {
     app.layer(Extension(wifi))
+}
+
+/// The same, for looking for newer versions of the app and checking this one.
+pub fn with_releases(app: Router, releases: Releases) -> Router {
+    app.layer(Extension(releases))
 }
 
 /// The newest firmware, or why it is not known.

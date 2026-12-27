@@ -1795,7 +1795,7 @@ progress::-webkit-progress-value {
   display: none;
 }
 
-:is(#firmware-steps, #wifi-note) h2 {
+:is(#firmware-steps, #wifi-note, #update-offer, #installation) h2 {
   margin: 0;
   font-size: 20px;
 }
@@ -1807,7 +1807,35 @@ progress::-webkit-progress-value {
   padding-left: 24px;
 }
 
-#firmware-steps a {
+:is(#update-offer, #installation) {
+  display: grid;
+  gap: 12px;
+}
+
+:is(#update-offer, #installation) :is(p, .option-row) {
+  margin: 0;
+}
+
+#installation {
+  margin-top: 24px;
+}
+
+#offer-notes {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+#check-list {
+  margin: 0 0 14px;
+  padding-left: 24px;
+  overflow-wrap: anywhere;
+}
+
+:is(#update-status, #check-status, #check-list):empty {
+  display: none;
+}
+
+:is(#firmware-steps, #update-offer) a {
   color: var(--signal);
 }
 

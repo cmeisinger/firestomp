@@ -1,0 +1,330 @@
+//! Newer versions of the app itself, and whether what is installed is as it should be.
+//!
+//! The app may not change its own program. On a Raspberry Pi it only leaves a wish in a file. `pi/update.py`, which
+//! runs beside it as root, decides for itself what may be installed and writes down what came of it.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use axum::extract::Extension;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::{Json, Router, routing::get};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tokio::sync::Mutex;
+
+use crate::engine::Engine;
+use crate::web::is_own_page;
+
+const NEWEST: &str = "https://api.github.com/repos/cmeisinger/firestomp/releases/latest";
+/// What `pi/install.sh` puts there. Without it, this is no Pi or an older installation.
+const HELPER: &str = "/usr/local/lib/firewalker/update.py";
+/// Where `pi/update.py` writes what came of a wish, and where it looks for one.
+const TOLD: &str = "/run/firewalker-update";
+const WISH: &str = "/run/firewalker/update";
+
+/// How long an answer is good for. GitHub answers only so often in an hour.
+const FRESH: Duration = Duration::from_hours(1);
+/// The same for a failure, so that trying again soon makes sense.
+const FAILED: Duration = Duration::from_secs(10);
+/// More of what is new than anybody reads on a phone.
+const LONGEST_NOTES: usize = 6000;
+/// The helper gives up by then, in seconds.
+const TOO_LONG: u64 = 55 * 60;
+/// So long after a check nobody needs another one, and a wish is taken much sooner.
+const PAUSE: u64 = 10;
+
+/// A version that was published.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Release {
+    /// Such as `1.2.0`.
+    version: String,
+    /// What is new, as its page has it.
+    notes: String,
+    page: String,
+    is_newer: bool,
+}
+
+/// What phones ask for.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "to", rename_all = "snake_case")]
+enum Wish {
+    /// Look now whether there is a newer version.
+    Look,
+    Install {
+        version: String,
+    },
+    /// Compare the installed files with their checksums.
+    Check,
+}
+
+/// Gets GitHub's answer about the newest release, or says what is wrong.
+type Fetch = Arc<dyn Fn() -> Result<String, String> + Send + Sync>;
+/// What came of looking, for as long as that is worth knowing.
+type Known = Option<(Instant, Result<Release, String>)>;
+
+/// Where things are on this computer.
+#[derive(Clone)]
+pub struct Places {
+    pub helper: PathBuf,
+    pub told: PathBuf,
+    pub wish: PathBuf,
+}
+
+#[derive(Clone)]
+pub struct Releases {
+    fetch: Fetch,
+    known: Arc<Mutex<Known>>,
+    places: Places,
+    engine: Engine,
+    /// Whether opening the settings is enough to look for a newer version.
+    looks_by_itself: bool,
+    may_install: bool,
+}
+
+impl Releases {
+    /// As GitHub has them, for the installation on this computer.
+    pub fn online(engine: Engine, looks_by_itself: bool, may_install: bool) -> Self {
+        let places = Places {
+            helper: HELPER.into(),
+            told: TOLD.into(),
+            wish: WISH.into(),
+        };
+        Self {
+            looks_by_itself,
+            may_install,
+            ..Self::from(engine, places, download)
+        }
+    }
+
+    /// The same, with all of that somewhere else. Tests have their own.
+    pub fn from(
+        engine: Engine,
+        places: Places,
+        fetch: impl Fn() -> Result<String, String> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            fetch: Arc::new(fetch),
+            known: Arc::default(),
+            places,
+            engine,
+            looks_by_itself: true,
+            may_install: true,
+        }
+    }
+
+    /// The newest release. However many phones ask, GitHub is asked once. `is_asked` if somebody waits for it.
+    async fn look(&self, is_asked: bool) -> Result<Release, String> {
+        let mut known = self.known.lock().await;
+        if let Some((when, answer)) = &*known {
+            let good_for = if answer.is_err() && is_asked {
+                FAILED
+            } else {
+                FRESH
+            };
+            if when.elapsed() < good_for {
+                return answer.clone();
+            }
+        }
+        let fetch = self.fetch.clone();
+        let answer = tokio::task::spawn_blocking(move || fetch()).await;
+        let answer = answer.unwrap_or_else(|_| Err("Looking for a newer version failed.".into()));
+        let answer = answer.and_then(|text| {
+            read(&text, env!("CARGO_PKG_VERSION"))
+                .ok_or_else(|| "GitHub's answer makes no sense to this version.".into())
+        });
+        *known = Some((Instant::now(), answer.clone()));
+        answer
+    }
+
+    /// What is known without waiting for GitHub.
+    fn status(&self) -> Value {
+        // Somebody else may be looking right now.
+        let newest = self.known.try_lock().ok();
+        let newest = newest.and_then(|known| known.as_ref()?.1.clone().ok());
+        let mut work = self.told("status");
+        let began = work["at"].as_u64().unwrap_or_default();
+        if work["state"] == "working" && now().saturating_sub(began) > TOO_LONG {
+            work["state"] = "failed".into();
+            work["words"] = "The update was cut off. Try again.".into();
+        }
+        serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "build": env!("FIREWALKER_BUILD"),
+            "newest": newest,
+            "can_check": self.places.helper.exists(),
+            "can_install": self.may_install && self.places.helper.exists(),
+            "work": work,
+            "check": self.told("check"),
+        })
+    }
+
+    /// What the helper wrote there, or `null`.
+    fn told(&self, name: &str) -> Value {
+        let text = std::fs::read_to_string(self.places.told.join(name)).unwrap_or_default();
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    /// Do what a phone wants, or have it done. Installing takes a minute or two, and phones are cut off by it.
+    async fn ask(&self, wish: Wish) -> Result<(), String> {
+        let words = match wish {
+            Wish::Look => return self.look(true).await.map(|_| ()),
+            _ if !self.places.helper.exists() => {
+                return Err(
+                    "This only works on a Raspberry Pi with the ready-made package.".into(),
+                );
+            }
+            Wish::Check => "check".to_owned(),
+            Wish::Install { .. } if !self.may_install => {
+                return Err("This server only lets you look.".into());
+            }
+            Wish::Install { version } => {
+                if self.look(true).await?.version != version {
+                    return Err("There is a newer version by now. Look again.".into());
+                }
+                let state: Value =
+                    serde_json::from_str(&self.engine.state.borrow()).unwrap_or_default();
+                let backups = &state["state"]["backups"];
+                if !backups["running"].is_null() || !backups["restoring"].is_null() {
+                    return Err("Presets are being copied. Wait until that is done.".into());
+                }
+                format!("update {version}")
+            }
+        };
+        if self.status()["work"]["state"] == "working" {
+            return Err("An update is being installed.".into());
+        }
+        let checked = self.told("check")["at"].as_u64().unwrap_or_default();
+        if words == "check" && now().saturating_sub(checked) < PAUSE {
+            return Err("The files were checked just now.".into());
+        }
+        // One must not take the place of another. If nobody took it for long, it is worth another try.
+        let waiting = std::fs::symlink_metadata(&self.places.wish).and_then(|wish| wish.modified());
+        let age = waiting.ok().and_then(|since| since.elapsed().ok());
+        if age.is_some_and(|age| age.as_secs() < PAUSE) {
+            return Err("The Pi is still busy with the last thing. Try again.".into());
+        }
+        leave(&self.places.wish, &words)
+            .map_err(|error| format!("The Pi could not be asked for that: {error}"))
+    }
+}
+
+/// Seconds since 1970, as the helper writes them.
+fn now() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.unwrap_or_default().as_secs()
+}
+
+/// All of it is there at once, as the helper looks as soon as there is something.
+fn leave(path: &Path, words: &str) -> std::io::Result<()> {
+    let new = path.with_extension("new");
+    std::fs::write(&new, format!("{words}\n"))?;
+    std::fs::rename(new, path)
+}
+
+/// A version to compare, such as `[1, 10, 0]`.
+fn numbers(version: &str) -> Option<[u32; 3]> {
+    let parts: Result<Vec<u32>, _> = version.split('.').map(str::parse).collect();
+    parts.ok()?.try_into().ok()
+}
+
+/// What GitHub says about its newest release, compared with the version that this is.
+fn read(answer: &str, ours: &str) -> Option<Release> {
+    let answer: Value = serde_json::from_str(answer).ok()?;
+    let tag = answer["tag_name"].as_str()?;
+    let version = tag.strip_prefix('v')?;
+    let is_newer = numbers(version)? > numbers(ours)?;
+    let notes = answer["body"].as_str().unwrap_or_default();
+    Some(Release {
+        version: version.into(),
+        notes: notes.chars().take(LONGEST_NOTES).collect(),
+        page: format!("https://github.com/cmeisinger/firestomp/releases/tag/{tag}"),
+        is_newer,
+    })
+}
+
+/// Ask GitHub with curl, which Windows and Raspberry Pi OS come with.
+fn download() -> Result<String, String> {
+    let output = Command::new("curl")
+        .args(["-q", "--silent", "--fail", "--proto", "=https"])
+        .args(["--max-time", "20", "--max-filesize", "4000000", NEWEST])
+        .output()
+        .map_err(|_| "The server needs the program curl to look for a newer version.")?;
+    if !output.status.success() {
+        return Err("GitHub could not be reached. Is the server online?".into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// What phones ask and tell.
+pub fn router<S: Clone + Send + Sync + 'static>() -> Router<S> {
+    Router::new().route("/update", get(status).post(change))
+}
+
+async fn status(releases: Option<Extension<Releases>>) -> Response {
+    let Some(Extension(releases)) = releases else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if releases.looks_by_itself {
+        let to_look = releases.clone();
+        // The next time somebody asks, it is known.
+        tokio::spawn(async move { to_look.look(false).await });
+    }
+    Json(releases.status()).into_response()
+}
+
+async fn change(
+    releases: Option<Extension<Releases>>,
+    headers: HeaderMap,
+    Json(wish): Json<Wish>,
+) -> Response {
+    if !is_own_page(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(Extension(releases)) = releases else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match releases.ask(wish).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(problem) => {
+            let problem = Json(serde_json::json!({ "problem": problem }));
+            (StatusCode::UNPROCESSABLE_ENTITY, problem).into_response()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_release_is_compared_by_its_numbers() {
+        let newest = |tag: &str| {
+            let answer = serde_json::json!({ "tag_name": tag, "body": "New", "html_url": "http://evil.example" });
+            read(&answer.to_string(), "1.9.0")
+        };
+        let release = newest("v1.10.0").unwrap();
+        assert!(release.is_newer && release.notes == "New");
+        assert!(
+            release.page.ends_with("/firestomp/releases/tag/v1.10.0"),
+            "{}",
+            release.page
+        );
+        assert!(!newest("v1.9.0").unwrap().is_newer);
+        assert!(!newest("v1.8.9").unwrap().is_newer);
+        for wrong in [
+            "1.10.0",
+            "v1.10",
+            "v1.10.0.1",
+            "v1.10.0-beta",
+            "v1.10.0/../x",
+            "",
+        ] {
+            assert_eq!(newest(wrong), None, "{wrong}");
+        }
+        assert_eq!(read("<html>Sorry</html>", "1.0.0"), None);
+    }
+}

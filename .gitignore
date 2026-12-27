@@ -1,6 +1,8 @@
 /target
 # Line 6's files, which everybody copies from their own HX Edit. They may not be passed on.
 /line6-data/
+# Somebody's own names, notes and photos.
+/my-gear/
 /line6-data.partial/
 /line6-data.old/
 /passcode.txt
@@ -23,4 +25,5 @@ __pycache__/
 /.claude/
 /share-*.json
 .env
-/firewalker-pi.tar.gz
+/firewalker-pi-64bit.tar.gz
+/SHA256SUMS-64bit

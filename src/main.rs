@@ -17,6 +17,7 @@ use firewalker::log::{self, Level};
 use firewalker::models::Models;
 use firewalker::passcode::Passcode;
 use firewalker::pedal::Pedal;
+use firewalker::releases::Releases;
 use firewalker::remote::{Remote, try_restore};
 use firewalker::s3::Access;
 use firewalker::sim::SimulatedPedal;
@@ -205,6 +206,9 @@ async fn main() -> ExitCode {
         Wifi::of_the_pi()
     };
     let app = web::with_wifi(app, wifi);
+    // With the pretend pedal, only when somebody asks: tests should not go online.
+    let releases = Releases::online(engine.clone(), !options.simulate, !options.view_only);
+    let app = web::with_releases(app, releases);
     let app = match options.name {
         Some(name) => web::also_known_as(app, name),
         None => app,

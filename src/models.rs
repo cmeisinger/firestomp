@@ -9,6 +9,7 @@ use hx_catalog::{Catalog, Kind};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::device::{Block, Category, Param};
+use crate::my_gear::MyGear;
 
 /// Everything known about Line 6's models, and the gear behind them.
 pub struct Models {
@@ -25,6 +26,7 @@ pub struct Models {
     cabs: HashMap<String, String>,
     list: Vec<Listed>,
     photos: Vec<Photo>,
+    mine: MyGear,
 }
 
 /// A photo of real gear, and what its license asks to be shown with it.
@@ -123,14 +125,20 @@ impl Models {
     /// Read the folder, and the files kept by hand next to it.
     pub fn load(dir: &Path) -> Result<Self, String> {
         let catalog = Catalog::load_from(dir).map_err(|e| e.to_string())?;
+        let mine = MyGear::load(dir.parent().unwrap_or(dir));
+        let mut gear = read_names(&dir.with_file_name("real-names.json"))?;
+        mine.rename(&mut gear);
+        let mut about = read_about(&dir.with_file_name("gear-notes.json"))?;
+        mine.describe(&mut about);
         let mut models = Self {
             dir: dir.into(),
             catalog,
-            gear: read_names(&dir.with_file_name("real-names.json"))?,
+            gear,
             notes: read_json(&dir.with_file_name("option-notes.json"))?,
-            about: read_about(&dir.with_file_name("gear-notes.json"))?,
+            about,
             list: vec![],
-            photos: read_photos(&dir.with_file_name("photos"))?,
+            photos: mine.with_photos(read_photos(&dir.with_file_name("photos"))?),
+            mine,
             cabs: read_cabs(&dir.join("amp.models"))?,
         };
         models.list = models.make_list();
@@ -150,6 +158,11 @@ impl Models {
     /// Every photo, to credit them.
     pub fn photos(&self) -> &[Photo] {
         &self.photos
+    }
+
+    /// Somebody's own version of one of the app's pictures, such as `stripes.svg`.
+    pub fn art(&self, name: &str) -> Option<Vec<u8>> {
+        self.mine.art(name)
     }
 
     /// File name of a model's picture: a photo of the real thing if there is
@@ -174,6 +187,9 @@ impl Models {
     /// Where a picture is. Only for names that belong to a model, so a request
     /// cannot reach any other file.
     pub fn picture_path(&self, name: &str) -> Option<PathBuf> {
+        if let Some(path) = self.mine.photo(name) {
+            return Some(path);
+        }
         if self.photos.iter().any(|p| p.file == name) {
             return Some(self.dir.with_file_name("photos").join(name));
         }
@@ -552,7 +568,7 @@ impl Models {
 }
 
 /// The names kept by hand, as model id to real gear.
-fn read_names(path: &Path) -> Result<HashMap<String, String>, String> {
+pub(crate) fn read_names(path: &Path) -> Result<HashMap<String, String>, String> {
     #[derive(Deserialize)]
     struct Named {
         real: String,
@@ -582,7 +598,7 @@ fn read_about(path: &Path) -> Result<HashMap<String, About>, String> {
 }
 
 /// Read a file. An error says which one it was.
-fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
+pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
     std::fs::read(path)
         .map_err(|e| e.to_string())
         .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))

@@ -1,7 +1,7 @@
 /* Which page is showing, and going from one to another. */
 
 const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "responses", "look", "colors",
-  "firmware", "wifi"];
+  "firmware", "updates", "wifi"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
 const PAGES = ["sound", "presets", "gear", "tracks", "tuner", "system", ...UNDER_SYSTEM];
@@ -43,6 +43,10 @@ function showPage() {
   if (pageNow() === "files") listSlots($("export-preset"), state?.preset);
   if (["settings", "preferences"].includes(pageNow())) openSettings();
   if (pageNow() === "firmware" && state) drawFirmware();
+  if (["system", "updates"].includes(pageNow())) {
+    looked = 0;
+    openUpdates();
+  }
   if (pageNow() === "wifi") {
     write("wifi-status", "");
     openWifi();

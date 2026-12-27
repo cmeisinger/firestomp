@@ -134,24 +134,27 @@ has to have been opened while the server was running.
 ## From nothing to a working pedal
 
 It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need the pedal, a USB cable, a Raspberry Pi that can run the
-64-bit Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your login
+**64-bit** Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your login
 there.
 
 1. **Install HX Edit** from Line 6's website on the PC or Mac, connect the pedal, and make a backup there. Then close it: only
    one program can use the pedal.
-2. **Put the system on a card** with Raspberry Pi Imager. There, set the name of the Pi, your login, the Wi-Fi at home **with
+2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit**. There, set the name of the Pi, your login, the Wi-Fi at home **with
    its country**, and SSH. Put the card into the Pi and switch it on.
 3. **Get Firewalker onto the Pi.** Open a terminal on the PC or Mac. The first line takes you to the Pi, and the others are for there:
 
        ssh you@firewalker.local
-       curl -fLO https://github.com/cmeisinger/firestomp/releases/latest/download/firewalker-pi.tar.gz
-       sha256sum firewalker-pi.tar.gz
+       curl -fLO https://github.com/cmeisinger/firestomp/releases/latest/download/firewalker-pi-64bit.tar.gz
+       sha256sum firewalker-pi-64bit.tar.gz
 
    The last one shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of the
    [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
+
+   `64bit` in the name is the system that it is for. There is no package for the 32-bit Raspberry Pi OS. On a Pi that is set up already,
+   `getconf LONG_BIT` says which one it has: `64` or `32`.
 4. **Install it,** still there:
 
-       tar -xf firewalker-pi.tar.gz
+       tar -xf firewalker-pi-64bit.tar.gz
        sudo sh firewalker/install.sh
 
 5. **Copy Line 6's files.** Open `http://firewalker.local` in a browser on the PC or Mac that has HX Edit. The page there asks
@@ -162,8 +165,9 @@ there.
 
 [The manual](docs/manual.md) goes on from here.
 
-**Another version:** each [release](../../releases) has its own `firewalker-pi.tar.gz`. To go back to an older one, or on to a newer one,
-do steps 3 and 4 with the address of that file. What is yours in `/opt/firewalker` stays, Line 6's files too.
+**Another version:** each [release](../../releases) has its own `firewalker-pi-64bit.tar.gz`. To go back to an older one, or on to a newer one,
+do steps 3 and 4 with the address of that file. What is yours in `/opt/firewalker` stays, Line 6's files too. In 1.0.0 the file
+is called `firewalker-pi.tar.gz`, and it is for the 64-bit system as well.
 
 ## On the Raspberry Pi
 
@@ -191,6 +195,18 @@ starts with the Pi, and again if it ever stops.
   cloud-init, once it has set up a new Pi, and with HTTPS the wait for a network. If something else on that Pi needs them, undo it with
   `sudo rm /etc/cloud/cloud-init.disabled` and `sudo systemctl enable NetworkManager-wait-online`. The next update
   leaves them out again.
+
+### Updates from the app
+
+From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Raspberry Pi, and checks the installed files.
+[The manual](docs/manual.md#updates) says what it does and what it cannot know. The app may not change its own program: it only
+leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for itself. It installs nothing but the
+newest release of this project, never an older one, and only if the SHA-256 is right. Opening Settings asks GitHub by itself whether
+there is a newer one, at most once an hour.
+
+- **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
+- **What it did** is shown by `journalctl -u firewalker-update`.
+- **To switch it off**: `sudo systemctl disable --now firewalker-update.path`. Installing a version by hand switches it on again
 
 ### A new Pi, or another one
 
@@ -415,8 +431,8 @@ Then the page is back. Until the files are copied, only the pretend pedal works.
 With a `line6-data` folder on another computer, `scp -r line6-data you@firewalker.local:firewalker/` and then
 `sudo sh firewalker/install.sh` on the Pi do the same.
 
-**These files belong to Line 6.** They are not in this project, and its license does not cover them. They are for your own use, under
-the terms of the license that HX Edit came with, so read those. Do not pass them on, do not put them into a repository, and do not
+**These files belong to Line 6.** They are not in this project, and its license does not cover them. We
+cannot give you permission to copy them. HX Edit's own license applies: read it first (`license.txt` in HX Edit's folder on Windows). Do not pass them on, do not put them into a repository, and do not
 send them with a report of a problem. Git ignores the folder, and the package for the Pi never has them.
 
 ### Names of amps and effects
@@ -450,6 +466,21 @@ On the Gear page, **Line 6 names** changes the whole app to Line 6's own names a
 drawings, and hides the descriptions, because Line 6's files have none. Each phone
 remembers its own choice.
 
+### Your own names, notes and photos
+
+A folder `my-gear` beside `line6-data` has what you want another way than it comes. An update leaves it alone, and the check of
+the installed files does not look at it. All of it is optional, and it has the same form as the files above:
+
+- `my-gear/real-names.json` and `my-gear/gear-notes.json`: only the entries that are to be different
+- `my-gear/photos/photos.json`, with the pictures beside it
+- `my-gear/stripes.svg`, `stripes-yellow.svg` and `stripes-white.svg`, for the striped colors
+
+Use your own photos, or ones whose license allows it. Everybody in your network can see them. Do not send us other people's
+photos.
+
+On a Raspberry Pi, put the folder beside `install.sh` and run that again. What does not make sense there is left out, and the log
+says so.
+
 ### Photos and drawings
 
 `photos/` has pictures that the app shows in place of Line 6's drawings, and for microphones, which Line 6 did not draw.
@@ -468,6 +499,8 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/backup.rs` | Copies of what is on the pedal, as files, and reading them back |
 | `src/files.rs` | Presets and setlists as HX Edit's files: writing and reading them |
 | `src/exchange.rs` | Sends those files to the phone, and takes them from it |
+| `src/releases.rs` | Looks for a newer version of the app, and asks `pi/update.py` to install it or to check the files |
+| `src/my_gear.rs` | Your own names, notes and photos |
 | `src/firmware.rs` | Looks up the newest firmware on Line 6's website, with the program `curl` |
 | `src/responses.rs` | Turns a sound file into what the pedal keeps as an impulse response |
 | `src/settings.rs` | The pedal's own settings that the app shows, with their numbers and choices |
@@ -528,5 +561,6 @@ that does not cover: photos, which keep their own licenses, Line 6's files, whic
 
 Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group. All other names of products and makers belong to their
 owners too. They are used only to say what a model is based on, and nobody they belong to has anything to do with this project.
+Raspberry Pi is a trademark of Raspberry Pi Ltd. This project is not connected with them.
 
 [docs/building.md](docs/building.md) says how to build it, [CONTRIBUTING.md](CONTRIBUTING.md) how to take part, and [SECURITY.md](SECURITY.md) how to tell about a hole.
