@@ -65,17 +65,16 @@ new=$here
 if [ "$here" != "$keep/package" ]; then
     rm -rf "$keep/package.new"
     mkdir "$keep/package.new"
-    # Line 6's files and one's own are no part of a version.
-    (cd "$here" && find . -mindepth 1 -maxdepth 1 ! -name line6-data ! -name my-gear \
-        -exec cp -R -t "$keep/package.new" {} +)
-    chown -R root: "$keep/package.new"
-    chmod -R u=rwX,go=rX "$keep/package.new"
-    # Before anything is touched: the card can be full, or the package damaged.
-    if ! (cd "$keep/package.new" && sha256sum --check --quiet SHA256SUMS); then
+    # Only what the list names. Line 6's files, one's own, and what an older package left there are no part of a
+    # version. All this comes before anything is touched: the card can be full, or the package damaged.
+    if ! (cd "$here" && cut -c 67- SHA256SUMS | xargs -d '\n' cp --parents -t "$keep/package.new" SHA256SUMS) \
+        || ! (cd "$keep/package.new" && sha256sum --check --quiet SHA256SUMS); then
         rm -rf "$keep/package.new"
         echo "The package is not whole, or did not fit on the card. Nothing was changed." >&2
         exit 1
     fi
+    chown -R root: "$keep/package.new"
+    chmod -R u=rwX,go=rX "$keep/package.new"
     sync
     touch "$keep/unfinished"
     if [ -e "$keep/package" ] && ! cmp -s "$here/VERSION" "$keep/package/VERSION"; then
@@ -169,6 +168,8 @@ until curl --silent --fail --max-time 2 --output /dev/null http://127.0.0.1/buil
     if [ "$tries" -ge 15 ]; then
         echo "It was installed, but does not answer. What it says:" >&2
         journalctl --unit firewalker --lines 20 --no-pager >&2
+        # By hand, somebody sees this and may install another version. The next start must not put this one back.
+        [ -n "${FIREWALKER_HAS_LOCK:-}" ] || rm -f "$keep/unfinished"
         exit 1
     fi
     sleep 1

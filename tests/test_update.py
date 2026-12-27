@@ -92,7 +92,8 @@ class PretendPi(update.Pi):
 
     def asks_for_files(self):
         """Some versions cannot read them."""
-        return self.runs in self.asking
+        with mock.patch("subprocess.run", return_value=mock.Mock(returncode=0 if self.runs in self.asking else 1)):
+            return super().asks_for_files()
 
     def running(self):
         """What answers."""
@@ -175,7 +176,14 @@ class Update(unittest.TestCase):
         self.assertEqual((told["state"], self.pi.installed), ("back", ["1.2.0", "1.1.0"]))
         self.assertIn("1.1.0 is back", told["words"])
         self.assertEqual(self.pi.version_of(self.pi.keep / "package")[0], "1.1.0")
-        # The same if it cannot read Line 6's files any more, but not if there were none before.
+        # Without Line 6's files, every version asks for them. That is no mistake.
+        (self.pi.told / "last").unlink()
+        self.pi.broken, self.pi.asking = set(), {"bad1234"}
+        self.assertEqual(self.ask("update 1.2.0")["state"], "done")
+        self.put("1.1.0")
+        # It is one if they are there and it cannot read them any more, but not if the one before could not either.
+        (self.pi.app / "line6-data").mkdir()
+        (self.pi.app / "line6-data" / "HX_ModelCatalog.json").touch()
         (self.pi.told / "last").unlink()
         self.pi.broken, self.pi.asking = set(), {"bad1234"}
         self.assertEqual(self.ask("update 1.2.0")["state"], "back")
@@ -227,6 +235,15 @@ class Update(unittest.TestCase):
         (self.pi.keep / "unfinished").touch()
         self.pi.carry_out()
         self.assertEqual(self.pi.installed, ["1.1.0", "1.1.0"])
+        self.assertFalse((self.pi.keep / "package.new").exists())
+        # The same version once more, and the power went while the old copy of it was removed.
+        self.put("1.4.0")
+        update.unpack(packed(package("1.4.0")), self.pi.keep / "package.new")
+        (self.pi.keep / "package/firewalker").unlink()
+        (self.pi.keep / "unfinished").touch()
+        self.pi.carry_out()
+        self.assertEqual(self.pi.version_of(self.pi.keep / "previous")[0], "1.1.0")
+        self.assertEqual(self.pi.unlike(self.pi.keep / "package", self.pi.keep / "package"), [])
         shutil.rmtree(self.pi.keep / "previous", ignore_errors=True)
         # Not at every start again, if root's own copy is broken as well.
         self.pi.installed.clear()

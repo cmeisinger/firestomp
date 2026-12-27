@@ -338,6 +338,16 @@ echo damaged >>"$work/damaged/wifi.sh"
 if sudo sh "$work/damaged/install.sh" >/dev/null 2>&1; then fail "it installs a damaged package"; fi
 page /build >/dev/null || fail "a damaged package stops the app"
 verify >/dev/null || fail "a damaged package changes something"
+sudo test ! -e /usr/local/lib/firewalker/package.new || fail "a damaged package stays on the card"
+
+# By hand, one that does not run is not put back at the next start, whatever was installed after it.
+if sudo sh "$work/bad/firewalker/install.sh" >/dev/null 2>&1; then fail "it says that a broken version runs"; fi
+sudo test ! -e /usr/local/lib/firewalker/unfinished || fail "a broken version comes back at the next start"
+# Unpacked over an older package, which had one more file.
+echo old >"$work/good/firewalker/photos/old one.jpg"
+sudo sh "$work/good/firewalker/install.sh" >/dev/null || fail "it does not go back by hand"
+page /build >/dev/null || fail "it does not run after going back by hand"
+verify >/dev/null || fail "a file of an older package is installed"
 
 # Switched off in the middle.
 sudo touch /usr/local/lib/firewalker/unfinished

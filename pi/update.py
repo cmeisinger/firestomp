@@ -205,7 +205,9 @@ class Pi:
         return ""
 
     def asks_for_files(self):
-        """Whether the page for Line 6's files is there in place of the app."""
+        """Whether the page for Line 6's files is there in place of the app, although they are there."""
+        if not (self.app / "line6-data" / "HX_ModelCatalog.json").is_file():
+            return False
         command = ["curl", "-q", "--silent", "--fail", "--max-time", "5", "http://127.0.0.1/line6"]
         return subprocess.run(command, stdout=subprocess.DEVNULL, check=False).returncode == 0
 
@@ -332,15 +334,19 @@ class Pi:
 
         The mark for that is only taken away once the app answers. If it does not, the version before has its turn.
         """
-        if not (self.keep / "unfinished").exists():
-            return
         package, previous, coming = (self.keep / name for name in ("package", "previous", "package.new"))
+        if not (self.keep / "unfinished").exists():
+            # Half a copy, from before anything was touched, only takes room.
+            shutil.rmtree(coming, ignore_errors=True)
+            return
         if coming.exists() and not self.unlike(coming, coming):
             # install.sh had only begun to put it in place. On the way back, it is the good one.
-            if package.exists():
+            if self.version_of(package) != self.version_of(coming) and not self.unlike(package, package):
                 shutil.rmtree(previous, ignore_errors=True)
                 package.rename(previous)
+            shutil.rmtree(package, ignore_errors=True)
             coming.rename(package)
+        shutil.rmtree(coming, ignore_errors=True)
         version = (self.version_of(package) or [""])[0]
         before = (self.version_of(previous) or [""])[0]
         told = {"state": "failed", "version": version,
