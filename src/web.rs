@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
-use crate::backup::Library;
+use crate::backup::{self, Library};
 use crate::connections::{Limits, Seats, Watched};
 use crate::device::Gear;
 use crate::engine::{Command, Engine};
@@ -224,8 +224,12 @@ fn most_backups(library: Option<Library>, remote: Remote) -> Router {
         })
     };
     let count = move |Path(most): Path<usize>| async move {
-        let going = from_disk(move || to_count.map(|l| l.going(most).len())).await;
-        Json(serde_json::json!({ "going": going.unwrap_or(0) }))
+        let going = from_disk(move || to_count.map(|l| l.going(most))).await;
+        let going = going.unwrap_or_default();
+        // The page says up to which day they go.
+        let last = going.last().and_then(|name| backup::date_in(name));
+        let until = last.map(|date| date.format("%Y-%m-%dT%H:%M:%S").to_string());
+        Json(serde_json::json!({ "going": going.len(), "until": until }))
     };
     let change = move |headers: HeaderMap, Json(wanted): Json<MostBackups>| async move {
         if !is_own_page(&headers) {

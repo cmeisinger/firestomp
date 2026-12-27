@@ -83,11 +83,18 @@ pub struct Dated {
     pub stays: bool,
 }
 
-/// When the backup in a folder of this name was made. `None` if it has a name of somebody's own.
+/// When the backup in a folder of this name was made. `None` if it is not a name that the app gives, as then
+/// somebody chose it, also if only a word was added.
 pub fn date_in(name: &str) -> Option<NaiveDateTime> {
     let (date, what) = name.split_at_checked(NAMED_BY_LENGTH)?;
     let date = NaiveDateTime::parse_from_str(date, NAMED_BY).ok()?;
-    what.starts_with(' ').then_some(date)
+    let what = what.strip_prefix(' ')?;
+    let after = Kind::ALL
+        .iter()
+        .find_map(|kind| what.strip_prefix(kind.words()))?;
+    // Another one of the same second has a number.
+    let is_number = |n: &str| (1..=2).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+    (after.is_empty() || after.strip_prefix(' ').is_some_and(is_number)).then_some(date)
 }
 
 /// Which of these backups have to go so that there are at most so many, the oldest first. Those with
@@ -95,20 +102,28 @@ pub fn date_in(name: &str) -> Option<NaiveDateTime> {
 pub fn too_many(mut all: Vec<Dated>, most: usize) -> Vec<String> {
     all.retain(|backup| date_in(&backup.name).is_some());
     all.sort_by(|a, b| a.name.cmp(&b.name));
-    // Ten small ones could otherwise push out the only one with everything. One from the future, made
-    // while the clock was wrong, would be the newest for years, so it is only taken if there is no other.
+    // Ten small ones could otherwise push out the only one with everything. One from the future, made while the
+    // clock was wrong, would be the newest for years. But the clock can be wrong now, too, so both stay.
     let tomorrow = Local::now().naive_local() + Days::new(1);
-    let is_full = |name: &str| name.contains(" full system") || name.contains(" automatic");
+    let is_of = |name: &str, kind: Kind| {
+        name[NAMED_BY_LENGTH..]
+            .trim_start()
+            .starts_with(kind.words())
+    };
+    let is_full = |name: &str| is_of(name, Kind::Full) || is_of(name, Kind::Automatic);
     let is_past = |name: &str| date_in(name).is_some_and(|date| date <= tomorrow);
-    let mut has_one = BTreeSet::new();
-    let ways: [&dyn Fn(&str) -> bool; 3] =
-        [&|name| is_full(name) && is_past(name), &is_full, &|name| {
-            name.contains(" all presets")
-        }];
-    for fits in ways {
-        for backup in all.iter_mut().rev().filter(|b| fits(&b.name)) {
-            backup.stays |= has_one.insert(backup.device.clone());
-        }
+    let mut newest = BTreeSet::new();
+    let mut newest_past = BTreeSet::new();
+    for backup in all.iter_mut().rev().filter(|b| is_full(&b.name)) {
+        backup.stays |= newest.insert(backup.device.clone());
+        backup.stays |= is_past(&backup.name) && newest_past.insert(backup.device.clone());
+    }
+    for backup in all
+        .iter_mut()
+        .rev()
+        .filter(|b| is_of(&b.name, Kind::Presets))
+    {
+        backup.stays |= newest.insert(backup.device.clone());
     }
     let surplus = all.len().saturating_sub(most);
     let going = all.into_iter().filter(|backup| !backup.stays);
@@ -160,6 +175,27 @@ pub enum Kind {
     Responses,
     /// What a restore is about to replace.
     Replaced,
+}
+
+impl Kind {
+    const ALL: [Self; 5] = [
+        Self::Presets,
+        Self::Full,
+        Self::Automatic,
+        Self::Responses,
+        Self::Replaced,
+    ];
+
+    /// What the name of its folder says after the date.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Presets => "all presets",
+            Self::Full => "full system",
+            Self::Automatic => "automatic",
+            Self::Responses => "impulse responses",
+            Self::Replaced => "before restoring",
+        }
+    }
 }
 
 /// A backup, for choosing one from a list.
@@ -391,14 +427,7 @@ impl Library {
     /// Start a backup. It counts once it is finished.
     pub fn begin(&self, device: &str, kind: Kind) -> Result<Backup> {
         let now = Local::now();
-        let what = match kind {
-            Kind::Presets => "all presets",
-            Kind::Full => "full system",
-            Kind::Automatic => "automatic",
-            Kind::Responses => "impulse responses",
-            Kind::Replaced => "before restoring",
-        };
-        let name = format!("{} {what}", now.format(NAMED_BY));
+        let name = format!("{} {}", now.format(NAMED_BY), kind.words());
         fs::create_dir_all(&self.folder).map_err(|e| trouble(&self.folder, &e))?;
         let folder = if kind == Kind::Automatic {
             let folder = self.folder.join(NOT_YET);
@@ -1366,6 +1395,37 @@ mod tests {
                 "2026-01-05 10.00.00 before restoring"
             ]
         );
+        // With the clock far behind, the newest one still stays, as does the newest before that.
+        let ahead = vec![
+            dated("2026-01-01 10.00.00 full system", "HX Stomp XL"),
+            dated("2026-01-02 10.00.00 full system", "HX Stomp XL"),
+            dated("2098-01-01 10.00.00 full system", "HX Stomp XL"),
+            dated("2099-01-01 10.00.00 full system", "HX Stomp XL"),
+            dated("2099-01-02 10.00.00 before restoring", "HX Stomp XL"),
+        ];
+        let going = [
+            "2026-01-01 10.00.00 full system",
+            "2098-01-01 10.00.00 full system",
+        ];
+        assert_eq!(too_many(ahead, 3), going);
+        for given in ["automatic", "full system 2", "before restoring 99"] {
+            assert!(
+                date_in(&format!("2026-01-04 10.00.00 {given}")).is_some(),
+                "{given}"
+            );
+        }
+        for own in [
+            "full system - my best",
+            "full system 2 best",
+            "my full system",
+            "automatic ",
+            "full system 2026",
+        ] {
+            assert!(
+                date_in(&format!("2026-01-04 10.00.00 {own}")).is_none(),
+                "{own}"
+            );
+        }
         for own in [
             "",
             "2026-01-04",

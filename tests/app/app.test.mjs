@@ -2445,7 +2445,9 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
       if (window.isAway) throw new TypeError("no answer");
       if (path === "/remote") return Response.json({ enabled: window.onS3, may_not_delete: window.mayNot });
       if (path === "/most-backups/5" && window.isCountAway) throw new TypeError("no answer");
-      if (path.startsWith("/most-backups/")) return Response.json({ going: window.going });
+      if (path.startsWith("/most-backups/")) {
+        return Response.json({ going: window.going, until: window.going ? "2026-12-12T23:30:00" : null });
+      }
       if (path !== "/most-backups") return ask(path, options);
       if (options?.method !== "POST") return Response.json({ most: window.most });
       if (window.refuses) return Response.json({ problem: "The disk is full." }, { status: 422 });
@@ -2458,6 +2460,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
     $("most-backups").value = most;
     $("most-backups").dispatchEvent(new Event("change"));
   }, value);
+  const words = () => page.text("#fewer-backups-text");
   const shown = () => page.run(() => $("most-backups").value);
   const isOpen = (wanted) => page.until(`the question ${wanted}`, (w) => $("fewer-backups").open === w, wanted);
   const isKept = (wanted) => page.until(`kept ${wanted}`, (w) => $("most-backups").value === w, wanted);
@@ -2467,7 +2470,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await choose("10");
   await isOpen(true);
   assert.equal(await page.text("#fewer-backups-title"), "Keep only 10 backups?");
-  assert.match(await page.text("#fewer-backups-text"), /deletes the 7 oldest backups from the server\. From then on/);
+  assert.match(await words(), /deletes the 7 oldest backups from the server, up to Dec 12, 2026\. From then on/);
   assert.equal(await shown(), "", "not before the yes");
   await page.tap("#cancel-fewer");
   assert.deepEqual(await page.run(() => window.chosen), []);
@@ -2475,7 +2478,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await page.run(() => { window.onS3 = true; window.going = 1; });
   await choose("10");
   await isOpen(true);
-  assert.match(await page.text("#fewer-backups-text"), /the oldest backup from the server\. On S3 only the newest 10 /);
+  assert.match(await words(), /the oldest backup from the server, up to .+\. On S3 only the newest 10 /);
   assert.equal(await page.text("#confirm-fewer"), "Delete 1");
   await page.tap("#confirm-fewer");
   await isKept("10");
@@ -2483,7 +2486,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await page.run(() => { window.going = 0; window.mayNot = true; });
   await choose("20");
   await isOpen(true);
-  assert.match(await page.text("#fewer-backups-text"), /^Nothing is deleted from the server now\. On S3/);
+  assert.match(await words(), /^Nothing is deleted from the server now\. On S3/);
   await page.tap("#confirm-fewer");
   await isKept("20");
   await page.until("what is missing", () => !$("keep-most-problem").hidden);

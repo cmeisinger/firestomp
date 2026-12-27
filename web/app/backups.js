@@ -109,8 +109,8 @@ async function loadMost() {
   }
   $("most-backups").value = mostKept ?? "";
   $("keep-most-problem").hidden = !remote?.may_not_delete;
-  write("keep-most-problem", "The old ones stay on S3, because the server's key may not delete there. It needs the"
-    + " right s3:DeleteObject for that bucket.");
+  write("keep-most-problem", "The old ones stay on S3, because the server's key may not delete there. It needs"
+    + " permission to delete (s3:DeleteObject).");
 }
 
 /** Keep so many from now on. */
@@ -133,16 +133,19 @@ async function chooseMost() {
   if (!most) return keepMost(null);
   const [count, remote] = await Promise.all([ask(`/most-backups/${most}`), ask("/remote")]);
   if (!count) return say("The server did not answer. Try again.");
-  const { going } = count;
+  const { going, until } = count;
+  // Without a zone in it, a phone elsewhere shows the server's day, as the folder has it.
+  const day = until && new Date(until).toLocaleDateString([], { dateStyle: "medium" });
   const isOnS3 = Boolean(remote?.enabled);
   if (!going && !isOnS3) return keepMost(most);
   $("fewer-backups-title").textContent = `Keep only ${most} backups?`;
   $("fewer-backups-text").textContent = [
-    going ? `This deletes the ${going === 1 ? "oldest backup" : `${going} oldest backups`} from the server.`
+    going ? `This deletes the ${going === 1 ? "oldest backup" : `${going} oldest backups`} from the server,`
+      + ` up to ${day}.`
       : "Nothing is deleted from the server now.",
     isOnS3 && `On S3 only the newest ${most} stay, too.`,
-    "From then on, each new backup pushes out the oldest, “Replaced or deleted” ones too. Earlier versions of a preset"
-      + " that were only in one of them go with it. This cannot be undone.",
+    "From then on, each new backup pushes out the oldest, also one you made yourself. Earlier versions of a preset that"
+      + " were only in it go too. This cannot be undone.",
   ].filter(Boolean).join(" ");
   $("confirm-fewer").textContent = going ? `Delete ${going}` : `Keep ${most}`;
   $("confirm-fewer").onclick = () => {

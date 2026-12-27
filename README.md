@@ -331,10 +331,11 @@ ever deleted, after about a month, and nothing on S3. With a number, the oldest 
 
 - The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the one made
   last, and the one that was last restored from.
-- S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a card that is lost
-  does not empty the bucket. A bucket with versioning keeps what was deleted as an old version, until its own rules remove that.
+- S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder that is lost
+  does not empty the bucket. The server only counts and deletes what it copied there itself, as `remote-storage.json` says. What
+  an earlier server left, such as before a card broke, stays until you delete it. Give each server a folder of its own. A bucket with versioning keeps what was deleted as an old version, until its own rules remove that.
 - The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a name of
-  your own.
+  your own, also if you only add a word to it.
 - Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the next new
   backup.
 
@@ -352,7 +353,7 @@ copy, it makes a new one, which is in the list under Settings > Backups like any
 2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it
    also needs `s3:GetObject`, and `s3:ListBucket` on the bucket itself. Without those, the server cannot
    see the lists of an earlier one either, and replaces them. To keep only so many backups there, it needs
-   `s3:DeleteObject` and `s3:ListBucket`. Without them, copying goes on, and the Backups page says that the old ones stay.
+   `s3:DeleteObject`. Without it, copying goes on, and the Backups page says that the old ones stay.
 3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
    ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
    the secret, and neither is copied to S3. The connection to the server is not encrypted, so type
@@ -516,7 +517,7 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/responses.rs` | Turns a sound file into what the pedal keeps as an impulse response |
 | `src/settings.rs` | The pedal's own settings that the app shows, with their numbers and choices |
 | `src/remote/` | Copies backups, impulse responses and favorites to S3, brings or tries bringing them back, keeps the key |
-| `src/s3.rs` | Puts files in S3, lists and fetches them, with the program `curl` |
+| `src/s3.rs` | Puts files in S3, lists, fetches and removes them, with the program `curl` |
 | `src/favorites.rs` | Starred presets, kept in `favorites.json` |
 | `src/notes.rs` | Notes about presets, kept in `notes.json` |
 | `src/log.rs` | What the server prints, and how much of it |

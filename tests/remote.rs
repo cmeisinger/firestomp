@@ -32,6 +32,8 @@ struct Storage {
     written: Arc<Mutex<usize>>,
     /// Whether the key may remove files.
     may_delete: Arc<Mutex<bool>>,
+    /// A file here that goes with the first one there, as if somebody chose something just then.
+    goes_too: Arc<Mutex<Option<PathBuf>>>,
 }
 
 async fn take(
@@ -67,6 +69,9 @@ async fn take(
             return (StatusCode::FORBIDDEN, answer.into());
         }
         files.remove(uri.path());
+        if let Some(path) = storage.goes_too.lock().unwrap().take() {
+            fs::remove_file(path).unwrap();
+        }
         return (StatusCode::NO_CONTENT, vec![]);
     }
     assert_eq!(method, Method::GET);
@@ -965,14 +970,14 @@ async fn old_backups_go_from_s3_too_if_somebody_chose_how_many_to_keep() {
     }
     put("My own");
     home.put("backups/before saving/01A Lead.hxpreset", "one", 60);
-    // From an earlier server, and what was left when removing another was cut off.
+    // Another server can have left these, or still be sending them.
     let there = |name: &str| format!("backups/{}", name.replace(' ', "%20"));
-    storage.put(&there("2025-12-01 10.00.00 automatic/backup.json"), b"{}");
-    storage.put(
-        &there("2025-12-02 10.00.00 automatic/01A Lead.hxpreset"),
-        b"one",
-    );
-    storage.put(&there("Holidays/backup.json"), b"{}");
+    for name in [
+        "2025-12-01 10.00.00 automatic/backup.json",
+        "2025-12-02 10.00.00 automatic/01A Lead.hxpreset",
+    ] {
+        storage.put(&there(name), b"{}");
+    }
     let names = || {
         let names = storage.names().into_iter();
         let folders =
@@ -982,9 +987,8 @@ async fn old_backups_go_from_s3_too_if_somebody_chose_how_many_to_keep() {
     let remote = start(&home.0, address);
     remote.choose(choice("bucket")).unwrap();
     assert_eq!(done(&remote).await.copied, 9);
-    assert_eq!(names().len(), 8, "nothing goes unless somebody chose");
+    assert_eq!(names().len(), 7, "nothing goes unless somebody chose");
 
-    // Without the right to, everything else goes on.
     let library = Library::new(home.0.join("backups"));
     library.keep_at_most(Some(2)).unwrap();
     let look = async |wanted: &dyn Fn(&Status) -> bool| {
@@ -998,32 +1002,70 @@ async fn old_backups_go_from_s3_too_if_somebody_chose_how_many_to_keep() {
         }
         panic!("not in time: {:?} {:?}", remote.status(), names());
     };
+    // What is still here stays there, although it is too much.
+    let asked = *storage.asked.lock().unwrap();
+    remote.copy_now();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        *storage.asked.lock().unwrap(),
+        asked,
+        "there is nothing to ask for"
+    );
+
+    // Gone here, it goes there. Without the right to, everything else goes on.
+    fs::remove_dir_all(home.0.join("backups").join(&days[1])).unwrap();
     let status = look(&|status| status.may_not_delete).await;
     assert_eq!((status.problem, status.copied), (None, 9));
-    assert_eq!(names().len(), 8);
-
-    // What is still here stays there, although it is too much.
+    assert_eq!(names().len(), 7);
     *storage.may_delete.lock().unwrap() = true;
-    look(&|status| !status.may_not_delete).await;
-    let mut left: Vec<&str> = days.iter().map(String::as_str).collect();
-    left.extend(["Holidays", "My own", "before saving"]);
+    let status = look(&|status| status.copied == 7).await;
+    assert!(!status.may_not_delete);
+    let mut left = vec![
+        "2025-12-01 10.00.00 automatic",
+        "2025-12-02 10.00.00 automatic",
+    ];
+    left.extend([days[0].as_str(), &days[2], "My own", "before saving"]);
     assert_eq!(names().into_iter().collect::<Vec<_>>(), left);
 
-    // Gone here, it goes there, but the newest full one stays.
-    fs::remove_dir_all(home.0.join("backups").join(&days[1])).unwrap();
-    look(&|status| status.copied == 7).await;
-    left.remove(1);
-    assert_eq!(names().into_iter().collect::<Vec<_>>(), left);
-
-    // A card that was lost takes nothing with it.
+    // A folder that was lost takes nothing with it.
     for entry in fs::read_dir(home.0.join("backups")).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
             fs::remove_dir_all(path).unwrap();
         }
     }
-    let asked = *storage.asked.lock().unwrap();
-    look(&|_| *storage.asked.lock().unwrap() > asked).await;
-    done(&remote).await;
+    remote.copy_now();
+    tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(names().into_iter().collect::<Vec<_>>(), left);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn no_more_backups_go_from_s3_once_somebody_wants_all_again() {
+    let storage = Storage::default();
+    *storage.may_delete.lock().unwrap() = true;
+    let address = storage.open().await;
+    let home = Home::new("all-again");
+    for day in 1..=9 {
+        let name = format!("backups/2026-01-0{day} 10.00.00 before restoring");
+        home.put(&format!("{name}/01A Lead.hxpreset"), "one", 60);
+        home.put(&format!("{name}/backup.json"), "{}", 60);
+    }
+    let remote = start(&home.0, address);
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(done(&remote).await.copied, 18);
+    fs::remove_dir_all(home.0.join("backups")).unwrap();
+    let library = Library::new(home.0.join("backups"));
+    library.keep_at_most(Some(2)).unwrap();
+    *storage.goes_too.lock().unwrap() = Some(home.0.join("backups/.at-most"));
+    remote.copy_now();
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if remote.status().copied < 18 {
+            break;
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // The one that was going is gone whole, and no other.
+    assert_eq!(remote.status().copied, 16);
+    assert_eq!(storage.names().len(), 16);
 }

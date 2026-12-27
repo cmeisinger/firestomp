@@ -148,10 +148,9 @@ struct Now {
     problem: Option<String>,
     /// Since when there has been one each time.
     failing: Option<Instant>,
-    /// The key may not remove old backups there.
-    may_not_delete: bool,
-    /// What there was when it was last looked for those.
-    looked: Option<tidying::Looked>,
+    /// What there was when the key was not allowed to remove an old backup there. It is tried again once that
+    /// is different, or somebody asks.
+    refused: Option<tidying::Refused>,
     /// Somebody asked to have everything back, and it is not all here yet.
     restoring: bool,
     /// What came of that the last time: how many files, or what went wrong.
@@ -280,7 +279,7 @@ impl Remote {
             last: now.kept.last,
             problem: now.problem.clone(),
             stopped: has_stopped(now.failing.map(|since| since.elapsed())),
-            may_not_delete: now.may_not_delete,
+            may_not_delete: now.refused.is_some(),
             restoring: now.restoring,
             restored: restored.clone().ok().flatten(),
             restore_problem: restored.err(),
@@ -322,7 +321,7 @@ impl Remote {
         let mut now = self.inner.now();
         keys::store(home, keys.as_ref())?;
         now.typed = keys;
-        now.looked = None;
+        now.refused = None;
         now.problem = None;
         now.restored = None;
         self.inner.hurry(now);
