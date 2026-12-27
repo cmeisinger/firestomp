@@ -331,7 +331,7 @@ The app itself may not change the network. It leaves a wish in `/run/firewalker`
 None of them needs a pedal or Line 6's files. They use `sample-data/`. [docs/developing.md](docs/developing.md) says more.
 
 `cargo test` runs all of the first six. The app's tests need `cargo build` first and Node 22
-or later, and fail if any part of `web/app.js` is never used. GitHub runs everything, along
+or later, and fail if any part of `web/app/` is never used. GitHub runs everything, along
 with `cargo fmt --check` and `cargo clippy`, on every pull request and every merge to `main`.
 None of it touches a real pedal, even if one is plugged in.
 
@@ -596,7 +596,7 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `backing-tracks/` | Three drum tracks to play along with |
 | `tools/` | Scripts for Line 6's files, the practice set, the drum tracks, the licenses of the libraries, and screenshots |
 | `pi/` | What installs it on a Raspberry Pi |
-| `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server |
+| `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server. `web/app/` has a file for each page |
 
 Choices made with the real pedal in mind:
 

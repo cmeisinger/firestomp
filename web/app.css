@@ -786,7 +786,7 @@ select:disabled {
   display: none;
 }
 
-/* Where two paths run side by side. app.js says from which column to which. */
+/* Where two paths run side by side. live.js says from which column to which. */
 .chain.forked::before {
   content: "";
   grid-row: 1 / 3;
@@ -2596,7 +2596,7 @@ body:has(.offline-bar:not([hidden])) .afloat {
 }
 
 /* ---------- Movement ----------
-   Short, and only to say where something came from or went. app.js moves what
+   Short, and only to say where something came from or went. The script moves what
    depends on the sound: another preset, and cards that open. Nothing here is
    needed to use the app, and without a wish for movement there is none. */
 @keyframes arrive {

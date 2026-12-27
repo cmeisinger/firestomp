@@ -92,7 +92,7 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 - Only what waits repeats, such as the dot while the pedal is looked for.
 - With reduced motion, or with **Transitions** off under Settings, then Look, there is none, and nothing is missing.
   It all goes in the part of `app.css` for movement, or through `slideIn`, `resize` and `blend` in
-  `app.js`, which see to that.
+  `web/app/base.js`, which see to that.
 - The tests run without it, except those about it. After a change here, also run them with `MOVEMENT=1`.
 
 ## For everyone

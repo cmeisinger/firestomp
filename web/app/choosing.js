@@ -1,0 +1,75 @@
+/* Going to another preset, and what happens to changes that are not saved. */
+
+let wanted = null; // what to do if the edits may go
+let wantedEpoch = null; // the preset load whose edits those are
+let removingEpoch = null; // the one with the block that is asked about
+let toShow = null; // the preset tapped in the list, until the pedal has loaded it
+let steps = null; // where taps on Next and Previous lead, until the pedal is there
+
+/** Load a preset, and `look` at it on the Live page once it is there. Says whether the pedal was asked already. */
+function load(index, look = false) {
+  steps = null;
+  const go = (more) => {
+    toShow = look ? index : null;
+    return send({ type: "select_preset", index, ...more });
+  };
+  if (state.edited) {
+    wanted = go;
+    wantedEpoch = state.epoch;
+    const { label, name } = presets[index];
+    $("discard-text").textContent = `“${presets[state.preset].name}” has changes that are not saved. `
+      + `Loading ${asOnPedal(label)} ${name} loses them.`;
+    $("save-first").disabled = state.comparing; // only the version that is playing can be saved
+    $("discard").showModal();
+    return false;
+  }
+  return go();
+}
+
+/**
+ * Go to the next preset or the one before. The pedal takes a moment to load one, so a tap in the
+ * meantime goes on from where the taps before it lead, and not from what is still playing.
+ */
+function stepPreset(by) {
+  if (steps && Date.now() - steps.since > ANSWER) steps = null;
+  const to = ((steps?.to ?? state.preset) + by + presets.length) % presets.length;
+  if (steps) steps.to = to;
+  else stepTo(to);
+}
+
+/** Have the pedal load this one, and remember that it was asked. */
+function stepTo(to) {
+  const { epoch, preset } = state;
+  // Offline, the pretend pedal is there already.
+  if (load(to) && state.epoch === epoch) steps = { from: preset, asked: to, to, epoch, since: Date.now() };
+}
+
+/** Once the pedal has loaded a preset, go where the taps since then lead, past those in between. */
+function goOnStepping() {
+  if (!steps) return;
+  const { from, asked, to, epoch, since } = steps;
+  const isLate = Date.now() - since > ANSWER;
+  // A busy pedal says at first that it loads, and only then which one.
+  if (!state.problem && !isLate && (state.epoch === epoch || state.preset === from)) return;
+  steps = null;
+  // If it is another one, somebody else has chosen it. And nothing old counts once the pedal is back.
+  if (state.preset === asked && to !== asked && !state.problem && !isLate) stepTo(to);
+}
+
+$("previous").onclick = () => stepPreset(-1);
+$("next").onclick = () => stepPreset(1);
+
+$("keep").onclick = () => $("discard").close();
+$("lose").onclick = () => {
+  $("discard").close();
+  wanted({ discard: true });
+};
+$("save-first").onclick = () => {
+  $("discard").close();
+  saving = true;
+  goOn = wanted;
+  send({ type: "save", epoch: wantedEpoch });
+  draw();
+};
+
+$("cancel-remove").onclick = () => $("remove").close();

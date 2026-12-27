@@ -1,0 +1,234 @@
+/* A new version of the app, the passcode, and news from the server and commands to it. */
+
+let build = null; // what the server ran when this page was loaded
+let left = null; // where the app was when the connection was lost
+let refreshTimer = 0;
+
+/** How long after leaving it somebody still wants to be back in the same place, in milliseconds. */
+const STILL_THERE = 60_000;
+
+/** Where somebody is, to bring them back there. */
+const placeNow = () => ({
+  page: pageNow(), scrolled: scrollY, at: Date.now(), cards: [...open], openIn, isEditing,
+});
+
+/** Load the app again if the server has another version now, as the old one may not fit it. */
+async function checkBuild() {
+  const now = await fetch("/build").then((response) => (response.ok ? response.text() : null), () => null);
+  if (!now) return;
+  build ??= now;
+  write("build", build);
+  if (now !== build) refresh();
+}
+
+/** Whether loading the app again would take something out of somebody's hands. */
+const isAtWork = () => Boolean(offline || carried || saving || looking || isAdding || pageNow() === "remote"
+  || document.querySelector("dialog[open], .slider.moving, input:focus"));
+
+/** Load the app again, as soon as nobody minds, and remember where it was. */
+function refresh() {
+  clearTimeout(refreshTimer);
+  if (isAtWork()) {
+    refreshTimer = setTimeout(refresh, 1000);
+    return;
+  }
+  const place = started ? placeNow() : left;
+  try { sessionStorage.setItem("place", JSON.stringify(place)); } catch { /* then it begins at the start */ }
+  location.reload();
+}
+
+/** Where the app was before it loaded itself again. It is only told once, so that nothing can go round in circles. */
+function takePlace() {
+  try {
+    const place = JSON.parse(sessionStorage.getItem("place"));
+    sessionStorage.removeItem("place");
+    return place;
+  } catch {
+    return null;
+  }
+}
+let place = takePlace();
+
+/** Go back there once the pedal is, too, or to where the app was before a short loss of the connection. */
+function goBack() {
+  const isUpdated = Boolean(place);
+  if (!(place ?? left) || offline || !isConnected()) return;
+  const { page, scrolled, at, cards, openIn: preset, isEditing: wasEditing } = place ?? left;
+  place = left = null;
+  if (started || Date.now() - at > STILL_THERE) return;
+  history.replaceState(null, "", `#${page}`);
+  if (preset === state.preset) for (const id of cards) open.add(id);
+  isEditing = wasEditing;
+  draw();
+  toApp();
+  scrollTo(0, scrolled);
+  // A finger may be on its way to a button of the start page.
+  document.body.inert = true;
+  setTimeout(() => { document.body.inert = false; }, 500);
+  if (isUpdated) say("The app was updated.", true);
+}
+checkBuild();
+
+/** Show a form for the passcode where the start page was. */
+function askPasscode() {
+  if ($("sign-in") || offline) return;
+  const input = element("input", {
+    inputMode: "numeric", autocomplete: "off", maxLength: 20, ariaLabel: "Passcode",
+  });
+  const problem = element("p", { role: "status" });
+  const button = element("button", { textContent: "Connect" });
+  const form = element("form", { id: "sign-in", className: "sign-in" },
+    element("h1", { textContent: "Passcode" }),
+    element("p", { textContent: "It is in the file passcode.txt on the server." }),
+    input, button, problem);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      const response = await fetch("/passcode", { method: "POST", body: input.value });
+      if (response.ok) {
+        form.remove();
+        retry = 0;
+        connect();
+        loadModels();
+        loadPhotos();
+        loadPlaceholder();
+        return;
+      }
+      problem.textContent = "That is not the passcode.";
+      input.select();
+    } catch {
+      problem.textContent = "The server did not answer. Try again.";
+    }
+    button.disabled = false;
+  };
+  document.body.append(form);
+  toStart(); // with this in its place
+}
+
+/**
+ * Pass a command on to the pedal, or to the pretend one while offline. Says whether it could, also to people.
+ * `again` brings the question back that somebody typed it in, if it is refused or cannot be sent.
+ */
+function send(command, again = null) {
+  named = again;
+  if (offline) {
+    pretend(command);
+    return true;
+  }
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(command));
+    return true;
+  }
+  forgetAnswers();
+  if (state) draw();
+  // Nobody asked for what the app only looks up.
+  if (!command.type.startsWith("read_")) say("There is no connection right now, so nothing was changed. Try again.");
+  nameAgain();
+  placeMessage(); // on top of the question
+  return false;
+}
+
+/** Stop waiting for what the server has not answered: with another connection, it never will. */
+function forgetAnswers() {
+  saving = bringing = leaving = false;
+  noted = null;
+  goOn = savedAs = null;
+  stepping = awaited = toShow = steps = swapping = wantedVersion = null;
+}
+
+/** Send an edit to the preset that is on screen now. */
+function edit(command) {
+  send({ ...command, epoch: state.epoch });
+}
+
+setInterval(() => {
+  const silence = document.hidden ? 0 : Date.now() - lastHeard;
+  if (silence > SILENCE) {
+    setOnline(false);
+    connect();
+  } else if ($("link").hidden === (silence > QUIET)) drawConnection();
+}, 500);
+
+// iOS suspends the page when the phone locks, and the socket rarely survives.
+document.addEventListener("visibilitychange", () => {
+  keepAwake();
+  tune();
+  const isDead = socket?.readyState !== WebSocket.OPEN || Date.now() - lastHeard > SILENCE;
+  if (!document.hidden && isDead) {
+    retry = 0;
+    stopWaiting(); // the time asleep does not count
+    setOnline(false);
+    connect();
+  } else if (!document.hidden) {
+    lastHeard = Date.now(); // nor does it here, and the server gets a moment to be heard again
+  }
+});
+
+/** Take in what the server says. While offline it is only kept for later. */
+function receive(message) {
+  if (message.type === "tick") keepAwake(); // in case the phone refused before
+  if (message.type in heard) heard[message.type] = message;
+  if (message.type === "state") {
+    retry = 0;
+    $("sign-in")?.remove();
+    $("start").hidden = started;
+    setOnline(true);
+    checkConnection();
+  }
+  if (!offline) show(message);
+  if (message.type === "state") goBack();
+}
+
+/** Draw what a message brings, from the server or the pretend pedal. */
+function show(message) {
+  switch (message.type) {
+    case "presets":
+      presets = message.presets;
+      named = null;
+      if (state) {
+        drawName();
+        drawStage();
+        if ($("save-as").open) fillSaveAs();
+      }
+      if (onPresets()) drawPresetList();
+      break;
+    case "favorites":
+      favorites = new Set(message.presets);
+      if (state) drawStage();
+      if (onPresets()) drawPresetList();
+      break;
+    case "notes":
+      notes = message.notes;
+      named = null; // it was taken, so no later problem is about it
+      if (state) drawNote();
+      break;
+    case "tracks":
+      tracks = message;
+      drawTracks();
+      break;
+    case "player":
+      player = { ...message, since: performance.now() };
+      drawTracks();
+      break;
+    case "state": {
+      const wasNumbered = isNumbered();
+      state = message;
+      draw();
+      goOnStepping();
+      if (isNumbered() !== wasNumbered && onPresets()) drawPresetList();
+      break;
+    }
+    case "error":
+      saving = false;
+      goOn = stepping = savedAs = wantedVersion = null;
+      bringing = leaving = false;
+      noted = null;
+      awaited = toShow = askedAt = steps = null;
+      if (carried?.dropped) stopCarrying();
+      nameAgain();
+      say(swapping ? notSwapped(message.message) : message.message);
+      if (state) draw(); // put back anything shown ahead of the pedal
+      break;
+  }
+}

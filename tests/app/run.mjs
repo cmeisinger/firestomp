@@ -50,6 +50,16 @@ async function countWritten() {
   return text.match(/^test\(/gm).length + text.match(/^ {2}test\(`it fits/gm).length * screens;
 }
 
+/** The app's script as build.rs puts it together, and which file and line each of its lines is from. */
+async function readScript() {
+  const folder = join(here, "..", "..", "web", "app");
+  const order = (await readFile(join(folder, "order.txt"), "utf8")).trim().split(/\r?\n/);
+  const texts = await Promise.all(order.map((name) => readFile(join(folder, `${name}.js`), "utf8")));
+  const places = texts.flatMap((text, at) =>
+    text.split("\n").slice(0, -1).map((_, line) => `${order[at]}.js:${line + 1}`));
+  return { script: texts.join(""), places };
+}
+
 /** Whether all of the tests ran, passed, and used every part of the app's script. Says what is wrong. */
 async function checkAll(results) {
   if (!results.every((result) => result.code === 0)) return false;
@@ -62,9 +72,11 @@ async function checkAll(results) {
   for (const { ran } of results) ran.forEach((did, at) => { coverage.ran[at] ||= Boolean(did); });
   // Only used behind a secure address, which the server does not have.
   const allowed = [/^\d+: \? "wss"$/];
-  const missed = coverage.missed(await readFile(join(here, "..", "..", "web", "app.js"), "utf8"))
-    .filter((piece) => !allowed.some((a) => a.test(piece)));
-  if (missed.length) console.error("No test uses these parts of web/app.js:", missed);
+  const { script, places } = await readScript();
+  const missed = coverage.missed(script)
+    .filter((piece) => !allowed.some((a) => a.test(piece)))
+    .map((piece) => piece.replace(/^\d+/, (line) => places[line - 1]));
+  if (missed.length) console.error("No test uses these parts of web/app:", missed);
   return !missed.length;
 }
 

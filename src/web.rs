@@ -155,7 +155,11 @@ pub fn router(
         .route("/app.css", asset!("text/css; charset=utf-8", "app.css"))
         .route(
             "/app.js",
-            asset!("text/javascript; charset=utf-8", "app.js"),
+            // build.rs puts it together from web/app.
+            always(Ready::packed(
+                "text/javascript; charset=utf-8",
+                include_bytes!(concat!(env!("OUT_DIR"), "/app.js")).as_slice(),
+            )),
         )
         .route(
             "/manifest.webmanifest",
