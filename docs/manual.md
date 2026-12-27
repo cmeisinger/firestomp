@@ -363,6 +363,9 @@ Backups are kept on the server.
 - **By itself**, the server makes a full one each day, soon after the pedal is switched on and while nobody touches
   it. It keeps it only if something is new, and for about a month.
 - **"Replaced or deleted"** in the list is what the app copied before it overwrote or deleted something.
+- **Keep at most** is how many there may be. With a number, the oldest ones are deleted for new ones, on S3 too if you copy
+  there. The newest full one always stays. The app asks before it deletes any for this the first time, and not after that.
+  **Earlier versions** of a preset that were only in a deleted backup are gone with it.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
 will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put
@@ -375,8 +378,8 @@ only restore its own.
 ### Remote storage
 
 Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background:
-backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied, and nothing is ever
-deleted there. [The README](../README.md#remote-storage) says how to make the bucket and its key.
+backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is
+deleted there, except old backups if you chose how many to keep. [The README](../README.md#remote-storage) says how to make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.

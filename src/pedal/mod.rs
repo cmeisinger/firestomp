@@ -436,6 +436,11 @@ impl Device for Pedal {
     }
 
     fn poll(&mut self) -> Result<bool> {
+        let is_busy = self.restoring.is_some() || self.copying.is_some() || self.keeping.is_some();
+        if !is_busy && self.library.tidy() {
+            self.backups().version += 1;
+            return Ok(true);
+        }
         if let Some(mut link) = self.link.take() {
             return Ok(match self.follow(&mut link) {
                 Ok(changed) => {

@@ -30,6 +30,8 @@ struct Storage {
     refused: Arc<Mutex<Option<&'static str>>>,
     asked: Arc<Mutex<usize>>,
     written: Arc<Mutex<usize>>,
+    /// Whether the key may remove files.
+    may_delete: Arc<Mutex<bool>>,
 }
 
 async fn take(
@@ -58,6 +60,14 @@ async fn take(
         *storage.written.lock().unwrap() += 1;
         files.insert(uri.path().into(), body.to_vec());
         return (StatusCode::OK, vec![]);
+    }
+    if method == Method::DELETE {
+        if !*storage.may_delete.lock().unwrap() {
+            let answer = "<Error><Code>AccessDenied</Code></Error>";
+            return (StatusCode::FORBIDDEN, answer.into());
+        }
+        files.remove(uri.path());
+        return (StatusCode::NO_CONTENT, vec![]);
     }
     assert_eq!(method, Method::GET);
     match uri.query() {
@@ -933,4 +943,87 @@ async fn a_new_server_does_not_lose_what_an_earlier_one_knew() {
     remote.copy_now();
     assert_eq!(done(&remote).await.problem, None);
     assert_eq!(count_aside(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn old_backups_go_from_s3_too_if_somebody_chose_how_many_to_keep() {
+    let storage = Storage::default();
+    let address = storage.open().await;
+    let home = Home::new("at-most");
+    let put = |name: &str| {
+        home.put(&format!("backups/{name}/01A Lead.hxpreset"), "one", 60);
+        home.put(&format!("backups/{name}/backup.json"), "{}", 60);
+    };
+    let days = [
+        "01 10.00.00 full system",
+        "02 10.00.00 all presets",
+        "03 10.00.00 before restoring",
+    ];
+    let days = days.map(|day| format!("2026-01-{day}"));
+    for day in &days {
+        put(day);
+    }
+    put("My own");
+    home.put("backups/before saving/01A Lead.hxpreset", "one", 60);
+    // From an earlier server, and what was left when removing another was cut off.
+    let there = |name: &str| format!("backups/{}", name.replace(' ', "%20"));
+    storage.put(&there("2025-12-01 10.00.00 automatic/backup.json"), b"{}");
+    storage.put(
+        &there("2025-12-02 10.00.00 automatic/01A Lead.hxpreset"),
+        b"one",
+    );
+    storage.put(&there("Holidays/backup.json"), b"{}");
+    let names = || {
+        let names = storage.names().into_iter();
+        let folders =
+            names.filter_map(|n| Some(plain(n.split("/backups/").nth(1)?.split_once('/')?.0)));
+        folders.collect::<std::collections::BTreeSet<_>>()
+    };
+    let remote = start(&home.0, address);
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(done(&remote).await.copied, 9);
+    assert_eq!(names().len(), 8, "nothing goes unless somebody chose");
+
+    // Without the right to, everything else goes on.
+    let library = Library::new(home.0.join("backups"));
+    library.keep_at_most(Some(2)).unwrap();
+    let look = async |wanted: &dyn Fn(&Status) -> bool| {
+        remote.copy_now();
+        for _ in 0..200 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let status = remote.status();
+            if wanted(&status) {
+                return status;
+            }
+        }
+        panic!("not in time: {:?} {:?}", remote.status(), names());
+    };
+    let status = look(&|status| status.may_not_delete).await;
+    assert_eq!((status.problem, status.copied), (None, 9));
+    assert_eq!(names().len(), 8);
+
+    // What is still here stays there, although it is too much.
+    *storage.may_delete.lock().unwrap() = true;
+    look(&|status| !status.may_not_delete).await;
+    let mut left: Vec<&str> = days.iter().map(String::as_str).collect();
+    left.extend(["Holidays", "My own", "before saving"]);
+    assert_eq!(names().into_iter().collect::<Vec<_>>(), left);
+
+    // Gone here, it goes there, but the newest full one stays.
+    fs::remove_dir_all(home.0.join("backups").join(&days[1])).unwrap();
+    look(&|status| status.copied == 7).await;
+    left.remove(1);
+    assert_eq!(names().into_iter().collect::<Vec<_>>(), left);
+
+    // A card that was lost takes nothing with it.
+    for entry in fs::read_dir(home.0.join("backups")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            fs::remove_dir_all(path).unwrap();
+        }
+    }
+    let asked = *storage.asked.lock().unwrap();
+    look(&|_| *storage.asked.lock().unwrap() > asked).await;
+    done(&remote).await;
+    assert_eq!(names().into_iter().collect::<Vec<_>>(), left);
 }

@@ -2436,6 +2436,83 @@ test("a slot without earlier versions says so", async () => {
   assert.equal(await page.shown("#open-versions"), false, "the pretend pedal has none");
 });
 
+test("how many backups to keep is chosen, and asked about before any goes", async () => {
+  await enterWithBackups();
+  await page.run(() => {
+    const ask = window.fetch;
+    Object.assign(window, { most: null, going: 7, chosen: [], onS3: false, mayNot: false });
+    window.fetch = async (path, options) => {
+      if (window.isAway) throw new TypeError("no answer");
+      if (path === "/remote") return Response.json({ enabled: window.onS3, may_not_delete: window.mayNot });
+      if (path === "/most-backups/5" && window.isCountAway) throw new TypeError("no answer");
+      if (path.startsWith("/most-backups/")) return Response.json({ going: window.going });
+      if (path !== "/most-backups") return ask(path, options);
+      if (options?.method !== "POST") return Response.json({ most: window.most });
+      if (window.refuses) return Response.json({ problem: "The disk is full." }, { status: 422 });
+      window.most = JSON.parse(options.body).most;
+      window.chosen.push(window.most);
+      return new Response(null, { status: 204 });
+    };
+  });
+  const choose = (value) => page.run((most) => {
+    $("most-backups").value = most;
+    $("most-backups").dispatchEvent(new Event("change"));
+  }, value);
+  const shown = () => page.run(() => $("most-backups").value);
+  const isOpen = (wanted) => page.until(`the question ${wanted}`, (w) => $("fewer-backups").open === w, wanted);
+  const isKept = (wanted) => page.until(`kept ${wanted}`, (w) => $("most-backups").value === w, wanted);
+  assert.equal(await page.shown("#keep-most"), true);
+  assert.equal(await shown(), "");
+
+  await choose("10");
+  await isOpen(true);
+  assert.equal(await page.text("#fewer-backups-title"), "Keep only 10 backups?");
+  assert.match(await page.text("#fewer-backups-text"), /deletes the 7 oldest backups from the server\. From then on/);
+  assert.equal(await shown(), "", "not before the yes");
+  await page.tap("#cancel-fewer");
+  assert.deepEqual(await page.run(() => window.chosen), []);
+
+  await page.run(() => { window.onS3 = true; window.going = 1; });
+  await choose("10");
+  await isOpen(true);
+  assert.match(await page.text("#fewer-backups-text"), /the oldest backup from the server\. On S3 only the newest 10 /);
+  assert.equal(await page.text("#confirm-fewer"), "Delete 1");
+  await page.tap("#confirm-fewer");
+  await isKept("10");
+  // S3 can have more than there are here.
+  await page.run(() => { window.going = 0; window.mayNot = true; });
+  await choose("20");
+  await isOpen(true);
+  assert.match(await page.text("#fewer-backups-text"), /^Nothing is deleted from the server now\. On S3/);
+  await page.tap("#confirm-fewer");
+  await isKept("20");
+  await page.until("what is missing", () => !$("keep-most-problem").hidden);
+  assert.match(await page.text("#keep-most-problem"), /s3:DeleteObject/);
+
+  // Nothing to lose, nothing to ask.
+  await page.run(() => { window.onS3 = false; });
+  await choose("50");
+  await isKept("50");
+  await choose("");
+  await isKept("");
+  assert.deepEqual(await page.run(() => window.chosen), [10, 20, 50, null]);
+  assert.equal(await page.run(() => $("fewer-backups").open), false);
+
+  await page.run(() => { window.isCountAway = true; });
+  await choose("5");
+  await page.until("words", () => /did not answer/.test(document.body.textContent));
+  await page.run(() => { window.refuses = true; });
+  await choose("");
+  await page.until("why", () => /The disk is full/.test(document.body.textContent));
+  await page.run(() => { window.isAway = true; });
+  await choose("");
+  await page.still();
+  assert.equal(await shown(), "");
+  // Another number, chosen in some other way.
+  await page.run(() => { window.isAway = false; window.most = 12; loadMost(); });
+  await isKept("12");
+});
+
 test("a backup is started and followed", async () => {
   await enterWithBackups();
   assert.equal(await page.text("#backup-status"), "Nothing has been backed up yet.");

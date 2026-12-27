@@ -1,11 +1,12 @@
 //! Copies what the server keeps to S3, in the background: the backups, which have all that is on the
 //! pedal, the starred presets, the notes, the backing tracks, and how the Pi is set up. Nothing ever
-//! waits for it, and it never deletes anything there. It can bring them back from there too, except
-//! for how the Pi is set up.
+//! waits for it. It deletes nothing there, except old backups if somebody chose how many to keep. It can
+//! bring them back from there too, except for how the Pi is set up.
 
 mod keys;
 mod restoring;
 mod setup;
+mod tidying;
 mod trying;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -147,6 +148,10 @@ struct Now {
     problem: Option<String>,
     /// Since when there has been one each time.
     failing: Option<Instant>,
+    /// The key may not remove old backups there.
+    may_not_delete: bool,
+    /// What there was when it was last looked for those.
+    looked: Option<tidying::Looked>,
     /// Somebody asked to have everything back, and it is not all here yet.
     restoring: bool,
     /// What came of that the last time: how many files, or what went wrong.
@@ -182,6 +187,8 @@ pub struct Status {
     pub problem: Option<String>,
     /// The problem has lasted for so long that somebody should look at it.
     pub stopped: bool,
+    /// Old backups stay there, as the key may not delete.
+    pub may_not_delete: bool,
     pub restoring: bool,
     /// How many files the last restore brought back.
     pub restored: Option<usize>,
@@ -273,6 +280,7 @@ impl Remote {
             last: now.kept.last,
             problem: now.problem.clone(),
             stopped: has_stopped(now.failing.map(|since| since.elapsed())),
+            may_not_delete: now.may_not_delete,
             restoring: now.restoring,
             restored: restored.clone().ok().flatten(),
             restore_problem: restored.err(),
@@ -314,6 +322,7 @@ impl Remote {
         let mut now = self.inner.now();
         keys::store(home, keys.as_ref())?;
         now.typed = keys;
+        now.looked = None;
         now.problem = None;
         now.restored = None;
         self.inner.hurry(now);
@@ -418,10 +427,10 @@ impl Inner {
     /// Copy everything that is not there yet. An error without words means that
     /// something else was chosen meanwhile.
     fn copy(&self, home: &Path) -> Result<(), Option<String>> {
-        let (choice, turn) = {
+        let (choice, turn, was_asked) = {
             let mut now = self.now();
-            now.asked = false;
-            (now.kept.choice.clone(), now.turn)
+            let was_asked = std::mem::take(&mut now.asked);
+            (now.kept.choice.clone(), now.turn, was_asked)
         };
         if !choice.enabled {
             return Ok(());
@@ -474,7 +483,7 @@ impl Inner {
                 return Err(Some(problem));
             }
         }
-        Ok(())
+        self.tidy(home, &bucket, &choice, turn, was_asked)
     }
 
     /// Another server can have left its lists there, such as the one that this one replaces. What is only

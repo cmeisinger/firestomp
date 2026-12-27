@@ -1,4 +1,4 @@
-//! Puts files in S3 and fetches them, Amazon's or any storage that works the same way. curl does
+//! Puts files in S3, fetches them and removes them, Amazon's or any storage that works the same way. curl does
 //! the sending and the signing. Windows and Raspberry Pi OS come with it.
 
 use std::collections::HashMap;
@@ -135,6 +135,16 @@ impl Bucket {
             String::from_utf8_lossy(&read).into_owned()
         };
         arrived(files.len(), said, "read files in", answer)
+    }
+
+    /// Remove files by their names there. Says the same. One that is not there counts as removed.
+    pub fn remove(&self, names: &[String]) -> (usize, Option<String>) {
+        let step = |name: &String| self.step(&encoded(name, "/"), &[("request", "DELETE".into())]);
+        let said = Self::run(&together(names.iter().map(step))).map(|said| {
+            let fine = |(status, answer)| (if status == 204 { 200 } else { status }, answer);
+            said.into_iter().map(fine).collect()
+        });
+        arrived(names.len(), said, "delete files in", |_| String::new())
     }
 
     /// Everything there of which the name starts like this.

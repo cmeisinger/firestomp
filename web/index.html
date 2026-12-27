@@ -343,8 +343,8 @@
       <form id="remote-form" class="settings">
         <label>Copy to S3
           <span class="what">The backups, which have all presets, settings, IRs and favorite blocks. Also starred
-            presets, notes, backing tracks and the Pi's own setup, without keys, passwords or certificates. Nothing is
-            ever deleted there.</span>
+            presets, notes, backing tracks and the Pi's own setup, without keys, passwords or certificates. Nothing
+            is deleted there, except old backups if you chose how many to keep.</span>
           <span id="remote-left-out" class="what" hidden></span>
           <select id="remote-enabled" class="search">
             <option value="no">Off</option>
@@ -622,6 +622,20 @@
         <p>The server also makes one by itself each day, soon after the pedal is switched on and while nobody touches
           it. It keeps that one only if something is new, and for about a month.</p>
       </div>
+      <div id="keep-most" class="settings" hidden>
+        <label>Keep at most
+          <span class="what">For a new backup, the oldest one goes. The newest full one always stays. Copies
+            made before saving a preset do not count.</span>
+          <select id="most-backups" class="search">
+            <option value="">All of them</option>
+            <option value="5">5 backups</option>
+            <option value="10">10 backups</option>
+            <option value="20">20 backups</option>
+            <option value="50">50 backups</option>
+          </select>
+        </label>
+        <p id="keep-most-problem" hidden></p>
+      </div>
       <div id="backup-list" class="backup-list"></div>
     </section>
   </main>
@@ -807,6 +821,15 @@
       <button id="cancel-move-preset">Cancel</button>
       <button id="confirm-move">Make room</button>
       <button id="confirm-swap">Swap</button>
+    </div>
+  </dialog>
+
+  <dialog id="fewer-backups" class="ask" aria-labelledby="fewer-backups-title">
+    <h2 id="fewer-backups-title"></h2>
+    <p id="fewer-backups-text"></p>
+    <div class="pair">
+      <button id="cancel-fewer">Cancel</button>
+      <button id="confirm-fewer" class="danger">Delete</button>
     </div>
   </dialog>
 

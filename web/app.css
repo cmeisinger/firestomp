@@ -1774,6 +1774,14 @@ progress::-webkit-progress-value {
   font-weight: 400;
 }
 
+#keep-most {
+  margin: 24px 0;
+}
+
+#keep-most-problem {
+  margin: 0;
+}
+
 #remote-keys p {
   margin: 8px 0;
   overflow-wrap: anywhere;

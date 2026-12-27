@@ -81,6 +81,7 @@ function contents(backup) {
 async function loadBackups() {
   if (!state?.backups) return;
   listedVersion = state.backups.version;
+  loadMost();
   const list = await ask("/backups");
   if (!list) {
     const words = "The list could not be loaded. Open this page again.";
@@ -92,6 +93,66 @@ async function loadBackups() {
       element("span", { textContent: when(backup.taken) }),
       element("span", { className: "what", textContent: contents(backup) }))));
 }
+
+let mostKept = null; // how many backups are kept at most, or null for all of them
+
+/** Show how many backups are kept, and whether S3 lets the old ones go. */
+async function loadMost() {
+  const [kept, remote] = await Promise.all([ask("/most-backups"), ask("/remote")]);
+  $("keep-most").hidden = !kept || !state?.backups;
+  if (!kept) return;
+  mostKept = kept.most;
+  // One chosen in another way is shown too.
+  const isListed = [...$("most-backups").options].some(({ value }) => value === String(mostKept ?? ""));
+  if (!isListed) {
+    $("most-backups").append(element("option", { value: mostKept, textContent: `${mostKept} backups` }));
+  }
+  $("most-backups").value = mostKept ?? "";
+  $("keep-most-problem").hidden = !remote?.may_not_delete;
+  write("keep-most-problem", "The old ones stay on S3, because the server's key may not delete there. It needs the"
+    + " right s3:DeleteObject for that bucket.");
+}
+
+/** Keep so many from now on. */
+async function keepMost(most) {
+  try {
+    const answer = await fetch("/most-backups", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ most }),
+    });
+    if (!answer.ok) say((await answer.json()).problem);
+  } catch {
+    say("The server did not answer. Try again.");
+  }
+  loadMost();
+}
+
+/** Ask before old backups go, as nobody can bring them back. */
+async function chooseMost() {
+  const most = Number($("most-backups").value) || null;
+  $("most-backups").value = mostKept ?? ""; // until somebody said yes
+  if (!most) return keepMost(null);
+  const [count, remote] = await Promise.all([ask(`/most-backups/${most}`), ask("/remote")]);
+  if (!count) return say("The server did not answer. Try again.");
+  const { going } = count;
+  const isOnS3 = Boolean(remote?.enabled);
+  if (!going && !isOnS3) return keepMost(most);
+  $("fewer-backups-title").textContent = `Keep only ${most} backups?`;
+  $("fewer-backups-text").textContent = [
+    going ? `This deletes the ${going === 1 ? "oldest backup" : `${going} oldest backups`} from the server.`
+      : "Nothing is deleted from the server now.",
+    isOnS3 && `On S3 only the newest ${most} stay, too.`,
+    "From then on, each new backup pushes out the oldest, “Replaced or deleted” ones too. Earlier versions of a preset"
+      + " that were only in one of them go with it. This cannot be undone.",
+  ].filter(Boolean).join(" ");
+  $("confirm-fewer").textContent = going ? `Delete ${going}` : `Keep ${most}`;
+  $("confirm-fewer").onclick = () => {
+    $("fewer-backups").close();
+    keepMost(most);
+  };
+  $("fewer-backups").showModal();
+}
+$("most-backups").onchange = chooseMost;
+$("cancel-fewer").onclick = () => $("fewer-backups").close();
 
 let opened = null; // the backup being looked at
 

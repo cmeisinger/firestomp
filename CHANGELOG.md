@@ -7,6 +7,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - Updates from the app: on a Raspberry Pi, Settings says when there is a newer version, and installs it. If it does not
   start, the one before comes back
 - Check the installed files against their SHA-256 checksums, from Settings or on the Pi
+- Choose how many backups to keep, under Settings, Backups. The oldest go for new ones, on S3 too. The newest full one
+  always stays. For S3 the key needs one more right, `s3:DeleteObject`
 - A folder `my-gear` for names, notes and photos of your own, which updates leave alone
 - A manual for everybody who uses the app: docs/manual.md
 - Raspberry Pi OS (64-bit) is the system this app is made for. Installing it takes no more than the package of a

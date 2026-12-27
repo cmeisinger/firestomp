@@ -26,7 +26,7 @@ const MOST_EARLIER: usize = 30;
 /// Where files go until they have arrived whole.
 pub(super) const ARRIVING: &str = "remote-storage.partial";
 /// Says what is in a backup. One without it does not count yet.
-const INDEX: &str = "/backup.json";
+pub(super) const INDEX: &str = "/backup.json";
 /// Far more than anything a pedal holds, in bytes.
 const LARGEST: u64 = 32 * 1024 * 1024;
 

@@ -93,6 +93,7 @@ pub fn router(
     let to_ask = models.clone();
     let to_find = models.clone();
     let to_open = library.clone();
+    let keeping = library.clone();
     let models_to_read = models.clone();
     let to_show = models.clone();
     let to_dress = models.clone();
@@ -154,6 +155,7 @@ pub fn router(
             files: files.clone(),
         })
         .merge(exchange::router(engine, models_to_read, files))
+        .merge(most_backups(keeping, remote.clone()))
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
         .merge(crate::releases::router())
@@ -202,6 +204,49 @@ pub fn router(
         .merge(private)
         .merge(way_in(passcode))
         .layer(middleware::from_fn(guard))
+}
+
+/// How many backups to keep.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MostBackups {
+    /// `None` keeps all.
+    most: Option<usize>,
+}
+
+/// The page asks how many backups are kept, and how many would go with another number. Then it says which.
+fn most_backups(library: Option<Library>, remote: Remote) -> Router {
+    let (to_count, to_change) = (library.clone(), library.clone());
+    let now = move || async move {
+        let most = from_disk(move || library.map(|l| l.most())).await;
+        Json(MostBackups {
+            most: most.flatten(),
+        })
+    };
+    let count = move |Path(most): Path<usize>| async move {
+        let going = from_disk(move || to_count.map(|l| l.going(most).len())).await;
+        Json(serde_json::json!({ "going": going.unwrap_or(0) }))
+    };
+    let change = move |headers: HeaderMap, Json(wanted): Json<MostBackups>| async move {
+        if !is_own_page(&headers) {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let done = from_disk(move || to_change.map(|l| l.keep_at_most(wanted.most))).await;
+        match done {
+            Some(Ok(())) => {
+                remote.copy_now(); // S3 has old ones, too
+                StatusCode::NO_CONTENT.into_response()
+            }
+            Some(Err(problem)) => {
+                let problem = Json(serde_json::json!({ "problem": problem }));
+                (StatusCode::UNPROCESSABLE_ENTITY, problem).into_response()
+            }
+            None => StatusCode::NOT_FOUND.into_response(),
+        }
+    };
+    Router::new()
+        .route("/most-backups", get(now).post(change))
+        .route("/most-backups/{most}", get(count))
 }
 
 /// What everybody may ask, whichever page there is: which build this is, and to be let in.
