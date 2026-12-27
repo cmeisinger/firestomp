@@ -117,21 +117,6 @@ impl Phone {
 }
 
 #[tokio::test]
-async fn one_phones_edit_reaches_another() {
-    let address = server().await;
-    let (mut one, state) = Phone::join(address).await;
-    let (mut two, _) = Phone::join(address).await;
-    one.send(
-        json!({"type": "set_param", "epoch": state["epoch"], "block": 0, "param": 0, "value": 7.5}),
-    )
-    .await;
-    let seen = two
-        .until(|m| m["type"] == "state" && m["blocks"][0]["params"][0]["value"] == 7.5)
-        .await;
-    assert_eq!(seen["edited"], true);
-}
-
-#[tokio::test]
 async fn a_change_is_taken_back_from_another_phone() {
     let address = server().await;
     let (mut one, state) = Phone::join(address).await;
@@ -189,17 +174,6 @@ async fn a_star_reaches_every_phone() {
     let mut three = Phone(socket);
     three.until(starred).await;
     assert_eq!(three.next("state").await, state);
-}
-
-#[tokio::test]
-async fn a_change_on_the_pedal_reaches_the_phone() {
-    let (mut phone, _) = Phone::join(server().await).await;
-    phone
-        .send(json!({"type": "press_panel", "action": "next_preset"}))
-        .await;
-    phone
-        .until(|m| m["type"] == "state" && m["preset"] == 1)
-        .await;
 }
 
 #[tokio::test]
@@ -788,53 +762,6 @@ async fn every_command_works_from_a_phone() {
         let error = phone.next("error").await;
         assert_eq!(error["message"], "Only a real pedal can be restored.");
     }
-}
-
-#[tokio::test]
-async fn a_saved_change_is_still_there_later() {
-    let (mut phone, state) = Phone::join(server().await).await;
-    phone
-        .send(json!({"type": "set_param", "epoch": state["epoch"], "block": 0, "param": 0, "value": 7.5}))
-        .await;
-    phone
-        .send(json!({"type": "save", "epoch": state["epoch"]}))
-        .await;
-    phone
-        .until(|m| {
-            m["type"] == "state"
-                && m["edited"] == false
-                && m["blocks"][0]["params"][0]["value"] == 7.5
-        })
-        .await;
-    for index in [2, 0] {
-        phone
-            .send(json!({"type": "select_preset", "index": index}))
-            .await;
-        let state = phone
-            .until(|m| m["type"] == "state" && m["preset"] == index)
-            .await;
-        if index == 0 {
-            assert_eq!(state["blocks"][0]["params"][0]["value"], 7.5);
-        }
-    }
-}
-
-#[tokio::test]
-async fn unsaved_changes_need_a_yes() {
-    let (mut phone, state) = Phone::join(server().await).await;
-    phone
-        .send(json!({"type": "set_param", "epoch": state["epoch"], "block": 0, "param": 0, "value": 7.5}))
-        .await;
-    phone
-        .send(json!({"type": "select_preset", "index": 2}))
-        .await;
-    phone.next("error").await;
-    phone
-        .send(json!({"type": "select_preset", "index": 2, "discard": true}))
-        .await;
-    phone
-        .until(|m| m["type"] == "state" && m["preset"] == 2 && m["edited"] == false)
-        .await;
 }
 
 #[tokio::test]

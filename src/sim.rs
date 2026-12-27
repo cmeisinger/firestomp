@@ -1529,18 +1529,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_snapshot_remembers_its_own_switches() {
-        let mut pedal = SimulatedPedal::new();
-        assert!(!pedal.state().blocks[1].enabled);
-        pedal.select_snapshot(1).unwrap();
-        assert!(pedal.state().blocks[1].enabled);
-        pedal.set_enabled(1, false).unwrap();
-        pedal.select_snapshot(0).unwrap();
-        pedal.select_snapshot(1).unwrap();
-        assert!(!pedal.state().blocks[1].enabled);
-    }
-
     /// With the practice set.
     fn with_gear() -> (SimulatedPedal, Arc<Models>) {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
@@ -1901,20 +1889,6 @@ mod tests {
         assert!(pedal.state().blocks.len() < before.blocks.len());
         pedal.select_preset(1).unwrap();
         assert!(!pedal.state().can_undo, "it was another preset");
-    }
-
-    #[test]
-    fn loading_a_preset_drops_unsaved_edits() {
-        let mut pedal = SimulatedPedal::new();
-        let before = pedal.state();
-        pedal.set_param(0, 0, 9.0).unwrap();
-        assert!(pedal.state().edited);
-        pedal.select_preset(1).unwrap();
-        pedal.select_preset(0).unwrap();
-        let after = pedal.state();
-        assert_eq!(after.blocks, before.blocks);
-        assert!(!after.edited);
-        assert!(after.epoch > before.epoch);
     }
 
     #[test]

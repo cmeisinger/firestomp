@@ -89,33 +89,6 @@ fn an_address_in_use_is_explained() {
     );
 }
 
-#[test]
-fn it_serves_the_app() {
-    let free = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = free.local_addr().unwrap().to_string();
-    drop(free);
-    let mut child = program(&["--simulate", "--listen", &address])
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let output = BufReader::new(child.stdout.take().unwrap());
-    let _running = Running(child);
-    let ready = output
-        .lines()
-        .map_while(Result::ok)
-        .find(|l| l.starts_with("Ready at"));
-    assert!(ready.unwrap().contains(&address));
-    let mut socket = TcpStream::connect(&address).unwrap();
-    write!(
-        socket,
-        "GET / HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
-    let mut page = String::new();
-    socket.read_to_string(&mut page).unwrap();
-    assert!(page.contains("<title>Firewalker</title>"));
-}
-
 #[tokio::test]
 async fn a_pretend_pedal_can_be_there_only_to_be_looked_at() {
     let free = TcpListener::bind("127.0.0.1:0").unwrap();

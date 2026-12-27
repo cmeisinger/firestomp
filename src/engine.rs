@@ -988,16 +988,6 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_for_the_previous_preset_is_not_applied() {
-        let mut pedal = SimulatedPedal::new();
-        let old = pedal.state().epoch;
-        pedal.select_preset(1).unwrap();
-        let before = pedal.state();
-        assert!(apply(&mut pedal, param(old, 0, -10.0)).is_err());
-        assert_eq!(pedal.state(), before);
-    }
-
-    #[test]
     fn stopping_lets_go_of_the_pedal() {
         struct Held(SimulatedPedal, Arc<AtomicBool>);
         impl Drop for Held {
@@ -1199,6 +1189,7 @@ mod tests {
         pedal.select_preset(1).unwrap();
         let before = (pedal.state(), pedal.presets());
         for late in [
+            param(old, 0, 1.0),
             Command::ChangeBlock {
                 epoch: old,
                 block: 0,
