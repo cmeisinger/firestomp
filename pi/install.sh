@@ -11,6 +11,8 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 home=/opt/firewalker
+# Root's own folder. The app cannot write there.
+keep=/usr/local/lib/firewalker
 name=${1:-}
 # Not `firewalker`: people call their own login that, and it must not run the app.
 user=firewalker-app
@@ -32,7 +34,7 @@ fi
 # This comes before the app is stopped, as it can take minutes. The first is for the tuner and the tracks, the others
 # are for a Wi-Fi of its own. The app works without them.
 missing=
-for one in arecord:alsa-utils iw:iw dnsmasq:dnsmasq-base nft:nftables; do
+for one in arecord:alsa-utils python3:python3 iw:iw dnsmasq:dnsmasq-base nft:nftables; do
     command -v "${one%:*}" >/dev/null || missing="$missing ${one#*:}"
 done
 if [ -n "$missing" ]; then
@@ -47,6 +49,32 @@ if ! id "$user" >/dev/null 2>&1; then
     useradd --system --user-group --no-create-home --home-dir "$home" --shell /usr/sbin/nologin "$user"
 fi
 
+# Root keeps a whole copy of the package, and of the one before. If the Pi is switched off in the middle of all that
+# follows, firewalker-update.service does it again from there. A new version that does not run goes back to the other.
+install -d "$keep"
+new=$here
+if [ "$here" != "$keep/package" ]; then
+    rm -rf "$keep/package.new"
+    mkdir "$keep/package.new"
+    # Line 6's files and one's own are no part of a version.
+    (cd "$here" && find . -mindepth 1 -maxdepth 1 ! -name line6-data ! -name my-gear \
+        -exec cp -R {} "$keep/package.new/" \;)
+    chown -R root: "$keep/package.new"
+    chmod -R u=rwX,go=rX "$keep/package.new"
+    sync
+    touch "$keep/unfinished"
+    if [ -e "$keep/package" ] && ! cmp -s "$here/VERSION" "$keep/package/VERSION"; then
+        rm -rf "$keep/previous"
+        mv "$keep/package" "$keep/previous"
+    fi
+    rm -rf "$keep/package"
+    mv "$keep/package.new" "$keep/package"
+    # From here on this one counts: `here` can be the previous package, which has just made room.
+    new=$keep/package
+fi
+touch "$keep/unfinished"
+sync
+
 if [ -e /etc/systemd/system/firewalker.service ]; then
     systemctl stop firewalker
 fi
@@ -54,11 +82,11 @@ install -d -o "$user" -g "$user" -m 750 "$home"
 # What is there may be from when the app ran as `firewalker`, or was copied from another computer.
 # The program and its own files are put there again below, and belong to root.
 chown -R "$user:" "$home"
-install -m 755 "$here/firewalker" "$home/firewalker"
+install -m 755 "$new/firewalker" "$home/firewalker"
 for part in sample-data photos real-names.json option-notes.json gear-notes.json \
     LICENSE NOTICE THIRD-PARTY-LICENSES; do
     rm -rf "${home:?}/$part"
-    cp -r "$here/$part" "$home/$part"
+    cp -r "$new/$part" "$home/$part"
     chmod -R u=rwX,go=rX "$home/$part"
 done
 # Line 6's files, which everybody copies from their own HX Edit. They are not in the package.
@@ -90,16 +118,21 @@ OPTIONS="--no-passcode${name:+ --name $name}"
 CONF
 fi
 
-install -m 644 "$here/70-firewalker.rules" /etc/udev/rules.d/70-firewalker.rules
+install -m 644 "$new/70-firewalker.rules" /etc/udev/rules.d/70-firewalker.rules
 udevadm control --reload
 # For a pedal that is plugged in already.
 udevadm trigger --subsystem-match=usb --attr-match=idVendor=0e41
-install -m 644 "$here/firewalker.service" /etc/systemd/system/firewalker.service
-# Root runs this one, so it is not where the app can write.
-install -d /usr/local/lib/firewalker
-install -m 755 "$here/wifi.sh" /usr/local/lib/firewalker/wifi.sh
-install -m 644 "$here/firewalker-wifi.service" /etc/systemd/system/firewalker-wifi.service
-sh "$here/ports.sh"
+for unit in firewalker.service firewalker-wifi.service firewalker-update.service firewalker-update.path; do
+    install -m 644 "$new/$unit" "/etc/systemd/system/$unit"
+done
+# Root runs these, so they are not where the app can write.
+install -m 755 "$new/wifi.sh" "$keep/wifi.sh"
+install -m 644 "$new/update.py" "$keep/update.py"
+sh "$new/ports.sh"
+sync
+rm "$keep/unfinished"
+systemctl enable --quiet firewalker-update.service
+systemctl enable --quiet --now firewalker-update.path
 sh /usr/local/lib/firewalker/wifi.sh name
 if systemctl is-enabled --quiet firewalker-wifi; then systemctl restart firewalker-wifi; fi
 systemctl enable --quiet firewalker
@@ -137,12 +170,12 @@ scheme=http
 if [ -n "$known" ] && [ -e /etc/nginx/conf.d/firewalker.conf ]; then scheme=https; fi
 echo "Open $scheme://${known:-$(hostname).local} on a phone in the same network."
 
-sh "$here/quick.sh" || echo "The Pi will not start sooner, but everything else works." >&2
+sh "$new/quick.sh" || echo "The Pi will not start sooner, but everything else works." >&2
 
 # What this one leaves out, as it needs an answer from somebody.
 if [ "$scheme" = http ]; then
-    echo "Not set up: HTTPS, for a name of your own: sudo sh $here/https.sh ${known:-pedal.example.com}"
+    echo "Not set up: HTTPS, for a name of your own: sudo sh $new/https.sh ${known:-pedal.example.com}"
 fi
 if [ ! -e /etc/NetworkManager/system-connections/firewalker-own.nmconnection ]; then
-    echo "Not set up: a Wi-Fi of its own, for playing elsewhere: sudo sh $here/wifi.sh setup"
+    echo "Not set up: a Wi-Fi of its own, for playing elsewhere: sudo sh $new/wifi.sh setup"
 fi

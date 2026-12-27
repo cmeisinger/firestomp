@@ -24,6 +24,7 @@ pub mod passcode;
 pub mod pedal;
 pub mod pitch;
 pub mod ready;
+pub mod releases;
 pub mod remote;
 pub mod responses;
 pub mod s3;

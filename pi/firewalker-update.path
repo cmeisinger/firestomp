@@ -1,0 +1,9 @@
+# Waits for a wish that the app leaves, and has firewalker-update.service carry it out.
+[Unit]
+Description=Firewalker's updates, asked for in the app
+
+[Path]
+PathExists=/run/firewalker/update
+
+[Install]
+WantedBy=multi-user.target

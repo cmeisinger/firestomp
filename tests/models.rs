@@ -429,7 +429,13 @@ fn somebodys_own_names_notes_and_photos_come_first() {
     std::fs::create_dir_all(mine.join("photos")).unwrap();
     std::fs::write(mine.join("photos/mine.jpg"), "mine").unwrap();
     std::fs::write(folder.join("secret.jpg"), "secret").unwrap();
-    let photo = |file: &str, gear: &str| serde_json::json!({ "file": file, "gear": [gear], "title": "", "author": "Me", "license": "", "source": "" });
+    let photo = |file: &str, gear: &str| {
+        let mut photo =
+            serde_json::json!({ "title": "", "author": "Me", "license": "", "source": "" });
+        photo["file"] = file.into();
+        photo["gear"] = serde_json::json!([gear]);
+        photo
+    };
     let photos = [
         photo("mine.jpg", &gear),
         photo("gone.jpg", &gear),

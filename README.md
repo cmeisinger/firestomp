@@ -245,6 +245,17 @@ GitHub does the same for every change, and tries it on a Linux computer without 
   `sudo rm /etc/cloud/cloud-init.disabled` and `sudo systemctl enable NetworkManager-wait-online`. The next update
   leaves them out again.
 
+#### Updates from the app
+
+From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Raspberry Pi, and checks the installed files.
+[The manual](docs/manual.md#updates) says what it does and what it cannot know. The app may not change its own program: it only
+leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for itself. It installs nothing but the
+newest release of this project, never an older one, and only if the SHA-256 is right.
+
+- **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
+- **What it did** is shown by `journalctl -u firewalker-update`.
+- **To switch it off**: `sudo systemctl mask --now firewalker-update.path`
+
 #### A new Pi, or another one
 
 All that makes a Pi what it is, in this order. Each step can be done again, and shows nothing secret:
@@ -558,6 +569,18 @@ On the Gear page, **Line 6 names** changes the whole app to Line 6's own names a
 drawings, and hides the descriptions, because Line 6's files have none. Each phone
 remembers its own choice.
 
+### Your own names, notes and photos
+
+A folder `my-gear` beside `line6-data` has what you want another way than it comes. An update leaves it alone, and the check of
+the installed files does not look at it. All of it is optional, and it has the same form as the files above:
+
+- `my-gear/real-names.json` and `my-gear/gear-notes.json`: only the entries that are to be different
+- `my-gear/photos/photos.json`, with the pictures beside it
+- `my-gear/stripes.svg`, `stripes-yellow.svg` and `stripes-white.svg`, for the striped colors
+
+On a Raspberry Pi, put the folder beside `install.sh` and run that again. What does not make sense there is left out, and the log
+says so.
+
 ### Photos and drawings
 
 `photos/` has pictures that the app shows in place of Line 6's drawings, and for microphones, which Line 6 did not draw.
@@ -576,6 +599,8 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/backup.rs` | Copies of what is on the pedal, as files, and reading them back |
 | `src/files.rs` | Presets and setlists as HX Edit's files: writing and reading them |
 | `src/exchange.rs` | Sends those files to the phone, and takes them from it |
+| `src/releases.rs` | Looks for a newer version of the app, and asks `pi/update.py` to install it or to check the files |
+| `src/my_gear.rs` | Your own names, notes and photos |
 | `src/firmware.rs` | Looks up the newest firmware on Line 6's website, with the program `curl` |
 | `src/responses.rs` | Turns a sound file into what the pedal keeps as an impulse response |
 | `src/settings.rs` | The pedal's own settings that the app shows, with their numbers and choices |

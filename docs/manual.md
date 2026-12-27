@@ -448,6 +448,28 @@ Only on a Raspberry Pi that has its own Wi-Fi. See [Playing away from home](#pla
 Says which version the pedal has, and looks on Line 6's website for a newer one. The app cannot install it: an update
 that goes wrong can leave the pedal unable to start, so HX Edit does that. The page lists the steps.
 
+### Updates
+
+On a Raspberry Pi, the app can update itself. Settings says so when there is a newer version: opening Settings asks
+GitHub for the newest release, at most once an hour, and nothing about you is sent. **Install** shows what the update does
+and asks first. The app is then gone for a minute or two and comes back by itself. Your presets, settings, backups and
+tracks stay. Save what you changed on the pedal before.
+
+- Only the newest published release can be installed this way, and never an older one than you have.
+- The download is compared with the checksum that GitHub gives for it. This trusts the project's account on GitHub.
+- If the new version does not start, the one before comes back, and this page says so.
+- If the Pi was switched off in the middle, it finishes the update when it starts again.
+
+On other computers this page only leads to the release on GitHub.
+
+**Check the files** compares every file of the app with the SHA-256 checksum it came with, and the list of checksums with
+the one published on GitHub. If something is damaged, install the same version again from there. The check does not look at
+your settings, Line 6's files, `my-gear` or the rest of the system. It finds accidents, such as a bad memory card. It
+cannot rule out that somebody took over the Pi, as this page could then be wrong too. More certain is the same check on the Pi
+itself:
+
+    sudo python3 -I /usr/local/lib/firewalker/update.py verify
+
 ### Photo credits
 
 Who took each photo in the app, and under which license.

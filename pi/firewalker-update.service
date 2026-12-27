@@ -1,0 +1,23 @@
+# Installs a newer version, or checks what is installed, when the app asks for it. When the Pi starts, it finishes an
+# update that was cut off.
+[Unit]
+Description=Firewalker's updates and checks
+After=network.target
+# Nothing to do costs nothing, also when the Pi starts.
+ConditionPathExists=|/run/firewalker/update
+ConditionPathExists=|/usr/local/lib/firewalker/unfinished
+# However often somebody asks. An update itself has a pause.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/firewalker/update.py carry-out
+TimeoutStartSec=45min
+# The app reads there what came of it. Only root can write there.
+RuntimeDirectory=firewalker-update
+RuntimeDirectoryMode=755
+RuntimeDirectoryPreserve=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -24,3 +24,4 @@ __pycache__/
 /share-*.json
 .env
 /firewalker-pi.tar.gz
+/SHA256SUMS

@@ -29,6 +29,7 @@ use crate::firmware::Newest;
 use crate::models::Models;
 use crate::passcode::{Guess, Passcode};
 use crate::ready::{self, Ready};
+use crate::releases::Releases;
 use crate::remote::{self, Remote};
 use crate::settings::SHOWN;
 use crate::sim::Placeholder;
@@ -154,6 +155,7 @@ pub fn router(
         .merge(exchange::router(engine, models_to_read, files))
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
+        .merge(crate::releases::router())
         .merge(tracks::router())
         .layer(middleware::from_fn_with_state(
             passcode.clone(),
@@ -239,6 +241,11 @@ pub fn with_tracks(app: Router, tracks: Tracks) -> Router {
 /// The same, for a computer whose Wi-Fi can be changed.
 pub fn with_wifi(app: Router, wifi: Wifi) -> Router {
     app.layer(Extension(wifi))
+}
+
+/// The same, for looking for newer versions of the app and checking this one.
+pub fn with_releases(app: Router, releases: Releases) -> Router {
+    app.layer(Extension(releases))
 }
 
 /// The newest firmware, or why it is not known.

@@ -51,7 +51,7 @@ const card = (id) => `.piece:has(#piece-${id})`;
 const visit = async (where) => {
   const inside = {
     backups: "system", remote: "system", files: "system", settings: "system", responses: "system", look: "system",
-    firmware: "system", wifi: "system", preferences: "settings", colors: "look",
+    firmware: "system", updates: "system", wifi: "system", preferences: "settings", colors: "look",
   }[where];
   if (inside) await visit(inside);
   await page.tap(inside ? `#open-${where}` : `#tab-${where}`);
@@ -6629,4 +6629,117 @@ test("the striped palettes show their stripes where they are chosen", async () =
     /stripes[^"]*/.exec(getComputedStyle(button, "::before").backgroundImage)?.[0] ?? null));
   assert.deepEqual(art.filter(Boolean), ["stripes.svg", "stripes-yellow.svg", "stripes-white.svg"]);
   assert.deepEqual(art.slice(3).filter(Boolean), []);
+});
+
+/* ---------- Updates ---------- */
+
+/** Have the page hear this about versions, and remember what it asks for. Nothing goes online. */
+const pretendUpdates = (about) => page.run((answer) => {
+  window.realFetch ??= window.fetch;
+  window.about = answer;
+  window.wishes ??= [];
+  window.fetch = (address, options) => {
+    if (address !== "/update") return window.realFetch(address, options);
+    if (options.method === "POST") window.wishes.push(JSON.parse(options.body));
+    return Promise.resolve(options.method === "POST" ? new Response(null, { status: 204 })
+      : new Response(JSON.stringify(window.about)));
+  };
+  return openUpdates();
+}, about);
+const UP_TO_DATE = {
+  version: "1.1.0", build: "abc1234", can_install: true, can_check: true, work: null, check: null,
+  newest: { version: "1.1.0", notes: "", page: "https://github.com/x", is_newer: false },
+};
+
+test("a newer version is announced, and installed after a question", async () => {
+  await enter();
+  await visit("system");
+  const newest = { version: "1.2.0", notes: "## New\n- **Better** [knobs](http://x)", is_newer: true,
+    page: "https://github.com/x" };
+  await pretendUpdates({ ...UP_TO_DATE, newest });
+  assert.equal(await page.text("#update-summary"), "Version 1.2.0 is available.");
+  await visit("updates");
+  await page.until("it says which", () => !$("update-offer").hidden);
+  assert.equal(await page.text("#version-now"), "You have version 1.1.0, build abc1234.");
+  assert.equal(await page.text("#offer-notes"), "New\n• Better knobs");
+  await page.tap("#install-update");
+  assert.match(await page.text("#confirm-update-text"), /presets and settings stay.* version 1\.1\.0 comes back\.$/);
+  await page.tap("#no-update");
+  assert.deepEqual(await page.run(() => window.wishes), []);
+  await page.run(() => { state.edited = true; });
+  await page.run(() => $("install-update").click());
+  assert.match(await page.text("#confirm-update-text"), /unsaved changes/);
+  await page.tap("#yes-update");
+  await page.until("it installs", () => $("update-status").textContent.startsWith("Installing version 1.2.0"));
+  assert.deepEqual(await page.run(() => window.wishes), [{ to: "install", version: "1.2.0" }]);
+  assert.equal(await page.shown("#update-offer"), false);
+  const words = "Version 1.2.0 did not run, so 1.1.0 is back.";
+  await pretendUpdates({ ...UP_TO_DATE, newest, work: { state: "back", version: "1.2.0", words, at: 5 } });
+  assert.equal(await page.text("#update-status"), words);
+  assert.equal(await page.shown("#update-offer"), true, "to try again");
+  await pretendUpdates({ ...UP_TO_DATE, newest, can_install: false, can_check: false });
+  assert.deepEqual([await page.shown("#install-update"), await page.shown("#installation")], [false, false],
+    "elsewhere than on a Pi there is only the link");
+  await pretendUpdates({ ...UP_TO_DATE, work: { state: "done", version: "1.1.0", at: 5 } });
+  assert.equal(await page.text("#update-status"), "Version 1.1.0 is installed.");
+});
+
+test("the installed files are checked, and repaired from the same version", async () => {
+  await enter();
+  await visit("system");
+  await pretendUpdates(UP_TO_DATE);
+  await visit("updates");
+  await page.until("it knows the newest", () => $("update-status").textContent === "That is the newest version.");
+  await page.tap("#check-installation");
+  await page.until("it checks", () => $("check-status").textContent === "Checking…");
+  assert.equal(await page.run(() => $("check-installation").disabled), true);
+  const fine = { version: "1.1.0", files: 140, changed: [], missing: [], unknown: [], rights: [], published: "same",
+    at: 1700000000 };
+  await pretendUpdates({ ...UP_TO_DATE, check: fine });
+  assert.match(await page.text("#check-status"), /: all 140 files are as they were installed\. .* published one\.$/);
+  assert.equal(await page.shown("#repair"), false);
+  const missing = Array.from({ length: 21 }, (_, number) => `photos/${number}.jpg`);
+  await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, changed: ["<b>firewalker</b>"], missing } });
+  assert.match(await page.text("#check-status"), /22 things are not as installed/);
+  const listed = await texts("#check-list li");
+  assert.deepEqual([listed.length, listed[0], listed.at(-1)], [21, "Changed: <b>firewalker</b>", "And 2 more"]);
+  await page.tap("#repair");
+  assert.equal(await page.text("#confirm-update-title"), "Install version 1.1.0 again?");
+  await page.tap("#no-update");
+  await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, version: null } });
+  assert.match(await page.text("#check-status"), /no list of what was installed/);
+  await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, unknown: ["mine.conf"], rights: ["wifi.sh"] } });
+  assert.deepEqual(await texts("#check-list li"),
+    ["Not from Firewalker: mine.conf", "Others could change it: wifi.sh"]);
+  // The server of these tests is no Pi.
+  await page.run(async () => { window.fetch = window.realFetch; await openUpdates(); });
+  assert.equal(await page.shown("#installation"), false);
+});
+
+test("looking for a newer version says when it cannot", async () => {
+  await enter();
+  await visit("system");
+  await pretendUpdates({ ...UP_TO_DATE, newest: null });
+  await visit("updates");
+  await page.tap("#look-for-update");
+  await until("it asked", async () => (await page.run(() => window.wishes)).length === 1);
+  assert.deepEqual(await page.run(() => window.wishes), [{ to: "look" }]);
+  /** What the page says if the server answers like this. */
+  const says = (problem) => page.run(async (words) => {
+    window.fetch = (address, options) => {
+      if (options.method !== "POST") return Promise.resolve(new Response(JSON.stringify(window.about)));
+      return words ? Promise.resolve(new Response(JSON.stringify({ problem: words }), { status: 422 }))
+        : Promise.reject(new Error("offline"));
+    };
+    window.said = [];
+    window.realSay ??= say;
+    say = (text) => { window.said.push(text); }; // eslint-disable-line no-global-assign
+    await $("look-for-update").onclick();
+    await $("check-installation").onclick();
+    say = window.realSay;
+    return window.said;
+  }, problem);
+  assert.deepEqual(await says("GitHub could not be reached."), Array(2).fill("GitHub could not be reached."));
+  assert.deepEqual(await says(null), Array(2).fill("The server did not answer. Try again."));
+  assert.equal(await page.run(() => $("look-for-update").disabled || $("check-installation").disabled), false);
 });

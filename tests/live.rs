@@ -1,6 +1,8 @@
 //! Runs the real server and talks to it as phones would.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use firewalker::backup::Kept;
@@ -8,6 +10,7 @@ use firewalker::connections::Limits;
 use firewalker::device::{Device, Gear, Move, Paths, PresetEntry, Result, State};
 use firewalker::files::Incoming;
 use firewalker::firmware::Newest;
+use firewalker::releases::{Places, Releases};
 use firewalker::remote::Remote;
 use firewalker::s3::Access;
 use firewalker::tracks::Tracks;
@@ -37,14 +40,14 @@ async fn server_with(passcode: Option<Passcode>) -> SocketAddr {
 /// One that has the practice set's lists of gear.
 async fn server_with_gear() -> SocketAddr {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
     let pedal = SimulatedPedal::with_models(models.clone());
     serve(pedal, Some(models), None).await
 }
 
 async fn serve(
     pedal: SimulatedPedal,
-    models: Option<std::sync::Arc<firewalker::models::Models>>,
+    models: Option<Arc<firewalker::models::Models>>,
     passcode: Option<Passcode>,
 ) -> SocketAddr {
     serve_with(pedal, models, None, passcode).await
@@ -52,7 +55,7 @@ async fn serve(
 
 async fn serve_with(
     pedal: SimulatedPedal,
-    models: Option<std::sync::Arc<firewalker::models::Models>>,
+    models: Option<Arc<firewalker::models::Models>>,
     library: Option<firewalker::backup::Library>,
     passcode: Option<Passcode>,
 ) -> SocketAddr {
@@ -574,7 +577,7 @@ async fn a_quiet_phone_still_hears_from_the_server() {
 #[tokio::test]
 async fn every_command_works_from_a_phone() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
     let drive = models.list().iter().find(|m| m.name == "Minotaur").unwrap();
     let number = drive.choices[0].model;
     let amps = models.clone();
@@ -1165,10 +1168,7 @@ fn a_name_the_pedal_cannot_show_is_explained() {
 }
 
 /// A pretend pedal that also has files to give, and notes what it is told to import.
-struct Filed(
-    SimulatedPedal,
-    std::sync::Arc<std::sync::Mutex<Vec<(usize, String)>>>,
-);
+struct Filed(SimulatedPedal, Arc<std::sync::Mutex<Vec<(usize, String)>>>);
 
 impl Device for Filed {
     fn inside(&self) -> Vec<Option<Vec<Gear>>> {
@@ -1290,8 +1290,8 @@ fn body_of(answer: &str) -> &str {
 #[tokio::test]
 async fn presets_go_out_and_come_in_as_files() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
-    let told = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let told = Arc::new(std::sync::Mutex::new(vec![]));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let app = web::router(
@@ -1390,7 +1390,7 @@ async fn presets_go_out_and_come_in_as_files() {
 #[tokio::test]
 async fn files_that_are_not_welcome_are_refused() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
     let address = serve(SimulatedPedal::new(), Some(models), None).await;
     let status = |answer: &str| answer.split(' ').nth(1).unwrap_or_default().to_owned();
     assert_eq!(
@@ -1630,7 +1630,6 @@ async fn remote_storage_is_chosen_from_our_own_page() {
 
 #[tokio::test]
 async fn new_firmware_is_looked_up_once_for_everyone() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     static LOOKED: AtomicUsize = AtomicUsize::new(0);
     let newest = Newest::from(|| {
         LOOKED.fetch_add(1, Ordering::Relaxed);
@@ -1682,7 +1681,7 @@ async fn new_firmware_is_looked_up_once_for_everyone() {
 #[tokio::test]
 async fn an_amp_keeps_the_knobs_that_both_have() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
     let amp = |name: &str| {
         let found = models.list().iter().find(|m| m.name == name).unwrap();
         found.choices[0].model
@@ -1745,7 +1744,7 @@ async fn an_amp_keeps_the_knobs_that_both_have() {
 #[tokio::test]
 async fn stepping_through_amps_keeps_the_first_ones_knobs_and_is_one_change() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
     let amp = |name: &str| {
         let found = models.list().iter().find(|m| m.name == name).unwrap();
         found.choices[0].model
@@ -1828,7 +1827,7 @@ async fn stepping_through_amps_keeps_the_first_ones_knobs_and_is_one_change() {
 #[tokio::test]
 async fn a_block_is_added_before_another() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
     let model = models.list().iter().find(|m| m.name == "Scream 808");
     let model = model.unwrap().choices[0].model;
     let pedal = SimulatedPedal::with_models(models.clone());
@@ -1897,7 +1896,7 @@ async fn notes_reach_every_phone_and_go_with_what_is_deleted() {
 #[tokio::test]
 async fn the_presets_with_a_model_are_found() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
-    let models = std::sync::Arc::new(firewalker::models::Models::load(&folder).unwrap());
+    let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
     let pedal = SimulatedPedal::with_models(models.clone());
     let inside = pedal.inside();
     let wanted = &inside[0].as_ref().unwrap()[0].name;
@@ -1949,6 +1948,84 @@ async fn the_wifi_is_changed_from_the_app_and_not_from_other_websites() {
     tokio::spawn(web::serve(listener, app, Limits::default()));
     assert_eq!(now(address).await, Value::Null);
     assert_eq!(wish(address, "").await, "422");
+}
+
+#[tokio::test]
+async fn an_update_is_only_wished_for_and_not_by_other_websites() {
+    let folder = std::env::temp_dir().join(format!("firewalker-update-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let places = Places {
+        helper: folder.join("update.py"),
+        told: folder.clone(),
+        wish: folder.join("wish"),
+    };
+    let engine = Engine::start(Box::new(SimulatedPedal::new()));
+    let looked = Arc::new(AtomicUsize::new(0));
+    let count = looked.clone();
+    let releases = Releases::from(engine.clone(), places.clone(), move || {
+        count.fetch_add(1, Ordering::Relaxed);
+        Ok(json!({"tag_name": "v99.0.0", "body": "- Better"}).to_string())
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let stars = Favorites::load(None).unwrap();
+    let app = web::router(engine, stars, None, None, no_website(), no_storage(), None);
+    let app = web::with_releases(app, releases);
+    tokio::spawn(web::serve(listener, app, Limits::default()));
+    let status =
+        async || -> Value { serde_json::from_slice(&fetch(address, "/update").await.1).unwrap() };
+    let wish = async |more: &str, wish: Value| {
+        let more = format!("Content-Type: application/json\r\n{more}");
+        asked_with(address, "POST /update", &more, wish.to_string().as_bytes()).await
+    };
+    let install = |version: &str| json!({"to": "install", "version": version});
+
+    // Without the helper nothing can be done, but a newer version is still told.
+    assert_eq!(status().await["can_install"], false);
+    assert!(wish("", json!({"to": "look"})).await.contains(" 204"));
+    let newest = status().await["newest"].clone();
+    assert_eq!(
+        (&newest["version"], &newest["is_newer"]),
+        (&json!("99.0.0"), &json!(true))
+    );
+    assert!(wish("", json!({"to": "check"})).await.contains(" 422"));
+
+    std::fs::write(&places.helper, "").unwrap();
+    assert_eq!(status().await["can_install"], true);
+    assert!(
+        wish("Origin: http://evil.example\r\n", install("99.0.0"))
+            .await
+            .contains(" 403")
+    );
+    for wrong in ["1.0.0", "99.0.0\ncheck", "../99.0.0"] {
+        assert!(wish("", install(wrong)).await.contains(" 422"), "{wrong}");
+    }
+    assert!(!places.wish.exists());
+    assert!(wish("", install("99.0.0")).await.contains(" 204"));
+    assert_eq!(
+        std::fs::read_to_string(&places.wish).unwrap(),
+        "update 99.0.0\n"
+    );
+    assert!(wish("", json!({"to": "check"})).await.contains(" 204"));
+    assert_eq!(std::fs::read_to_string(&places.wish).unwrap(), "check\n");
+    assert_eq!(looked.load(Ordering::Relaxed), 1, "GitHub is asked once");
+
+    // One at a time, unless it was cut off long ago.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let work = |at: u64| json!({"state": "working", "version": "99.0.0", "at": at}).to_string();
+    std::fs::write(folder.join("status"), work(now)).unwrap();
+    assert!(
+        wish("", install("99.0.0"))
+            .await
+            .contains("being installed")
+    );
+    std::fs::write(folder.join("status"), work(now - 7200)).unwrap();
+    assert_eq!(status().await["work"]["state"], "failed");
+    assert!(wish("", install("99.0.0")).await.contains(" 204"));
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[tokio::test]

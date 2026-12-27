@@ -185,6 +185,88 @@ rehearse() {
 if rehearse running; then fail "it stops what still sets up the Pi"; fi
 rehearse "done" || fail "what sets up a new Pi runs at every start"
 
+# Updates that somebody asks for in the app. A pretend curl has GitHub's answers, so nothing is published for this.
+releases=$work/releases
+mkdir "$releases"
+sudo tee /usr/local/bin/curl >/dev/null <<CURL
+#!/bin/sh
+for last in "\$@"; do :; done
+case \$last in
+    https://api.github.com/*/releases/latest) exec cat "$releases/latest" ;;
+    https://github.com/*) cat "$releases/\${last##*/download/}" 2>/dev/null || exit 22 ;;
+    *) exec /usr/bin/curl "\$@" ;;
+esac
+CURL
+sudo chmod 755 "$work" /usr/local/bin/curl
+# Make a release of what is in a folder.
+publish() {
+    version=$1; commit=$2; folder=$3
+    echo "$version $commit" >"$folder/VERSION"
+    (cd "$folder" && rm -f SHA256SUMS && find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort \
+        | tr '\n' '\0' | xargs -0 sha256sum >"$work/sums" && mv "$work/sums" SHA256SUMS)
+    mkdir -p "$releases/v$version"
+    tar --create --gzip --owner=0 --group=0 --file "$releases/v$version/firewalker-pi.tar.gz" \
+        --directory "$(dirname "$folder")" firewalker
+    cp "$folder/SHA256SUMS" "$releases/v$version/"
+    sum=$(sha256sum "$releases/v$version/firewalker-pi.tar.gz" | cut -d ' ' -f 1)
+    cat >"$releases/latest" <<JSON
+{"tag_name": "v$version", "draft": false, "prerelease": false, "immutable": true, "body": "- New",
+ "assets": [{"name": "firewalker-pi.tar.gz", "digest": "sha256:$sum"}]}
+JSON
+}
+wish() { curl --silent --fail --header "Content-Type: application/json" --data "$1" http://127.0.0.1/update; }
+# Wait until the app says this about its updates. It is away in between.
+told() {
+    tries=0
+    until page /update | grep -q "$1"; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 90 ] || { page /update; sudo journalctl --unit firewalker-update --no-pager; fail "$2"; }
+        sleep 1
+    done
+}
+commit=$(page /build)
+mkdir "$work/good" "$work/bad"
+cp -r "$work/firewalker" "$work/good/"
+cp -r "$work/firewalker" "$work/bad/"
+
+verify() { sudo python3 -I /usr/local/lib/firewalker/update.py verify; }
+verify >"$work/said" || { cat "$work/said" >&2; fail "a new installation is not as it should be"; }
+echo damaged | sudo tee --append /opt/firewalker/photos/photos.json >/dev/null
+wish '{"to": "check"}' || fail "the app cannot ask for a check"
+told '"changed":\["photos/photos.json"\]' "a damaged file is not found"
+
+publish 9.0.0 "$commit" "$work/good/firewalker"
+# The server remembers what it heard from the real GitHub, if that was reached.
+sudo systemctl restart firewalker
+told '"version":"9.0.0"' "a newer version is not announced"
+wish '{"to": "install", "version": "9.0.0"}' || fail "the app cannot ask for an update"
+told '"state":"done"' "the update was not installed"
+grep -q "^9.0.0 " /usr/local/lib/firewalker/package/VERSION || fail "the new version is not there"
+verify >/dev/null || fail "the update did not repair the damaged file"
+sudo test -e /opt/firewalker/line6-data/mine || fail "an update from the app lost line6-data"
+
+# One that says it is fine and then does not run. The one before comes back.
+printf '#!/bin/sh\n[ "$1" = --help ] || [ "$3" = --help ]\n' >"$work/bad/firewalker/firewalker"
+publish 9.0.1 0000000 "$work/bad/firewalker"
+sudo rm /run/firewalker-update/last
+sudo systemctl restart firewalker
+told '"version":"9.0.1"' "the next version is not announced"
+wish '{"to": "install", "version": "9.0.1"}' || fail "the app cannot ask for the next update"
+told '"state":"back"' "a version that does not run stays"
+grep -q "^9.0.0 " /usr/local/lib/firewalker/package/VERSION || fail "the version before is not back"
+verify >/dev/null || fail "after going back not all is as it was"
+
+# Switched off in the middle.
+sudo touch /usr/local/lib/firewalker/unfinished
+sudo rm /opt/firewalker/real-names.json
+sudo systemctl start firewalker-update
+sudo test -e /opt/firewalker/real-names.json || fail "an update that was cut off is not finished"
+if sudo -u firewalker-app touch /usr/local/lib/firewalker/x 2>/dev/null; then fail "the app can change root's copy"; fi
+if systemd-analyze verify /etc/systemd/system/firewalker-update.path 2>&1 | grep "firewalker-update"; then
+    fail "systemd does not understand all of firewalker-update"
+fi
+sudo rm /usr/local/bin/curl
+
 # It comes back by itself, and stops when told.
 before=$(main_process)
 sudo kill -9 "$before"

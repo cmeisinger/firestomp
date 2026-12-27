@@ -4,6 +4,10 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Unreleased
 
+- Updates from the app: on a Raspberry Pi, Settings says when there is a newer version, and installs it. If it does not
+  start, the one before comes back
+- Check the installed files against their SHA-256 checksums, from Settings or on the Pi
+- A folder `my-gear` for names, notes and photos of your own, which updates leave alone
 - A manual for everybody who uses the app: docs/manual.md
 
 ## 1.0.0 – 2026-12-27
