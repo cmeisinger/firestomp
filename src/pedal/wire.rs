@@ -4,7 +4,7 @@
 //! time, many thousand times a second. While a track plays, that costs a Raspberry Pi 3 bits of the sound. So this one
 //! stops asking then, whenever nobody waits for an answer.
 //!
-//! Written after hx-usb of tonepush (https://github.com/crmne/tonepush), Copyright (c) 2026 Carmine Paolino, MIT
+//! Written after hx-usb of tonepush (<https://github.com/crmne/tonepush>), Copyright (c) 2026 Carmine Paolino, MIT
 //! License. See NOTICE.
 
 use std::time::Duration;
