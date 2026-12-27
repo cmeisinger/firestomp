@@ -9,7 +9,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - Check the installed files against their SHA-256 checksums, from Settings or on the Pi
 - A folder `my-gear` for names, notes and photos of your own, which updates leave alone
 - A manual for everybody who uses the app: docs/manual.md
-- Raspberry Pi OS (64-bit) is the official way to run the app. Installing it takes no more than the package of a
+- Raspberry Pi OS (64-bit) is the system this app is made for. Installing it takes no more than the package of a
   release: no Rust, no Python and no Git
 - Line 6's files are copied in the browser of the PC or Mac that has HX Edit. Without them the server shows a page that
   asks for them, where it did not run before. The same page has a pretend pedal to look around with

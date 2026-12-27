@@ -30,7 +30,7 @@ that you give to it go to `line6-data/` in this folder.
 
 ## With a real pedal, on a PC or a Mac
 
-A Raspberry Pi is the official way to run it. Tracks, the tuner and Wi-Fi only work there. The rest also works on a PC or a Mac.
+Raspberry Pi OS (64-bit) is the system this app is made for. Tracks, the tuner and Wi-Fi only work there. The rest also works on a PC or a Mac.
 
 1. Plug the pedal in, and close HX Edit: only one program can use the pedal. Make a backup there before.
 2. Start it. To begin with, look only:

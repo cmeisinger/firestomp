@@ -450,7 +450,8 @@ that goes wrong can leave the pedal unable to start, so HX Edit does that. The p
 ### Updates
 
 On a Raspberry Pi, the app can update itself. Settings says so when there is a newer version: opening Settings asks
-GitHub for the newest release, at most once an hour, and nothing about you is sent. **Install** shows what the update does
+GitHub for the newest release, at most once an hour. Installing an update and **Check the files** ask GitHub too. It then sees
+your internet address, as with any website. We send nothing else about you. **Install** shows what the update does
 and asks first. The app is then gone for a minute or two and comes back by itself. Your presets, settings, backups and
 tracks stay. Save what you changed on the pedal before.
 

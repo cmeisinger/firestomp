@@ -197,7 +197,8 @@ starts with the Pi, and again if it ever stops.
 From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Raspberry Pi, and checks the installed files.
 [The manual](docs/manual.md#updates) says what it does and what it cannot know. The app may not change its own program: it only
 leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for itself. It installs nothing but the
-newest release of this project, never an older one, and only if the SHA-256 is right.
+newest release of this project, never an older one, and only if the SHA-256 is right. Opening Settings asks GitHub by itself whether
+there is a newer one, at most once an hour.
 
 - **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
 - **What it did** is shown by `journalctl -u firewalker-update`.
@@ -426,8 +427,8 @@ Then the page is back. Until the files are copied, only the pretend pedal works.
 With a `line6-data` folder on another computer, `scp -r line6-data you@firewalker.local:firewalker/` and then
 `sudo sh firewalker/install.sh` on the Pi do the same.
 
-**These files belong to Line 6.** They are not in this project, and its license does not cover them. They are for your own use, under
-the terms of the license that HX Edit came with, so read those. Do not pass them on, do not put them into a repository, and do not
+**These files belong to Line 6.** They are not in this project, and its license does not cover them. We
+cannot give you permission to copy them. HX Edit's own license applies: read it first (`license.txt` in HX Edit's folder on Windows). Do not pass them on, do not put them into a repository, and do not
 send them with a report of a problem. Git ignores the folder, and the package for the Pi never has them.
 
 ### Names of amps and effects
@@ -469,6 +470,9 @@ the installed files does not look at it. All of it is optional, and it has the s
 - `my-gear/real-names.json` and `my-gear/gear-notes.json`: only the entries that are to be different
 - `my-gear/photos/photos.json`, with the pictures beside it
 - `my-gear/stripes.svg`, `stripes-yellow.svg` and `stripes-white.svg`, for the striped colors
+
+Use your own photos, or ones whose license allows it. Everybody in your network can see them. Do not send us other people's
+photos.
 
 On a Raspberry Pi, put the folder beside `install.sh` and run that again. What does not make sense there is left out, and the log
 says so.
@@ -553,5 +557,6 @@ that does not cover: photos, which keep their own licenses, Line 6's files, whic
 
 Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group. All other names of products and makers belong to their
 owners too. They are used only to say what a model is based on, and nobody they belong to has anything to do with this project.
+Raspberry Pi is a trademark of Raspberry Pi Ltd. This project is not connected with them.
 
 [docs/building.md](docs/building.md) says how to build it, [CONTRIBUTING.md](CONTRIBUTING.md) how to take part, and [SECURITY.md](SECURITY.md) how to tell about a hole.
