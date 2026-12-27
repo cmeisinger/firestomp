@@ -162,6 +162,7 @@ pub fn router(
             asset!("application/manifest+json", "manifest.webmanifest"),
         )
         .route("/logo.svg", asset!("image/svg+xml", "logo.svg"))
+        .route("/microphone.svg", asset!("image/svg+xml", "microphone.svg"))
         .route("/stripes.svg", asset!("image/svg+xml", "stripes.svg"))
         .route(
             "/stripes-yellow.svg",

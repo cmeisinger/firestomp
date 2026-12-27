@@ -859,6 +859,7 @@ async fn a_new_server_does_not_lose_what_an_earlier_one_knew() {
     // Folders that no server made do not push out the real ones.
     for number in 0..40 {
         storage.put(&format!("earlier/99999999999{number}/tracks.json"), b"{}");
+        storage.put(&format!("earlier/9{number}/tracks.json"), b"{}");
     }
 
     // Somebody adds a song and a star there before thinking of the old ones.
@@ -907,7 +908,7 @@ async fn a_new_server_does_not_lose_what_an_earlier_one_knew() {
         let names = storage.names();
         names
             .iter()
-            .filter(|name| name.contains("/earlier/") && !name.contains("/99999999999"))
+            .filter(|name| name.contains("/earlier/") && !name.contains("/earlier/9"))
             .count()
     };
     assert_eq!(count_aside(), 2, "{:?}", storage.names());

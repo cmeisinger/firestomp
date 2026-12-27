@@ -65,7 +65,8 @@ if [ -e "$here/line6-data/HX_ModelCatalog.json" ]; then
     rm -rf "$home/line6-data"
     cp -r "$here/line6-data" "$home/line6-data"
 fi
-if [ -d "$home/line6-data" ]; then
+# The app may write beside it. So a link there is left alone, as it could lead to files of root's.
+if [ -d "$home/line6-data" ] && [ ! -L "$home/line6-data" ]; then
     chown -R root: "$home/line6-data"
     chmod -R u=rwX,go=rX "$home/line6-data"
 fi

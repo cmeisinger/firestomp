@@ -101,14 +101,9 @@ What you add, add with where it is from, as it was.
 
 ## Not tried on a real pedal
 
-`tests/real/run.mjs` tries most of it:
+The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80. Not tried yet:
 
-- Splitting a preset that already has blocks
-- Moving presets to other slots
-- Changing device settings and preset numbering
-- Renaming and copying snapshots
-- Installing, renaming and deleting impulse responses
-- Importing exact copies and setlists
+- Changing device settings and preset numbering (`--also settings`)
+- Installing, renaming and deleting impulse responses (`--also irs`)
 - Restoring settings, impulse responses and favorites
-- Moving blocks between parallel paths, or with a footswitch or pedal assigned to them
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off

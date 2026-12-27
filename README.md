@@ -93,7 +93,7 @@ have drawings where the app also has photos.
   its own tempo, from 50 to 120%, at which its notes stay as high as they are. Both sides are mixed for an amp
   with one speaker, unless **Tracks in stereo** is on under Settings. The server plays, so a track goes on when presets
   change or the phone is locked. While one plays,
-  news from the pedal takes up to a quarter of a second longer, and a Raspberry Pi 3 runs slower, as it otherwise loses
+  news from the pedal takes up to a quarter of a second longer, and a Raspberry Pi 3 runs slower, as it otherwise loses many more
   bits of the sound. It pauses when the tuner opens, as both need the same way to the pedal. Like the tuner, this needs a Raspberry Pi with
   `alsa-utils`
 - Works offline on placeholder presets, to look around without the pedal
@@ -102,9 +102,7 @@ have drawings where the app also has photos.
 It cannot install firmware. HX Edit does that.
 
 Some of it has only been tried with the pretend pedal, not a real one: changing device settings and
-preset numbering, renaming and copying snapshots, adding and deleting impulse responses, importing
-files, moving and copying presets, and restoring anything but presets. Copying to a real
-bucket works, but bringing files back from one has not been tried.
+preset numbering, adding, renaming and deleting impulse responses, and restoring anything but presets.
 
 After an update of the server, the app loads itself again, once nothing is open or being moved,
 and goes back to the page it was on.
@@ -135,7 +133,7 @@ It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need
    one program can use the pedal.
 2. **Install the tools:** [Rust](https://rustup.rs), [Python 3](https://www.python.org/downloads/) and
    [Git](https://git-scm.com). Rust asks for Microsoft's C++ build tools on Windows, and for Apple's command line tools on a Mac:
-   say yes to those. Remote storage and the firmware check also use `curl`, which comes with Windows, macOS and
+   say yes to those. It has to be Rust 1.91 or later: `rustup update` gets the newest. Remote storage and the firmware check also use `curl`, which comes with Windows, macOS and
    Raspberry Pi OS.
 3. **Get this project.** The app is called Firewalker, and its repository Firestomp:
 
@@ -146,8 +144,8 @@ It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need
 
        cargo run -- --simulate
 
-   The first time takes some minutes. Then open http://127.0.0.1:8088. This pretend pedal can be changed as you like. Stop it
-   with Ctrl+C.
+   The first time takes some minutes. Then open http://127.0.0.1:8088. This pretend pedal can be changed as you like. It has
+   only a few dozen amps and effects, from a small practice set. The next step brings all of them. Stop it with Ctrl+C.
 5. **Copy Line 6's files from your HX Edit:**
 
        python tools/get-line6-data.py
@@ -164,7 +162,10 @@ It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need
 
        cargo run --release -- --listen 0.0.0.0:8088
 
-   and open `http://<this computer's address>:8088`. It asks once for the passcode that the server prints.
+   and open `http://<this computer's address>:8088`. It asks once for the passcode that the server prints. The address looks like
+   `192.168.1.20`: on Windows `ipconfig` shows it as IPv4 address, on a Mac it is in the settings under Wi-Fi, Details.
+   When Windows asks whether other devices may reach the program, allow it for private networks. Otherwise the phone finds
+   nothing.
 
 To have it without a computer beside the pedal, go on with a [Raspberry Pi](#on-a-raspberry-pi).
 
@@ -187,12 +188,13 @@ Home Screen gives it an icon.
 ### On a Raspberry Pi
 
 It needs a Raspberry Pi with the 64-bit Raspberry Pi OS (Lite is enough). A real Pi has connected to a real pedal and
-read its presets, and changed its sounds. HX Edit does not run on a Pi, so do steps 1, 2, 3 and 5 above on a PC or Mac first.
+read its presets, and changed its sounds. HX Edit does not run on a Pi, so do steps 1, 2, 3 and 5 above on a PC or Mac first. For this, step 2 is
+only Python and Git, without Rust.
 Below, the Pi is called `firewalker`, and `you` is your login there.
 
 1. **Put the system on a card** with Raspberry Pi Imager. There, set the name of the Pi, your login, the Wi-Fi at home **with
    its country**, and SSH.
-2. **Get the package,** `firewalker-pi.tar.gz`, from the [releases](../../releases). It has nothing of Line 6's in it.
+2. **Get the package,** `firewalker-pi.tar.gz`, from the [releases](../../releases). None of Line 6's files are in it.
 3. **Copy it to the Pi** and unpack it:
 
        scp firewalker-pi.tar.gz you@firewalker.local:
@@ -290,7 +292,7 @@ The name then leads to HTTPS. The Pi's address and its `.local` name go on worki
 internet is gone. The app then no longer has the right to use low ports. To do without nginx again, take
 `--listen 127.0.0.1:8088` out of `/etc/firewalker.conf`, switch nginx off and run `install.sh`. Every certificate is in public lists, so the name can be found there, but not the app.
 
-Do not make it reachable from the internet: the connection is not encrypted.
+Do not make it reachable from the internet, also not with HTTPS: it is made for the devices in your own network.
 
 #### A Wi-Fi of its own
 

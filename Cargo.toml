@@ -2,6 +2,7 @@
 name = "firewalker"
 version = "1.0.0"
 edition = "2024"
+rust-version = "1.91"
 license = "Apache-2.0"
 repository = "https://github.com/cmeisinger/firestomp"
 description = "Control a Line 6 HX pedal from a phone, through a Raspberry Pi"

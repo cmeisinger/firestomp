@@ -420,6 +420,7 @@ async fn the_app_is_served_whole() {
         ("/app.js", "text/javascript"),
         ("/manifest.webmanifest", "application/manifest+json"),
         ("/logo.svg", "image/svg+xml"),
+        ("/microphone.svg", "image/svg+xml"),
         ("/stripes.svg", "image/svg+xml"),
         ("/stripes-yellow.svg", "image/svg+xml"),
         ("/stripes-white.svg", "image/svg+xml"),
