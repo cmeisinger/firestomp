@@ -1,0 +1,402 @@
+// Runs the app in a real browser, against the real server with its pretend pedal.
+// Needs Chrome or Edge, and nothing else: it speaks the browser's own protocol.
+
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const exe = process.platform === "win32" ? "firewalker.exe" : "firewalker";
+const PROGRAM = resolve(process.env.FIREWALKER ?? join("target", "debug", exe));
+const BROWSERS = [
+  process.env.BROWSER,
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+];
+/** Long enough for a slow computer. Nothing waits this long when all is well. */
+const PATIENCE = 10000;
+/** Starting Chrome for the first time has taken GitHub's computers over 10 s. */
+const START = 60000;
+
+export async function until(what, check, patience = PATIENCE) {
+  const giveUp = Date.now() + patience;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    if (Date.now() > giveUp) throw new Error(`Never happened: ${what}`);
+    await sleep(20);
+  }
+}
+
+async function freePort() {
+  const server = createServer();
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const { port } = server.address();
+  await new Promise((done) => server.close(done));
+  return port;
+}
+
+async function stop(child) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const gone = new Promise((done) => child.once("exit", done));
+  child.kill();
+  await gone;
+}
+
+/** Always `--simulate`, so a pedal that is plugged in is never touched. */
+async function launch(program, port) {
+  const child = spawn(
+    program,
+    ["--simulate", "--listen", `127.0.0.1:${port}`],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  let said = "";
+  child.stdout.on("data", (text) => { said += text; });
+  await until("the server starts", () => {
+    if (child.exitCode !== null) throw new Error(`The server stopped: ${said}`);
+    return said.includes("Ready at");
+  });
+  return child;
+}
+
+/** On this port, or on any that is free. */
+export async function startServer({ port, bare = false } = {}) {
+  let folder = null;
+  let program = PROGRAM;
+  if (bare) {
+    // Away from line6-data and sample-data, as where neither is there.
+    folder = await mkdtemp(join(tmpdir(), "firewalker-bare-"));
+    program = join(folder, exe);
+    await copyFile(PROGRAM, program);
+  }
+  let child = null;
+  // Tests run side by side, and another one can take a free port before the server does.
+  for (let tries = port ? 1 : 3; !child; tries -= 1) {
+    const at = port ?? await freePort();
+    child = await launch(program, at).catch((error) => {
+      if (tries <= 1) throw error;
+    });
+    if (child) port = at;
+  }
+  return {
+    port,
+    address: `http://127.0.0.1:${port}/`,
+    async stop() {
+      await stop(child);
+      if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 10 });
+    },
+  };
+}
+
+export async function startBrowser() {
+  const program = BROWSERS.find((path) => path && existsSync(path));
+  if (!program) throw new Error("No Chrome or Edge found. Set BROWSER to where one is.");
+  const profile = await mkdtemp(join(tmpdir(), "firewalker-browser-"));
+  const child = spawn(program, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank"], { stdio: "ignore" });
+  let socket;
+  try {
+    const address = await until("the browser starts", async () => {
+      if (child.exitCode !== null) throw new Error(`The browser stopped, with ${child.exitCode}`);
+      const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "")).split("\n");
+      return path && `ws://127.0.0.1:${port}${path}`;
+    }, START);
+    socket = new WebSocket(address);
+    await new Promise(
+      (done, fail) => { socket.onopen = done; socket.onerror = () => fail(new Error("The browser does not answer")); },
+    );
+  } catch (error) {
+    // Left running, it would keep the tests from ever ending.
+    await stop(child);
+    throw error;
+  }
+
+  let last = 0;
+  const waiting = new Map();
+  const listeners = new Map();
+  socket.onmessage = ({ data }) => {
+    const { id, sessionId, method, params, result, error } = JSON.parse(data);
+    if (method) {
+      listeners.get(sessionId)?.(method, params);
+      return;
+    }
+    if (!waiting.has(id)) return;
+    const { done, fail } = waiting.get(id);
+    waiting.delete(id);
+    if (error) fail(new Error(error.message));
+    else done(result);
+  };
+  // Without a limit, a browser that has died would be waited for forever.
+  const ask = (method, params = {}, sessionId) => new Promise((done, fail) => {
+    const id = ++last;
+    const limit = setTimeout(
+      () => { waiting.delete(id); fail(new Error(`The browser did not answer ${method}`)); },
+      START,
+    );
+    const answered = (then) => (value) => { clearTimeout(limit); then(value); };
+    waiting.set(id, { done: answered(done), fail: answered(fail) });
+    socket.send(JSON.stringify({ id, method, params, sessionId }));
+  });
+  const coverage = new Coverage();
+  return {
+    coverage,
+    /** A phone of its own, that remembers nothing from another one. */
+    async phone() {
+      const { browserContextId } = await ask("Target.createBrowserContext");
+      const { targetId } = await ask("Target.createTarget", { url: "about:blank", browserContextId });
+      const { sessionId } = await ask("Target.attachToTarget", { targetId, flatten: true });
+      const page = new Page((method, params) => ask(method, params, sessionId), coverage,
+        () => ask("Target.disposeBrowserContext", { browserContextId }));
+      listeners.set(sessionId, (method, params) => page.hear(method, params));
+      await page.prepare();
+      return page;
+    },
+    async stop() {
+      ask("Browser.close").catch(() => {});
+      await until("the browser stops", () => child.exitCode !== null || child.signalCode !== null)
+        .catch(() => stop(child));
+      for (const { done } of waiting.values()) done();
+      socket.close();
+      // Chrome can hold on to a file for a moment after it has stopped. Each
+      // retry waits longer than the last, so more of them take very long.
+      await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});
+    },
+  };
+}
+
+class Page {
+  /** What went wrong in the page itself. A test fails if anything did. */
+  mistakes = [];
+  /** The refused connections of a server that a test has stopped are fine. */
+  offline = false;
+
+  constructor(ask, coverage, dispose) {
+    this.ask = ask;
+    this.coverage = coverage;
+    this.dispose = dispose;
+  }
+
+  hear(method, params) {
+    if (method === "Runtime.exceptionThrown") {
+      this.mistakes.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+    }
+    if (method === "Log.entryAdded" && params.entry.level === "error" && !this.offline) {
+      this.mistakes.push(`${params.entry.text} ${params.entry.url ?? ""}`);
+    }
+    if (method === "Page.loadEventFired") this.loaded = true;
+  }
+
+  async prepare() {
+    for (const domain of ["Page", "Runtime", "Log", "Profiler"]) await this.ask(`${domain}.enable`);
+    await this.ask("Profiler.startPreciseCoverage", { callCount: true, detailed: true });
+    await this.size(375, 812);
+    // Still, so that tests find things where they will stay. Those about movement ask for it.
+    await this.movement(Boolean(process.env.MOVEMENT));
+  }
+
+  /** Whether the phone is set to show movement, or to do without. */
+  movement(wanted) {
+    const value = wanted ? "no-preference" : "reduce";
+    return this.ask("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value }] });
+  }
+
+  size(width, height) {
+    return this.ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+  }
+
+  /** Run something in the page before the app's own script. */
+  before(work) {
+    return this.ask("Page.addScriptToEvaluateOnNewDocument", { source: `(${work})()` });
+  }
+
+  async open(address) {
+    await this.keepCoverage();
+    // Only a change after the # would not load it again.
+    await this.load("about:blank");
+    await this.load(address);
+  }
+
+  async load(url) {
+    this.loaded = false;
+    const { errorText } = await this.ask("Page.navigate", { url });
+    if (errorText) throw new Error(`${url} does not open: ${errorText}`);
+    await until("the page loads", () => this.loaded);
+  }
+
+  /** Open the app and go past the start page. */
+  async enter(address) {
+    await this.open(address);
+    await this.until(
+      "the gear arrives",
+      () => fetch("/models").then((r) => r.json()).then((all) => models.length === all.length),
+    ).catch(async (error) => {
+      // This has failed now and then, and nobody knows why yet. What the page has says more.
+      const seen = await this.run(() => ({
+        at: location.href, isReady: document.readyState, models: models.length, hasState: Boolean(state),
+        asked: performance.getEntriesByType("resource").slice(0, 40)
+          .map((r) => `${r.name} ${r.responseStatus} from ${Math.round(r.startTime)} for ${Math.round(r.duration)}`),
+      })).catch(({ message }) => message);
+      throw new Error(`${error.message}. Seen: ${JSON.stringify([seen, this.mistakes])}`);
+    });
+    await this.tap("#proceed");
+  }
+
+  async run(work, ...given) {
+    const { result, exceptionDetails } = await this.ask("Runtime.evaluate", {
+      expression: `(${work})(...${JSON.stringify(given)})`, awaitPromise: true, returnByValue: true,
+    });
+    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    return result.value;
+  }
+
+  until(what, work, ...given) {
+    return until(what, async () => {
+      try {
+        return await this.run(work, ...given);
+      } catch (error) {
+        // The page is being loaded again, which can be just what is waited for. Ask the new one.
+        if (/target navigated|context was destroyed|find context/i.test(error.message)) return null;
+        throw error;
+      }
+    });
+  }
+
+  text(selector) {
+    return this.run((s) => document.querySelector(s).innerText.trim(), selector);
+  }
+
+  /** Whether somebody could see it. */
+  shown(selector) {
+    return this.run((s) => document.querySelector(s)?.checkVisibility() ?? false, selector);
+  }
+
+  /** Press where it is on screen. Fails if something else is in the way. */
+  async tap(selector) {
+    const place = await until(`${selector} can be tapped`, () => this.run(async (s) => {
+      // A tap on something that is not drawn yet can get lost. No finger is that fast.
+      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
+      const node = document.querySelector(s);
+      if (!node?.checkVisibility() || node.disabled) return null;
+      node.scrollIntoView({ block: "center", behavior: "instant" });
+      const box = node.getBoundingClientRect();
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      return node.contains(document.elementFromPoint(at.x, at.y)) ? at : null;
+    }, selector));
+    await this.mouse("mousePressed", place);
+    await this.mouse("mouseReleased", place);
+    await this.still();
+  }
+
+  /** With MOVEMENT set, wait until everything is where it will stay. */
+  async still() {
+    if (!process.env.MOVEMENT) return;
+    await sleep(60); // for it to begin
+    // What goes on until something happens does not count. A page being left has no answer.
+    await this.until("it is still", () => document.getAnimations().every(
+      (a) => a.playState !== "running" || a.effect.getTiming().iterations === Infinity,
+    )).catch(() => {});
+  }
+
+  mouse(type, { x, y }) {
+    return this.ask(
+      "Input.dispatchMouseEvent",
+      { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 },
+    );
+  }
+
+  /** A finger, which can also scroll. `null` lifts it. */
+  touch(type, at) {
+    return this.ask("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at.x, y: at.y }] : [] });
+  }
+
+  /** Replace what a field holds. */
+  async type(selector, text) {
+    await this.run((s) => { const field = document.querySelector(s); field.focus(); field.select(); }, selector);
+    if (text) await this.ask("Input.insertText", { text });
+    else await this.key("Delete");
+  }
+
+  async key(key) {
+    const windowsVirtualKeyCode = { Delete: 46, Enter: 13, Escape: 27 }[key];
+    const text = key === "Enter" ? "\r" : undefined; // without it, Enter presses no button
+    await this.ask("Input.dispatchKeyEvent", { type: "keyDown", key, windowsVirtualKeyCode, text });
+    await this.ask("Input.dispatchKeyEvent", { type: "keyUp", key, windowsVirtualKeyCode });
+  }
+
+  /** Pick one of a menu's choices, once there is such a menu. */
+  async choose(selector, value) {
+    await this.until(`${selector} is there`, (s) => Boolean(document.querySelector(s)), selector);
+    await this.run((s, v) => {
+      const select = document.querySelector(s);
+      select.value = v;
+      if (select.value !== v) throw new Error(`${s} has no ${v}`);
+      select.dispatchEvent(new Event("change"));
+    }, selector, value);
+  }
+
+  /** Show the page something only a real pedal does. */
+  tell(changes) {
+    return this.run((c) => receive({ ...heard.state, ...c, type: "state" }), changes);
+  }
+
+  /** From here on, note what the page asks for, and do not pass it on. */
+  intercept() {
+    return this.run(() => { window.asked = []; send = (command) => Boolean(window.asked.push(command)); });
+  }
+
+  asked() {
+    return this.run(() => window.asked.splice(0));
+  }
+
+  async keepCoverage() {
+    const { result } = await this.ask("Profiler.takePreciseCoverage");
+    this.coverage.add(result.filter((script) => script.url.endsWith("/app.js")));
+  }
+
+  async close() {
+    await this.keepCoverage();
+    await this.dispose();
+  }
+}
+
+/** Which parts of the app's script have run at all, in any test. */
+export class Coverage {
+  ran = [];
+
+  add(scripts) {
+    for (const { functions } of scripts) {
+      const now = [];
+      // From the outside in: a range inside another knows better.
+      const ranges = functions.flatMap((f) => f.ranges)
+        .sort((a, b) => a.startOffset - b.startOffset || b.endOffset - a.endOffset);
+      for (const { startOffset, endOffset, count } of ranges) {
+        for (let at = startOffset; at < endOffset; at++) now[at] = count > 0;
+      }
+      now.forEach((ran, at) => { this.ran[at] ||= ran; });
+    }
+  }
+
+  /** The pieces that never ran, as `line: text`. */
+  missed(script) {
+    const missed = [];
+    let line = 1;
+    let piece = "";
+    for (let at = 0; at <= script.length; at++) {
+      const letter = script[at] ?? "\n";
+      if (!this.ran[at] && letter !== "\n") {
+        piece += letter;
+        continue;
+      }
+      if (/\w/.test(piece)) missed.push(`${line}: ${piece.trim()}`);
+      piece = "";
+      if (letter === "\n") line++;
+    }
+    return missed;
+  }
+}

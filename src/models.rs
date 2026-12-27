@@ -1,0 +1,617 @@
+//! The real amps, pedals and controls, read from the `line6-data` folder that
+//! `tools/get-line6-data.py` makes from the user's own HX Edit. A pretend pedal can do with the small
+//! practice set in `sample-data`. Many of its ranges are not the pedal's, so a real one never gets it.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use hx_catalog::{Catalog, Kind};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+use crate::device::{Block, Category, Param};
+
+/// Everything known about Line 6's models, and the gear behind them.
+pub struct Models {
+    dir: PathBuf,
+    catalog: Catalog,
+    /// Model id to the real gear it is based on.
+    gear: HashMap<String, String>,
+    /// What each control does, by name. Where that depends on the model or its
+    /// type, those go in front: `Simple Delay: Scale` or `Delay: Scale`.
+    notes: HashMap<String, String>,
+    /// Model id to what there is to know about the real gear.
+    about: HashMap<String, About>,
+    /// Amp id to the cab it comes with.
+    cabs: HashMap<String, String>,
+    list: Vec<Listed>,
+    photos: Vec<Photo>,
+}
+
+/// A photo of real gear, and what its license asks to be shown with it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Photo {
+    pub file: String,
+    /// What it is a picture of, named as in `real-names.json`.
+    pub gear: Vec<String>,
+    pub title: String,
+    pub author: String,
+    pub license: String,
+    pub license_url: Option<String>,
+    pub source: String,
+    /// What was done to it here, such as `resized`. Some licenses ask for that.
+    #[serde(default)]
+    pub changes: String,
+    /// What it shows, if that is not quite the same thing.
+    pub shows: Option<String>,
+}
+
+/// The type that microphones go by in the list. They are no blocks of their own.
+const MICROPHONE: &str = "Microphone";
+/// The menus they are in, by Line 6's names for those, and which cabs have them.
+const MICROPHONE_MENUS: [(&str, &str); 3] = [
+    ("cabMICir", "Guitar cabs"),
+    ("cabMICirBass", "Bass cabs"),
+    ("mic", "Legacy cabs"),
+];
+
+/// One line of the browsable list.
+#[derive(Debug, Clone, Serialize)]
+pub struct Listed {
+    /// Of its first version, if there are several, such as mono and stereo.
+    pub id: String,
+    pub category: String,
+    /// The same as a block of it says of itself.
+    pub kind: Category,
+    /// Where Line 6 files it within the category, such as Mono, Stereo or Legacy.
+    pub subtypes: Vec<String>,
+    pub name: String,
+    pub based_on: Option<String>,
+    pub picture: Option<String>,
+    /// Line 6's own picture, where `picture` may be a photo.
+    pub drawing: Option<String>,
+    /// The cab made to go with it, by its real name if it has one. Only amps
+    /// have one, and it is up to each preset whether to use it.
+    pub cab: Option<String>,
+    /// The same cab, by Line 6's name.
+    pub cab_name: Option<String>,
+    /// The ways to add it to a preset. Empty for what the app cannot add.
+    pub choices: Vec<Choice>,
+}
+
+/// What a piece of gear is like, from `gear-notes.json`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct About {
+    pub about: String,
+}
+
+/// What the app shows about one model.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Details {
+    /// Not everything has been written about.
+    pub about: Option<About>,
+    pub options: Vec<Control>,
+}
+
+/// One of a model's controls, worded the way HX Edit would.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Control {
+    pub name: String,
+    /// What it does, in plain words.
+    pub note: Option<String>,
+    pub default: String,
+    /// The lowest and highest it goes. Empty if there are `choices` instead.
+    pub range: Option<(String, String)>,
+    pub choices: Vec<String>,
+}
+
+/// One way to add a model, by the pedal's own numbers.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Choice {
+    /// What sets it apart from the others, if there are any.
+    pub label: String,
+    pub model: u32,
+    pub cab: Option<u32>,
+}
+
+impl Models {
+    /// Read the folder, and the files kept by hand next to it.
+    pub fn load(dir: &Path) -> Result<Self, String> {
+        let catalog = Catalog::load_from(dir).map_err(|e| e.to_string())?;
+        let mut models = Self {
+            dir: dir.into(),
+            catalog,
+            gear: read_names(&dir.with_file_name("real-names.json"))?,
+            notes: read_json(&dir.with_file_name("option-notes.json"))?,
+            about: read_about(&dir.with_file_name("gear-notes.json"))?,
+            list: vec![],
+            photos: read_photos(&dir.with_file_name("photos"))?,
+            cabs: read_cabs(&dir.join("amp.models"))?,
+        };
+        models.list = models.make_list();
+        Ok(models)
+    }
+
+    /// Everything Line 6's files say.
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    /// Line 6's own name for a model.
+    pub fn name(&self, id: &str) -> Option<&str> {
+        self.catalog.model(id).map(|m| m.name.as_str())
+    }
+
+    /// Every photo, to credit them.
+    pub fn photos(&self) -> &[Photo] {
+        &self.photos
+    }
+
+    /// File name of a model's picture: a photo of the real thing if there is
+    /// one, or else Line 6's drawing.
+    pub fn picture(&self, id: &str) -> Option<&str> {
+        let gear = self.gear.get(id);
+        let photo = self
+            .photos
+            .iter()
+            .find(|p| gear.is_some_and(|gear| p.gear.contains(gear)));
+        if let Some(photo) = photo {
+            return Some(&photo.file);
+        }
+        self.drawing(id)
+    }
+
+    /// File name of Line 6's own picture of a model.
+    pub fn drawing(&self, id: &str) -> Option<&str> {
+        self.catalog.model(id)?.image.as_deref()
+    }
+
+    /// Where a picture is. Only for names that belong to a model, so a request
+    /// cannot reach any other file.
+    pub fn picture_path(&self, name: &str) -> Option<PathBuf> {
+        if self.photos.iter().any(|p| p.file == name) {
+            return Some(self.dir.with_file_name("photos").join(name));
+        }
+        self.catalog
+            .models()
+            .any(|m| m.image.as_deref() == Some(name))
+            .then(|| self.dir.join("icons_models").join(name))
+    }
+
+    /// The real gear behind a model. `None` for Line 6's own designs, and for
+    /// the few nobody has listed.
+    pub fn based_on(&self, id: &str) -> Option<&str> {
+        self.gear
+            .get(id)
+            .map(String::as_str)
+            .filter(|gear| !gear.starts_with("Line 6 Original"))
+    }
+
+    /// A model's controls at their defaults, in the order the pedal numbers them.
+    pub fn params(&self, id: &str) -> Vec<Param> {
+        let Some(model) = self.catalog.model(id) else {
+            return vec![];
+        };
+        self.catalog
+            .ordered_params(model)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, p)| self.param(index, p, p.default))
+            .collect()
+    }
+
+    /// All there is to show about a model. `None` if there is no such model.
+    pub fn details(&self, id: &str) -> Option<Details> {
+        Some(Details {
+            about: self.about.get(id).cloned(),
+            options: match self.controls(id) {
+                Some(options) => options,
+                None if self.is_microphone(id) => vec![],
+                None => return None,
+            },
+        })
+    }
+
+    fn is_microphone(&self, id: &str) -> bool {
+        let mut listed = self.list.iter();
+        listed.any(|m| m.id == id && m.category == MICROPHONE)
+    }
+
+    /// What there is to set on a model. `None` if there is no such model.
+    pub fn controls(&self, id: &str) -> Option<Vec<Control>> {
+        let model = self.catalog.model(id)?;
+        let known = self.catalog.ordered_params(model);
+        let listed = self.list.iter().find(|m| m.id == id);
+        let category = listed.map_or("", |m| &m.category);
+        let controls = self.params(id).into_iter().map(|p| {
+            let source = known[p.id as usize];
+            let text = |value| self.wording(source, value);
+            // Some lists are not counted from zero, so `options` leaves them out.
+            let named = source.kind == Kind::Enum
+                && self
+                    .catalog
+                    .choices(source)
+                    .is_some_and(|labels| labels.iter().any(|label| label != "-"));
+            let choices: Vec<String> = if named {
+                (p.min as i32..=p.max as i32)
+                    .map(|v| text(v as f32))
+                    .collect()
+            } else {
+                p.options
+            };
+            let note = [model.name.as_str(), category]
+                .map(|place| format!("{place}: {}", p.name))
+                .iter()
+                .chain([&p.name])
+                .find_map(|key| self.notes.get(key).cloned());
+            Control {
+                note,
+                default: text(p.value),
+                range: choices.is_empty().then(|| (text(p.min), text(p.max))),
+                name: p.name,
+                choices,
+            }
+        });
+        Some(controls.collect())
+    }
+
+    /// A block as the pedal describes it: a model number, and its values.
+    /// Where it sits and whether it is on are for the caller to fill in.
+    pub fn block(&self, number: u32, values: &[f32]) -> Block {
+        let model = self.catalog.model_number(number);
+        let id = model.map_or("", |m| m.id.as_str());
+        Block {
+            id: 0,
+            part_of: None,
+            lane: 0,
+            position: 0,
+            name: model.map_or_else(|| format!("Model {number}"), |m| m.name.clone()),
+            based_on: self.based_on(id).map(Into::into),
+            model: model.map(|m| m.id.clone()),
+            picture: self.picture(id).map(Into::into),
+            drawing: self.drawing(id).map(Into::into),
+            category: self.category(id),
+            enabled: true,
+            params: values
+                .iter()
+                .enumerate()
+                .filter_map(|(index, &value)| {
+                    self.param(index, self.catalog.param(number, index)?, value)
+                })
+                .collect(),
+        }
+    }
+
+    /// A block as it is when first added, with every control at its default.
+    pub fn new_block(&self, number: u32) -> Block {
+        let id = self.catalog.model_number(number).map(|m| m.id.as_str());
+        Block {
+            params: id.map_or_else(Vec::new, |id| self.params(id)),
+            ..self.block(number, &[])
+        }
+    }
+
+    /// The numbers the pedal knows a model by: one, or a mono and a stereo one.
+    fn numbers(&self, id: &str) -> Vec<(u32, &str)> {
+        self.catalog
+            .symbols()
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.model.as_deref() == Some(id))
+            .map(|(number, s)| (number as u32, s.symbol.as_str()))
+            .collect()
+    }
+
+    /// The cab an amp comes with in HX Edit.
+    fn cab_for(&self, amp: &str) -> Option<&str> {
+        let link = self.cabs.get(amp)?;
+        // Line 6 does not always write an id in the same case.
+        let mut models = self.catalog.models();
+        let cab = models.find(|m| m.id.eq_ignore_ascii_case(link))?;
+        Some(&cab.id)
+    }
+
+    /// The ways to add the model with this id, as found on one of HX Edit's
+    /// shelves, such as Mono.
+    fn choices(&self, category: Category, shelf: &str, id: &str) -> Vec<Choice> {
+        let numbers = self.numbers(id);
+        let on_shelf = numbers.iter().find(|(_, symbol)| symbol.ends_with(shelf));
+        let Some(&(model, _)) = on_shelf.or(numbers.first()) else {
+            return vec![];
+        };
+        let choice = |label: &str, cab| Choice {
+            label: label.into(),
+            model,
+            cab,
+        };
+        match category {
+            // Nobody has seen how a real XL takes one.
+            Category::Looper => vec![],
+            // Two cabs in one block, each needing to be chosen.
+            Category::Cab | Category::Ir if shelf.starts_with("Dual") => vec![],
+            Category::Amp => match self
+                .cab_for(id)
+                .and_then(|cab| self.numbers(cab).first().copied())
+            {
+                Some((cab, _)) => vec![choice("With cab", Some(cab)), choice("Amp only", None)],
+                None => vec![choice("", None)],
+            },
+            _ if matches!(shelf, "Mono" | "Stereo" | "Legacy") => vec![choice(shelf, None)],
+            _ => vec![choice("", None)],
+        }
+    }
+
+    /// Whether this is something the list offers to add.
+    pub fn can_add(&self, model: u32, cab: Option<u32>) -> bool {
+        self.list
+            .iter()
+            .flat_map(|listed| &listed.choices)
+            .any(|c| c.model == model && c.cab == cab)
+    }
+
+    /// Whether a block can be this. That is more than the list offers to add, such
+    /// as the cabs that share a block with another one.
+    pub fn is_block(&self, number: u32) -> bool {
+        let Some(model) = self.catalog.model_number(number) else {
+            return false;
+        };
+        match self.category(&model.id) {
+            // Nobody has seen how a real XL takes the first, and the others are
+            // the wiring.
+            Category::Looper | Category::Other => false,
+            // An XL has one pair of send and return sockets. A Helix has two.
+            Category::Send => !model.name.contains(['3', '4']),
+            _ => true,
+        }
+    }
+
+    /// The app's own word for Line 6's category numbers.
+    fn category(&self, id: &str) -> Category {
+        match self.catalog.category_of(id) {
+            Some(1) => Category::Drive,
+            Some(2) => Category::Dynamics,
+            Some(3) => Category::Eq,
+            Some(4) => Category::Modulation,
+            Some(5) => Category::Delay,
+            Some(6) => Category::Reverb,
+            Some(7) => Category::Pitch,
+            Some(8) => Category::Filter,
+            Some(9) => Category::Wah,
+            // The same amps without their power section have ids of their own.
+            Some(11 | 12) if id.starts_with("HD2_Preamp") => Category::Preamp,
+            Some(11 | 12) => Category::Amp,
+            Some(13) => Category::Cab,
+            Some(14) => Category::Ir,
+            Some(15) => Category::Volume,
+            Some(16) => Category::Send,
+            Some(17) => Category::Looper,
+            _ => Category::Other,
+        }
+    }
+
+    /// `None` for the few that hold text, which have no control to show.
+    fn param(&self, index: usize, p: &hx_catalog::Param, value: f32) -> Option<Param> {
+        if p.kind == Kind::Text {
+            return None;
+        }
+        let text = |value| self.wording(p, value);
+        let menu = p.kind == Kind::Switch
+            || (p.kind == Kind::Enum && p.min == 0.0 && self.catalog.choices(p).is_some());
+        let options = if menu {
+            (0..=p.max as u32).map(|v| text(v as f32)).collect()
+        } else {
+            vec![]
+        };
+        let middle = text(f32::midpoint(p.min, p.max));
+        Some(Param {
+            id: index as u32,
+            name: p.name.clone(),
+            value,
+            min: p.min,
+            max: p.max,
+            step: if p.kind == Kind::Continuous {
+                step(p.max - p.min)
+            } else {
+                1.0
+            },
+            unit: if middle.ends_with("Hz") { "Hz" } else { "" }.into(),
+            options,
+            text: Some(text(value)),
+        })
+    }
+
+    /// A value the way HX Edit writes it. The catalog takes every list to start at
+    /// zero, and leaves out that some knobs are shown from -100 to 100.
+    fn wording(&self, p: &hx_catalog::Param, value: f32) -> String {
+        let labels = self.catalog.choices(p).map_or(0, <[String]>::len);
+        let value = if labels > 0 && labels as f32 == p.max - p.min + 1.0 {
+            value - p.min
+        } else if (p.min, p.max) == (0.0, 1.0) && self.catalog.format(p, -50.0).ends_with(" 50") {
+            // Such as `Left 50`: a side to each half, with the middle at 0.5.
+            value * 200.0 - 100.0
+        } else {
+            value
+        };
+        match self.catalog.format(p, value) {
+            // A list of places nobody has named: all that is left is which one.
+            text if text == "-" => format!("{}", p.min + value),
+            text => text,
+        }
+    }
+
+    /// The same, for a model number.
+    pub fn text_for(&self, number: u32, index: usize, value: f32) -> Option<String> {
+        Some(self.wording(self.catalog.param(number, index)?, value))
+    }
+
+    /// A value the way HX Edit would write it, such as `78%`.
+    pub fn text(&self, id: &str, param: u32, value: f32) -> Option<String> {
+        let model = self.catalog.model(id)?;
+        let params = self.catalog.ordered_params(model);
+        Some(self.wording(params.get(param as usize)?, value))
+    }
+
+    /// Everything a person can choose, in HX Edit's order.
+    pub fn list(&self) -> &[Listed] {
+        &self.list
+    }
+
+    /// Put together `list`, once.
+    fn make_list(&self) -> Vec<Listed> {
+        let mut list: Vec<Listed> = vec![];
+        let mut places = HashMap::new();
+        let categories = self.catalog.categories().iter();
+        for category in categories.filter(|c| c.is_effect() && !c.paired) {
+            let shelves = category
+                .subcategories
+                .iter()
+                .flat_map(|shelf| shelf.models.iter().map(|id| (shelf.name.as_str(), id)));
+            // Whatever is on no shelf comes after those that are.
+            let loose = category.models.iter().map(|id| ("", id));
+            for (shelf, id) in shelves.chain(loose) {
+                let Some(name) = self.name(id) else { continue };
+                // An XL has one pair of send and return sockets. A Helix has two.
+                if self.category(id) == Category::Send && name.contains(['3', '4']) {
+                    continue;
+                }
+                let gear = self.based_on(id);
+                // Mono, stereo and panned versions are the same thing by name.
+                let place = *places.entry((category.id, name, gear)).or_insert_with(|| {
+                    let cab = self
+                        .cab_for(id)
+                        .filter(|_| self.category(id) == Category::Amp);
+                    let cab_name = cab.and_then(|cab| self.name(cab));
+                    list.push(Listed {
+                        id: id.clone(),
+                        category: category.name.clone(),
+                        kind: self.category(id),
+                        subtypes: vec![],
+                        name: name.into(),
+                        based_on: gear.map(Into::into),
+                        picture: self.picture(id).map(Into::into),
+                        drawing: self.drawing(id).map(Into::into),
+                        cab: cab
+                            .and_then(|cab| self.based_on(cab))
+                            .or(cab_name)
+                            .map(Into::into),
+                        cab_name: cab_name.map(Into::into),
+                        choices: vec![],
+                    });
+                    list.len() - 1
+                });
+                let subtypes = &mut list[place].subtypes;
+                if !shelf.is_empty() && !subtypes.iter().any(|known| known == shelf) {
+                    subtypes.push(shelf.into());
+                }
+                let choices = &mut list[place].choices;
+                for choice in self.choices(self.category(id), shelf, id) {
+                    let known = |c: &Choice| {
+                        c.label == choice.label || (c.model, c.cab) == (choice.model, choice.cab)
+                    };
+                    if !choices.iter().any(known) {
+                        choices.push(choice);
+                    }
+                }
+            }
+        }
+        list.extend(self.microphones());
+        list
+    }
+
+    /// The microphones to choose from on a cab, each once.
+    fn microphones(&self) -> Vec<Listed> {
+        let mut list: Vec<Listed> = vec![];
+        for (menu, cabs) in MICROPHONE_MENUS {
+            for name in self.catalog.menu(menu).unwrap_or_default() {
+                if let Some(known) = list.iter_mut().find(|m| m.name == *name) {
+                    known.subtypes.push(cabs.into());
+                    continue;
+                }
+                list.push(Listed {
+                    id: name.clone(),
+                    category: MICROPHONE.into(),
+                    kind: Category::Other,
+                    subtypes: vec![cabs.into()],
+                    name: name.clone(),
+                    based_on: self.based_on(name).map(Into::into),
+                    picture: self.picture(name).map(Into::into),
+                    drawing: None,
+                    cab: None,
+                    cab_name: None,
+                    choices: vec![],
+                });
+            }
+        }
+        list
+    }
+}
+
+/// The names kept by hand, as model id to real gear.
+fn read_names(path: &Path) -> Result<HashMap<String, String>, String> {
+    #[derive(Deserialize)]
+    struct Named {
+        real: String,
+        ids: Vec<String>,
+    }
+    let names: Vec<Named> = read_json(path)?;
+    Ok(names
+        .into_iter()
+        .filter(|named| !named.real.trim().is_empty())
+        .flat_map(|Named { real, ids }| ids.into_iter().map(move |id| (id, real.clone())))
+        .collect())
+}
+
+/// What is written about the gear, by model id.
+fn read_about(path: &Path) -> Result<HashMap<String, About>, String> {
+    #[derive(Deserialize)]
+    struct Note {
+        ids: Vec<String>,
+        #[serde(flatten)]
+        about: About,
+    }
+    let notes: Vec<Note> = read_json(path)?;
+    Ok(notes
+        .into_iter()
+        .flat_map(|Note { ids, about }| ids.into_iter().map(move |id| (id, about.clone())))
+        .collect())
+}
+
+/// Read a file. An error says which one it was.
+fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
+    std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Which cab goes with each amp. The catalog only knows `cablink`, the pairs from
+/// before firmware 3.50 brought new cabs, and many amps got another one then.
+fn read_cabs(path: &Path) -> Result<HashMap<String, String>, String> {
+    #[derive(Deserialize)]
+    struct Amp {
+        #[serde(rename = "symbolicID")]
+        id: String,
+        ircablink: Option<String>,
+    }
+    let amps: Vec<Amp> = read_json(path)?;
+    Ok(amps
+        .into_iter()
+        .filter_map(|amp| Some((amp.id, amp.ircablink?)))
+        .collect())
+}
+
+/// The photos are optional.
+fn read_photos(folder: &Path) -> Result<Vec<Photo>, String> {
+    let path = folder.join("photos.json");
+    if !path.exists() {
+        return Ok(vec![]);
+    }
+    read_json(&path)
+}
+
+/// The largest round step that still gives a slider about a hundred places.
+fn step(span: f32) -> f32 {
+    [1.0, 0.1, 0.01]
+        .into_iter()
+        .find(|step| span / step >= 99.0)
+        .unwrap_or(0.001)
+}

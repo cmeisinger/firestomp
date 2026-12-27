@@ -1,0 +1,626 @@
+[
+ {
+  "symbolicID": "HD2_Chorus70sChorus",
+  "name": "70s Chorus",
+  "params": [
+   {
+    "symbolicID": "ChorusIntensity",
+    "name": "Chorus Rate",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mode",
+    "name": "Mode",
+    "valueType": 2,
+    "displayType": "chorus_vibrato",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "VibratoRate",
+    "name": "Vibrato Rate",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 12.0,
+    "default": 4.0
+   },
+   {
+    "symbolicID": "VibratoDepth",
+    "name": "Vibrato Depth",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "Headroom",
+    "name": "Headroom",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync (Chorus)",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync (Chorus)",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "SyncSelect2",
+    "name": "Note Sync (Vibrato)",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync2",
+    "name": "Tempo Sync (Vibrato)",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_Chorus",
+  "name": "Chorus",
+  "params": [
+   {
+    "symbolicID": "Speed",
+    "name": "Speed",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 12.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "Depth",
+    "name": "Depth",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Predelay",
+    "name": "Predelay",
+    "valueType": 1,
+    "displayType": "milliseconds",
+    "min": 0.0,
+    "max": 0.05,
+    "default": 0.01
+   },
+   {
+    "symbolicID": "WaveShape",
+    "name": "Wave Shape",
+    "valueType": 0,
+    "displayType": "waves",
+    "min": 0,
+    "max": 1,
+    "default": 0
+   },
+   {
+    "symbolicID": "Tone",
+    "name": "Tone",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_PhaserScriptModPhase",
+  "name": "Script Mod Phase",
+  "params": [
+   {
+    "symbolicID": "Rate",
+    "name": "Rate",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 12.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_MM4ScriptPhase",
+  "name": "Script Phase",
+  "params": [
+   {
+    "symbolicID": "Speed",
+    "name": "Speed",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 12.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_MM4Phaser",
+  "name": "Phaser",
+  "params": [
+   {
+    "symbolicID": "Speed",
+    "name": "Speed",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 12.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "Depth",
+    "name": "Depth",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Feedback",
+    "name": "Feedback",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Stage",
+    "name": "Stage",
+    "valueType": 0,
+    "displayType": "stages",
+    "min": 0,
+    "max": 3,
+    "default": 0
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_TremoloOpticalTrem",
+  "name": "Optical Trem",
+  "params": [
+   {
+    "symbolicID": "Speed",
+    "name": "Speed",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 12.0,
+    "default": 5.0
+   },
+   {
+    "symbolicID": "Intensity",
+    "name": "Intensity",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_RotaryVibeRotary",
+  "name": "Vibe Rotary",
+  "params": [
+   {
+    "symbolicID": "Speed",
+    "name": "Speed",
+    "valueType": 2,
+    "displayType": "slow_fast",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "SlowSpeed",
+    "name": "SlowSpeed",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 3.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "FastSpeed",
+    "name": "FastSpeed",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 3.0,
+    "max": 12.0,
+    "default": 6.5
+   },
+   {
+    "symbolicID": "RampTime",
+    "name": "RampTime",
+    "valueType": 0,
+    "displayType": "plain",
+    "min": 0,
+    "max": 10,
+    "default": 5
+   },
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Blend",
+    "name": "Speaker Blend",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "Headroom",
+    "name": "Headroom",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "SyncSelect2",
+    "name": "Note Sync 2",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync2",
+    "name": "Tempo Sync 2",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_MM4PitchVibrato",
+  "name": "Pitch Vibrato",
+  "params": [
+   {
+    "symbolicID": "Speed",
+    "name": "Speed",
+    "valueType": 1,
+    "displayType": "slow_hertz",
+    "min": 0.1,
+    "max": 12.0,
+    "default": 4.0
+   },
+   {
+    "symbolicID": "Depth",
+    "name": "Depth",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Rise",
+    "name": "Rise",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Volsens",
+    "name": "VolSens",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "RiseTimeSwitch",
+    "name": "Rise Time Switch",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "SyncSelect1",
+    "name": "Note Sync",
+    "valueType": 0,
+    "displayType": "note_sync",
+    "min": 1,
+    "max": 19,
+    "default": 6
+   },
+   {
+    "symbolicID": "TempoSync1",
+    "name": "Tempo Sync",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ }
+]

@@ -1,0 +1,74 @@
+[
+ {
+  "symbolicID": "HD2_SendMono1",
+  "name": "Send 1",
+  "params": [
+   {
+    "symbolicID": "Send",
+    "name": "Send",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "DryThru",
+    "name": "Dry Thru",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_SendMono3",
+  "name": "Send 3",
+  "params": [
+   {
+    "symbolicID": "Send",
+    "name": "Send",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "DryThru",
+    "name": "Dry Thru",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_SendStereo1_2",
+  "name": "Send 1/2",
+  "params": [
+   {
+    "symbolicID": "Send",
+    "name": "Send",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "DryThru",
+    "name": "Dry Thru",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ }
+]

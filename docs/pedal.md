@@ -1,0 +1,114 @@
+# What is known about the HX Stomp XL
+
+Line 6 documents none of this, so any of it can be wrong, or change with a new firmware.
+
+## Before you let anything near a real pedal
+
+It holds somebody's own sounds, and it is easy to lose them.
+
+- Tests and experiments use `--simulate`. Without it, the program takes hold of the pedal. Use the real one
+  only if its owner agreed, and with `--view-only` unless something has to be written.
+- Make a full backup first. Put everything back afterward, and compare all 128 slots before and after.
+- Write only to a blank slot, and check on the pedal right before that it is blank: it is called "New Preset" and has no
+  blocks. The name alone proves nothing, as people build a sound and never rename it. If in doubt, it is in use.
+- Never try to find the sending limit by going over it. The pedal then locks up until its power is pulled.
+- One program at a time can use it. Close HX Edit, and stop the server with Ctrl+C.
+- `tests/real/run.mjs` tries everything on a real pedal. It shows a plan first, and needs a code for that plan.
+
+## Where this comes from
+
+- **From watching a real HX Stomp XL** with firmware 3.80 over USB: what it answers, what it announces and how long it takes.
+  Most of the list below.
+- **From [tonepush](https://github.com/crmne/tonepush)** (MIT): the libraries that speak with the pedal, and recordings of HX Edit with
+  an HX Stomp.
+- **From HX Edit's own program:** the numbers, names and choices of the pedal's settings, in `src/settings.rs`. They were read
+  from the program itself. The numbers hold fitting values on a real XL.
+- **From the files that HX Edit installs:** which models and controls there are, and what the numbers mean. None of these files
+  are here. The program reads each user's own copy.
+
+What you add, add with where it is from, as it was.
+
+## What it does
+
+- 32 banks of A to D: slot 0 is 01A, slot 9 is 03B. 128 slots.
+- It takes 512 bytes that it has not confirmed (`SEND_WINDOW`). It states this in every reply.
+- It says yes to requests that it then ignores. Read back everything that is written.
+- Storing takes time, and it answers late or not at all meanwhile. The waits in
+  `src/pedal/` were measured. Do not shorten them for speed.
+- There is no request to move a block. The whole preset is written back with the block moved.
+- No request to move a preset is known. Every slot that changes is written again, with its name.
+- A rename is stored at once. It does not store unsaved edits, or undo them.
+- Settings are numbered. Numbers 16 (tempo), 28 (current preset) and 157 (where the volume knob
+  stands) are not treated as settings.
+- From HX Edit's program: it has a table with the number, name and kind of every setting up to 136, which
+  matches a real XL. Its device settings for an XL are 95 (tip) and 96 (ring) of the EXP/FS
+  jack, 129 (Tap), 130 (FS7) and 131 (FS8). 97 to 99 are for a Stomp, not an XL.
+- More known settings: 14 is what the tempo follows, 15 the tempo for all presets, 27 how presets
+  are numbered, 190 to 200 and 203 the Global EQ.
+- A full backup was compared with HX Edit's own: the impulse responses are the same.
+- A pedal introduces itself to whoever opens service 5: a name (`P33Main` for an HX Stomp), its serial number
+  and its firmware version. This was only seen in recordings of HX Edit with an HX Stomp, not yet on an XL.
+- The version inside a preset is that of whatever saved it. On an XL with 3.80, half of them say 3.79.
+- HX Edit updates the firmware by restarting the pedal in another mode. How is not known, so this app does not.
+- Slots for impulse responses count from 0, and from 1 on the pedal's screen. One is 48 kHz, one side and
+  2048 samples. More would lock the pedal up, and so would reading an empty slot.
+- HX Edit's "Stereo IR Import" is a preference of the program, not the pedal. In a recording its left and
+  right were swapped.
+- Snapshots are renamed and copied by writing the whole preset back.
+- A split and a join each hold the slot they come before. A preset with one path has 0 or 1 and 9 there.
+  Blocks on the second path are always between the two, in all 20 presets of a real XL that have
+  any. Those presets also have a mark (20, 18) in both, which is off in all others.
+- A column holds one block, on either path. In the same 20 presets no column has two. An earlier version of the app once put
+  two amps in one column: the pedal kept both when read over USB, but its screen showed only the one on
+  the second path. Whether the other one was heard is not known. Now `arrange` gives each its own column.
+- A preset with 8 blocks on two paths was put together from a file (`src/pedal/building.rs`) and kept as asked,
+  split and join included, two in one column. Then the pedal did not answer when asked for the names, and
+  the import was reported as stopped. The names are on the control channel, which had been quiet for the seconds that putting it together took.
+- Twice an XL with 3.80 sent a message that was empty or ended too early. Why is not known. The
+  length before it still says where the next one begins, so the app steps over it, reads everything again and logs it
+  (`src/pedal/unreadable.rs`). Look in the log for "unreadable" to find out more.
+- A pedal stops answering on a channel that has been quiet for some seconds, until it is connected again. That was
+  measured on a Helix Floor, and is the likely reason here. So `Link` sends a keep-alive on all channels at least
+  every 0.7 s between requests (`HEARTBEAT`), however long a job is.
+- A preset lists what each controller moves: 0 is none, 1 and 2 the expression pedals, then the footswitches, MIDI
+  and snapshots. In all presets of a real XL there are 13 lists: footswitches 1 to 8 are 3 to 10, which their own lists
+  confirm, snapshots are 12, and MIDI is 11. The USB library has the numbers of an HX
+  Stomp, where MIDI is 8: on an XL that is footswitch 6. So `src/pedal/assigning.rs` counts the lists.
+- A footswitch that switches a block is only in the footswitch's own list, with its name (14) and LED color (16, as in
+  HX Edit's list). Both stay there after they are taken back: 13 and 15 say whether they count. Number 6 in what
+  a switch does is the color of that type of effect, bright or dim, whatever color was chosen.
+- Every kind of assignment was tried on a real XL in a blank slot: it was made within 0.3 s, and was the same after
+  saving and loading. What a foot, a pedal or a MIDI cable then does was not tried.
+- While it loads a preset it speaks of a block (49) before it says that it is done (4), and does not always say that
+  it began (8). That is no edit.
+- A preset showed unsaved changes several times on a real XL though nothing was different. Which announcement did that was not
+  recorded. So `src/edits.rs` compares what plays with the preset as it was loaded and as it is stored, and takes back an
+  edit that nothing shows, after a second look 0.4 s later. The log then says "Nothing is unsaved". What the app itself changed stays an edit.
+- Undo writes the whole preset back as it was, as moving a block does. Turning one control without a pause of a second is one change. A/B
+  writes the whole preset too. All of it was tried on a real XL, and worked. The version with the changes is then only in
+  the server, which puts it back when it stops.
+- Over USB it is also a sound card: 8 channels each way, 48 kHz, 32 bits. It sends nothing until it is sent something, so
+  silence goes to it while the tuner listens. Channels 1 and 2 are its own sound, 5 and 6 the guitar as it comes in, and the
+  others were empty.
+- What a computer sends on the first two channels comes out with the guitar: chords and tones sent with
+  `aplay` were heard through the amp. Only one program can send, so a track and the tuner take turns (`src/card.rs`).
+- MIDI controller 68 on channel 1 opens its tuner, and also closes it. It only switches: the value says nothing. With the
+  tuner open, channels 1 and 2 are silent (below -170 dB, else the noise is at about -90), and 5 and 6 go on. A loud
+  strum can crackle when it is cut off. Once its tuner stayed open when told to close about a second after it opened, so the
+  server listens for the sound to come back.
+- While its tuner is used, an XL announces event 22 without the last value, several times in a row. That is unreadable, but
+  nothing is wrong. Counting it as a fault once cost the connection each time the tuner opened.
+
+## Not tried on a real pedal
+
+`tests/real/run.mjs` tries most of it:
+
+- Splitting a preset that already has blocks
+- Moving presets to other slots
+- Changing device settings and preset numbering
+- Renaming and copying snapshots
+- Installing, renaming and deleting impulse responses
+- Importing exact copies and setlists
+- Restoring settings, impulse responses and favorites
+- Moving blocks between parallel paths, or with a footswitch or pedal assigned to them
+- Changing a block for another model: whether it keeps its footswitch, and stays off if it was off

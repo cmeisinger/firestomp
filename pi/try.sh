@@ -1,0 +1,186 @@
+#!/bin/sh
+# Installs what pack.sh made, twice, and checks that it works. It changes the computer it runs on,
+# so it is for GitHub's, which are thrown away. There is no pedal there.
+set -eu
+
+fail() {
+    echo "FAILED: $1" >&2
+    sudo journalctl --unit firewalker --lines 40 --no-pager >&2
+    sudo ss --listening --tcp --numeric --processes >&2
+    exit 1
+}
+page() { curl --silent --fail --max-time 5 "http://127.0.0.1$1"; }
+main_process() { systemctl show --property MainPID --value firewalker; }
+runs_as() { stat --format %U "/proc/$(main_process)"; }
+
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+    echo "This is only for GitHub's computers." >&2
+    exit 1
+fi
+work=$(mktemp -d)
+tar --extract --gzip --file firewalker-pi.tar.gz --directory "$work"
+
+# Everybody may have this file, so nothing of Line 6's is in it, and the licenses are.
+if tar --list --gzip --file firewalker-pi.tar.gz | grep "line6-data/\|icons_models/[A-Z]\|icons_models/icon-\|placeholder"; then
+    fail "Line 6's files are in the package"
+fi
+for one in LICENSE NOTICE THIRD-PARTY-LICENSES; do
+    [ -s "$work/firewalker/$one" ] || fail "$one is not in the package"
+done
+
+# Many people call their login on the Pi this.
+sudo useradd --create-home firewalker
+
+if sh "$work/firewalker/install.sh" 2>/dev/null; then fail "it installs without sudo"; fi
+if sudo sh "$work/firewalker/install.sh" "http://a" 2>/dev/null; then fail "it takes an address for a name"; fi
+
+# Without Line 6's files it says what to do, and does not start again and again.
+sudo sh "$work/firewalker/install.sh" pedal.example.com >"$work/said" || fail "it does not install without line6-data"
+grep -q "scp -r line6-data" "$work/said" || fail "it does not say how to add line6-data"
+sudo systemctl start firewalker || true
+sleep 7
+[ "$(systemctl show --property ActiveState --value firewalker)" = inactive ] || fail "it runs without line6-data"
+[ "$(systemctl show --property NRestarts --value firewalker)" = 0 ] || fail "it starts again and again"
+sudo sed -i 's/^OPTIONS="/&--simulate /' /etc/firewalker.conf
+sudo sh "$work/firewalker/install.sh"
+page /build >/dev/null || fail "no pretend pedal without line6-data"
+sudo sed -i 's/--simulate //' /etc/firewalker.conf
+
+# Then with them. These are made up, in the same form.
+cp -r "$work/firewalker/sample-data" "$work/firewalker/line6-data"
+rm "$work/firewalker/line6-data/PRACTICE-SET"
+sudo sh "$work/firewalker/install.sh"
+# From here on, only what is on the Pi already counts.
+rm -r "$work/firewalker/line6-data"
+sudo touch /opt/firewalker/line6-data/mine
+
+command -v arecord >/dev/null || fail "without what the tuner needs"
+page / | grep -q "<title>Firewalker</title>" || fail "no app on port 80"
+page /models | grep -q "Klon Centaur" || fail "no real names"
+curl --silent --fail --output /dev/null --header "Host: firewalker.local" http://127.0.0.1/ \
+    || fail "it does not answer to its .local name"
+curl --silent --fail --output /dev/null --header "Host: pedal.example.com" http://127.0.0.1/ \
+    || fail "it does not answer to its public name"
+if curl --silent --fail --output /dev/null --header "Host: evil.example" http://127.0.0.1/; then
+    fail "it answers to any name"
+fi
+[ "$(runs_as)" = firewalker-app ] || fail "it does not run as its own user"
+grep -q "^Groups:.*\b$(getent group audio | cut -d : -f 3)\b" "/proc/$(main_process)/status" || fail "it may not hear the pedal"
+if systemd-analyze verify /etc/systemd/system/firewalker.service 2>&1 | grep "firewalker.service"; then
+    fail "systemd does not understand all of firewalker.service"
+fi
+systemctl is-enabled --quiet firewalker || fail "it would not start with the Pi"
+sudo journalctl --unit firewalker --no-pager | grep -q "Using real names from /opt/firewalker" \
+    || fail "it did not find its files"
+
+# Somebody's own things have to survive an update.
+echo '# mine' | sudo tee --append /etc/firewalker.conf >/dev/null
+sudo sh -c 'mkdir -p /opt/firewalker/backups && echo kept >/opt/firewalker/backups/mine'
+sudo sed -i 's/^OPTIONS=.*/OPTIONS="--view-only"/' /etc/firewalker.conf
+# The first version ran as that login, and all it kept belonged to it.
+sudo chown -R firewalker: /opt/firewalker
+sudo sed -i 's/^User=.*/User=firewalker/' /etc/systemd/system/firewalker.service
+sudo systemctl daemon-reload
+sudo systemctl restart firewalker
+# Until it has begun, its process still belongs to root.
+tries=0
+until page /build >/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 15 ] || fail "it did not start the old way"
+    sleep 1
+done
+[ "$(runs_as)" = firewalker ] || fail "the old way was not set up, so the update proves nothing"
+sudo sh "$work/firewalker/install.sh"
+[ "$(runs_as)" = firewalker-app ] || fail "after an update it still runs as somebody's login"
+[ "$(sudo stat --format %U /opt/firewalker/backups/mine)" = firewalker-app ] \
+    || fail "the update did not hand over a backup"
+[ "$(sudo stat --format %U /opt/firewalker/firewalker)" = root ] || fail "the app could replace its own program"
+[ "$(sudo stat --format %U /opt/firewalker/photos/photos.json)" = root ] || fail "the app could change its own files"
+if sudo -u firewalker ls /opt/firewalker >/dev/null 2>&1; then fail "the login can look at what the app keeps"; fi
+grep -q 'GROUP="firewalker-app"' /etc/udev/rules.d/70-firewalker.rules || fail "the app may not use the pedal"
+grep -q '^# mine' /etc/firewalker.conf || fail "the update replaced the settings"
+[ "$(sudo cat /opt/firewalker/backups/mine)" = kept ] || fail "the update lost a backup"
+sudo test -e /opt/firewalker/line6-data/mine || fail "the update lost line6-data"
+[ "$(sudo stat --format %U /opt/firewalker/line6-data/mine)" = root ] || fail "the app could change line6-data"
+# From the network, as a phone. The computer it runs on never needs the passcode.
+address=$(hostname -I | cut -d ' ' -f 1)
+[ "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://$address/models")" = 401 ] \
+    || fail "without --no-passcode it lets everybody in"
+[ "$(sudo stat --format '%a %U' /opt/firewalker/passcode.txt)" = "600 firewalker-app" ] \
+    || fail "others can read the passcode"
+
+# With HTTPS. The certificate is made up, because nobody can prove that they own this name.
+name=pedal.example.com
+sudo sed -i 's/^OPTIONS=.*/OPTIONS=""/' /etc/firewalker.conf
+kept=/etc/letsencrypt/live/$name
+sudo mkdir -p "$kept"
+sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=$name" \
+    -keyout "$kept/privkey.pem" -out "$kept/fullchain.pem" 2>/dev/null
+# GitHub's computers have a program of their own at 127.0.0.2:443, so nginx cannot have all of 443 there.
+set_up() { sudo env HTTPS_AT="127.0.0.1:443 $address:443" sh "$work/firewalker/https.sh" "$name"; }
+if echo n | sudo sh "$work/firewalker/https.sh" "$name" >/dev/null; then fail "HTTPS does not wait for a yes"; fi
+echo y | set_up 2>"$work/said" || { cat "$work/said" >&2; fail "HTTPS was not set up"; }
+grep -q "will not renew itself" "$work/said" || fail "it does not say that a certificate runs out"
+secure() { curl --silent --insecure --max-time 5 --resolve "$name:443:$address" "$@"; }
+secure --fail "https://$name/" | grep -q "<title>Firewalker</title>" || fail "no app with HTTPS"
+[ "$(secure --output /dev/null --write-out '%{http_code}' "https://$name/models")" = 401 ] \
+    || fail "with HTTPS everybody gets in without the passcode"
+upgrade="Connection: Upgrade|Upgrade: websocket|Sec-WebSocket-Version: 13|Sec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA=="
+live() {
+    code=$1; shift
+    old_ifs=$IFS; IFS="|"
+    for line in $upgrade; do set -- "$@" --header "$line"; done
+    IFS=$old_ifs
+    # A connection that works stays open, until curl has waited long enough.
+    [ "$(secure --http1.1 --output /dev/null --write-out '%{http_code}' "$@" "https://$name/live" || true)" = "$code" ]
+}
+key=$(secure --output /dev/null --write-out '%{http_code}' --cookie-jar "$work/cookies" \
+    --header "Origin: https://$name" \
+    --data "$(sudo cat /opt/firewalker/passcode.txt | head -1 | tr -d '\n')" "https://$name/passcode")
+[ "$key" = 204 ] || fail "the passcode does not work with HTTPS, it says $key"
+live 101 --cookie "$work/cookies" --header "Origin: https://$name" || fail "no live connection with HTTPS"
+live 403 --cookie "$work/cookies" --header "Origin: https://evil.example" || fail "other sites get a live connection"
+[ "$(curl --silent --output /dev/null --write-out '%{redirect_url}' --header "Host: $name" "http://$address/")" = \
+    "https://$name/" ] || fail "the name does not lead to HTTPS"
+curl --silent --fail --output /dev/null "http://$address/" || fail "the address does not work without HTTPS"
+if curl --silent --max-time 3 --output /dev/null "http://$address:8088/"; then
+    fail "the app can be reached past nginx"
+fi
+rights() { sudo sed -n 's/^CapEff:[[:space:]]*0*//p' "/proc/$(main_process)/status"; }
+[ -z "$(rights)" ] || fail "with nginx in front the app still has more rights than others"
+cp /etc/firewalker.conf "$work/before"
+# As on a new Pi with the certificate and the key of an old one. The key is made up, and nothing uses it here.
+[ ! -e /etc/systemd/system/certbot.service.d/firewalker.conf ] || fail "it renews with a key that is not there"
+sudo touch /etc/letsencrypt/firewalker-aws
+echo y | set_up >/dev/null || fail "HTTPS cannot be set up again"
+[ ! -e /etc/NetworkManager ] || ! systemctl is-enabled --quiet NetworkManager-wait-online \
+    || fail "the app waits for a network when the Pi starts"
+grep -q "firewalker-aws" /etc/systemd/system/certbot.service.d/firewalker.conf \
+    || fail "a copied certificate is not renewed"
+sudo sh "$work/firewalker/install.sh" | grep -q "Open https://$name" || fail "an update does not know about HTTPS"
+cmp /etc/firewalker.conf "$work/before" || fail "the options were changed again"
+secure --fail --output /dev/null "https://$name/" || fail "no HTTPS after an update"
+[ -z "$(rights)" ] || fail "an update gives the app more rights again"
+
+# What sets up a new Pi is left out once it is done, and not before. Here a pretend one says so.
+rehearse() {
+    sudo rm -f /etc/cloud/cloud-init.disabled
+    sudo mkdir -p /etc/cloud
+    mkdir -p "$work/bin"
+    printf '#!/bin/sh\necho "status: %s"\n' "$1" >"$work/bin/cloud-init"
+    chmod +x "$work/bin/cloud-init"
+    sudo env PATH="$work/bin:$PATH" sh "$work/firewalker/quick.sh" >/dev/null
+    [ -e /etc/cloud/cloud-init.disabled ]
+}
+if rehearse running; then fail "it stops what still sets up the Pi"; fi
+rehearse "done" || fail "what sets up a new Pi runs at every start"
+
+# It comes back by itself, and stops when told.
+before=$(main_process)
+sudo kill -9 "$before"
+sleep 8
+page /build >/dev/null || fail "it did not come back after a crash"
+[ "$(main_process)" != "$before" ] || fail "it was never stopped"
+sudo systemctl stop firewalker
+sudo journalctl --unit firewalker --lines 5 --no-pager | grep -q "Stopped" || fail "it did not stop properly"
+echo "All fine"

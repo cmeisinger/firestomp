@@ -1,0 +1,4036 @@
+[
+ {
+  "symbol": "Unused0",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused1",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused2",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused3",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpSVBeastBrt",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "MidFreq",
+   "Treble",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "HD2_AmpSVBeastNrm",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "MidFreq",
+   "Treble",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused6",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused7",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpA30FawnNrm",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Cut",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused9",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpBrit2204",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused11",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused12",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused13",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused14",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused15",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused16",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpBritPlexiNrm",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "HD2_AmpCaliRectifire",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused19",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused20",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused21",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpGermanMahadeva",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused23",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused24",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused25",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused26",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused27",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused28",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused29",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused30",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused31",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused32",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused33",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused34",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused35",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused36",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused37",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpTweedBluesNrm",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused39",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused40",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpUSDoubleNrm",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "HD2_AmpUSDoubleVib",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused43",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpWhoWatt100",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ },
+ {
+  "symbol": "Unused45",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused46",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused47",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused48",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused49",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused50",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused51",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused52",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused53",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_Cab2x12DoubleC12N",
+  "parameters": [
+   "Distance",
+   "LowCut",
+   "HighCut",
+   "EarlyReflections",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused55",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused56",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused57",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused58",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused59",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused60",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused61",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused62",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused63",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused64",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused65",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused66",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused67",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused68",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_Cab4x12UberT75",
+  "parameters": [
+   "Distance",
+   "LowCut",
+   "HighCut",
+   "EarlyReflections",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused70",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused71",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused72",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused73",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused74",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused75",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DelayBucketBrigadeMono",
+  "parameters": [
+   "Time",
+   "Feedback",
+   "Noise",
+   "Mix",
+   "Level",
+   "Headroom",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused77",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused78",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused79",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DelaySimpleDelayMono",
+  "parameters": [
+   "Time",
+   "Feedback",
+   "Mix",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused81",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DelayTransistorTapeMono",
+  "parameters": [
+   "Time",
+   "Feedback",
+   "WowFlutter",
+   "Mix",
+   "Level",
+   "Headroom",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused83",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused84",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused85",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused86",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused87",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused88",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused89",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused90",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused91",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DelaySimpleDelayStereo",
+  "parameters": [
+   "Time",
+   "Feedback",
+   "Mix",
+   "Level",
+   "Scale",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused93",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DelayTransistorTapeStereo",
+  "parameters": [
+   "Time",
+   "Feedback",
+   "WowFlutter",
+   "Scale",
+   "Spread",
+   "Mix",
+   "Level",
+   "Headroom",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "HD2_DistArbitratorFuzzMono",
+  "parameters": [
+   "Fuzz",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused96",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused97",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused98",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused99",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DistMinotaurMono",
+  "parameters": [
+   "Gain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "HD2_DistScream808Mono",
+  "parameters": [
+   "Gain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused102",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DistTriangleFuzzMono",
+  "parameters": [
+   "Sustain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused104",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused105",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DistVerminDistMono",
+  "parameters": [
+   "Gain",
+   "Filter",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "HD2_DistArbitratorFuzzStereo",
+  "parameters": [
+   "Fuzz",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused108",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused109",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused110",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused111",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DistMinotaurStereo",
+  "parameters": [
+   "Gain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "HD2_DistScream808Stereo",
+  "parameters": [
+   "Gain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused114",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DistTriangleFuzzStereo",
+  "parameters": [
+   "Sustain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused116",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused117",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DistVerminDistStereo",
+  "parameters": [
+   "Gain",
+   "Filter",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused119",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused120",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CompressorRedSqueezeMono",
+  "parameters": [
+   "Sensitivity",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused122",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_GateNoiseGateMono",
+  "parameters": [
+   "Threshold",
+   "Decay",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused124",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused125",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CompressorRedSqueezeStereo",
+  "parameters": [
+   "Sensitivity",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused127",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_GateNoiseGateStereo",
+  "parameters": [
+   "Threshold",
+   "Decay",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused129",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused130",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused131",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_EQSimple3BandMono",
+  "parameters": [
+   "LowGain",
+   "MidFreq",
+   "MidGain",
+   "HighGain",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused133",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused134",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused135",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_EQSimple3BandStereo",
+  "parameters": [
+   "LowGain",
+   "MidFreq",
+   "MidGain",
+   "HighGain",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "HD2_FilterMutantFilterMono",
+  "parameters": [
+   "Mode",
+   "Peak",
+   "Gain",
+   "Range",
+   "Drive",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused138",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_FilterMutantFilterStereo",
+  "parameters": [
+   "Mode",
+   "Peak",
+   "Gain",
+   "Range",
+   "Drive",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused140",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused141",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused142",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused143",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused144",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused145",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused146",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused147",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused148",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_ImpulseResponse1024Mono",
+  "parameters": [
+   "Index",
+   "LowCut",
+   "HighCut",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused150",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused151",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_LooperMono",
+  "parameters": [
+   "Playback",
+   "Overdub",
+   "lowCut",
+   "highCut",
+   "Slow",
+   "Reverse",
+   "OverdubEnable",
+   "Once",
+   "Undo",
+   "PendingState"
+  ]
+ },
+ {
+  "symbol": "HD2_LooperStereo",
+  "parameters": [
+   "Playback",
+   "Overdub",
+   "lowCut",
+   "highCut",
+   "Slow",
+   "Reverse",
+   "OverdubEnable",
+   "Once",
+   "Undo",
+   "PendingState"
+  ]
+ },
+ {
+  "symbol": "HD2_Chorus70sChorusMono",
+  "parameters": [
+   "ChorusIntensity",
+   "Mode",
+   "VibratoRate",
+   "VibratoDepth",
+   "Mix",
+   "Level",
+   "Headroom",
+   "SyncSelect1",
+   "TempoSync1",
+   "SyncSelect2",
+   "TempoSync2"
+  ]
+ },
+ {
+  "symbol": "HD2_ChorusMono",
+  "parameters": [
+   "Speed",
+   "Depth",
+   "Predelay",
+   "WaveShape",
+   "Tone",
+   "Mix",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused156",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused157",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused158",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_PhaserScriptModPhaseMono",
+  "parameters": [
+   "Rate",
+   "Mix",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused160",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused161",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused162",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_TremoloOpticalTremMono",
+  "parameters": [
+   "Speed",
+   "Intensity",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused164",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_Chorus70sChorusStereo",
+  "parameters": [
+   "ChorusIntensity",
+   "Mode",
+   "VibratoRate",
+   "VibratoDepth",
+   "Spread",
+   "Stereo",
+   "Mix",
+   "Level",
+   "Headroom",
+   "SyncSelect1",
+   "TempoSync1",
+   "SyncSelect2",
+   "TempoSync2"
+  ]
+ },
+ {
+  "symbol": "HD2_ChorusStereo",
+  "parameters": [
+   "Speed",
+   "Depth",
+   "Predelay",
+   "WaveShape",
+   "Tone",
+   "Spread",
+   "Mix",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused167",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused168",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused169",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused170",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_PhaserScriptModPhaseStereo",
+  "parameters": [
+   "Rate",
+   "Spread",
+   "Mix",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused172",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused173",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused174",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused175",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused176",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_RotaryVibeRotaryStereo",
+  "parameters": [
+   "Speed",
+   "SlowSpeed",
+   "FastSpeed",
+   "RampTime",
+   "Drive",
+   "Blend",
+   "Mix",
+   "Level",
+   "Headroom",
+   "SyncSelect1",
+   "TempoSync1",
+   "SyncSelect2",
+   "TempoSync2"
+  ]
+ },
+ {
+  "symbol": "Unused178",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_TremoloOpticalTremStereo",
+  "parameters": [
+   "Speed",
+   "Intensity",
+   "Spread",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused180",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused181",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_PitchPitchWhamMono",
+  "parameters": [
+   "Pedal",
+   "Heel",
+   "Toe",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused183",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_PitchPitchWhamStereo",
+  "parameters": [
+   "Pedal",
+   "Heel",
+   "Toe",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused185",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused186",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused187",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused188",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused189",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused190",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused191",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused192",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused193",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused194",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused195",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_PreampBrit2204",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Master",
+   "ChVol",
+   "Sag",
+   "Hum"
+  ]
+ },
+ {
+  "symbol": "Unused197",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused198",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused199",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused200",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused201",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused202",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused203",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused204",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused205",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused206",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused207",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused208",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused209",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused210",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused211",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused212",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused213",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused214",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused215",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused216",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused217",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused218",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused219",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused220",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused221",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused222",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused223",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused224",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused225",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused226",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_PreampUSDoubleNrm",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Master",
+   "ChVol",
+   "Sag",
+   "Hum"
+  ]
+ },
+ {
+  "symbol": "Unused228",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused229",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused230",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused231",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused232",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused233",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused234",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused235",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused236",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused237",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused238",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused239",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused240",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused241",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused242",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_ReverbHallStereo",
+  "parameters": [
+   "Decay",
+   "Predelay",
+   "LowCut",
+   "HighCut",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused244",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused245",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused246",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_ReverbRoomStereo",
+  "parameters": [
+   "Decay",
+   "Predelay",
+   "LowCut",
+   "HighCut",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused248",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused249",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_SendMono1",
+  "parameters": [
+   "Send",
+   "DryThru"
+  ]
+ },
+ {
+  "symbol": "Unused251",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_SendMono3",
+  "parameters": [
+   "Send",
+   "DryThru"
+  ]
+ },
+ {
+  "symbol": "Unused253",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_SendStereo1_2",
+  "parameters": [
+   "Send",
+   "DryThru"
+  ]
+ },
+ {
+  "symbol": "Unused255",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused256",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AppDSPFlowSplitY",
+  "parameters": [
+   "BalanceA",
+   "BalanceB",
+   "bypass"
+  ]
+ },
+ {
+  "symbol": "Unused258",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused259",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_VolPanGainMono",
+  "parameters": [
+   "Gain"
+  ]
+ },
+ {
+  "symbol": "HD2_VolPanVolMono",
+  "parameters": [
+   "Pedal",
+   "VolumeTaper"
+  ]
+ },
+ {
+  "symbol": "HD2_VolPanGainStereo",
+  "parameters": [
+   "Gain"
+  ]
+ },
+ {
+  "symbol": "Unused263",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_VolPanVolStereo",
+  "parameters": [
+   "Pedal",
+   "VolumeTaper"
+  ]
+ },
+ {
+  "symbol": "Unused265",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused266",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused267",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused268",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused269",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_WahTeardrop310Mono",
+  "parameters": [
+   "Pedal",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused271",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_WahUKWah846Mono",
+  "parameters": [
+   "Pedal",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused273",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused274",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused275",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused276",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused277",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused278",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused279",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_WahTeardrop310Stereo",
+  "parameters": [
+   "Pedal",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused281",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_WahUKWah846Stereo",
+  "parameters": [
+   "Pedal",
+   "Mix",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused283",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused284",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused285",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused286",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused287",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused288",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused289",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused290",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused291",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused292",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused293",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused294",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused295",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused296",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused297",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused298",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused299",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused300",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused301",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused302",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused303",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused304",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused305",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused306",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused307",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused308",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused309",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused310",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused311",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused312",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused313",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused314",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused315",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused316",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused317",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused318",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused319",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused320",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused321",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused322",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CaliQMono",
+  "parameters": [
+   "80Hz",
+   "240Hz",
+   "750Hz",
+   "2200Hz",
+   "6600Hz",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "HD2_CaliQStereo",
+  "parameters": [
+   "80Hz",
+   "240Hz",
+   "750Hz",
+   "2200Hz",
+   "6600Hz",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused325",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused326",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused327",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused328",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused329",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused330",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused331",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused332",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused333",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused334",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused335",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused336",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused337",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused338",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused339",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused340",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused341",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused342",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused343",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused344",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused345",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused346",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused347",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused348",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused349",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused350",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused351",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused352",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused353",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused354",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused355",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused356",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused357",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused358",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused359",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused360",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused361",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused362",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused363",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused364",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused365",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused366",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused367",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused368",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused369",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused370",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused371",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused372",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused373",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused374",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused375",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused376",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused377",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused378",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused379",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused380",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused381",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused382",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused383",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused384",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused385",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused386",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused387",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused388",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused389",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused390",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused391",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused392",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused393",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused394",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused395",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused396",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused397",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused398",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused399",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused400",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused401",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused402",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused403",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused404",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused405",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused406",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused407",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused408",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused409",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused410",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused411",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused412",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused413",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused414",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused415",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused416",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused417",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DM4BuzzSaw",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "Unused419",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DM4ColorDrive",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "HD2_DM4FacialFuzz",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "HD2_DM4FuzzPi",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "HD2_DM4HeavyDistortion",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "Unused424",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DM4JumboFuzz",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "Unused426",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused427",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DM4OctaveFuzz",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "HD2_DM4Overdrive",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "Unused430",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused431",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused432",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused433",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DM4TubeDrive",
+  "parameters": [
+   "Drive",
+   "Bass",
+   "Mid",
+   "Treble",
+   "Output"
+  ]
+ },
+ {
+  "symbol": "Unused435",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused436",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused437",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused438",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused439",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused440",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused441",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused442",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused443",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused444",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused445",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused446",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused447",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused448",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused449",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused450",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused451",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused452",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused453",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused454",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused455",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused456",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused457",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused458",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused459",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused460",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused461",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused462",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused463",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused464",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused465",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused466",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_MM4Phaser",
+  "parameters": [
+   "Speed",
+   "Depth",
+   "Feedback",
+   "Stage",
+   "Mix",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "HD2_MM4PitchVibrato",
+  "parameters": [
+   "Speed",
+   "Depth",
+   "Rise",
+   "Volsens",
+   "Mix",
+   "Level",
+   "RiseTimeSwitch",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused469",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused470",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused471",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_MM4ScriptPhase",
+  "parameters": [
+   "Speed",
+   "Level",
+   "SyncSelect1",
+   "TempoSync1"
+  ]
+ },
+ {
+  "symbol": "Unused473",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused474",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused475",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused476",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused477",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused478",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused479",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused480",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused481",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused482",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused483",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused484",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused485",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused486",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused487",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused488",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused489",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused490",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused491",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused492",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused493",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused494",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused495",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused496",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused497",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused498",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused499",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused500",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused501",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused502",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused503",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused504",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused505",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused506",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused507",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused508",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused509",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused510",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused511",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused512",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused513",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused514",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused515",
+  "parameters": []
+ },
+ {
+  "symbol": "HelixStomp_AppDSPFlowInput",
+  "parameters": [
+   "noiseGate",
+   "threshold",
+   "decay",
+   "select",
+   "gain",
+   "guitarSenseL",
+   "guitarSenseR"
+  ]
+ },
+ {
+  "symbol": "Unused517",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused518",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused519",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused520",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused521",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused522",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused523",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused524",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused525",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused526",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_EQLowShelfHighShelfMono",
+  "parameters": [
+   "LowGain",
+   "LowFreq",
+   "HighGain",
+   "HighFreq",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused528",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused529",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused530",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused531",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused532",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused533",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused534",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused535",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused536",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused537",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused538",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused539",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused540",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused541",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused542",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused543",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused544",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused545",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused546",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused547",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused548",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused549",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused550",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused551",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused552",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused553",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused554",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused555",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused556",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused557",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused558",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused559",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused560",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused561",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused562",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused563",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused564",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused565",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_DistRamsHeadMono",
+  "parameters": [
+   "Sustain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "HD2_DistRamsHeadStereo",
+  "parameters": [
+   "Sustain",
+   "Tone",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused568",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused569",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused570",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused571",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused572",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused573",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused574",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused575",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused576",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused577",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused578",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused579",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused580",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused581",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused582",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused583",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused584",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused585",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused586",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused587",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused588",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused589",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused590",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused591",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused592",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused593",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused594",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused595",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused596",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused597",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused598",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused599",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused600",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused601",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused602",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused603",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused604",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused605",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused606",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused607",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused608",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused609",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused610",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused611",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused612",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused613",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused614",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused615",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused616",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused617",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused618",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused619",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused620",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused621",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused622",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused623",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused624",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused625",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused626",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused627",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused628",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused629",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused630",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused631",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused632",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused633",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused634",
+  "parameters": []
+ },
+ {
+  "symbol": "VIC_DynPlateMono",
+  "parameters": [
+   "Decay",
+   "PreDelay",
+   "Damping",
+   "MatrFreq",
+   "VarDelayAmpl",
+   "Mix",
+   "BassFreq",
+   "BassBoost",
+   "LowCut",
+   "HighCut",
+   "Level"
+  ]
+ },
+ {
+  "symbol": "Unused636",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused637",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused638",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused639",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused640",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused641",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused642",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused643",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused644",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused645",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused646",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused647",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused648",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused649",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused650",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused651",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused652",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused653",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused654",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused655",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused656",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused657",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused658",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused659",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused660",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused661",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused662",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused663",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused664",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused665",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused666",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused667",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused668",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused669",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused670",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused671",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused672",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused673",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused674",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused675",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused676",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused677",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused678",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused679",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused680",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused681",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused682",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused683",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused684",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused685",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused686",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused687",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused688",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused689",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused690",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused691",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x12BritV30",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x12CaliV30",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused694",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused695",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused696",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x12UberV30",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x12XXLV30",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused699",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused700",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_2x12BlueBell",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused702",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused703",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused704",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused705",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused706",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused707",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused708",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_1x12USDeluxe",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "HD2_CabMicIr_2x12DoubleC12N",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x10TweedP10R",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused712",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused713",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x12Greenback25",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused715",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_8x10SVTAV",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused717",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused718",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused719",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused720",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused721",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused722",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused723",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused724",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused725",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused726",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused727",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused728",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused729",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused730",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused731",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused732",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused733",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused734",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused735",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused736",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused737",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x12UberV30WithPan",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "Pan",
+   "Delay",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused739",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused740",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused741",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused742",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused743",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused744",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused745",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused746",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_PreampPVVitriolLead",
+  "parameters": [
+   "PreGain",
+   "Bass",
+   "Mid",
+   "Treble",
+   "PostGain",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum"
+  ]
+ },
+ {
+  "symbol": "Unused748",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused749",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused750",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused751",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused752",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused753",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused754",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused755",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused756",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused757",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused758",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused759",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused760",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused761",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused762",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused763",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused764",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused765",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused766",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused767",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused768",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused769",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused770",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused771",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused772",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused773",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused774",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused775",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused776",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused777",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused778",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused779",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused780",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused781",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused782",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused783",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused784",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused785",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused786",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused787",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused788",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused789",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused790",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused791",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused792",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused793",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused794",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused795",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused796",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused797",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused798",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused799",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused800",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused801",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused802",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused803",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused804",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused805",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused806",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused807",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused808",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_CabMicIr_4x12WhoWatt100",
+  "parameters": [
+   "Mic",
+   "Position",
+   "Distance",
+   "Angle",
+   "LowCut",
+   "HighCut",
+   "Level",
+   "IrData"
+  ]
+ },
+ {
+  "symbol": "Unused810",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused811",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused812",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused813",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused814",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused815",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused816",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused817",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused818",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused819",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused820",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused821",
+  "parameters": []
+ },
+ {
+  "symbol": "Unused822",
+  "parameters": []
+ },
+ {
+  "symbol": "HD2_AmpEVPanamaRed",
+  "parameters": [
+   "Gain",
+   "Low",
+   "Mid",
+   "High",
+   "Presence",
+   "ChVol",
+   "Master",
+   "Sag",
+   "Hum",
+   "Ripple",
+   "Bias",
+   "BiasX"
+  ]
+ }
+]

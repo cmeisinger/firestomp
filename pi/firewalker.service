@@ -1,0 +1,40 @@
+# Runs Firewalker from when the Pi is switched on. install.sh puts it in /etc/systemd/system.
+[Unit]
+Description=Firewalker, to control an HX pedal from a phone
+After=network.target
+# Keep trying, however often it stops.
+StartLimitIntervalSec=0
+
+[Service]
+# Has OPTIONS, to change how it runs. An update leaves that file alone.
+EnvironmentFile=/etc/firewalker.conf
+# A real pedal needs line6-data, which everybody copies there themselves. Without it the app could only stop again.
+ExecCondition=/bin/sh -c 'test -e /opt/firewalker/line6-data/HX_ModelCatalog.json || echo "$OPTIONS" | grep -q -e --simulate'
+# While a track plays, the app slows the processor of a Raspberry Pi 3 down, or of a Zero 2, which has the same one: a
+# fast one loses bits of the sound on USB. So it may change the limit there, and only that.
+ExecStartPre=-+/bin/sh -c 'grep -qa "Raspberry Pi 3\\|Zero 2" /proc/device-tree/model && cd /sys/devices/system/cpu/cpufreq/policy0 && cat cpuinfo_max_freq >scaling_max_freq && chgrp firewalker-app scaling_max_freq && chmod g+w scaling_max_freq'
+ExecStart=/opt/firewalker/firewalker --listen 0.0.0.0:80 $OPTIONS
+# If it could not do that itself.
+ExecStopPost=-+/bin/sh -c 'grep -qa "Raspberry Pi 3\\|Zero 2" /proc/device-tree/model && cd /sys/devices/system/cpu/cpufreq/policy0 && cat cpuinfo_max_freq >scaling_max_freq'
+Restart=always
+# Only it is told to stop. It needs the program that hears the pedal for a moment longer, to close the tuner.
+KillMode=mixed
+RestartSec=5
+User=firewalker-app
+# To hear the pedal, for the tuner, and to play tracks through it.
+SupplementaryGroups=audio
+# Ports below 1024 are not for everybody. This is the only thing it may do that others may not.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+# The only folder it can write to.
+ProtectSystem=strict
+ReadWritePaths=/opt/firewalker
+ProtectHome=yes
+PrivateTmp=yes
+# Where it leaves a wish for wifi.sh.
+RuntimeDirectory=firewalker
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target

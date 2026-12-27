@@ -1,0 +1,95 @@
+[
+ {
+  "symbolicID": "HD2_ImpulseResponse1024",
+  "name": "IR 1024",
+  "params": [
+   {
+    "symbolicID": "Index",
+    "name": "IR Select",
+    "valueType": 0,
+    "displayType": "places",
+    "min": 0,
+    "max": 127,
+    "default": 0
+   },
+   {
+    "symbolicID": "LowCut",
+    "name": "Low Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 400.0,
+    "default": 20.0
+   },
+   {
+    "symbolicID": "HighCut",
+    "name": "High Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 1000.0,
+    "max": 20000.0,
+    "default": 20000.0
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_Looper",
+  "name": "6 Switch Looper",
+  "params": [
+   {
+    "symbolicID": "Playback",
+    "name": "Playback",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "Overdub",
+    "name": "Overdub",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "lowCut",
+    "name": "Low Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 400.0,
+    "default": 20.0
+   },
+   {
+    "symbolicID": "highCut",
+    "name": "High Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 1000.0,
+    "max": 20000.0,
+    "default": 20000.0
+   }
+  ]
+ }
+]

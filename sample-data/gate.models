@@ -1,0 +1,35 @@
+[
+ {
+  "symbolicID": "HD2_GateNoiseGate",
+  "name": "Noise Gate",
+  "params": [
+   {
+    "symbolicID": "Threshold",
+    "name": "Threshold",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -80.0,
+    "max": 0.0,
+    "default": -50.0
+   },
+   {
+    "symbolicID": "Decay",
+    "name": "Decay",
+    "valueType": 1,
+    "displayType": "milliseconds",
+    "min": 0.01,
+    "max": 2.0,
+    "default": 0.2
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ }
+]

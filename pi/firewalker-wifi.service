@@ -1,0 +1,23 @@
+# Changes between the Wi-Fi at home and the Pi's own. `wifi.sh setup` switches it on.
+[Unit]
+Description=Firewalker's Wi-Fi, for where there is no other
+After=NetworkManager.service
+Requires=NetworkManager.service
+ConditionPathExists=/etc/NetworkManager/system-connections/firewalker-own.nmconnection
+
+[Service]
+# The app's folder has to be there first, or this could not take the wishes out of it.
+ExecStartPre=+/usr/bin/install -d -o firewalker-app -g firewalker-app /run/firewalker
+ExecStart=/bin/sh /usr/local/lib/firewalker/wifi.sh watch
+Restart=always
+RestartSec=5
+# The app reads there how things are.
+RuntimeDirectory=firewalker-wifi
+RuntimeDirectoryMode=755
+ProtectSystem=strict
+ReadWritePaths=/run/firewalker /run/NetworkManager
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

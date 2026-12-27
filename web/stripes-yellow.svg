@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMid slice">
+  <!-- Even, parallel stripes, all of one width. -->
+  <rect width="1200" height="900" fill="#ffd21f"/>
+  <g transform="rotate(35 600 450)" stroke="#14120a" stroke-width="60">
+    <path d="M-300 -200V1100"/>
+    <path d="M-180 -200V1100"/>
+    <path d="M-60 -200V1100"/>
+    <path d="M60 -200V1100"/>
+    <path d="M180 -200V1100"/>
+    <path d="M300 -200V1100"/>
+    <path d="M420 -200V1100"/>
+    <path d="M540 -200V1100"/>
+    <path d="M660 -200V1100"/>
+    <path d="M780 -200V1100"/>
+    <path d="M900 -200V1100"/>
+    <path d="M1020 -200V1100"/>
+    <path d="M1140 -200V1100"/>
+    <path d="M1260 -200V1100"/>
+    <path d="M1380 -200V1100"/>
+    <path d="M1500 -200V1100"/>
+  </g>
+</svg>

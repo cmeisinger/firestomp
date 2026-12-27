@@ -1,0 +1,1245 @@
+//! Copies of what is on the pedal, kept as files on this computer.
+//!
+//! A backup is a folder with a file for each preset, byte for byte as the pedal
+//! stores it, and a `backup.json` saying which slot each came from. That is
+//! written last, so a folder without one is not a finished backup. A full one
+//! also has the global settings, in `backup.json`, a sound file for each impulse
+//! response, and the favorite blocks. One can also be of just the impulse responses.
+//! Nothing here replaces an older copy, except that automatic ones go after a while.
+//!
+//! Restoring keeps what it replaces the same way, in a folder with just that,
+//! so it can be undone by restoring that one.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{self, ErrorKind, Write};
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Local, NaiveDateTime};
+use hx_proto::Preset;
+use hx_proto::msgpack::{Decoder, Encoder, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
+
+use crate::device::{Part, Result, is_unnamed, slot_label};
+use crate::files::Recipe;
+use crate::log;
+use crate::pedal::has_blocks;
+
+/// The list of what is in a backup. Without it, a backup is not finished.
+const INDEX: &str = "backup.json";
+/// Where presets go that were saved over, one file for each.
+pub(crate) const REPLACED: &str = "before saving";
+/// How their file names say when that was, to the millisecond, and how long that is.
+const REPLACED_AT: &str = "%Y-%m-%d %H.%M.%S%.3f";
+const REPLACED_AT_LENGTH: usize = 23;
+/// Where an automatic backup is until it is known to have something new. Copying to S3 passes
+/// over names that begin with a dot.
+const NOT_YET: &str = ".automatic";
+/// What the file name of one that was never saved ends with, after the time.
+const NEVER_SAVED: &str = " not saved";
+/// The file with changes that are not saved. S3 does not get it either.
+const UNSAVED: &str = ".unsaved.json";
+/// The file that says when an automatic one last found nothing new.
+const CHECKED: &str = ".checked";
+/// How long automatic backups are kept, in seconds: 30 days.
+const KEPT_FOR: i64 = 30 * 24 * 60 * 60;
+
+/// The folder with all backups.
+#[derive(Clone)]
+pub struct Library {
+    folder: PathBuf,
+}
+
+/// What is written in a backup's `backup.json`.
+#[derive(Serialize, Deserialize)]
+pub struct Contents {
+    version: u32,
+    pub device: String,
+    /// Seconds since 1970.
+    pub taken: i64,
+    /// Only what a restore replaced, not all there was.
+    #[serde(default)]
+    pub replaced: bool,
+    /// Everything, not just presets.
+    #[serde(default)]
+    pub full: bool,
+    /// Made without being asked, so it goes again after a while.
+    #[serde(default)]
+    pub automatic: bool,
+    pub presets: Vec<Entry>,
+    /// Global settings, by the pedal's own numbers for them.
+    #[serde(default)]
+    pub settings: BTreeMap<i64, Json>,
+    #[serde(default)]
+    pub responses: Vec<Stored>,
+    #[serde(default)]
+    pub favorites: Vec<Stored>,
+}
+
+/// An impulse response or a favorite block.
+#[derive(Serialize, Deserialize)]
+pub struct Stored {
+    pub slot: i64,
+    pub name: String,
+    pub file: String,
+}
+
+/// What a backup is of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Presets,
+    Full,
+    /// As full, but made without being asked.
+    Automatic,
+    /// Only the impulse responses, copied without being asked each time.
+    Responses,
+    /// What a restore is about to replace.
+    Replaced,
+}
+
+/// A backup, for choosing one from a list.
+#[derive(Serialize)]
+pub struct Summary {
+    /// The name of its folder.
+    pub id: String,
+    pub taken: i64,
+    pub replaced: bool,
+    pub full: bool,
+    pub automatic: bool,
+    /// How many presets it holds, not counting slots nobody has used.
+    pub presets: usize,
+    /// The slots it covers.
+    pub slots: Vec<String>,
+    /// How many global settings.
+    pub settings: usize,
+    /// The names of its impulse responses and favorite blocks.
+    pub responses: Vec<String>,
+    pub favorites: Vec<String>,
+}
+
+/// What came of reading everything in every backup.
+#[derive(Default)]
+pub struct Checked {
+    /// How many there are of each, and can be read.
+    pub backups: usize,
+    pub presets: usize,
+    pub responses: usize,
+    pub favorites: usize,
+    /// Presets that were kept before saving over them.
+    pub copies: usize,
+    /// The files that are missing or make no sense, by their place among the backups.
+    pub damaged: Vec<String>,
+}
+
+impl Checked {
+    /// Look at one file, which has to make sense to `reads`. Gives how many that is, to count.
+    fn look(&mut self, folder: &Path, file: &str, reads: fn(&[u8]) -> bool) -> usize {
+        let is_fine = own_file(folder, file).is_ok_and(|bytes| reads(&bytes));
+        if !is_fine {
+            let backup = folder.file_name().unwrap_or_default().display();
+            self.damaged.push(format!("{backup}/{file}"));
+        }
+        usize::from(is_fine)
+    }
+}
+
+/// How a preset once was, in a backup or in the copy made before it was saved over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Version {
+    /// The backup, or the file of the copy, to ask for it by.
+    pub id: String,
+    /// When it was like that, in seconds since 1970.
+    pub taken: i64,
+    pub name: String,
+    /// It has changes that nobody saved.
+    pub unsaved: bool,
+}
+
+/// One thing to put back.
+pub enum Piece {
+    Preset(Kept),
+    /// A preset to put together from what a file says of it.
+    Built {
+        index: usize,
+        name: String,
+        recipe: Recipe,
+    },
+    Setting {
+        id: i64,
+        value: Json,
+    },
+    Response {
+        slot: i64,
+        name: String,
+        samples: Vec<f32>,
+    },
+    Favorite {
+        name: String,
+        /// As the pedal describes it.
+        block: Value,
+    },
+}
+
+/// What is in a slot, or is to be put there. No bytes for an empty one.
+#[derive(Debug)]
+pub struct Kept {
+    pub index: usize,
+    pub name: String,
+    pub bytes: Option<Vec<u8>>,
+}
+
+/// A preset slot in a backup, and whether something is in it whatever it is called.
+#[derive(Serialize)]
+pub struct Shown {
+    #[serde(flatten)]
+    entry: Entry,
+    has_sound: bool,
+}
+
+/// A preset slot in a backup.
+#[derive(Serialize, Deserialize)]
+pub struct Entry {
+    pub index: usize,
+    pub label: String,
+    pub name: String,
+    /// `None` for an empty slot.
+    pub file: Option<String>,
+    /// Whether it has any blocks. Backups made before 2026-12-26 do not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_blocks: Option<bool>,
+}
+
+impl Entry {
+    /// A pedal fills the slots nobody has used with empty presets of one name. Where it is not
+    /// known whether they are empty, the name has to do.
+    fn is_used(&self) -> bool {
+        self.file.is_some() && (!is_unnamed(&self.name) || self.has_blocks == Some(true))
+    }
+}
+
+/// Whether a preset has blocks, if it can be read.
+fn holds_blocks(bytes: &[u8]) -> Option<bool> {
+    Preset::parse(bytes).map(|preset| has_blocks(&preset))
+}
+
+impl Library {
+    /// The folder is made when something is first put in it.
+    pub fn new(folder: PathBuf) -> Self {
+        Self { folder }
+    }
+
+    /// Start a backup. It counts once it is finished.
+    pub fn begin(&self, device: &str, kind: Kind) -> Result<Backup> {
+        let now = Local::now();
+        let what = match kind {
+            Kind::Presets => "all presets",
+            Kind::Full => "full system",
+            Kind::Automatic => "automatic",
+            Kind::Responses => "impulse responses",
+            Kind::Replaced => "before restoring",
+        };
+        let name = format!("{} {what}", now.format("%Y-%m-%d %H.%M.%S"));
+        fs::create_dir_all(&self.folder).map_err(|e| trouble(&self.folder, &e))?;
+        let folder = if kind == Kind::Automatic {
+            let folder = self.folder.join(NOT_YET);
+            // Left behind if the power went while one was being made.
+            let _ = fs::remove_dir_all(&folder);
+            fs::create_dir(&folder).map_err(|e| trouble(&folder, &e))?;
+            folder
+        } else {
+            self.new_folder(&name)?
+        };
+        Ok(Backup {
+            folder,
+            name,
+            finished: false,
+            contents: Contents {
+                version: 1,
+                device: device.into(),
+                taken: now.timestamp(),
+                replaced: kind == Kind::Replaced,
+                full: matches!(kind, Kind::Full | Kind::Automatic),
+                automatic: kind == Kind::Automatic,
+                presets: vec![],
+                settings: BTreeMap::new(),
+                responses: vec![],
+                favorites: vec![],
+            },
+        })
+    }
+
+    /// Make a folder that was not there yet.
+    fn new_folder(&self, name: &str) -> Result<PathBuf> {
+        let mut folder = self.folder.join(name);
+        // Another one can have started in the same second.
+        for again in 2.. {
+            match fs::create_dir(&folder) {
+                Ok(()) => break,
+                Err(e) if e.kind() == ErrorKind::AlreadyExists && again < 100 => {
+                    folder = self.folder.join(format!("{name} {again}"));
+                }
+                Err(e) => return Err(trouble(&folder, &e)),
+            }
+        }
+        Ok(folder)
+    }
+
+    /// Complete an automatic backup, if anything is different from the newest full one of
+    /// this pedal. If not, it is dropped. Gives when it was made.
+    pub fn finish_if_new(&self, mut backup: Backup) -> Result<Option<i64>> {
+        let mut all = self.finished();
+        all.retain(|(_, c)| c.device == backup.contents.device && c.full && !c.replaced);
+        let is_same = |(folder, contents): (PathBuf, Contents)| {
+            everything(&folder, &contents) == everything(&backup.folder, &backup.contents)
+        };
+        if all.pop().is_some_and(is_same) {
+            // Kept, so that a restart does not make the last backup look old.
+            let now = Local::now().timestamp().to_string();
+            if let Err(error) = fs::write(self.folder.join(CHECKED), now) {
+                log::warn(format_args!(
+                    "It could not be noted that nothing is new: {error}"
+                ));
+            }
+            return Ok(None);
+        }
+        let folder = self.new_folder(&backup.name)?;
+        // Windows moves it only to where nothing is yet.
+        fs::remove_dir(&folder)
+            .and_then(|()| fs::rename(&backup.folder, &folder))
+            .map_err(|e| trouble(&folder, &e))?;
+        backup.folder = folder;
+        let taken = backup.finish()?;
+        self.drop_old(taken);
+        Ok(Some(taken))
+    }
+
+    /// The file with changes that nobody saved. It is only for this computer.
+    pub fn unsaved(&self) -> PathBuf {
+        self.folder.join(UNSAVED)
+    }
+
+    /// When an automatic backup last found nothing new, in seconds since 1970.
+    pub fn checked(&self) -> Option<i64> {
+        let noted = fs::read_to_string(self.folder.join(CHECKED)).ok()?;
+        noted.trim().parse().ok()
+    }
+
+    /// Remove the automatic backups that are too old. The newest of those stays, as it is how
+    /// everything was at the beginning of the time they are kept for.
+    fn drop_old(&self, now: i64) {
+        let mut all = self.finished();
+        all.retain(|(_, c)| c.automatic);
+        for pair in all.windows(2) {
+            let [(folder, _), (_, next)] = pair else {
+                continue;
+            };
+            if next.taken < now - KEPT_FOR
+                && let Err(error) = fs::remove_dir_all(folder)
+            {
+                log::error(format_args!("{}", trouble(folder, &error)));
+            }
+        }
+    }
+
+    /// Keep one preset that is about to be replaced.
+    pub fn keep(&self, index: usize, name: &str, bytes: &[u8]) -> Result<PathBuf> {
+        self.keep_as(index, name, bytes, Local::now(), "")
+    }
+
+    /// Keep a preset with changes that were never saved, and were there at this time, in seconds
+    /// since 1970.
+    pub fn keep_unsaved(
+        &self,
+        index: usize,
+        name: &str,
+        bytes: &[u8],
+        taken: i64,
+    ) -> Result<PathBuf> {
+        let now = Local::now();
+        // Two of the same second still get two names.
+        let millis = now.timestamp_subsec_millis() * 1_000_000;
+        let then = DateTime::from_timestamp(taken, millis).map(|time| time.with_timezone(&Local));
+        self.keep_as(index, name, bytes, then.unwrap_or(now), NEVER_SAVED)
+    }
+
+    /// Write such a file, and see that it came out right.
+    fn keep_as(
+        &self,
+        index: usize,
+        name: &str,
+        bytes: &[u8],
+        time: DateTime<Local>,
+        mark: &str,
+    ) -> Result<PathBuf> {
+        let folder = self.folder.join(REPLACED);
+        fs::create_dir_all(&folder).map_err(|e| trouble(&folder, &e))?;
+        let time = time.format(REPLACED_AT);
+        let file = folder.join(format!("{} {time}{mark}.hxpreset", file_stem(index, name)));
+        write_new(&file, bytes)?;
+        if fs::read(&file).map_err(|e| trouble(&file, &e))? != bytes {
+            return Err(format!("{} did not come out right", file.display()));
+        }
+        Ok(file)
+    }
+
+    /// The copies of what was saved over in one slot: the file, when that was, and as much of
+    /// the name as a file name can have.
+    fn copies(&self, index: usize) -> Vec<(String, i64, String)> {
+        let Ok(files) = fs::read_dir(self.folder.join(REPLACED)) else {
+            return vec![];
+        };
+        let start = format!("{} ", slot_label(index));
+        let copy = |file: fs::DirEntry| {
+            let file = file.file_name().into_string().ok()?;
+            let stem = file.strip_prefix(&start)?.strip_suffix(".hxpreset")?;
+            let stem = stem.strip_suffix(NEVER_SAVED).unwrap_or(stem);
+            let (name, time) =
+                stem.split_at_checked(stem.len().checked_sub(REPLACED_AT_LENGTH)?)?;
+            let time = NaiveDateTime::parse_from_str(time, REPLACED_AT).ok()?;
+            let taken = time.and_local_timezone(Local).earliest()?.timestamp();
+            let name = name.trim_end().into();
+            Some((file, taken, name))
+        };
+        files.flatten().filter_map(copy).collect()
+    }
+
+    /// The versions that a slot had before the one it has `now`, newest first and each only once.
+    /// `names` are those on the pedal, as the name of a file can lack some of a preset's own.
+    pub fn earlier(
+        &self,
+        index: usize,
+        device: &str,
+        now: Option<&[u8]>,
+        names: &[String],
+    ) -> Vec<Version> {
+        let backups = self.finished();
+        let entries = backups.iter().filter(|(_, c)| c.device == device);
+        let entries = entries.flat_map(|(folder, contents)| {
+            let presets = contents.presets.iter().filter(|p| p.index == index);
+            presets.map(move |p| (folder, contents.taken, p))
+        });
+        let mut all: Vec<(Version, Vec<u8>)> = entries
+            .filter_map(|(folder, taken, entry)| {
+                let bytes = own_file(folder, entry.file.as_deref()?).ok()?;
+                let id = folder.file_name()?.to_str()?.into();
+                let name = entry.name.clone();
+                let version = Version {
+                    id,
+                    taken,
+                    name,
+                    unsaved: false,
+                };
+                Some((version, bytes))
+            })
+            .collect();
+        for (id, taken, short) in self.copies(index) {
+            let Ok(bytes) = own_file(&self.folder.join(REPLACED), &id) else {
+                continue;
+            };
+            let name = full_name(short, names, &backups);
+            let unsaved = id
+                .strip_suffix(".hxpreset")
+                .is_some_and(|stem| stem.ends_with(NEVER_SAVED));
+            let version = Version {
+                id,
+                taken,
+                name,
+                unsaved,
+            };
+            all.push((version, bytes));
+        }
+        all.sort_by(|(a, _), (b, _)| (b.taken, &b.id).cmp(&(a.taken, &a.id)));
+        let mut seen: Vec<Vec<u8>> = now.map(<[u8]>::to_vec).into_iter().collect();
+        let mut versions = vec![];
+        for (version, bytes) in all {
+            if !seen.contains(&bytes) {
+                seen.push(bytes);
+                versions.push(version);
+            }
+        }
+        versions
+    }
+
+    /// Read the copy that was made before a slot was saved over, if this is the file of one.
+    /// `names` are as for the list of versions.
+    pub fn read_copy(&self, id: &str, index: usize, names: &[String]) -> Result<Option<Kept>> {
+        let copies = self.copies(index).into_iter();
+        let Some((_, _, short)) = copies.into_iter().find(|(file, ..)| file == id) else {
+            return Ok(None);
+        };
+        let bytes = Some(own_file(&self.folder.join(REPLACED), id)?);
+        let name = full_name(short, names, &self.finished());
+        Ok(Some(Kept { index, name, bytes }))
+    }
+
+    /// The newest finished backup of every preset.
+    pub fn latest(&self) -> Option<(PathBuf, Contents)> {
+        let mut all = self.finished();
+        // A copy of just the impulse responses has no presets.
+        all.retain(|(_, c)| !c.replaced && (c.responses.is_empty() || !c.presets.is_empty()));
+        // One from the future, such as a damaged one from S3, would be the newest for years. A Pi has no
+        // clock of its own, so it can be a little behind until it has asked for the time.
+        let tomorrow = Local::now().timestamp() + 24 * 60 * 60;
+        all.retain(|(_, c)| c.taken <= tomorrow);
+        all.pop()
+    }
+
+    /// Keep these impulse responses, unless the newest copy of all of them is the same.
+    /// Says whether it had to.
+    pub fn keep_responses(
+        &self,
+        device: &str,
+        responses: &[(i64, String, Vec<f32>)],
+    ) -> Result<bool> {
+        let mut all = self.finished();
+        // A copy of just the presets says nothing about them.
+        all.retain(|(_, c)| c.device == device && !c.replaced && (c.full || c.presets.is_empty()));
+        let is_same = |(folder, contents): (PathBuf, Contents)| {
+            let kept = &contents.responses;
+            kept.len() == responses.len()
+                && kept
+                    .iter()
+                    .zip(responses)
+                    .all(|(kept, (slot, name, samples))| {
+                        let file = own_file(&folder, &kept.file);
+                        (kept.slot, &kept.name) == (*slot, name) && file == Ok(to_wav(samples))
+                    })
+        };
+        if responses.is_empty() || all.pop().is_some_and(is_same) {
+            return Ok(false);
+        }
+        let mut backup = self.begin(device, Kind::Responses)?;
+        for (slot, name, samples) in responses {
+            backup.add_response(*slot, name, samples)?;
+        }
+        backup.finish().map(|_| true)
+    }
+
+    /// Every finished backup, oldest first.
+    fn finished(&self) -> Vec<(PathBuf, Contents)> {
+        let Ok(folders) = fs::read_dir(&self.folder) else {
+            return vec![];
+        };
+        let mut all: Vec<(PathBuf, Contents)> = folders
+            .flatten()
+            // Not a backup, whatever somebody has put in it: it would be thrown away as an old one.
+            .filter(|entry| !entry.file_name().eq_ignore_ascii_case(REPLACED))
+            .filter_map(|entry| {
+                let text = fs::read(entry.path().join(INDEX)).ok()?;
+                Some((entry.path(), serde_json::from_slice(&text).ok()?))
+            })
+            .collect();
+        all.sort_by(|(a, first), (b, second)| (first.taken, a).cmp(&(second.taken, b)));
+        all
+    }
+
+    /// Every finished backup, newest first.
+    pub fn list(&self) -> Vec<Summary> {
+        let summary = |(folder, contents): (PathBuf, Contents)| {
+            Some(Summary {
+                id: folder.file_name()?.to_str()?.into(),
+                taken: contents.taken,
+                replaced: contents.replaced,
+                full: contents.full,
+                automatic: contents.automatic,
+                settings: contents.settings.len(),
+                responses: contents.responses.into_iter().map(|r| r.name).collect(),
+                favorites: contents.favorites.into_iter().map(|f| f.name).collect(),
+                presets: contents.presets.iter().filter(|p| p.is_used()).count(),
+                slots: contents.presets.into_iter().map(|p| p.label).collect(),
+            })
+        };
+        self.finished()
+            .into_iter()
+            .rev()
+            .filter_map(summary)
+            .collect()
+    }
+
+    /// Read everything in every backup, to know that it could be restored. One that was never
+    /// finished does not count.
+    pub fn check(&self) -> Checked {
+        let is_preset = |bytes: &[u8]| Preset::parse(bytes).is_some();
+        let mut checked = Checked::default();
+        let finished = self.finished();
+        for entry in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            let folder = entry.path();
+            let is_known = finished.iter().any(|(known, _)| *known == folder);
+            if !is_known && folder.join(INDEX).exists() {
+                // It is there, but was not understood.
+                checked.look(&folder, INDEX, |_| false);
+            }
+        }
+        for (folder, contents) in &finished {
+            checked.backups += 1;
+            for file in contents.presets.iter().filter_map(|p| p.file.as_ref()) {
+                checked.presets += checked.look(folder, file, is_preset);
+            }
+            for Stored { file, .. } in &contents.responses {
+                checked.responses += checked.look(folder, file, |b| from_wav(b).is_some());
+            }
+            for Stored { file, .. } in &contents.favorites {
+                checked.favorites +=
+                    checked.look(folder, file, |b| Decoder::new(b).value().is_ok());
+            }
+        }
+        let replaced = self.folder.join(REPLACED);
+        for copy in fs::read_dir(&replaced).into_iter().flatten().flatten() {
+            let file = copy.file_name();
+            checked.copies += checked.look(&replaced, &file.to_string_lossy(), is_preset);
+        }
+        checked
+    }
+
+    /// One of the backups in the list. Anything else, such as a path, is not.
+    pub fn open(&self, id: &str) -> Option<(PathBuf, Contents)> {
+        self.finished()
+            .into_iter()
+            .find(|(folder, _)| folder.file_name().is_some_and(|name| name == id))
+    }
+
+    /// The preset slots of one, to look at.
+    pub fn slots(&self, id: &str) -> Option<Vec<Shown>> {
+        let (folder, contents) = self.open(id)?;
+        // Only those without a name have to be read for it.
+        let read = |file: &str| holds_blocks(&own_file(&folder, file).ok()?);
+        let shown = |entry: Entry| {
+            let sound = |file: &String| {
+                let known = || entry.has_blocks.or_else(|| read(file));
+                !is_unnamed(&entry.name) || known() != Some(false)
+            };
+            let has_sound = entry.file.as_ref().is_some_and(sound);
+            Shown { entry, has_sound }
+        };
+        Some(contents.presets.into_iter().map(shown).collect())
+    }
+
+    /// Open one to restore, which only its own kind of pedal can take.
+    fn open_for(&self, id: &str, device: &str) -> Result<(PathBuf, Contents)> {
+        let (folder, contents) = self.open(id).ok_or("That backup is no longer there.")?;
+        if contents.device != device {
+            return Err(format!(
+                "That backup is from another pedal: {}.",
+                contents.device
+            ));
+        }
+        Ok((folder, contents))
+    }
+
+    /// Read these parts of a backup, apart from its presets.
+    pub fn read_extras(&self, id: &str, device: &str, parts: &[Part]) -> Result<Vec<Piece>> {
+        let (folder, contents) = self.open_for(id, device)?;
+        let mut pieces = vec![];
+        if parts.contains(&Part::Settings) {
+            let settings = contents.settings.into_iter();
+            pieces.extend(settings.map(|(id, value)| Piece::Setting { id, value }));
+        }
+        let damaged = |name: &str| format!("The backup's copy of {name} is damaged.");
+        if parts.contains(&Part::Responses) {
+            for Stored { slot, name, file } in contents.responses {
+                let samples = from_wav(&own_file(&folder, &file)?).ok_or_else(|| damaged(&name))?;
+                pieces.push(Piece::Response {
+                    slot,
+                    name,
+                    samples,
+                });
+            }
+        }
+        if parts.contains(&Part::Favorites) {
+            // The pedal puts each new one first, so the first goes back last.
+            for Stored { name, file, .. } in contents.favorites.into_iter().rev() {
+                let bytes = own_file(&folder, &file)?;
+                let block = Decoder::new(&bytes).value().map_err(|_| damaged(&name))?;
+                pieces.push(Piece::Favorite { name, block });
+            }
+        }
+        Ok(pieces)
+    }
+
+    /// Read what a backup has for one slot, or for all of them.
+    pub fn read(&self, id: &str, device: &str, only: Option<usize>) -> Result<Vec<Kept>> {
+        let (folder, contents) = self.open_for(id, device)?;
+        let mut kept = vec![];
+        for entry in contents.presets {
+            if only.is_some_and(|index| index != entry.index) {
+                continue;
+            }
+            let file = entry.file.map(|file| own_file(&folder, &file));
+            let bytes = file.transpose()?;
+            kept.push(Kept {
+                index: entry.index,
+                name: entry.name,
+                bytes,
+            });
+        }
+        if kept.is_empty() {
+            return Err("That backup does not have that preset.".into());
+        }
+        Ok(kept)
+    }
+}
+
+/// A backup being made. Dropping it unfinished removes it.
+pub struct Backup {
+    folder: PathBuf,
+    /// What its folder is to be called.
+    name: String,
+    contents: Contents,
+    finished: bool,
+}
+
+impl Backup {
+    /// Add a slot. No bytes if it is empty.
+    pub fn add(&mut self, index: usize, name: &str, bytes: Option<&[u8]>) -> Result<()> {
+        let file = match bytes {
+            Some(bytes) => {
+                let file = format!("{}.hxpreset", file_stem(index, name));
+                write_new(&self.folder.join(&file), bytes)?;
+                Some(file)
+            }
+            None => None,
+        };
+        self.contents.presets.push(Entry {
+            index,
+            label: slot_label(index),
+            name: name.into(),
+            file,
+            has_blocks: bytes.and_then(holds_blocks),
+        });
+        Ok(())
+    }
+
+    /// Add a global setting, by the pedal's own number for it.
+    pub fn add_setting(&mut self, id: i64, value: Json) {
+        self.contents.settings.insert(id, value);
+    }
+
+    /// Add an impulse response, as a sound file other programs can use too.
+    pub fn add_response(&mut self, slot: i64, name: &str, samples: &[f32]) -> Result<()> {
+        let file = format!("IR {slot:03} {}.wav", safe(name));
+        self.add_checked(&file, &to_wav(samples))?;
+        self.contents.responses.push(Stored {
+            slot,
+            name: name.into(),
+            file,
+        });
+        Ok(())
+    }
+
+    /// Add a favorite block, as the pedal describes it.
+    pub fn add_favorite(&mut self, slot: i64, name: &str, block: &Value) -> Result<()> {
+        let file = format!("Favorite {:02} {}.hxfavorite", slot + 1, safe(name));
+        self.add_checked(&file, &Encoder::encode(block))?;
+        self.contents.favorites.push(Stored {
+            slot,
+            name: name.into(),
+            file,
+        });
+        Ok(())
+    }
+
+    /// Write a file and see that it came out right.
+    fn add_checked(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        let file = self.folder.join(name);
+        write_new(&file, bytes)?;
+        if fs::read(&file).map_err(|e| trouble(&file, &e))? != bytes {
+            return Err(format!("{} did not come out right", file.display()));
+        }
+        Ok(())
+    }
+
+    /// Whether the file for a slot, read back, holds exactly this.
+    pub fn holds(&self, index: usize, name: &str, bytes: Option<&[u8]>) -> Result<bool> {
+        let mut entries = self.contents.presets.iter();
+        let Some(entry) = entries.find(|entry| entry.index == index) else {
+            return Ok(false);
+        };
+        let kept = match &entry.file {
+            Some(file) => {
+                let file = self.folder.join(file);
+                Some(fs::read(&file).map_err(|e| trouble(&file, &e))?)
+            }
+            None => None,
+        };
+        Ok(entry.name == name && kept.as_deref() == bytes)
+    }
+
+    /// Write the list of what is in it. Gives when it was made.
+    pub fn finish(mut self) -> Result<i64> {
+        let text = serde_json::to_vec_pretty(&self.contents).map_err(|e| e.to_string())?;
+        write_new(&self.folder.join(INDEX), &text)?;
+        self.finished = true;
+        Ok(self.contents.taken)
+    }
+}
+
+impl Drop for Backup {
+    fn drop(&mut self) {
+        if !self.finished {
+            // This made the folder, so everything in it is its own.
+            let _ = fs::remove_dir_all(&self.folder);
+        }
+    }
+}
+
+/// All that a backup holds, to compare it with another one. A file that cannot be read is
+/// different from any that can.
+type Everything<'a> = (
+    Vec<(usize, &'a str, Option<Vec<u8>>)>,
+    &'a BTreeMap<i64, Json>,
+    [Vec<(i64, &'a str, Option<Vec<u8>>)>; 2],
+);
+
+fn everything<'a>(folder: &Path, contents: &'a Contents) -> Everything<'a> {
+    let read = |file: &str| own_file(folder, file).ok();
+    let presets = contents.presets.iter().map(|p| {
+        let bytes = p.file.as_deref().and_then(read);
+        (p.index, p.name.as_str(), bytes)
+    });
+    let kept = [&contents.responses, &contents.favorites].map(|list| {
+        let all = list
+            .iter()
+            .map(|s| (s.slot, s.name.as_str(), read(&s.file)));
+        all.collect()
+    });
+    (presets.collect(), &contents.settings, kept)
+}
+
+/// Write a file that is not there yet, and wait for it to reach the disk.
+fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
+    let write = || {
+        let mut file = fs::File::create_new(path)?;
+        file.write_all(bytes)?;
+        file.sync_all()
+    };
+    write().map_err(|e| trouble(path, &e))
+}
+
+/// What went wrong with a file, in words.
+fn trouble(path: &Path, error: &io::Error) -> String {
+    match error.kind() {
+        ErrorKind::StorageFull => "This computer's disk is full.".into(),
+        _ => format!("Could not use {}: {error}", path.display()),
+    }
+}
+
+/// Read one of a backup's own files, whatever somebody may have written in its
+/// list.
+fn own_file(folder: &Path, name: &str) -> Result<Vec<u8>> {
+    if Path::new(name).file_name() != Some(name.as_ref()) {
+        return Err("That backup is damaged.".into());
+    }
+    let file = folder.join(name);
+    fs::read(&file).map_err(|e| trouble(&file, &e))
+}
+
+/// The name of a preset that a file name has as much of as this, if the pedal or a backup knows it.
+fn full_name(short: String, names: &[String], backups: &[(PathBuf, Contents)]) -> String {
+    let kept = backups.iter().flat_map(|(_, c)| &c.presets);
+    let mut all = names.iter().chain(kept.map(|p| &p.name));
+    all.find(|name| safe(name) == short)
+        .cloned()
+        .unwrap_or(short)
+}
+
+/// The slot, then the name.
+fn file_stem(index: usize, name: &str) -> String {
+    format!("{} {}", slot_label(index), safe(name))
+        .trim_end()
+        .into()
+}
+
+/// As much of a name as every system allows in a file name.
+fn safe(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .take(40)
+        .map(|c| match c {
+            c if c.is_alphanumeric() || " -_".contains(c) => c,
+            _ => '_',
+        })
+        .collect();
+    safe.trim().into()
+}
+
+/// The start of a sound file with `size` bytes of 48 kHz mono 32-bit samples,
+/// which is how the pedal keeps an impulse response.
+fn wav_header(size: u32) -> Vec<u8> {
+    const RATE: u32 = 48_000;
+    let mut header = vec![];
+    header.extend(b"RIFF");
+    header.extend((36 + size).to_le_bytes());
+    header.extend(b"WAVEfmt ");
+    header.extend(16u32.to_le_bytes());
+    for half in [3u16, 1] {
+        header.extend(half.to_le_bytes()); // fractions, one channel
+    }
+    header.extend(RATE.to_le_bytes());
+    header.extend((RATE * 4).to_le_bytes());
+    for half in [4u16, 32] {
+        header.extend(half.to_le_bytes()); // bytes and bits in a sample
+    }
+    header.extend(b"data");
+    header.extend(size.to_le_bytes());
+    header
+}
+
+/// A sound file with these samples.
+fn to_wav(samples: &[f32]) -> Vec<u8> {
+    let mut file = wav_header(samples.len() as u32 * 4);
+    file.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
+    file
+}
+
+/// Read one of our own sound files. `None` for anything the pedal could not
+/// take: sending it more than 2048 samples would lock it up.
+fn from_wav(file: &[u8]) -> Option<Vec<f32>> {
+    const MOST: usize = 2048;
+    let (header, sound) = file.split_at_checked(wav_header(0).len())?;
+    if header != wav_header(sound.len() as u32) {
+        return None;
+    }
+    let (samples, rest) = sound.as_chunks::<4>();
+    let samples: Vec<f32> = samples.iter().map(|s| f32::from_le_bytes(*s)).collect();
+    let fine = rest.is_empty()
+        && (1..=MOST).contains(&samples.len())
+        && samples.iter().all(|sample| sample.is_finite());
+    fine.then_some(samples)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let folder =
+                std::env::temp_dir().join(format!("firewalker-{}-{name}", std::process::id()));
+            Self(folder)
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_backup_holds_what_it_was_given() {
+        let folder = Folder::new("whole");
+        let library = Library::new(folder.0.clone());
+        assert!(library.latest().is_none());
+        let mut backup = library.begin("HX Stomp XL", Kind::Presets).unwrap();
+        backup.add(0, "AC/DC: Live?", Some(b"one")).unwrap();
+        backup.add(1, "", None).unwrap();
+        assert!(!backup.holds(2, "", None).unwrap());
+        assert!(backup.holds(0, "AC/DC: Live?", Some(b"one")).unwrap());
+        assert!(!backup.holds(0, "AC/DC: Live?", Some(b"two")).unwrap());
+        assert!(!backup.holds(0, "Renamed", Some(b"one")).unwrap());
+        assert!(!backup.holds(0, "AC/DC: Live?", None).unwrap());
+        assert!(backup.holds(1, "", None).unwrap());
+        assert!(library.latest().is_none(), "it is not finished");
+        backup.finish().unwrap();
+        let (place, contents) = library.latest().unwrap();
+        assert_eq!(contents.presets.len(), 2);
+        assert_eq!(contents.presets[0].name, "AC/DC: Live?");
+        let file = contents.presets[0].file.as_ref().unwrap();
+        assert_eq!(file, "01A AC_DC_ Live_.hxpreset");
+        assert_eq!(fs::read(place.join(file)).unwrap(), b"one");
+    }
+
+    #[test]
+    fn two_in_the_same_second_are_kept_apart() {
+        let folder = Folder::new("same-second");
+        let library = Library::new(folder.0.clone());
+        for _ in 0..3 {
+            let backup = library.begin("HX Stomp XL", Kind::Replaced).unwrap();
+            backup.finish().unwrap();
+        }
+        assert_eq!(library.list().len(), 3);
+    }
+
+    #[test]
+    fn a_disk_problem_is_put_in_words() {
+        let file = Path::new("a file");
+        let full = trouble(file, &io::Error::from(ErrorKind::StorageFull));
+        assert_eq!(full, "This computer's disk is full.");
+        let other = trouble(file, &io::Error::from(ErrorKind::PermissionDenied));
+        assert!(other.starts_with("Could not use a file: "), "{other}");
+    }
+
+    #[test]
+    fn an_abandoned_backup_leaves_nothing_behind() {
+        let folder = Folder::new("abandoned");
+        let mut backup = Library::new(folder.0.clone())
+            .begin("HX Stomp XL", Kind::Presets)
+            .unwrap();
+        backup.add(0, "Lead", Some(b"one")).unwrap();
+        drop(backup);
+        assert_eq!(fs::read_dir(&folder.0).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn only_a_finished_backup_counts() {
+        let folder = Folder::new("counts");
+        let library = Library::new(folder.0.clone());
+        library
+            .begin("HX Stomp XL", Kind::Presets)
+            .unwrap()
+            .finish()
+            .unwrap();
+        let (first, _) = library.latest().unwrap();
+        // Something else in the folder, and one somebody damaged.
+        fs::write(folder.0.join("notes.txt"), "mine").unwrap();
+        fs::create_dir(folder.0.join("damaged")).unwrap();
+        fs::write(folder.0.join("damaged").join(INDEX), "{").unwrap();
+        library.keep(0, "Lead", b"one").unwrap();
+        assert_eq!(library.latest().unwrap().0, first);
+        // The newest by when it was made, whatever its folder is called.
+        let newer = folder.0.join("a newer one");
+        fs::create_dir(&newer).unwrap();
+        let index = |taken: i64| {
+            format!(r#"{{"version":1,"device":"HX Stomp XL","taken":{taken},"presets":[]}}"#)
+        };
+        fs::write(newer.join(INDEX), index(Local::now().timestamp() + 60 * 60)).unwrap();
+        assert_eq!(library.latest().unwrap().0, newer);
+        // One from far in the future would hide for years that there are no new ones.
+        let wrong = folder.0.join("from the future");
+        fs::create_dir(&wrong).unwrap();
+        fs::write(wrong.join(INDEX), index(99_999_999_999)).unwrap();
+        assert_eq!(library.latest().unwrap().0, newer);
+    }
+
+    #[test]
+    fn backups_can_be_listed_and_read() {
+        let folder = Folder::new("listed");
+        let library = Library::new(folder.0.clone());
+        assert!(library.list().is_empty());
+        let mut whole = library.begin("HX Stomp XL", Kind::Presets).unwrap();
+        whole.add(0, "Lead", Some(b"one")).unwrap();
+        whole.add(1, "New Preset", Some(b"new")).unwrap();
+        whole.finish().unwrap();
+        let mut some = library.begin("HX Stomp XL", Kind::Replaced).unwrap();
+        some.add(9, "Mine", Some(b"two")).unwrap();
+        some.finish().unwrap();
+        let list = library.list();
+        assert_eq!(list.len(), 2);
+        assert!(list[0].taken >= list[1].taken);
+        let some = list.iter().find(|b| b.replaced).unwrap();
+        let whole = list.iter().find(|b| !b.replaced).unwrap();
+        assert_eq!((whole.presets, whole.slots.len()), (1, 2));
+        assert_eq!((some.presets, some.slots.join(" ")), (1, "03B".into()));
+        assert_eq!(library.latest().unwrap().0, folder.0.join(&whole.id));
+
+        let read = |id: &str, only| library.read(id, "HX Stomp XL", only);
+        let all = read(&whole.id, None).unwrap();
+        assert_eq!(all[0].bytes.as_deref(), Some(&b"one"[..]));
+        assert_eq!((all[1].index, all[1].name.as_str()), (1, "New Preset"));
+        assert_eq!(read(&some.id, Some(9)).unwrap()[0].name, "Mine");
+        assert!(read(&some.id, Some(0)).is_err());
+        assert!(library.read(&some.id, "HX Stomp", None).is_err());
+        for bad in ["", ".", "..", "nothing", REPLACED] {
+            assert!(read(bad, None).is_err(), "{bad}");
+        }
+        fs::remove_file(folder.0.join(&whole.id).join("01A Lead.hxpreset")).unwrap();
+        assert!(read(&whole.id, None).is_err());
+    }
+
+    /// An automatic one with just this setting, made so many days after 1970.
+    fn automatic(library: &Library, setting: i64, day: i64) -> bool {
+        let mut backup = library.begin("HX Stomp XL", Kind::Automatic).unwrap();
+        backup.add(0, "Lead", Some(b"one")).unwrap();
+        backup.add_setting(16, setting.into());
+        backup.contents.taken = day * 24 * 60 * 60;
+        library.finish_if_new(backup).unwrap().is_some()
+    }
+
+    #[test]
+    fn automatic_backups_are_kept_for_a_while_if_they_have_something_new() {
+        let folder = Folder::new("automatic");
+        let library = Library::new(folder.0.clone());
+        let days = || -> Vec<i64> {
+            let list = library.list().into_iter();
+            list.map(|b| b.taken / (24 * 60 * 60)).collect()
+        };
+        assert!(automatic(&library, 1, 100));
+        assert!(!automatic(&library, 1, 101), "nothing new");
+        assert!(automatic(&library, 2, 102));
+        assert!(!automatic(&library, 2, 140), "still the same");
+        assert_eq!(days(), [102, 100]);
+        // One that somebody asked for stays, however old.
+        let mut asked = library.begin("HX Stomp XL", Kind::Full).unwrap();
+        asked.contents.taken = 24 * 60 * 60;
+        asked.finish().unwrap();
+        // How it was 30 days earlier can still be had: that is the one from day 102.
+        assert!(automatic(&library, 3, 141));
+        assert_eq!(days(), [141, 102, 1]);
+        assert!(automatic(&library, 4, 160));
+        assert_eq!(days(), [160, 141, 102, 1]);
+        assert!(!folder.0.join(NOT_YET).exists());
+    }
+
+    #[test]
+    fn half_an_automatic_backup_is_nobodys() {
+        let folder = Folder::new("half");
+        let library = Library::new(folder.0.clone());
+        // As if the power had gone.
+        let mut backup = library.begin("HX Stomp XL", Kind::Automatic).unwrap();
+        backup.add(0, "Lead", Some(b"one")).unwrap();
+        std::mem::forget(backup);
+        assert!(library.list().is_empty());
+        assert!(automatic(&library, 1, 100));
+        assert_eq!(library.list().len(), 1);
+    }
+
+    #[test]
+    fn a_backup_cannot_reach_other_files() {
+        let folder = Folder::new("reach");
+        let inside = folder.0.join("changed");
+        fs::create_dir_all(&inside).unwrap();
+        fs::write(folder.0.join("secret"), "x").unwrap();
+        let text = r#"{"version":1,"device":"HX Stomp XL","taken":1,"presets":
+            [{"index":0,"label":"01A","name":"x","file":"../secret"}]}"#;
+        fs::write(inside.join(INDEX), text).unwrap();
+        let read = Library::new(folder.0.clone()).read("changed", "HX Stomp XL", None);
+        assert_eq!(read.err().unwrap(), "That backup is damaged.");
+    }
+
+    #[test]
+    fn a_full_backup_has_everything() {
+        let folder = Folder::new("full");
+        let library = Library::new(folder.0.clone());
+        let mut backup = library.begin("HX Stomp XL", Kind::Full).unwrap();
+        backup.add(0, "Lead", Some(b"one")).unwrap();
+        backup.add_setting(203, true.into());
+        backup.add_setting(16, 120.5.into());
+        backup.add_response(1, "Best/IR", &[0.5, -1.0]).unwrap();
+        let blocks = [Value::Int(1), Value::F32(0.1)];
+        backup.add_favorite(0, "First", &blocks[0]).unwrap();
+        backup.add_favorite(1, "Second", &blocks[1]).unwrap();
+        backup.finish().unwrap();
+
+        let listed = library.list().remove(0);
+        assert!(listed.full && !listed.replaced && listed.id.ends_with("full system"));
+        assert_eq!((listed.presets, listed.settings), (1, 2));
+        assert_eq!(listed.responses, ["Best/IR"]);
+        assert_eq!(listed.favorites, ["First", "Second"]);
+        assert_eq!(library.latest().unwrap().1.taken, listed.taken);
+
+        let all = [Part::Settings, Part::Responses, Part::Favorites];
+        let read = |parts: &[Part]| library.read_extras(&listed.id, "HX Stomp XL", parts);
+        let pieces = read(&all).unwrap();
+        assert_eq!(pieces.len(), 5);
+        let Piece::Setting { id: 16, value } = &pieces[0] else {
+            panic!("settings come first")
+        };
+        assert_eq!(value, 120.5);
+        let Piece::Response { slot, samples, .. } = &pieces[2] else {
+            panic!("then responses")
+        };
+        assert_eq!((*slot, &samples[..]), (1, &[0.5, -1.0][..]));
+        let Piece::Favorite { name, block } = &pieces[3] else {
+            panic!("then favorites")
+        };
+        assert_eq!((name.as_str(), block), ("Second", &blocks[1]));
+        assert_eq!(read(&[Part::Presets]).unwrap().len(), 0);
+        assert!(library.read_extras(&listed.id, "HX Stomp", &all).is_err());
+
+        let damage = |file: &str| {
+            fs::write(folder.0.join(&listed.id).join(file), b"").unwrap();
+            read(&all).err().unwrap()
+        };
+        assert!(damage("Favorite 01 First.hxfavorite").contains("First is damaged"));
+        assert!(damage("IR 001 Best_IR.wav").contains("Best/IR is damaged"));
+    }
+
+    #[test]
+    fn only_a_sound_the_pedal_can_take_is_read() {
+        assert_eq!(from_wav(&to_wav(&[0.25; 2048])).unwrap(), [0.25; 2048]);
+        assert!(from_wav(&to_wav(&[0.25; 2049])).is_none());
+        assert!(from_wav(&to_wav(&[])).is_none());
+        assert!(from_wav(&to_wav(&[f32::NAN])).is_none());
+        let mut cut = to_wav(&[0.25; 4]);
+        cut.pop();
+        assert!(from_wav(&cut).is_none());
+        assert!(from_wav(b"RIFF").is_none());
+    }
+
+    #[test]
+    fn any_name_makes_a_file_name() {
+        assert_eq!(file_stem(0, "  "), "01A");
+        assert_eq!(file_stem(9, "../../x"), "03B ______x");
+        assert_eq!(
+            file_stem(127, &"y".repeat(90)),
+            format!("32D {}", "y".repeat(40))
+        );
+    }
+
+    #[test]
+    fn a_replaced_preset_is_kept_and_never_overwritten() {
+        let folder = Folder::new("kept");
+        let library = Library::new(folder.0.clone());
+        let file = library.keep(5, "New Preset", b"old").unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"old");
+        assert!(write_new(&file, b"new").is_err());
+        assert_eq!(fs::read(&file).unwrap(), b"old");
+    }
+
+    #[test]
+    fn every_version_of_a_slot_is_listed_once() {
+        const XL: &str = "HX Stomp XL";
+        let folder = Folder::new("versions");
+        let library = Library::new(folder.0.clone());
+        let names = ["AC/DC".to_string()];
+        let list = |now: &[u8]| library.earlier(1, XL, Some(now), &names);
+        assert_eq!(list(b"now"), []);
+
+        let mut backup = library.begin(XL, Kind::Presets).unwrap();
+        backup.add(0, "Other", Some(b"other")).unwrap();
+        backup.add(1, "First", Some(b"one")).unwrap();
+        backup.contents.taken = 1000;
+        backup.finish().unwrap();
+        // The same again, on a later day.
+        let mut backup = library.begin(XL, Kind::Full).unwrap();
+        backup.add(1, "First", Some(b"one")).unwrap();
+        backup.contents.taken = 2000;
+        backup.finish().unwrap();
+        // One of another pedal, and one of when the slot was empty.
+        let mut backup = library.begin("HX Stomp", Kind::Presets).unwrap();
+        backup.add(1, "Not mine", Some(b"not")).unwrap();
+        backup.finish().unwrap();
+        let mut backup = library.begin(XL, Kind::Replaced).unwrap();
+        backup.add(1, "", None).unwrap();
+        backup.finish().unwrap();
+        library.keep(1, "AC/DC", b"two").unwrap();
+        library.keep(0, "Other", b"three").unwrap();
+        // An index in there does not make it a backup.
+        let index =
+            r#"{"version":1,"device":"HX Stomp XL","taken":0,"automatic":true,"presets":[]}"#;
+        fs::write(folder.0.join(REPLACED).join(INDEX), index).unwrap();
+        assert!(library.list().iter().all(|backup| backup.id != REPLACED));
+        fs::write(folder.0.join(REPLACED).join("01B odd.hxpreset"), "x").unwrap();
+        fs::write(folder.0.join(REPLACED).join("notes.txt"), "x").unwrap();
+
+        let versions = list(b"now");
+        let found: Vec<_> = versions.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(found, ["AC/DC", "First"]);
+        assert_eq!(versions[1].taken, 2000);
+        assert!((Local::now().timestamp() - versions[0].taken).abs() < 60);
+        assert_eq!(list(b"two").len(), 1, "that is how it is now");
+
+        let id = &versions[0].id;
+        let kept = library.read_copy(id, 1, &names).unwrap().unwrap();
+        assert_eq!((kept.index, kept.name.as_str()), (1, "AC/DC"));
+        assert_eq!(kept.bytes.as_deref(), Some(&b"two"[..]));
+        assert!(library.read_copy(id, 0, &names).unwrap().is_none());
+        let outside = "../01B x 2026-01-01 00.00.00.000.hxpreset";
+        assert!(library.read_copy(outside, 1, &names).unwrap().is_none());
+        // Without a name on the pedal, it is as in the name of the file.
+        assert_eq!(library.earlier(1, XL, None, &[])[0].name, "AC_DC");
+    }
+}

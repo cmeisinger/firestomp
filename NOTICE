@@ -1,0 +1,30 @@
+Firewalker
+Copyright 2026 Chris Meisinger
+
+Licensed under the Apache License, Version 2.0. The full text is in LICENSE.
+
+Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners and are used
+only to say what a model is based on. The license gives no right to those names.
+
+tonepush
+
+This product uses the libraries hx-usb, hx-proto and hx-catalog of tonepush, https://github.com/crmne/tonepush. The
+sample presets in tests/fixtures are from there as well, and src/pedal/wire.rs was written after hx-usb.
+Copyright (c) 2026 Carmine Paolino, MIT License. The text is in THIRD-PARTY-LICENSES and in tests/fixtures/README.md.
+
+Other libraries
+
+THIRD-PARTY-LICENSES names every library that is in the program, with its license. Those of Symphonia are under the
+Mozilla Public License 2.0, and that file says where their source code is.
+
+The drum tracks in backing-tracks/ and the pictures in sample-data/ were computed by scripts in tools/, and are part of
+this project.
+
+What the Apache License does not cover
+
+- Photos. Each keeps its own license. photos/photos.json has the title, author, source and license of each, when that was
+  checked, and what was changed. A changed photo that came under CC BY-SA stays under CC BY-SA. See photos/README.md.
+- Files from Line 6's HX Edit. They are not part of this project. Whoever uses it copies them from their own HX Edit
+  into line6-data/, for their own use, and may not pass them on.
+- The names and trademarks of others.
+- The libraries and sample presets named above.

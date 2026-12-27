@@ -1,0 +1,2 @@
+# Lets Firewalker use Line 6 pedals over USB. install.sh puts it in /etc/udev/rules.d.
+SUBSYSTEM=="usb", ATTR{idVendor}=="0e41", GROUP="firewalker-app", MODE="0660"

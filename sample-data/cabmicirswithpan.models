@@ -1,0 +1,89 @@
+[
+ {
+  "symbolicID": "HD2_CabMicIr_4x12UberV30WithPan",
+  "name": "4x12 Uber V30",
+  "params": [
+   {
+    "symbolicID": "Mic",
+    "name": "Mic",
+    "valueType": 0,
+    "displayType": "cabMICir",
+    "min": 0,
+    "max": 11,
+    "default": 0
+   },
+   {
+    "symbolicID": "Position",
+    "name": "Position",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.4
+   },
+   {
+    "symbolicID": "Distance",
+    "name": "Distance",
+    "valueType": 1,
+    "displayType": "inches",
+    "min": 1.0,
+    "max": 10.0,
+    "default": 2.0
+   },
+   {
+    "symbolicID": "Angle",
+    "name": "Angle",
+    "valueType": 1,
+    "displayType": "degrees",
+    "min": 0.0,
+    "max": 40.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "LowCut",
+    "name": "Low Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 400.0,
+    "default": 20.0
+   },
+   {
+    "symbolicID": "HighCut",
+    "name": "High Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 1000.0,
+    "max": 20000.0,
+    "default": 20000.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "Pan",
+    "name": "Pan",
+    "valueType": 1,
+    "displayType": "pan",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Delay",
+    "name": "Delay",
+    "valueType": 1,
+    "displayType": "milliseconds",
+    "min": 0.0,
+    "max": 0.04,
+    "default": 0.0
+   }
+  ]
+ }
+]

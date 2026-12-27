@@ -1,0 +1,2 @@
+# These run on Linux, which does not take the line ends of Windows
+/pi/** text eol=lf

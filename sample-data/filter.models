@@ -1,0 +1,71 @@
+[
+ {
+  "symbolicID": "HD2_FilterMutantFilter",
+  "name": "Mutant Filter",
+  "params": [
+   {
+    "symbolicID": "Mode",
+    "name": "Mode",
+    "valueType": 0,
+    "displayType": "passes",
+    "min": 0,
+    "max": 2,
+    "default": 0
+   },
+   {
+    "symbolicID": "Peak",
+    "name": "Peak",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Gain",
+    "name": "Gain",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Range",
+    "name": "Range",
+    "valueType": 2,
+    "displayType": "low_high",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 2,
+    "displayType": "down_up",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ }
+]

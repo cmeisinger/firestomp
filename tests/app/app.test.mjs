@@ -1,0 +1,6599 @@
+// `node tests/app/run.mjs` runs these, in several browsers at once.
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { PassThrough } from "node:stream";
+import { after, afterEach, before, beforeEach, test as run } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+
+import { HAND_CHECKS, Person, Skipped } from "../real/hand.mjs";
+import { Lost, Phone } from "../real/phone.mjs";
+import { startBrowser, startServer, until } from "./browser.mjs";
+
+let browser;
+let server;
+let page;
+
+/** Which tests are for this browser: every so many, from a certain one. */
+const [part, parts] = (process.env.PART ?? "0/1").split("/").map(Number);
+let number = 0;
+const test = (name, work) => {
+  if (number++ % parts === part) run(name, { timeout: 60000 }, work);
+};
+
+before(async () => { browser = await startBrowser(); });
+after(async () => {
+  if (process.env.COVERAGE) await writeFile(process.env.COVERAGE, JSON.stringify(browser.coverage.ran.map(Number)));
+  await browser?.stop();
+});
+beforeEach(async () => {
+  server = await startServer();
+  page = await browser.phone();
+});
+afterEach(async () => {
+  const { mistakes } = page;
+  await page.close();
+  await server.stop();
+  assert.deepEqual(mistakes, [], `the page made mistakes: ${mistakes.join("; ")}`);
+});
+
+const enter = async (where) => {
+  await page.enter(server.address);
+  if (!where) return;
+  await page.run((w) => { location.hash = w; }, where);
+  await page.until(`the page ${where}`, (w) => !document.querySelector(w).hidden, where);
+};
+/** What the server says, not what the page shows ahead of it. */
+const state = () => page.run(() => state);
+const texts = (selector) => page.run((s) => [...document.querySelectorAll(s)].map((n) => n.innerText.trim()), selector);
+const count = (selector) => page.run((s) => document.querySelectorAll(s).length, selector);
+const card = (id) => `.piece:has(#piece-${id})`;
+/** Go to a page by its tab, and wait for it. */
+const visit = async (where) => {
+  const inside = {
+    backups: "system", remote: "system", files: "system", settings: "system", responses: "system", look: "system",
+    firmware: "system", wifi: "system", preferences: "settings", colors: "look",
+  }[where];
+  if (inside) await visit(inside);
+  await page.tap(inside ? `#open-${where}` : `#tab-${where}`);
+  await page.until(`the ${where} page`, (w) => !$(w).hidden, where);
+};
+const openCard = (id) => page.tap(`${card(id)} .toggle`);
+
+/* ---------- Start page ---------- */
+
+test("the start page's buttons stay where they are when the server answers", async () => {
+  await page.open(server.address);
+  await page.until("the pedal is there", () => !$("proceed").disabled);
+  // What it says meanwhile can take two lines, depending on the phone's letters.
+  const places = await page.run(() => ["320px", "375px", "420px"].map((width) => {
+    $("start").style.width = width;
+    $("usb").style.letterSpacing = "1px";
+    const problems = [null, "Looking for the pedal\u2026"];
+    const there = [false, true].flatMap((online) => problems.map((problem) => {
+      isOnline = online;
+      heard.state = { ...heard.state, problem };
+      drawStart();
+      return $("go-offline").getBoundingClientRect().y;
+    }));
+    return new Set(there).size;
+  }));
+  assert.deepEqual(places, [1, 1, 1]);
+});
+
+test("the start page waits for the server", async () => {
+  await page.before(() => { window.WebSocket = class { close() {} }; });
+  await page.open(server.address);
+  assert.equal(await page.text("#usb"), "Connecting to the server…");
+  assert.equal(await page.run(() => $("proceed").disabled), true);
+  const build = await page.until("the build is shown", () => $("build").textContent.replace("…", ""));
+  assert.match(build, /^([0-9a-f]{7,}|unknown)$/);
+  assert.ok(await page.run(() => document.querySelector("#start img").naturalWidth), "the logo loads");
+});
+
+test("the colors are chosen under Settings and remembered", async () => {
+  const chosen = () => page.run(
+    () => [
+      document.documentElement.dataset.palette,
+      ...[...document.querySelectorAll("#palettes [aria-pressed=true]")].map((b) => b.dataset.palette),
+    ],
+  );
+  const ground = () => page.run(
+    () => [
+      getComputedStyle(document.documentElement).backgroundColor,
+      document.querySelector("meta[name=theme-color]").content,
+    ],
+  );
+  await enter();
+  assert.deepEqual(await chosen(), ["ember", "ember"], "as it always was");
+  assert.deepEqual(await ground(), ["rgb(21, 24, 28)", "#15181c"]);
+  await visit("system");
+  assert.equal(await page.text("#palette-summary"), "Ember");
+  assert.equal(await page.shown("#palettes"), false, "on a page of its own");
+  await visit("colors");
+  assert.deepEqual(await texts("#tabs [aria-current]"), ["Settings"]);
+  await page.tap("#palettes [data-palette=daylight]");
+  assert.deepEqual(await chosen(), ["daylight", "daylight"]);
+  await page.tap("#colors .back");
+  await page.until("where it is", () => !$("look").hidden);
+  await page.tap("#look .back");
+  await page.until("Settings", () => !$("system").hidden);
+  assert.equal(await page.text("#palette-summary"), "Daylight");
+  assert.deepEqual(await ground(), ["rgb(243, 240, 233)", "#f3f0e9"], "the bar around the app, too");
+  assert.equal(
+    await page.run(
+      () => getComputedStyle(document.querySelector("[data-palette=surf] i:nth-child(2)")).backgroundColor,
+    ),
+    "rgb(239, 123, 108)",
+    "each button shows its own colors",
+  );
+  await enter();
+  assert.deepEqual(await chosen(), ["daylight", "daylight"], "after a reload");
+  // One that is not there any more.
+  await page.run(() => localStorage.setItem("palette", "gone"));
+  await page.open(server.address);
+  assert.deepEqual(await chosen(), ["ember", "ember"]);
+});
+
+test("an automatic backup is listed as one", async () => {
+  await enterWithBackups();
+  const made = { ...FULL_LIST.find((backup) => backup.full), id: "by itself", automatic: true };
+  await page.run((list) => { window.answers.list = list; }, [made]);
+  await page.tell({ backups: { ...NONE, version: 7 } });
+  await page.until("listed", () => /^Automatic: /.test(document.querySelector("#backup-list .what")?.textContent));
+  assert.match(await page.text("#backups"), /makes one by itself each day/);
+});
+
+test("backups are opened from Settings", async () => {
+  await enterWithBackups();
+  const current = () => texts("#tabs [aria-current]");
+  assert.deepEqual(await current(), ["Settings"], "still the tab it belongs to");
+  assert.equal(await page.shown("#system"), false);
+  await page.tap("#backups .back");
+  await page.until("Settings", () => !$("system").hidden);
+  assert.equal(await page.shown("#backups"), false);
+  assert.deepEqual(await current(), ["Settings"]);
+  assert.equal(await page.text("#backup-summary"), "Nothing has been backed up yet.");
+  await page.tell({ backups: { ...NONE, running: 40 } });
+  assert.match(await page.text("#backup-summary"), /40%/, "how far it is can be seen here, too");
+});
+
+test("every palette can be read", async () => {
+  await page.open(server.address);
+  const hard = await page.run(() => {
+    const brush = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const probe = document.body.appendChild(document.createElement("i"));
+    const light = (color) => {
+      probe.style.color = color;
+      brush.fillStyle = getComputedStyle(probe).color;
+      brush.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...brush.getImageData(0, 0, 1, 1).data].map((v) => v / 255).map(
+        (v) => (v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4),
+      );
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const kinds = [
+      "dynamics",
+      "drive",
+      "amp",
+      "preamp",
+      "cab",
+      "eq",
+      "modulation",
+      "delay",
+      "reverb",
+      "wah",
+      "pitch",
+      "filter",
+      "ir",
+      "volume",
+      "send",
+      "looper",
+      "other",
+    ];
+    const tile = (kind, share = 26) => `color-mix(in srgb, var(--${kind}) ${share}%, var(--raised))`;
+    const pairs = [
+      ...["ground", "raised", "lifted"].flatMap((on) => [["var(--text)", `var(--${on})`, 7]]),
+      ...["muted", "signal", "danger"].flatMap(
+        (ink) => ["ground", "raised"].map((on) => [`var(--${ink})`, `var(--${on})`, 4.5]),
+      ),
+      ["var(--on-signal)", "var(--signal)", 4.5], ["var(--on-danger)", "var(--danger)", 4.5],
+      ["var(--on-red)", "var(--red)", 4.5],
+      ...["ground", "raised"].map((on) => // under a mouse
+        ["var(--muted)", `color-mix(in srgb, var(--text) 8%, var(--${on}))`, 4.5]),
+      ...kinds.flatMap((kind) => [
+        ["var(--text)", tile(kind), 4.5], ["var(--on-tint)", `var(--${kind})`, 4.5], [
+          `var(--${kind})`,
+          "var(--raised)",
+          4.5,
+        ],
+        [`var(--${kind})`, tile(kind), 3.6], // the small word that names the kind
+        ["var(--text)", tile(kind, 34), 4.5], // on a pedal of the board, where that word is as the rest
+      ]),
+    ];
+    return [...document.querySelectorAll("#palettes button")].flatMap((button) => {
+      button.click();
+      return pairs.map(([ink, on, least]) => {
+        const [low, high] = [light(ink), light(on)].sort((a, b) => a - b);
+        return { palette: button.dataset.palette, ink, on, least, is: (high + .05) / (low + .05) };
+      }).filter(({ is, least }) => !(is >= least));
+    });
+  });
+  assert.deepEqual(hard, []);
+  const grounds = await page.run(
+    () => [...document.querySelectorAll("#palettes button")].map((b) => getComputedStyle(b).backgroundColor),
+  );
+  assert.equal(new Set(grounds).size, 15, "each has colors of its own");
+});
+
+test("each striped palette has artwork, and words never lie on it", async () => {
+  /** The elements with the artwork behind them, and those with words of their own right on top of it. */
+  const striped = () => page.run(() => {
+    const hasArt = (node, part) => getComputedStyle(node, part).backgroundImage.includes("/stripes");
+    const isBare = (node) => {
+      if (hasArt(node)) return true;
+      return getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)" && node !== document.body
+        && isBare(node.parentElement);
+    };
+    const all = [document.body, ...document.body.querySelectorAll("*")].filter((node) => node.checkVisibility());
+    const words = all.filter((node) => [...node.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+    return {
+      art: all.filter((node) => [null, "::before", "::after"].some((part) => hasArt(node, part)))
+        .map((node) => node.className || node.localName),
+      bare: document.querySelector("[data-palette^=striped]:root")
+        ? words.filter(isBare).map((n) => n.textContent) : [],
+    };
+  });
+  await page.open(server.address);
+  assert.deepEqual((await striped()).art, [], "only in those palettes");
+  // The red one has main buttons in a red of their own, so the test of every palette does not see it.
+  for (const [palette, file, button, words] of [
+    ["striped", "stripes.svg", "rgb(200, 20, 28)", "rgb(255, 255, 255)"],
+    ["striped-yellow", "stripes-yellow.svg", "rgb(255, 210, 31)", "rgb(26, 20, 0)"],
+    ["striped-white", "stripes-white.svg", "rgb(244, 241, 234)", "rgb(12, 11, 11)"],
+  ]) {
+    await page.run((name) => remember("palette", name), palette);
+    await page.open(server.address);
+    assert.deepEqual(await striped(), { art: ["body"], bare: [] }, palette);
+    const art = await page.run(() => getComputedStyle(document.body).backgroundImage);
+    assert.ok(art.includes(`/${file}"`), `${palette} has ${art}`);
+    assert.equal(await page.run(async (name) => (await fetch(name)).ok, `/${file}`), true);
+    await enter();
+    assert.deepEqual(await striped(), { art: ["preset", "tabs"], bare: [] }, palette);
+    await page.run(() => useLook("stage"));
+    assert.deepEqual(await striped(), { art: ["preset", "tabs"], bare: [] }, palette);
+    await visit("system");
+    assert.deepEqual(await striped(), { art: ["h1", "tabs"], bare: [] }, palette);
+    assert.deepEqual(
+      await page.run(() => ["backgroundColor", "color"].map((what) => getComputedStyle($("proceed"))[what])),
+      [button, words],
+    );
+    await page.run(() => useLook("cards"));
+  }
+});
+
+test("the start page fits a phone on its side", async () => {
+  await page.size(852, 393);
+  // As on a Raspberry Pi. Not every computer that runs the tests knows it.
+  await page.before(() => {
+    const ask = window.fetch;
+    const known = Response.json(26_000_000);
+    window.fetch = (path, options) => (path === "/uptime" ? Promise.resolve(known.clone()) : ask(path, options));
+  });
+  await page.open(server.address);
+  await page.until("the uptime", () => $("uptime").checkVisibility());
+  // Letters are wider on some computers, and in some builds' names.
+  await page.run(() => { document.querySelector(".about").style.letterSpacing = "2px"; });
+  for (const palette of ["ember", "striped", "striped-yellow", "striped-white"]) {
+    await page.run((name) => usePalette(name), palette);
+    assert.ok(await page.run(() => $("proceed").getBoundingClientRect().bottom <= innerHeight), palette);
+  }
+});
+
+test("the pedal is disconnected and connected again on the start page", async () => {
+  await page.open(server.address);
+  const other = await browser.phone();
+  await other.enter(server.address);
+  await page.until("connected", () => $("start").dataset.usb === "ready");
+  assert.equal(await page.text("#switch-usb"), "Disconnect");
+  await page.tap("#switch-usb");
+  await page.until("let go of", () => $("start").dataset.usb === "released");
+  assert.match(await page.text("#usb"), /^Disconnected\. Another program can use the pedal/);
+  assert.equal(await page.run(() => $("proceed").disabled), true);
+  assert.equal(await page.text("#switch-usb"), "Reconnect");
+  await other.until("others are told", () => !$("start").hidden && $("start").dataset.usb === "released");
+  assert.deepEqual(other.mistakes, []);
+  await other.close();
+  await page.tap("#switch-usb");
+  await page.until("connected again", () => $("start").dataset.usb === "ready");
+  await page.tap("#proceed");
+  assert.equal((await state()).blocks.length, 7);
+});
+
+test("the start page blocks until the pedal is connected", async () => {
+  await page.open(`${server.address}#presets`);
+  await page.until("connected", () => state && !$("proceed").disabled);
+  assert.equal(await page.text("#usb"), "Simulated pedal. No USB needed.");
+  await page.tell({ simulated: false, problem: "Plug the pedal in." });
+  assert.equal(await page.text("#usb"), "Plug the pedal in.");
+  await page.run(() => $("proceed").click());
+  assert.equal(await page.shown("#start"), true);
+  assert.equal(await page.shown("#app"), false);
+  assert.equal(await page.shown("#tabs"), false);
+  await page.tell({ simulated: false, problem: null });
+  assert.equal(await page.text("#usb"), "Connected to the HX Stomp XL.");
+  await page.tap("#proceed");
+  assert.equal(await page.shown("#start"), false);
+  assert.equal(await page.shown("#sound"), true, "whichever page was open last time");
+  assert.equal(await page.shown("#presets"), false);
+  await page.open(server.address);
+  assert.equal(await page.shown("#start"), true, "every time it is opened");
+});
+
+test("a phone that is not known has to give the passcode", async () => {
+  await page.before(() => {
+    let known = false;
+    const ask = window.fetch;
+    const Socket = window.WebSocket;
+    window.fetch = async (path, options) => {
+      if (path === "/passcode") {
+        if (options.body === "lost") throw new TypeError("no answer");
+        known = options.body === "12345678";
+        return new Response(null, { status: known ? 204 : 401 });
+      }
+      return known ? ask(path, options) : new Response(null, { status: 401 });
+    };
+    window.WebSocket = function refusing(address) {
+      if (known) return new Socket(address);
+      setTimeout(() => this.onclose?.(), 5);
+      this.close = () => {};
+    };
+    window.WebSocket.OPEN = 1;
+  });
+  await page.open(server.address);
+  await page.until("it asks", () => $("sign-in"));
+  assert.equal(await page.shown("#start"), false);
+  const guess = async (code, answer) => {
+    await page.type("#sign-in input", code);
+    await page.tap("#sign-in button");
+    await page.until(answer, (a) => document.querySelector("#sign-in [role=status]").textContent === a, answer);
+  };
+  await guess("11111111", "That is not the passcode.");
+  await guess("lost", "The server did not answer. Try again.");
+  await sleep(1200); // another refused connection or two must not ask twice
+  assert.equal(await count("#sign-in"), 1);
+  await page.type("#sign-in input", "12345678");
+  await page.tap("#sign-in button");
+  await page.until("it is let in", () => !$("sign-in") && !$("proceed").disabled);
+  await page.until("the gear arrives too", () => models.length > 0 && photos.length > 0);
+  // Let in some other way, as when the server stops asking for one.
+  await page.run(() => askPasscode());
+  assert.equal(await page.shown("#sign-in"), true);
+  await page.tell({});
+  assert.equal(await count("#sign-in"), 0);
+  assert.equal(await page.shown("#start"), true);
+});
+
+/* ---------- Live page ---------- */
+
+test("a preset is shown with everything closed", async () => {
+  await enter();
+  assert.equal(await page.text("#slot"), "01A");
+  assert.equal(await page.text("#name"), "Glass Morning");
+  assert.deepEqual(await texts("#snapshots .own"), ["Verse", "Chorus", "Solo", "Dry"]);
+  assert.equal(await count("#chain .block:not(.add, .begin)"), 7);
+  assert.equal(await count(".piece"), 7);
+  assert.equal(await count(".toggle[aria-expanded=true]"), 0);
+  await openCard(0);
+  assert.equal(await page.shown("#piece-0 .slider"), true);
+  await openCard(0);
+  assert.equal(await page.shown("#piece-0 .slider"), false);
+  await openCard(0);
+  await page.tap("#next");
+  await page.until("the next one", () => $("slot").textContent === "01B");
+  assert.equal(await count(".toggle[aria-expanded=true]"), 0);
+});
+
+test("a block switches off and on", async () => {
+  await enter();
+  await page.tap(`${card(0)} .switch`);
+  await page.until("off", () => !state.blocks[0].enabled);
+  assert.equal(await page.text(`${card(0)} .switch`), "Off");
+  assert.match(await page.text("#chain .block:not(.add, .begin)"), /Off$/);
+  assert.equal(await page.shown("#edited"), true);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("on", () => state.blocks[0].enabled);
+});
+
+test("a tap on a block in the row switches it off and on", async () => {
+  await enter();
+  const pressed = () => page.run(() => (
+    [...document.querySelectorAll("#chain .block:not(.begin)")].map((n) => n.ariaPressed)
+  ));
+  assert.deepEqual(
+    await pressed(),
+    ["true", "false", "true", "true", "true", "true", "true", null],
+    "the free place is no switch",
+  );
+  await page.tap("#chain [data-place='0']");
+  await page.until("off", () => !state.blocks[0].enabled);
+  assert.equal(await page.text(`${card(0)} .switch`), "Off");
+  assert.equal((await pressed())[0], "false");
+  assert.equal(await page.shown("#edited"), true);
+  assert.equal(await count(".toggle[aria-expanded=true]"), 0, "it opens nothing");
+  await page.tap("#chain [data-place='0'] .title");
+  await page.until("on", () => state.blocks[0].enabled);
+  assert.deepEqual(
+    (await state()).blocks.map((b) => b.enabled),
+    [true, false, true, true, true, true, true],
+    "only that one",
+  );
+});
+
+test("the snapshots are in one row, with a number and the name that somebody gave them", async () => {
+  await enter();
+  const names = ["SNAPSHOT 1", "Snapshot 2", "Loud", ""];
+  await page.tell({ snapshots: names });
+  assert.deepEqual(await texts("#snapshots .number"), ["S1", "S2", "S3", "S4"]);
+  assert.deepEqual(await texts("#snapshots .own"), ["Loud"]);
+  for (const [width, height] of [[320, 568], [393, 852], [820, 1180], [1180, 820]]) {
+    await page.size(width, height);
+    const tops = await page.run(() => [...$("snapshots").children].map((b) => b.getBoundingClientRect().top));
+    assert.equal(new Set(tops).size, 1, `one row at ${width}`);
+  }
+  await page.run(() => { useLook("stage"); draw(); });
+  assert.deepEqual(await texts("#snapshots button"), ["S1", "S2", "Loud", "S4"], "the name alone, as it is large");
+});
+
+test("a tap on a snapshot counts when news comes in before the finger is up", async () => {
+  await enter();
+  const { x, y } = await page.run(() => {
+    const { left, top } = document.querySelector("#snapshots button:nth-child(3) .number").getBoundingClientRect();
+    return { x: left + 4, y: top + 4 };
+  });
+  const mouse = (type) => page.ask("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  await mouse("mousePressed");
+  await page.run(() => draw());
+  await mouse("mouseReleased");
+  await page.until("chosen", () => state.snapshot === 2);
+});
+
+test("a snapshot is chosen", async () => {
+  await enter();
+  await page.tap("#snapshots button:nth-child(4)");
+  await page.until("chosen", () => state.snapshot === 3);
+  assert.equal(await page.text("#snapshots [aria-pressed=true] .own"), "Dry");
+});
+
+/** The middle of something, once it is on screen. */
+const middle = (selector) => page.run((s) => {
+  const node = document.querySelector(s);
+  node.scrollIntoView({ block: "center" });
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return { x: x + width / 2, y: y + height / 2, width };
+}, selector);
+
+const dragBy = async (selector, share) => {
+  const box = await middle(selector);
+  await page.mouse("mousePressed", box);
+  for (let step = 1; step <= 8; step++) {
+    await page.mouse("mouseMoved", { x: box.x + box.width * share * step / 8, y: box.y });
+    await sleep(15);
+  }
+  await page.mouse("mouseReleased", { x: box.x + box.width * share, y: box.y });
+};
+
+test("a knob follows the finger from where it was", async () => {
+  await enter();
+  await openCard(0);
+  const start = (await state()).blocks[0].params[0];
+  await dragBy("#piece-0 .slider", 0.25);
+  const wanted = start.value + (start.max - start.min) * 0.25;
+  await page.until("it arrives", (v) => Math.abs(state.blocks[0].params[0].value - v) < 0.02, wanted);
+  await page.until("it settles", (v) => {
+    const at = Number(document.querySelector("#piece-0 .slider").style.getPropertyValue("--at"));
+    return Math.abs(at - v) < 0.02;
+  }, (wanted - start.min) / (start.max - start.min));
+  // Pressing without moving changes nothing.
+  const { value } = (await state()).blocks[0].params[0];
+  await dragBy("#piece-0 .slider", 0);
+  await sleep(500);
+  assert.equal((await state()).blocks[0].params[0].value, value);
+});
+
+test("a knob the pedal did not move goes back", async () => {
+  await enter();
+  await page.intercept();
+  await dragBy("#tempo .slider", 0.25);
+  assert.equal(await page.text("#tempo output"), "142 BPM");
+  assert.deepEqual((await page.asked()).at(-1), { type: "set_tempo", bpm: 142, epoch: (await state()).epoch });
+  await page.until("back", () => document.querySelector("#tempo output").textContent === "92 BPM");
+});
+
+test("the last of a quick movement still counts", async () => {
+  await enter();
+  await page.intercept();
+  const box = await middle("#tempo .slider");
+  await page.mouse("mousePressed", box);
+  // Faster than messages are sent.
+  await page.run(({ x, width }) => {
+    const track = document.querySelector("#tempo .slider");
+    const event = (type, share) => track.dispatchEvent(
+      new PointerEvent(type, { pointerId: 1, clientX: x + width * share }),
+    );
+    for (const share of [0.1, 0.2, 0.5]) event("pointermove", share);
+    event("pointerup", 0.5);
+  }, box);
+  assert.deepEqual((await page.asked()).map((c) => c.bpm), [192]);
+  await page.mouse("mouseReleased", box);
+});
+
+test("a knob turns with the keyboard", async () => {
+  await enter();
+  await page.run(() => document.querySelector("#tempo .slider").focus());
+  const keys = { ArrowRight: 93, ArrowLeft: 92, PageUp: 102, PageDown: 92, End: 240, Home: 40 };
+  for (const [key, bpm] of Object.entries(keys)) {
+    await page.key(key);
+    await page.until(key, (b) => state.tempo === b, bpm);
+  }
+  assert.equal(await page.text("#tempo output"), "40 BPM");
+  await page.key("a");
+  assert.equal((await state()).tempo, 40);
+});
+
+test("frequencies are spread the way they are heard", async () => {
+  await enter();
+  const made = await page.run(() => {
+    const make = (param) => slider({ name: "Cut", options: [], ...param }, false, () => {}).node;
+    const cut = make({ value: 200, min: 20, max: 2000, step: 5, unit: "Hz" });
+    const mix = make({ value: 24.5, min: 0, max: 100, step: 0.5, unit: "%" });
+    return {
+      middle: Number(cut.querySelector(".slider").style.getPropertyValue("--at")),
+      texts: [cut, mix, make({ value: 5, min: 0, max: 10, step: 1, unit: "" })].map(
+        (n) => n.querySelector("output").textContent,
+      ),
+    };
+  });
+  assert.ok(Math.abs(made.middle - 0.5) < 0.001);
+  assert.deepEqual(made.texts, ["200 Hz", "24.5%", "5"]);
+  // A quarter of the way along 20 to 2000 is about 63, not 515.
+  await page.run(() => {
+    const param = { name: "Cut", value: 20, min: 20, max: 2000, step: 5, unit: "Hz", options: [] };
+    const cut = slider(param, false, () => {}).node;
+    cut.id = "cut";
+    document.body.prepend(cut);
+  });
+  await dragBy("#cut .slider", 0.25);
+  assert.match(await page.text("#cut output"), /^6[0-9] Hz$/);
+});
+
+test("lists and buttons pick a value", async () => {
+  await enter();
+  const find = (long) => page.run((l) => {
+    for (const { id: block, params } of state.blocks) {
+      const p = params.find(({ options }) => l ? options.length > 4 : options.length > 1 && options.length <= 4);
+      if (p) return { block, param: p.id, name: p.name, wanted: p.value === 0 ? 1 : 0 };
+    }
+    return null;
+  }, long);
+  const arrives = ({ block, param, wanted }) => page.until("it arrives", (b, p, v) =>
+    state.blocks.find((x) => x.id === b).params.find((x) => x.id === p).value === v, block, param, wanted);
+
+  const menu = await find(true);
+  await openCard(menu.block);
+  await page.run(({ block, name, wanted }) => {
+    const select = document.querySelector(`#piece-${block} select[aria-label="${name}"]`);
+    select.value = wanted;
+    select.dispatchEvent(new Event("change"));
+  }, menu);
+  await arrives(menu);
+
+  const few = await find(false);
+  if (!(await page.shown(`#piece-${few.block} .param`))) await openCard(few.block);
+  const group = `#piece-${few.block} [role=group][aria-label="${few.name}"]`;
+  await page.tap(`${group} button:nth-child(${few.wanted + 1})`);
+  await arrives(few);
+  assert.equal(await page.run((g, v) => document.querySelector(g).children[v].ariaPressed, group, few.wanted), "true");
+});
+
+test("the choices in a menu are in alphabetical order, unless they are steps", async () => {
+  await enter();
+  const shown = await page.run(() => {
+    const sent = [];
+    const listed = (name, options) => {
+      const { node, show } = menu({ name, options }, false, (value) => sent.push(value));
+      const select = node.querySelector("select");
+      show(2);
+      const chosen = select.selectedOptions[0].textContent;
+      select.selectedIndex = 0;
+      select.onchange();
+      return [chosen, ...[...select.options].map((o) => o.textContent)];
+    };
+    const shape = listed("Osc1 Shape", ["Saw Up", "Triangle", "Sine", "Square"]);
+    const mic = listed("Mic", ["57 Dynamic", "121 Ribbon", "7 Dynamic"]);
+    const steps = listed("Note Sync", ["1/1", "1/2 Dotted", "1/2"]);
+    return { shape, mic, steps, sent };
+  });
+  assert.deepEqual(shown, {
+    shape: ["Sine", "Saw Up", "Sine", "Square", "Triangle"],
+    mic: ["7 Dynamic", "7 Dynamic", "57 Dynamic", "121 Ribbon"],
+    steps: ["1/2", "1/1", "1/2 Dotted", "1/2"],
+    sent: [0, 2, 0],
+  });
+
+  // Everywhere else in the app, whatever is in them.
+  await page.choose("#gear-type", "Amp");
+  const wrong = await page.run(() => {
+    const byNumber = ["export-preset", "place-slot", "paths-split", "paths-join"];
+    return [...document.querySelectorAll("select[id], select[data-setting]")]
+      .filter((select) => !byNumber.includes(select.id))
+      .filter((select) => {
+        const names = [...select.options].filter((o) => !o.text.startsWith("All ") || o.value).map((o) => o.text);
+        return names.join() !== names.toSorted((a, b) => a.localeCompare(b, undefined, { numeric: true })).join();
+      })
+      .map((select) => select.id || select.dataset.setting);
+  });
+  assert.deepEqual(wrong, []);
+});
+
+test("an amp is added with its cab, and both are removed", async () => {
+  await enter();
+  await page.tap("#chain .add");
+  assert.equal(await page.shown("#models"), true);
+  await page.choose("#model-type", "Amp");
+  await page.type("#model-search", "marshall super lead nrm");
+  assert.deepEqual(await texts("#model-list h3"), ["Amp (1)"]);
+  assert.match(await page.text("#model-list .tag"), /^Matching cab: Marshall .*4x12"/);
+  await page.type("#model-search", "no such thing");
+  assert.equal(await page.text("#model-list"), "Nothing matches.");
+  await page.type("#model-search", "marshall super lead nrm");
+  assert.deepEqual(await texts("#model-list button"), ["With cab", "Amp only"]);
+  await page.tap("#model-list button");
+  await page.until("added", () => state.blocks.length === 9);
+  const id = await page.run(() => state.blocks.find((b) => b.part_of !== null).part_of);
+  assert.equal(await page.shown(`#piece-${id} .param`), true, "it opens, ready to set");
+  assert.equal(await page.text(`${card(id)} .tag`), "Amp + Cab");
+  assert.equal(await page.text(".piece.included .tag"), "Included cab");
+  assert.equal(await count(".piece.included .switch"), 0);
+
+  await page.tap(`${card(id)} .remove`);
+  assert.match(await page.text("#remove-title"), /^Remove Marshall/);
+  await page.tap("#cancel-remove");
+  assert.equal((await state()).blocks.length, 9);
+  await page.tap(`${card(id)} .remove`);
+  await page.tap("#confirm-remove");
+  await page.until("removed", () => state.blocks.length === 7);
+});
+
+test("gear to add or change to is in alphabetical order", async () => {
+  await enter();
+  /** The categories in the list whose names are not in order. */
+  const wrong = () => page.run(() => {
+    const groups = [];
+    for (const row of $("model-list").children) {
+      if (row.matches("h3")) groups.push([row.textContent]);
+      if (row.matches(".model")) groups.at(-1).push(row.querySelector(":scope > :last-child > div").textContent);
+    }
+    const inOrder = (names) => names.toSorted((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return groups.filter(([, ...names]) => !names.length || names.join() !== inOrder(names).join());
+  });
+  await page.tap("#chain .add");
+  assert.ok(await count("#model-list h3") > 5);
+  assert.deepEqual(await wrong(), []);
+  await page.tap("#close-models");
+  await page.run(() => openModels({ block: state.blocks.find((b) => b.category === "modulation"), epoch: state.epoch },
+    models.filter((m) => m.kind === "modulation" && m.choices.length)));
+  assert.deepEqual(await wrong(), []);
+  await page.tap("#close-models");
+  await visit("gear");
+  await page.tap("#names-line6");
+  await visit("sound");
+  await page.tap("#chain .add");
+  assert.deepEqual(await wrong(), [], "by Line 6's names too");
+});
+
+test("an effect is changed for another of its type", async () => {
+  await enter();
+  const effect = await page.run(() => state.blocks.find((b) => b.category === "modulation"));
+  const [lane, position] = [effect.lane, effect.position];
+  await openCard(effect.id);
+  await page.until("the choice", () => document.querySelector(".change")?.checkVisibility());
+  const all = await page.run(() => models.filter((m) => m.kind === "modulation" && m.choices.length).length);
+  assert.equal(await page.text(".change .what"), `Modulation, ${all} to choose from`);
+  await page.tap(".change");
+  assert.match(await page.text("#models-title"), /^Change BOSS CE-1/);
+  assert.equal(await page.shown("#model-type"), false);
+  assert.deepEqual(await texts("#model-list h3"), [`Modulation (${all})`]);
+  assert.match(await page.text("#model-list > p"), /^The new one starts with its own settings/);
+  assert.deepEqual(await texts("#model-list .now"), ["In use now"]);
+  await page.type("#model-search", "phase 90"); // Line 6 made three of it
+  await page.until("found", () => document.querySelectorAll("#model-list .model").length === 3);
+  await page.tap("#model-list .ways button");
+  await page.until("changed", (id) => /Phase 90/.test(state.blocks.find((b) => b.id === id)?.based_on), effect.id);
+  const now = await page.run((id) => state.blocks.find((b) => b.id === id), effect.id);
+  assert.deepEqual([now.lane, now.position], [lane, position], "in the same place");
+  assert.equal((await state()).blocks.length, 7);
+  assert.equal(await page.shown(`#piece-${effect.id} .param`), true, "it stays open, ready to set");
+  // Adding offers everything again.
+  await page.tap("#chain .add");
+  assert.equal(await page.text("#models-title"), "Add a block");
+  assert.equal(await page.shown("#model-type"), true);
+  assert.equal(await count("#model-list .now"), 0);
+});
+
+test("an amp can be changed for itself with its cab", async () => {
+  await enter();
+  await openCard(2);
+  await page.tap("#piece-2 .all-amps");
+  const row = "#model-list .model:has(.now)";
+  assert.deepEqual(await texts(`${row} button`), ["With cab", "Amp only"]);
+  await page.tap(`${row} button`);
+  await page.until("with its cab", () => state.blocks.length === 8);
+  assert.equal(await page.text(`${card(2)} .tag`), "Amp + Cab");
+  const cab = await page.run(() => state.blocks.find((b) => b.part_of === 2).id);
+  await openCard(cab);
+  assert.equal(await page.shown(`#piece-${cab} .change`), false, "it goes with its amp");
+});
+
+test("an amp is changed for one of its kind first, and the list keeps its place", async () => {
+  await enter();
+  await openCard(2);
+  const shown = async () => [await texts("#model-shelf [aria-pressed=true]"), await count("#model-list .model")];
+  const has = (kind) => page.run((k) => models.filter((m) => m.kind === "amp" && m.subtypes.includes(k)).length, kind);
+  await page.tap("#piece-2 .all-amps");
+  assert.deepEqual(await texts("#model-shelf button"), ["Guitar", "Bass"]);
+  assert.deepEqual(await shown(), [["Guitar"], await has("Guitar")]);
+  await page.tap("#model-shelf button:last-child");
+  assert.deepEqual(await shown(), [["Bass"], await has("Bass")]);
+  // One amp may not fill the list, so it is made too low to show all of it.
+  const left = await page.run(() => {
+    const list = $("model-list");
+    list.style.maxHeight = "80px";
+    list.scrollTop = 30;
+    return list.scrollTop;
+  });
+  assert.ok(left > 0);
+  await page.tap("#close-models");
+
+  await page.tap("#piece-2 .all-amps");
+  assert.deepEqual(await shown(), [["Bass"], await has("Bass")]);
+  assert.equal(await page.run(() => $("model-list").scrollTop), left);
+  await page.run(() => { $("model-list").style.maxHeight = ""; });
+  await page.type("#model-search", "ampeg");
+  await page.run(() => $("model-shelf").lastChild.focus()); // in the search it clears that first
+  await page.key("Escape");
+  await page.until("closed", () => !$("models").open);
+  await page.tap("#piece-2 .all-amps");
+  assert.equal(await page.run(() => $("model-search").value), "ampeg");
+  await page.tap("#model-list .ways button");
+  await page.until("a bass amp", () => /Ampeg/.test(state.blocks.find((b) => b.id === 2).based_on));
+
+  await page.tap("#piece-2 .all-amps");
+  assert.deepEqual((await shown())[0], ["Bass"], "still there, to try the next one");
+  assert.match(await page.text("#model-list h3"), /^Amp \(\d of \d+\)$/);
+  await page.tap("#model-shelf button:first-child");
+  assert.match(await page.text("#model-list"), /Nothing matches\.\s+Bass has \d\.$/);
+  await page.tap("#close-models");
+  await page.tap("#undo");
+  await page.until("the first one is back", () => !/Ampeg/.test(state.blocks.find((b) => b.id === 2).based_on));
+  await page.tap("#piece-2 .all-amps");
+  assert.deepEqual(await shown(), [["Guitar"], await has("Guitar")], "it is about another amp now");
+  await page.tap("#close-models");
+
+  // Everything else starts afresh, and has no kinds of its own.
+  await openCard(0);
+  await page.tap("#piece-0 .change");
+  assert.equal(await page.shown("#model-shelf"), false);
+  assert.equal(await page.run(() => $("model-search").value), "");
+});
+
+test("arrows play one amp after another", async () => {
+  await enter();
+  await openCard(2);
+  const amp = () => page.run(() => state.blocks.find((b) => b.id === 2).name);
+  const first = await amp();
+  const list = await page.run(() => ampsLike(state.blocks.find((b) => b.id === 2)).amps.map((m) => m.name));
+  const at = list.indexOf(first);
+  const after = (step) => list[(at + step + list.length) % list.length];
+  const place = async () => page.text("#piece-2 .stepper .place");
+  assert.equal(await place(), `${at + 1} of ${list.length} guitar amps`);
+  const top = () => page.run(() => document.querySelector("#piece-2 .stepper").getBoundingClientRect().top);
+  await page.run(() => scrollTo(0, 400));
+  await page.run(() => document.querySelector('#piece-2 [data-step="1"]').focus());
+  const before = await top();
+  await page.key("Enter");
+  await page.until("the next one", (name) => state.blocks.find((b) => b.id === 2).name === name, after(1));
+  await page.until("done", () => !swapping);
+  assert.equal(await page.run(() => document.activeElement.dataset.step), "1", "the keyboard goes on from there");
+  assert.ok(Math.abs(await top() - before) < 2, `it stays under the finger: ${before} and ${await top()}`);
+  await page.tap('#piece-2 [data-step="1"]');
+  await page.until("the one after", (name) => state.blocks.find((b) => b.id === 2).name === name, after(2));
+  for (const step of [1, 0]) {
+    await page.until("done", () => !swapping);
+    await page.tap('#piece-2 [data-step="-1"]');
+    await page.until("back", (name) => state.blocks.find((b) => b.id === 2).name === name, after(step));
+  }
+  assert.equal(await page.run(() => state.edited || state.can_undo), false, "as if nothing had been tried");
+  await page.until("done", () => !swapping);
+  await page.tap('#piece-2 [data-step="1"]');
+  await page.until("the next one", (name) => state.blocks.find((b) => b.id === 2).name === name, after(1));
+  await page.until("done", () => !swapping);
+  await page.tap("#undo");
+  await page.until("the first one", (name) => state.blocks.find((b) => b.id === 2).name === name, first);
+  await page.tap('#piece-2 [data-step="-1"]');
+  await page.until("the one before", (name) => state.blocks.find((b) => b.id === 2).name === name, after(-1));
+
+  // They go through what the list was left with.
+  await page.until("done", () => !swapping);
+  await page.tap("#piece-2 .all-amps");
+  await page.type("#model-search", "marshall");
+  await page.tap("#model-list .ways button");
+  await page.until("a Marshall", () => /Marshall/.test(state.blocks.find((b) => b.id === 2).based_on));
+  assert.match(await place(), /^1 of \d+ for “marshall”$/);
+  await page.tap('#piece-2 [data-step="1"]');
+  await page.until("the next one", () => /^2 of \d+ for/.test(document.querySelector("#piece-2 .place").textContent));
+});
+
+test("an amp comes back as it was left, whatever else was done meanwhile", async () => {
+  await enter();
+  await openCard(2);
+  const amp = () => page.run(() => state.blocks.find((b) => b.id === 2));
+  const { name, params } = await amp();
+  // The one that no other amp is given.
+  const { id, min, max, value } = params.find((p) => p.name === "Master");
+  await page.run((change) => edit(change), { type: "set_param", block: 2, param: id, value: min + (max - min) * 0.3 });
+  await page.until("the knob is turned", ([knob, was]) => (
+    state.blocks.find((b) => b.id === 2).params.find((p) => p.id === knob).value !== was
+  ), [id, value]);
+  const left = await amp();
+  await page.tap('#piece-2 [data-step="1"]');
+  await page.until("the next one", (n) => state.blocks.find((b) => b.id === 2).name !== n && !swapping, name);
+  const other = await page.run(() => state.blocks.find((b) => b.id !== 2 && !b.part_of));
+  await page.run((change) => edit(change), { type: "set_enabled", block: other.id, enabled: !other.enabled });
+  await page.until("it is switched", (b) => state.blocks.find((o) => o.id === b.id).enabled !== b.enabled, other);
+  await page.tap('#piece-2 [data-step="-1"]');
+  await page.until("back", (n) => state.blocks.find((b) => b.id === 2).name === n && !swapping, name);
+  assert.deepEqual(await amp(), left);
+  assert.notEqual(await page.run((b) => state.blocks.find((o) => o.id === b).enabled, other.id), other.enabled);
+});
+
+test("an amp that the pedal refuses is passed over", async () => {
+  await enter();
+  await openCard(2);
+  await page.intercept();
+  const next = () => page.run(() => document.querySelector('#piece-2 [data-step="1"]').ariaLabel);
+  const first = await next();
+  await page.tap('#piece-2 [data-step="1"]');
+  assert.equal(await page.text("#piece-2 .place"), "Changing…");
+  await page.tap('#piece-2 [data-step="1"]');
+  const [asked, ...more] = await page.asked();
+  assert.deepEqual([asked.type, asked.block, asked.step, asked.keep, more], ["change_block", 2, true, true, []]);
+  await page.run(() => receive({ type: "error", message: "The pedal has no processing power left." }));
+  const said = await page.text("#message");
+  assert.match(said, /^.+ was not put in\. The pedal has no processing power left\.$/);
+  assert.ok(first.endsWith(said.split(" was not")[0]));
+  await page.tap('#piece-2 [data-step="1"]');
+  const [again] = await page.asked();
+  assert.notEqual(again.model, asked.model);
+  // It is not up to the amp, so that one comes next all the same.
+  await page.run(() => receive({ type: "error", message: "A backup is being made." }));
+  assert.equal(await next(), first);
+  await page.tell({ comparing: true });
+  await page.tap('#piece-2 [data-step="1"]');
+  assert.deepEqual(await page.asked(), [], "the saved version is only to be heard");
+  await page.tell({ comparing: false });
+  await page.tap('#piece-2 [data-step="1"]');
+  // Another preset was loaded meanwhile.
+  await page.tell({ preset: 1, epoch: 99 });
+  assert.equal(await page.run(() => swapping), null);
+  await page.tell({ preset: 0, epoch: 100, read_only: true });
+  assert.equal(await page.shown("#piece-2 .stepper"), false);
+});
+
+test("an amp's card tells about it", async () => {
+  await enter();
+  await openCard(2);
+  const row = "#piece-2 > .change:last-of-type";
+  assert.match(await page.text(row), /^About this amp\s+What it is/);
+  await page.tap(row);
+  assert.equal(await page.text("#details-title"), await page.run(() => title(state.blocks.find((b) => b.id === 2))));
+  await page.until("its story", () => document.querySelector("#details .story .note"));
+  await page.until("its knobs", () => document.querySelectorAll("#details .option .note").length > 3);
+  await page.tap("#close-details");
+  assert.equal(await page.shown("#piece-2 .param"), true, "back at the open card");
+
+  // One of its presets is not loaded over unsaved changes without a question.
+  await page.run(() => edit({ type: "set_enabled", block: 2, enabled: false }));
+  await page.until("changed", () => state.edited);
+  await page.tap(row);
+  await page.run(() => goTo(1));
+  await page.until("asked", () => document.querySelector("dialog[open]:not(#details)"));
+  assert.equal((await state()).preset, 0);
+
+  await page.run(() => document.querySelector("dialog[open]").close());
+  await openCard(0);
+  assert.doesNotMatch(await page.text("#piece-0"), /About this/, "only for amps");
+});
+
+test("what few people turn on an amp waits behind a row", async () => {
+  await enter();
+  await openCard(2);
+  const row = "#piece-2 .more-knobs";
+  const isShown = (name) => page.run((n) => [...document.querySelectorAll("#piece-2 .param")]
+    .find((node) => node.textContent.startsWith(n)).checkVisibility(), name);
+  assert.match(await page.text(row), /^\d more knobs\s*Sag, .*Bias/);
+  assert.deepEqual([await isShown("Master"), await isShown("Sag")], [true, false]);
+  assert.equal(await page.run((r) => document.querySelector(r).ariaExpanded, row), "false");
+
+  // What a pedal moves is said there.
+  await page.run(() => {
+    const { params } = state.blocks.find((b) => b.id === 2);
+    const { id: param } = params.find((p) => p.name === "Sag");
+    const assignment = { block: 2, param, controller: { kind: "pedal", number: 1 }, travel: null };
+    receive({ ...state, assignments: [...state.assignments, assignment] });
+  });
+  assert.match(await page.text(row), /Sag \(EXP 1\), /);
+
+  await page.tap(row);
+  await page.until("they show", () => document.querySelector("#piece-2 .seldom .param")?.checkVisibility());
+  assert.equal(await page.run((r) => document.querySelector(r).ariaExpanded, row), "true");
+  assert.match(await page.text(row), /^Fewer knobs/);
+  // Whoever wants them has them on every amp, also the next time.
+  await enter();
+  await openCard(2);
+  assert.equal(await isShown("Sag"), true);
+  await page.tap(row);
+  await page.until("they are away", () => !document.querySelector("#piece-2 .seldom .param").checkVisibility());
+
+  await openCard(0);
+  assert.equal(await count("#piece-0 .more-knobs"), 0, "only amps have those");
+});
+
+test("an effect cannot be changed while only viewing", async () => {
+  await enter();
+  await openCard(0);
+  assert.equal(await page.shown("#piece-0 .change"), true);
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#piece-0 .change"), false);
+});
+
+test("adding can be called off", async () => {
+  await enter();
+  await page.tap("#chain .add");
+  await page.tap("#close-models");
+  assert.equal(await page.shown("#models"), false);
+  assert.equal((await state()).edited, false);
+});
+
+test("an amp says whether it has a cab", async () => {
+  await enter();
+  const labels = await page.run(() => {
+    const amp = state.blocks.find((b) => b.category === "amp");
+    return ["amp", "preamp", "cab"].map((category) => kindOf({ ...amp, category }));
+  });
+  assert.deepEqual(labels, ["Amp only", "Preamp", "Cab"]);
+  await page.tap(`${card(2)} .switch`);
+  await page.until("off", () => !state.blocks[2].enabled);
+  assert.ok((await texts("#chain .kind")).includes("Amp only, off"));
+});
+
+test("unsaved changes are only lost on purpose", async () => {
+  await enter();
+  await page.tap("#previous");
+  await page.until("round to the last", () => state.preset === 127);
+  assert.equal(await page.shown("#empty"), true);
+  await page.tap("#next");
+  await page.until("and back", () => state.preset === 0);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  await page.tap("#next");
+  assert.equal(await page.shown("#discard"), true);
+  await page.tap("#keep");
+  assert.equal((await state()).preset, 0);
+  await page.tap("#next");
+  await page.tap("#lose");
+  await page.until("moved on", () => state.preset === 1 && !state.edited);
+});
+
+test("quick taps on next and previous all count", async () => {
+  await enter();
+  await page.intercept();
+  const { epoch } = await state();
+  const all = [];
+  const loads = async () => {
+    all.push(...(await page.asked()).filter((c) => c.type === "select_preset").map((c) => c.index));
+    return all;
+  };
+  await page.tap("#next");
+  await page.tap("#next");
+  await page.tap("#next");
+  assert.deepEqual(await loads(), [1], "one at a time");
+  await page.tell({ tempo: 99 });
+  assert.deepEqual(await loads(), [1], "other news is no answer");
+  await page.tell({ preset: 1, epoch: epoch + 1 });
+  assert.deepEqual(await loads(), [1, 3], "past the one in between");
+  await page.tap("#previous");
+  await page.tell({ preset: 3, epoch: epoch + 2 });
+  assert.deepEqual(await loads(), [1, 3, 2]);
+  await page.tell({ preset: 2, epoch: epoch + 3 });
+  assert.deepEqual(await loads(), [1, 3, 2], "there");
+
+  // There and back, round the end of the list.
+  for (const button of ["#previous", "#previous", "#previous", "#next"]) await page.tap(button);
+  await page.tell({ preset: 1, epoch: epoch + 4 });
+  assert.deepEqual((await loads()).slice(3), [1, 0]);
+  await page.tap("#previous");
+  await page.tell({ preset: 0, epoch: epoch + 5 });
+  assert.deepEqual((await loads()).slice(5), [127]);
+
+  // Whoever chooses another one meanwhile, here or elsewhere, has the last word.
+  await page.tap("#next");
+  await page.tell({ preset: 40, epoch: epoch + 6 });
+  assert.equal((await loads()).length, 6);
+  await page.tap("#next");
+  await page.tap("#next");
+  await page.run(() => load(7));
+  await page.tell({ preset: 41, epoch: epoch + 7 });
+  assert.deepEqual((await loads()).slice(6), [41, 7]);
+
+  // And after an error or without a connection, a tap starts anew.
+  for (const end of [() => show({ type: "error", message: "No." }), () => forgetAnswers()]) {
+    await page.tap("#next");
+    await page.tap("#next");
+    await page.run(end);
+    await page.tap("#next");
+    assert.deepEqual((await loads()).slice(-2), [42, 42]);
+    await page.run(() => forgetAnswers());
+  }
+
+  // Nor does one that could not be sent count.
+  await page.run(() => { window.noted = send; send = () => false; });
+  await page.tap("#next");
+  await page.run(() => { send = window.noted; });
+  const before = (await loads()).length;
+  await page.tap("#next");
+  assert.deepEqual((await loads()).slice(before), [42]);
+  await page.run(() => forgetAnswers());
+
+  // A busy pedal loads already, but does not say yet which one.
+  const since = (await loads()).length;
+  await page.tell({ preset: 10, epoch: epoch + 10 });
+  await page.tap("#next");
+  await page.tap("#next");
+  await page.tell({ preset: 10, epoch: epoch + 11 });
+  assert.deepEqual((await loads()).slice(since), [11]);
+  await page.tell({ preset: 11, epoch: epoch + 11 });
+  assert.deepEqual((await loads()).slice(since), [11, 12]);
+  await page.tell({ preset: 12, epoch: epoch + 12 });
+
+  // A pedal that is plugged in again does not change its preset by itself.
+  await page.tap("#next");
+  await page.tap("#next");
+  await page.run(() => show({ ...state, problem: "Plug the pedal in." }));
+  await page.run(() => show({ ...state, problem: null, preset: 13, epoch: state.epoch + 1 }));
+  assert.deepEqual((await loads()).slice(since + 2), [13]);
+
+  // Taps that never got an answer are forgotten after a while, also if it comes at last.
+  for (const isTold of [false, true]) {
+    await page.tap("#next");
+    await page.tap("#next");
+    await page.run(() => { steps.since -= ANSWER + 1; });
+    if (isTold) await page.run(() => show({ ...state, preset: 14, epoch: state.epoch + 1 }));
+    else await page.run(() => { $("next").click(); forgetAnswers(); });
+  }
+  assert.deepEqual((await loads()).slice(since + 3), [14, 14, 14]);
+  await page.tell({ preset: 41, epoch: epoch + 20 });
+
+  // Changes in the preset that has just been loaded are asked about like any others.
+  await page.tap("#next");
+  await page.tap("#next");
+  await page.tell({ preset: 42, epoch: epoch + 21, edited: true });
+  assert.equal(await page.shown("#discard"), true);
+  assert.equal((await loads()).at(-1), 42);
+});
+
+test("changes can be saved on the way to another preset", async () => {
+  await enter();
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  const enabled = (await state()).blocks[0].enabled;
+  await page.tap("#next");
+  assert.match(await page.text("#discard-text"), /^“Glass Morning” has changes .* Loading 01B .+ loses them\.$/);
+  await page.tap("#save-first");
+  await page.until("moved on", () => state.preset === 1 && !state.edited);
+  await page.tap("#previous");
+  await page.until("back", () => state.preset === 0);
+  assert.equal((await state()).blocks[0].enabled, enabled, "it was saved");
+
+  // If saving goes wrong, nothing is loaded.
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited again", () => state.edited);
+  await page.intercept();
+  await page.tap("#next");
+  await page.tap("#save-first");
+  assert.deepEqual((await page.asked()).map((c) => c.type), ["save"]);
+  await page.run(() => show({ type: "error", message: "No." }));
+  await page.tell({ edited: false });
+  assert.deepEqual((await page.asked()).map((c) => c.type).filter((type) => type !== "save"), []);
+
+  // The saved version is playing, so there is nothing to save.
+  await page.tell({ edited: true, comparing: true });
+  await page.tap("#next");
+  assert.equal(await page.run(() => $("save-first").disabled), true);
+});
+
+test("changes can be saved on the way to another preset offline", async () => {
+  await page.open(server.address);
+  await page.until("the placeholder", () => !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await page.tap(`${card(0)} .switch`);
+  await page.tap("#next");
+  await page.tap("#save-first");
+  assert.equal((await state()).preset, 1);
+  assert.equal(await page.shown("#open-save"), false);
+});
+
+test("a preset can have a note", async () => {
+  await enter();
+  assert.equal(await page.shown("#open-note"), false);
+  await page.tap("#add-note");
+  assert.equal(await page.text("#note-title"), "Note for 01A Glass Morning");
+  await page.type("#note-text", "Neck pickup, tune down to D");
+  await page.tap("#cancel-note");
+  assert.equal(await page.shown("#open-note"), false);
+  await page.tap("#add-note");
+  await page.type("#note-text", "Neck pickup, tune down to D");
+  await page.tap("#confirm-note");
+  await page.until("it is there", () => $("open-note").textContent.startsWith("Neck pickup"));
+  // It was written far below. What was kept is in sight, and the keyboard is there.
+  const isAt = (id) => page.run((i) => {
+    const { top, bottom } = $(i).getBoundingClientRect();
+    return document.activeElement === $(i) && top >= 0 && bottom <= innerHeight;
+  }, id);
+  assert.equal(await isAt("open-note"), true);
+  await page.tap("#next");
+  await page.until("another has none", () => $("open-note").hidden && !$("add-note").hidden);
+  await page.tap("#previous");
+  await page.until("still there", () => $("open-note").textContent.startsWith("Neck pickup"));
+  assert.equal(await page.shown("#add-note"), false);
+
+  // If it only shows once another preset plays, the page stays where it is, also on the way back.
+  await page.run(() => { noted = 0; state.preset = 1; drawNote(); });
+  assert.equal(await page.run(() => { state.preset = 0; drawNote(); return noted; }), null);
+
+  // Without one, that is where another can be written.
+  await page.tap("#open-note");
+  await page.type("#note-text", "");
+  await page.tap("#confirm-note");
+  await page.until("it is gone", () => $("open-note").hidden);
+  assert.equal(await isAt("add-note"), true);
+  await page.tap("#add-note");
+  await page.type("#note-text", "Bridge pickup");
+  await page.tap("#confirm-note");
+  await page.until("another one", () => $("open-note").textContent === "Bridge pickup");
+
+  // One that is refused can be corrected, and the same one again is not sent.
+  await page.tap("#open-note");
+  await page.run(() => { $("note-text").value = "a".repeat(201); });
+  await page.tap("#confirm-note");
+  await page.until("refused", () => $("message").checkVisibility() && $("note").open);
+  await page.tap("#cancel-note");
+  await page.intercept();
+  await page.tap("#open-note");
+  await page.tap("#confirm-note");
+  assert.deepEqual(await page.asked(), []);
+});
+
+test("notes go along offline too", async () => {
+  await page.open(server.address);
+  await page.until("the placeholder", () => !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await page.tap("#add-note");
+  await page.type("#note-text", "Drop D");
+  await page.tap("#confirm-note");
+  assert.equal(await page.text("#open-note"), "Drop D");
+  assert.equal(await page.shown("#full"), false, "nothing can be added here, but not for want of room");
+  await page.run(() => send({ type: "move_preset", from: 0, to: 2, swap: false, name: presets[0].name }));
+  assert.deepEqual(await page.run(() => notes), { 2: "Drop D" });
+  await page.run(() => send({ type: "set_note", index: 2, note: "" }));
+  assert.deepEqual(await page.run(() => notes), {});
+});
+
+test("something can be added at the start", async () => {
+  await enter();
+  const names = () => page.run(() => state.blocks.toSorted((a, b) => a.position - b.position).map((b) => b.name));
+  const before = await names();
+  await page.tap("#chain .begin");
+  assert.equal(await page.text("#models-title"), "Add a block at the start");
+  await page.type("#model-search", "klon");
+  await page.until("found", () => document.querySelectorAll("#model-list .model").length === 1);
+  await page.tap("#model-list .ways button");
+  await page.until("it is there", (count) => state.blocks.length === count + 1, before.length);
+  assert.deepEqual((await names()).slice(1), before);
+  assert.equal(await page.shown("#full"), true, "that was the last place");
+  assert.deepEqual(await texts('.toggle[aria-expanded=true] .piece-name'), ["Klon Centaur"], "ready to set");
+  assert.equal(await page.shown("#chain .begin"), false);
+  assert.equal(await count("#chain .add"), 0);
+  await page.tap("#undo");
+  await page.until("both in one step", (count) => state.blocks.length === count, before.length);
+  assert.deepEqual(await names(), before);
+  assert.equal(await page.shown("#full"), false);
+
+  // A block can be moved there too. The keyboard stays with it, and not with its neighbor.
+  const third = `#chain [data-place='${await page.run(() => state.blocks[2].id)}']`;
+  const start = (id) => page.run((block) => { moving = { block, epoch: state.epoch }; draw(); }, id);
+  await start(0);
+  const label = await page.run(() => document.querySelector("#chain .begin").ariaLabel);
+  assert.equal(label, "Leave MXR Dyna Comp at the start");
+  await page.run((place) => { const tile = document.querySelector(place); tile.focus(); tile.click(); }, third);
+  const isFirst = (name) => state.blocks.toSorted((a, b) => a.position - b.position)[0].name === name;
+  await page.until("moved", isFirst, before[1]);
+  assert.match(await page.run(() => document.activeElement.textContent), /^MXR Dyna Comp/);
+  await start(await page.run((name) => state.blocks.find((b) => b.name === name).id, before[0]));
+  await page.tap("#chain .begin");
+  await page.until("back", isFirst, before[0]);
+  assert.deepEqual(await names(), before);
+
+  // Other news that comes first opens nothing: it is not there yet.
+  await page.intercept();
+  await page.tap("#chain .begin");
+  await page.tap("#model-list .ways button");
+  const [asked] = await page.asked();
+  assert.deepEqual([asked.type, asked.before], ["add_block", 0]);
+  await page.tell({ tempo: 91 });
+  assert.equal(await count(".toggle[aria-expanded=true]"), 0);
+  // If the pedal cannot move it, it is the last one that opens, and that is said.
+  await page.run((spot) => {
+    const last = state.blocks.at(-1);
+    const added = { ...last, id: spot, name: "Minotaur", based_on: "Klon Centaur", position: last.position + 1 };
+    receive({ ...state, blocks: [...state.blocks, added], spots: [] });
+  }, asked.spot);
+  assert.deepEqual(await texts(".toggle[aria-expanded=true] .piece-name"), ["Klon Centaur"]);
+  assert.match(await page.text("#message"), /^It could only be added at the end/);
+});
+
+test("the keyboard stays with its block when there is room at the start again", async () => {
+  await enter();
+  await page.intercept();
+  const was = await state();
+  const last = was.blocks.at(-1);
+  const eighth = { ...last, id: last.id + 1, position: last.position + 1, part_of: null };
+  await page.tell({ blocks: [...was.blocks, eighth], spots: [] });
+  await page.run(() => document.querySelector("#chain [data-place='2']").focus());
+  const isOn = () => page.run(() => document.activeElement.dataset.place);
+  await page.tell({ blocks: was.blocks, spots: was.spots });
+  assert.equal(await page.shown("#chain .begin"), true);
+  assert.equal(await isOn(), "2");
+  await page.tell({ blocks: [...was.blocks, eighth], spots: [] });
+  assert.equal(await isOn(), "2");
+});
+
+test("words that not everybody knows are explained", async () => {
+  await enter();
+  await page.tap("#chain .add");
+  assert.match(await page.text("#model-list > p"), /^Stereo keeps left and right apart/);
+  await page.choose("#model-type", "Amp");
+  assert.equal(await count("#model-list > p"), 0, "amps have no two versions");
+});
+
+test("the keyboard keeps its place", async () => {
+  await enter();
+  const focused = () => page.run(() => document.activeElement.id || document.activeElement.dataset.index
+    || document.activeElement.textContent);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.can_undo);
+  await page.run(() => { $("undo").focus(); $("undo").click(); });
+  await page.until("undone", () => state.can_redo && !$("redo").disabled);
+  assert.equal(await focused(), "redo", "there is no more to undo");
+  await visit("system");
+  assert.equal(await focused(), "tab-system");
+  await page.run(() => { $("open-files").focus(); $("open-files").click(); });
+  assert.equal(await focused(), "files-title");
+  assert.equal(await page.run(() => document.title), "Files – Firewalker");
+  await visit("presets");
+  await page.run(() => { document.querySelector("[data-index='2']").focus(); });
+  await page.run(() => document.activeElement.click());
+  await page.until("the Live page", () => !$("sound").hidden);
+  assert.equal(await focused(), "open-presets");
+  assert.equal(await page.run(() => document.title), "Firewalker");
+
+  // What is in its place takes over when a favorite goes.
+  await page.run(() => { for (const index of [0, 1, 2]) send({ type: "set_favorite", index, starred: true }); });
+  await page.until("starred", () => favorites.size === 3);
+  await visit("presets");
+  await page.tap("#show-favorites");
+  await page.run(() => { const star = document.querySelector("[data-star='1']"); star.focus(); star.click(); });
+  await page.until("gone", () => document.querySelectorAll("[data-star]").length === 2);
+  assert.equal(await page.run(() => $("preset-list").contains(document.activeElement)), true);
+  // With nothing left there is nowhere to go.
+  for (const index of [0, 2]) {
+    await page.run((i) => {
+      const star = document.querySelector(`[data-star='${i}']`);
+      star.focus();
+      star.click();
+    }, index);
+    await page.until("gone too", (i) => !favorites.has(i), index);
+  }
+});
+
+test("the Presets page fits when it is enlarged", async () => {
+  await page.size(262, 568);
+  await enter();
+  await visit("presets");
+  assert.equal(await page.run(() => document.documentElement.scrollWidth), 262);
+  const right = await page.run(() => $("choose-deleted").getBoundingClientRect().right);
+  assert.ok(right <= 262, `Delete… ends at ${right}`);
+});
+
+test("an amp keeps its knobs when it is changed for another, if wanted", async () => {
+  await enter();
+  await page.intercept();
+  const choose = async (category) => {
+    await page.run((kind) => {
+      const block = state.blocks.find((b) => b.category === kind);
+      openModels({ block, epoch: state.epoch }, othersLike(block));
+    }, category);
+    const isOffered = await page.shown("#keep-knobs-row");
+    const note = await page.text("#model-list .helix");
+    await page.tap("#model-list .ways button");
+    return [isOffered, note.slice(0, 5), (await page.asked()).at(-1).keep];
+  };
+  assert.deepEqual(await choose("amp"), [true, "Knobs", true]);
+  await page.run(() => openModels({ block: state.blocks.find((b) => b.category === "amp"), epoch: 1 }));
+  await page.tap("#keep-knobs");
+  assert.match(await page.text("#model-list .helix"), /^The new one starts/);
+  await page.tap("#close-models");
+  assert.deepEqual(await choose("amp"), [true, "The n", false]);
+  assert.deepEqual(await choose("drive"), [false, "The n", false]);
+  await page.run(() => openModels({ block: state.blocks.find((b) => b.category === "amp"), epoch: 1 }));
+  await page.tap("#keep-knobs");
+  assert.match(await page.text("#model-list .helix"), /^Knobs that both have/);
+});
+
+test("changes from before the pedal was off can be brought back", async () => {
+  await enter();
+  await page.intercept();
+  assert.equal(await page.shown("#unsaved"), false);
+  const unsaved = { index: 0, name: "Glass Morning", taken: 1766700000 };
+  await page.tell({ unsaved });
+  const text = await page.text("#unsaved-text");
+  assert.match(text, /^Unsaved changes from [^.]*\.$/);
+  await page.tap("#bring-back");
+  assert.deepEqual((await page.asked()).at(-1), { type: "bring_back", wanted: true });
+
+  await page.tell({ unsaved: { ...unsaved, index: 5, name: "Other" } });
+  assert.match(await page.text("#unsaved-text"), /^02B Other has unsaved changes from .*\. Bringing them .* 02B\.$/);
+  await page.tap("#leave-unsaved");
+  assert.deepEqual((await page.asked()).at(-1), { type: "bring_back", wanted: false });
+  await page.tell({ unsaved: null });
+  assert.match(await page.text("#message"), /^They are kept under Earlier versions/);
+  await page.run(() => { $("message").hidden = true; });
+  // If that failed, bringing them back says so, and not that they were left.
+  await page.tell({ unsaved });
+  await page.tap("#leave-unsaved");
+  await page.run(() => receive({ type: "error", message: "The disk is full." }));
+  await page.tap("#bring-back");
+  await page.tell({ unsaved: null });
+  assert.match(await page.text("#message"), /^Your changes are back/);
+  await page.run(() => { $("message").hidden = true; });
+
+  // Other changes come first.
+  const first = async (index) => {
+    await page.tell({ unsaved: { ...unsaved, index }, edited: true });
+    assert.equal(await page.run(() => $("bring-back").disabled), true);
+    return (await page.text("#unsaved-text")).split(". ").at(-1);
+  };
+  assert.equal(await first(0), "To bring them back, first undo what you just changed.");
+  assert.equal(await first(5), "To bring them back, first save or undo what you just changed.");
+  await page.tell({ unsaved, edited: false });
+  assert.equal(await page.shown("#message"), false);
+  await page.tap("#bring-back");
+  await page.tell({ unsaved: null, edited: true });
+  assert.equal(await page.text("#message"), "Your changes are back. Save to keep them.");
+});
+
+test("a change is saved after a question", async () => {
+  await enter();
+  assert.equal(await page.shown("#open-save"), false, "there is nothing to save");
+  await page.tap(`${card(0)} .switch`);
+  await page.until("offered", () => !$("open-save").hidden && $("open-save").textContent === "Save…");
+  await page.tap("#open-save");
+  await lookedUp();
+  assert.equal(await page.text("#save-title"), "Save your changes?");
+  assert.equal(await page.text("#confirm-save"), "Save to 01A");
+  assert.equal(await page.text("#open-save-as"), "Save as new…");
+  assert.doesNotMatch(await page.text("#save-text"), /old version/, "nothing keeps one here");
+  await page.tap("#cancel-save");
+  assert.equal((await state()).edited, true);
+  await page.tap("#open-save");
+  await page.tap("#confirm-save");
+  await page.until("saved", () => !state.edited && $("open-save").hidden);
+  await page.tap("#next");
+  await page.until("away", () => state.preset === 1);
+  await page.tap("#previous");
+  await page.until("back", () => state.preset === 0);
+  assert.equal((await state()).blocks[0].enabled, false);
+});
+
+/** What the question before saving lists. */
+const listed = () => page.run(() => [...$("save-changes").children].map((li) =>
+  [...li.children].map((part) => part.textContent).join(": ")));
+const lookedUp = () => page.until("looked up", () => $("save").open);
+
+test("what was changed is listed before saving", async () => {
+  await enter();
+  const name = await page.run(() => title(state.blocks[0]));
+  await page.tap(`${card(0)} .switch`);
+  await page.run(() => {
+    const { id, params: [knob] } = state.blocks[0];
+    edit({ type: "set_param", block: id, param: knob.id, value: knob.value === knob.max ? knob.min : knob.max });
+    edit({ type: "set_tempo", bpm: 133 });
+  });
+  await page.until("changed", () => state.tempo === 133);
+  await page.tap("#open-save");
+  await lookedUp();
+  const [first, second, ...more] = await listed();
+  assert.match(first, /^Tempo: [\d.]+ → 133$/);
+  assert.ok(second.startsWith(`${name}: off, `), second);
+  assert.match(second, /, .+ \S+ → \S+/);
+  assert.deepEqual(more, []);
+  assert.match(await page.text("#save-note"), /only other snapshots/);
+  await page.tap("#confirm-save");
+  await page.until("saved", () => !state.edited);
+});
+
+test("every kind of change is told apart", async () => {
+  await enter();
+  const kinds = await page.run(async () => {
+    const saved = await ask("/saved");
+    const now = structuredClone(state);
+    const of = (change) => {
+      state = structuredClone(now);
+      change(state);
+      const found = changesSince(saved).map((pair) => pair.join(": "));
+      state = now;
+      return found;
+    };
+    const { name } = now.blocks[1];
+    const knobs = now.blocks[0].params;
+    const swap = (s) => {
+      const [a, b] = s.blocks;
+      [a.position, b.position] = [b.position, a.position];
+      // As the pedal numbers them, by place.
+      for (const one of s.assignments) one.block = { [a.id]: b.id, [b.id]: a.id }[one.block] ?? one.block;
+      [a.id, b.id] = [b.id, a.id];
+    };
+    const byHair = (s) => { s.blocks[0].params[0].value += 1e-6; };
+    const isKnob = now.blocks[0].params[0].options.length === 0;
+    return {
+      title: title(now.blocks[1]), first: title(now.blocks[0]), name, isKnob, knob: knobs[0].name,
+      nothing: of(() => {}),
+      on: of((s) => { s.blocks[1].enabled = true; }),
+      removed: of((s) => s.blocks.splice(1, 1)),
+      added: of((s) => s.blocks.push({ ...s.blocks[1], id: 99, position: 60 })),
+      moved: of(swap),
+      hair: of(byHair),
+      isRecalledSaid: (() => {
+        savedVersion = { ...saved, snapshot: 1 };
+        state = structuredClone(now);
+        state.assignments.push({ controller: { kind: "snapshots" } });
+        const said = comparedInWords(0);
+        state = now;
+        return said;
+      })(),
+      assigned: of((s) => s.assignments.push({ block: s.blocks[0].id, param: null, travel: null,
+        controller: { kind: "midi", number: 7 } })),
+      renamed: of((s) => { s.snapshots[0] = "Loud"; }),
+      divided: of((s) => { saved.fork = { split: 0, join: 60 }; s.fork = { split: 60, join: 60 }; }),
+      recalled: of((s) => {
+        saved.fork = s.fork;
+        s.snapshot = 1;
+        s.blocks[0].params[0].value += 1;
+        s.assignments.push({ block: s.blocks[0].id, param: s.blocks[0].params[0].id, travel: null,
+          controller: { kind: "snapshots" } });
+      }),
+      split: of((s) => { s.blocks[0].lane = 1; }),
+      joined: of(() => { saved.blocks[0].lane = 1; }),
+    };
+  });
+  assert.ok(kinds.isKnob);
+  assert.deepEqual(kinds.nothing, []);
+  assert.match(kinds.isRecalledSaid, /^Knobs that snapshots change are not compared/);
+  assert.deepEqual(kinds.on, [`${kinds.title}: on`]);
+  assert.deepEqual(kinds.removed, [`${kinds.title}: removed`]);
+  assert.deepEqual(kinds.added, [`${kinds.title}: added`]);
+  assert.deepEqual(kinds.moved, ["Blocks: in other places"]);
+  assert.deepEqual(kinds.hair, [`${kinds.first}: ${kinds.knob} slightly different`]);
+  assert.deepEqual(kinds.assigned, ["Footswitches and pedals: do something else"]);
+  assert.match(kinds.renamed.join(), /^Snapshot 1: .+ → Loud$/);
+  assert.deepEqual(kinds.divided, ["Blocks: in other places"]);
+  assert.deepEqual(kinds.recalled, ["Footswitches and pedals: do something else"], "the snapshot moved the knob");
+  assert.deepEqual(kinds.split, ["Blocks: now on two paths"]);
+  assert.deepEqual(kinds.joined, ["Blocks: now on one path"]);
+});
+
+test("the list keeps up while the question is open, and nothing moves", async () => {
+  await enter();
+  await page.run(() => edit({ type: "set_tempo", bpm: 133 }));
+  await page.until("changed", () => state.tempo === 133);
+  await page.tap("#open-save");
+  await lookedUp();
+  const place = () => page.run(() => $("confirm-save").getBoundingClientRect().top);
+  const before = await place();
+  await page.run(() => {
+    for (const { id, params: [knob] } of state.blocks.slice(0, 4)) {
+      edit({ type: "set_param", block: id, param: knob.id, value: knob.value === knob.max ? knob.min : knob.max });
+    }
+  });
+  await page.until("listed too", () => $("save-changes").children.length > 3);
+  assert.equal(await place(), before);
+  await page.run(() => draw()); // news that changes nothing here
+  assert.equal(await place(), before);
+  // The list is about one snapshot.
+  await page.run(() => edit({ type: "select_snapshot", index: 1 }));
+  await page.until("closed", () => !$("save").open);
+});
+
+test("nobody is asked to save what cannot be saved any more", async () => {
+  await enter();
+  await page.tell({ edited: true });
+  await page.run(() => {
+    window.fetch = () => new Promise((resolve) => { window.answerSaved = resolve; });
+  });
+  await page.tap("#open-save");
+  await page.tell({ problem: "Plug the pedal in." });
+  await page.run(() => window.answerSaved(new Response("{}")));
+  await page.until("said", () => /Nothing was saved/.test($("message").textContent));
+  assert.equal(await page.run(() => $("save").open), false);
+});
+
+test("a knob that is turned offline shows and lists its new value", async () => {
+  await page.open(server.address);
+  await page.until("ready", () => isOnline && !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await openCard(0);
+  const { name, max } = await page.run(() => {
+    const { id, params: [knob] } = state.blocks[0];
+    edit({ type: "set_param", block: id, param: knob.id, value: knob.max });
+    return knob;
+  });
+  const shown = await page.text("#piece-0 .param output");
+  assert.equal(parseFloat(shown), max);
+  await page.tap("#open-save");
+  await lookedUp();
+  const [change] = await listed();
+  assert.ok(change.includes(`${name} `) && change.endsWith(`→ ${shown}`), change);
+});
+
+test("saving works when the changes cannot be listed", async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.fetch = (path, options) => {
+      if (path !== "/saved") return ask(path, options);
+      return new Promise((resolve) => { window.answerSaved = resolve; });
+    };
+  });
+  await enter();
+  await page.tell({ edited: true });
+  await page.tap("#open-save");
+  assert.equal(await page.run(() => $("open-save").disabled && !$("save").open), true, "it looks first");
+  await page.run(() => window.answerSaved(new Response(null, { status: 404 })));
+  await lookedUp();
+  assert.match(await page.text("#save-note"), /You can still save/);
+  await page.tap("#cancel-save");
+
+  // Nor does one have to wait forever.
+  await page.tap("#open-save");
+  await lookedUp();
+  assert.match(await page.text("#save-note"), /You can still save/);
+  await page.tap("#cancel-save");
+
+  // Only something in another snapshot is different.
+  await page.tap("#open-save");
+  await page.run(() => window.answerSaved(new Response(JSON.stringify(state))));
+  await lookedUp();
+  assert.match(await page.text("#save-note"), /^Nothing is different in this snapshot\. Changes that only/);
+  await page.tap("#cancel-save");
+
+  // Another preset was loaded meanwhile.
+  await page.tap("#open-save");
+  await page.tell({ epoch: 99 });
+  await page.run(() => window.answerSaved(new Response(JSON.stringify(state))));
+  await page.until("done looking", () => !$("open-save").disabled);
+  assert.equal(await page.run(() => $("save").open), false);
+});
+
+test("a long list of changes leaves the buttons in sight", async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      if (path !== "/saved") return ask(path, options);
+      const saved = structuredClone(state);
+      for (const param of saved.blocks.flatMap((block) => block.params)) {
+        param.value = param.value === param.max ? param.min : param.max;
+      }
+      return new Response(JSON.stringify(saved));
+    };
+  });
+  await enter();
+  await page.tell({ edited: true });
+  for (const [width, height] of [[320, 568], [393, 852], [1180, 820]]) {
+    await page.size(width, height);
+    await page.tap("#open-save");
+    await lookedUp();
+    assert.ok((await listed()).length > 3);
+    const [dialog, save] = await page.run(() =>
+      ["save", "confirm-save"].map((id) => $(id).getBoundingClientRect().toJSON()));
+    assert.ok(dialog.top >= 0 && save.bottom <= height, `at ${width}`);
+    assert.ok(await page.run(() => $("save").scrollWidth <= $("save").clientWidth), `at ${width}`);
+    await page.tap("#cancel-save");
+  }
+});
+
+test("changes are undone and redone", async () => {
+  await enter();
+  assert.equal(await page.shown("#undo"), false, "nothing has changed");
+  await openCard(0);
+  const value = () => page.run(() => state.blocks[0].params[0].value);
+  const before = await value();
+  await dragBy("#piece-0 .slider", 0.25);
+  await page.until("offered", () => state.can_undo && !$("undo").disabled && $("redo").disabled);
+  // The pedal hears of a few places on the way before the last one.
+  await page.until("turned all the way", () => (
+    state.blocks[0].params[0].value === Number(document.querySelector("#piece-0 .slider").ariaValueNow)
+  ));
+  await page.still();
+  const turned = await value();
+  assert.notEqual(turned, before);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("off", () => !state.blocks[0].enabled);
+
+  await page.tap("#undo");
+  await page.until("on again", () => state.blocks[0].enabled && !$("undo").disabled);
+  assert.equal(await value(), turned, "one change at a time");
+  await page.tap("#undo");
+  await page.until("all undone", () => !state.edited && $("undo").disabled && !$("redo").disabled);
+  assert.equal(await value(), before);
+  assert.equal(await page.shown("#open-save"), false, "there is nothing to save");
+  await page.tap("#redo");
+  await page.until("redone", () => state.edited && !$("open-save").hidden);
+  assert.equal(await value(), turned);
+
+  // Two taps in a row take one step, and a refusal lets go of the buttons.
+  await page.intercept();
+  await page.run(() => { $("undo").click(); $("undo").click(); });
+  assert.deepEqual((await page.asked()).map((command) => command.type), ["undo"]);
+  await page.run(() => show({ type: "error", message: "The pedal did not answer." }));
+  assert.equal(await page.run(() => $("undo").disabled), false);
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#undo"), false);
+});
+
+test("the saved version is compared with the changes", async () => {
+  await enter();
+  assert.equal(await page.shown("#compare"), false, "nothing has changed");
+  await page.tap(`${card(0)} .switch`);
+  await page.until("offered", () => !$("compare").hidden && $("compare").textContent === "A/BHear saved");
+  await page.tap("#compare");
+  await page.until("the saved one", () => state.comparing && state.blocks[0].enabled && !$("compare").disabled);
+  assert.equal(await page.text("#compare"), "Back to your changes");
+  assert.match(await page.run(() => $("edited").textContent), /Saved version/);
+  for (const gone of ["#undo", "#redo", "#open-save"]) assert.equal(await page.shown(gone), false, gone);
+  await page.tap(`${card(1)} .switch`);
+  await page.until("explained", () => /Go back to your changes/.test($("message").textContent));
+  await page.tap("#compare");
+  await page.until("the changes", () => !state.comparing && !state.blocks[0].enabled);
+  assert.match(await page.run(() => $("edited").textContent), /Edited/);
+  await page.size(320, 568);
+  assert.equal(await page.run(() => [...document.querySelectorAll("#afloat button")]
+    .some((button) => button.scrollWidth > button.clientWidth)), false, "all of it fits");
+});
+
+test("what is asked for without a connection is not done, and says so", async () => {
+  await enter();
+  await page.tap(`${card(0)} .switch`);
+  await page.until("there is something to save", () => state.edited);
+  await page.tap("#open-save");
+  await page.until("the question", () => $("save").open);
+  await page.run(() => {
+    window.old = socket;
+    socket.onclose = null; // nobody has noticed yet
+    socket.close();
+    $("confirm-save").click();
+  });
+  assert.match(await page.text("#message"), /^There is no connection right now/);
+  assert.equal(await page.run(() => saving), false);
+  await page.run(() => { $("open-snapshot").click(); document.querySelector("#snapshot-copies button").click(); });
+  assert.match(await page.text("#message"), /^There is no connection right now/);
+  await page.run(() => { $("open-copy").click(); $("confirm-copy").click(); });
+  assert.match(await page.text("#message"), /^There is no connection right now/);
+  // What was typed is still there, below what is said about it.
+  await page.run(() => {
+    $("add-note").click();
+    $("note-text").value = "Drop D";
+    $("confirm-note").click();
+  });
+  assert.deepEqual(
+    await page.run(() => [$("note").open, $("note-text").value, $("note").contains($("message"))]),
+    [true, "Drop D", true],
+  );
+  await page.run(() => connect());
+  await page.until("a fresh connection", () => socket !== window.old && socket.readyState === 1);
+  assert.equal((await state()).edited, true);
+  await page.tap("#confirm-note");
+  await page.until("it is kept", () => $("open-note").textContent === "Drop D");
+  // What goes wrong later is not about the note.
+  await page.run(() => receive({ type: "error", message: "The disk is full." }));
+  assert.equal(await page.run(() => $("note").open), false);
+});
+
+test("a question about lost edits closes when another preset is loaded or they are saved", async () => {
+  await enter();
+  for (const more of [{ preset: 1, epoch: 99, edited: true }, { edited: false }]) {
+    await page.tell({ edited: true });
+    await page.tap("#next");
+    assert.equal(await page.run(() => $("discard").open), true);
+    await page.tell(more);
+    assert.equal(await page.run(() => $("discard").open), false);
+  }
+  await openCard(0);
+  await page.tap("button[aria-label^='Remove MXR']");
+  await page.tell({ preset: 1, epoch: 100 });
+  assert.equal(await page.run(() => $("remove").open), false);
+});
+
+test("undo works again after the connection was lost on the way", async () => {
+  await enter();
+  await page.tap(`${card(0)} .switch`);
+  await page.until("something to undo", () => !$("undo").disabled);
+  await page.run(() => {
+    socket.send = () => {}; // it never arrives
+    $("undo").click();
+  });
+  assert.equal(await page.run(() => $("undo").disabled), true);
+  await page.run(() => { window.old = socket; socket.close(); });
+  await page.until("a fresh connection", () => socket !== window.old && isOnline);
+  await page.until("ready again", () => !$("undo").disabled);
+});
+
+test("changes are undone offline too", async () => {
+  await page.open(server.address);
+  await page.until("ready", () => isOnline && !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  const tempo = (await state()).tempo;
+  await page.run(() => { for (const bpm of [90, 95]) edit({ type: "set_tempo", bpm }); });
+  await page.tap(`${card(0)} .switch`);
+  await page.tap("#undo");
+  assert.deepEqual([(await state()).tempo, (await state()).blocks[0].enabled], [95, true]);
+  await page.tap("#undo");
+  assert.deepEqual([(await state()).tempo, (await state()).edited], [tempo, false]);
+  await page.tap("#redo");
+  assert.deepEqual([(await state()).tempo, (await state()).edited], [95, true]);
+  await page.tap("#compare");
+  assert.deepEqual([(await state()).tempo, (await state()).comparing], [tempo, true]);
+  await page.run(() => edit({ type: "set_tempo", bpm: 80 }));
+  await page.run(() => edit({ type: "save" }));
+  assert.match(await page.text("#message"), /Go back to your changes/);
+  assert.equal((await state()).tempo, tempo);
+  await page.tap("#compare");
+  assert.deepEqual([(await state()).tempo, (await state()).comparing], [95, false]);
+  await page.run(() => send({ type: "select_preset", index: 1 }));
+  assert.equal(await page.shown("#undo"), false, "it was another preset");
+});
+
+test("the button to save comes and goes without moving anything", async () => {
+  await enter();
+  const places = () => page.run(() => [...document.querySelectorAll("#live button, #live .slider")]
+    .filter((n) => n.checkVisibility()).map((n) => Math.round(n.getBoundingClientRect().y)));
+  for (const look of ["cards", "board"]) {
+    await page.run((name) => { useLook(name); scrollTo(0, 0); }, look);
+    await page.tell({ edited: false });
+    const before = await places();
+    await page.tell({ edited: true });
+    await page.until("it has come up", () => $("open-save").getAnimations().every((a) => a.playState !== "running"));
+    assert.deepEqual(await places(), before, look);
+    const { save, tabs } = await page.run(() => ({
+      save: $("open-save").getBoundingClientRect().toJSON(), tabs: $("tabs").getBoundingClientRect().toJSON(),
+    }));
+    assert.ok(save.bottom <= tabs.top && save.top > tabs.top - 80, `right above the tabs with ${look}`);
+  }
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#open-save"), false, "it cannot be saved from here");
+});
+
+test("renaming and deleting are red in every palette, and below the tempo", async () => {
+  await enter();
+  const found = await page.run(() => palettes.map(({ dataset }) => {
+    usePalette(dataset.palette);
+    return ["open-rename", "open-delete"].map((id) => getComputedStyle($(id)).backgroundColor);
+  }).flat());
+  assert.deepEqual([...new Set(found)], ["rgb(179, 38, 30)"]);
+  for (const look of ["cards", "board"]) {
+    for (const [width, height] of [[320, 568], [820, 1180], [1180, 820]]) {
+      await page.size(width, height);
+      const [tempo, rename, remove] = await page.run((name) => {
+        useLook(name);
+        return ["tempo", "open-rename", "open-delete"].map((id) => $(id).getBoundingClientRect().toJSON());
+      }, look);
+      assert.ok(rename.top >= tempo.bottom && rename.top === remove.top, `${look} at ${width}`);
+    }
+  }
+});
+
+/** Change something, and open the question for a new preset. */
+async function askSaveAs() {
+  await page.tap("#open-save");
+  await lookedUp();
+  await page.tap("#open-save-as");
+  assert.equal(await page.run(() => $("save").open), false, "one question at a time");
+  return page.run(() => [...$("save-as-slot").options].map((o) => Number(o.value)));
+}
+
+test("changes are saved as a new preset", async () => {
+  await enter();
+  const saved = (await state()).tempo;
+  await page.run(() => { edit({ type: "select_snapshot", index: 1 }); edit({ type: "set_tempo", bpm: 91 }); });
+  await page.until("changed", () => state.edited && state.snapshot === 1);
+  const slots = await askSaveAs();
+  assert.equal(await page.run((all) => all.every((i) => presets[i].unused), slots), true, "never one with a sound");
+  assert.match(await page.text("#save-as-text"), /01A stays as it was last saved/);
+  assert.equal(await page.run(() => $("save-as-name").value), "Glass Morning");
+  await page.choose("#save-as-slot", String(slots[1]));
+  const label = await page.run((i) => presets[i].label, slots[1]);
+  assert.equal(await page.text("#confirm-save-as"), `Save to ${label}`);
+  await page.tap("#cancel-save-as");
+  assert.equal((await state()).preset, 0);
+
+  // A name that is refused can be corrected.
+  const [first] = await askSaveAs();
+  await page.type("#save-as-name", "New Preset");
+  await page.tap("#confirm-save-as");
+  await page.until("refused", () => /Choose another name/.test($("message").textContent) && $("save-as").open);
+  await page.type("#save-as-name", "Glass Evening");
+  await page.tap("#confirm-save-as");
+  await page.until("the new one", (to) => state.preset === to && !state.edited, first);
+  const now = await state();
+  assert.deepEqual([now.tempo, now.snapshot], [91, 1]);
+  assert.equal(await page.text("#name"), "Glass Evening");
+  assert.match(await page.text("#message"), /^Glass Evening is in \w+ now, and playing\.$/);
+  await page.run(() => send({ type: "select_preset", index: 0 }));
+  await page.until("the old one", () => state.preset === 0);
+  assert.equal((await state()).tempo, saved);
+});
+
+test("a new preset is asked about only while there are changes, and room", async () => {
+  await enter();
+  await page.tell({ edited: true });
+  await askSaveAs();
+  await page.tell({ edited: true, epoch: 99, preset: 1 });
+  assert.equal(await page.run(() => $("save-as").open), false, "another one is playing");
+
+  // A slot can get a sound while the question is open, also when saving there went wrong late.
+  const use = (slots) => page.run((used) => {
+    const now = presets.map((p) => (used.includes(p.index) ? { ...p, name: `Song ${p.index}`, unused: false } : p));
+    show({ type: "presets", presets: now });
+  }, slots);
+  const chosen = () => page.run(() => Number($("save-as-slot").value));
+  const [first, second, third] = await askSaveAs();
+  await use([first]);
+  assert.notEqual(await chosen(), first);
+  await page.choose("#save-as-slot", String(third));
+  await use([second]);
+  assert.equal(await chosen(), third);
+  assert.equal(await page.text("#confirm-save-as"), `Save to ${await page.run((i) => presets[i].label, third)}`);
+  await page.tap("#cancel-save-as");
+  await use(await page.run(() => presets.map((p) => p.index)));
+  assert.deepEqual(await askSaveAs(), []);
+  assert.match(await page.text("#save-as-text"), /^Every slot has a preset/);
+  assert.equal(await page.shown("#confirm-save-as") || await page.shown("#save-as-name"), false);
+});
+
+test("changes are saved as a new preset offline too", async () => {
+  await page.open(server.address);
+  await page.until("ready", () => isOnline && !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await page.run(() => { edit({ type: "select_snapshot", index: 1 }); edit({ type: "set_tempo", bpm: 91 }); });
+  const [first] = await askSaveAs();
+  await page.type("#save-as-name", "Glass Evening");
+  await page.tap("#confirm-save-as");
+  const now = await state();
+  assert.deepEqual([now.preset, now.edited, now.tempo, now.snapshot], [first, false, 91, 1]);
+  assert.match(await page.text("#message"), /^Glass Evening is in/);
+  assert.equal(await page.text("#name"), "Glass Evening");
+  assert.notEqual(await page.run(() => offline.stored[0].tempo), 91);
+});
+
+test("a save is never sent for another preset", async () => {
+  await enter();
+  await page.tell({ edited: true, simulated: false });
+  await page.tap("#open-save");
+  await lookedUp();
+  assert.match(await page.text("#save-text"), /old version is copied to the server first/);
+  await page.tell({ epoch: 99, preset: 1 });
+  await page.still();
+  assert.equal(await page.shown("#save"), false, "the question is withdrawn");
+});
+
+test("what somebody does on the pedal shows up", async () => {
+  await enter();
+  await page.tap("[data-panel=next_snapshot]");
+  await page.until("snapshot", () => state.snapshot === 1);
+  await page.tap("[data-panel=next_preset]");
+  await page.until("preset", () => $("name").textContent === "Brick House");
+});
+
+/** Open the app with a server that says it is this version, and says another one when told to. */
+const enterVersioned = async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.fetch = (path, options) => (path === "/build"
+      ? Promise.resolve(new Response(sessionStorage.getItem("version") ?? "older"))
+      : ask(path, options));
+  });
+  await enter();
+  await page.until("the version", () => $("build").textContent === "older");
+};
+
+/** Update the server: the connection is lost, and what comes back is newer. */
+const update = () => page.run(() => {
+  window.isOld = true;
+  sessionStorage.setItem("version", "newer");
+  // Afterwards, as the page may load itself again before it has answered.
+  setTimeout(() => {
+    socket.close();
+    socket.onclose();
+  });
+});
+const isReloaded = () => !window.isOld && document.readyState === "complete" && $("build").textContent === "newer";
+
+test("the app loads itself again after an update, and is where it was", async () => {
+  await enterVersioned();
+  await page.size(393, 400);
+  await visit("system");
+  await page.run(() => scrollTo(0, 60));
+  // What it does last is forgotten when it loads itself again, so stop that once and look.
+  const kept = await page.run(() => {
+    refresh();
+    window.stop();
+    return takePlace();
+  });
+  assert.deepEqual([kept.page, kept.scrolled], ["system", 60]);
+  await page.keepCoverage();
+  await update();
+  await page.until("loaded again", isReloaded);
+  await page.until("back", () => started && pageNow() === "system");
+  assert.equal(await page.text("#message"), "The app was updated.");
+  assert.equal(await page.run(() => scrollY), 60);
+  // The same version is no reason to do it again, and neither is no answer.
+  await page.run(async () => {
+    const ask = window.fetch;
+    window.fetch = () => Promise.reject(new TypeError("no answer"));
+    await checkBuild();
+    window.fetch = () => Promise.resolve(new Response("trouble", { status: 500 }));
+    await checkBuild();
+    window.fetch = ask;
+  });
+  await page.run(() => { window.isOld = true; return checkBuild(); });
+  assert.equal(await page.run(() => window.isOld), true);
+});
+
+test("an update waits until nobody is in the middle of something", async () => {
+  await enterVersioned();
+  await page.tap("#open-rename");
+  await update();
+  await page.until("it is known", () => refreshTimer);
+  assert.equal(await page.run(() => isAtWork()), true);
+  await page.keepCoverage();
+  await page.run(() => document.querySelector("dialog[open]").close());
+  await page.until("loaded again", isReloaded);
+});
+
+test("open cards are open again after an update", async () => {
+  await enterVersioned();
+  await openCard(0);
+  await page.run(() => { useLook("stage"); isEditing = true; draw(); });
+  await update();
+  await page.until("loaded again", isReloaded);
+  await page.until("back", () => started);
+  assert.equal(await page.run(() => isEditing && open.has(state.blocks[0].id)), true);
+});
+
+test("after an update that took longer, the app waits for the pedal and then goes back", async () => {
+  await enterVersioned();
+  await visit("presets");
+  await page.tell({ problem: "Plug the pedal in." });
+  assert.equal(await page.shown("#start"), true);
+  const kept = await page.run(() => {
+    refresh();
+    window.stop();
+    const first = takePlace();
+    // Private browsing can refuse to keep anything.
+    const { setItem } = Storage.prototype;
+    Storage.prototype.setItem = () => { throw new Error("no"); };
+    refresh();
+    window.stop();
+    Storage.prototype.setItem = setItem;
+    return [first.page, takePlace()];
+  });
+  assert.deepEqual(kept, ["presets", null]);
+  await page.keepCoverage();
+  await update();
+  await page.until("loaded again", isReloaded);
+  await page.until("back", () => started && pageNow() === "presets");
+
+  // Somebody who left it for longer begins at the start.
+  await page.run(() => {
+    place = { page: "gear", scrolled: 0, at: Date.now() - 2 * STILL_THERE };
+    toStart();
+    goBack();
+  });
+  assert.equal(await page.shown("#start"), true);
+});
+
+test("a mistake is explained for a while", async () => {
+  await enter();
+  await page.run(() => send({ type: "set_enabled", epoch: 0, block: 0, enabled: false }));
+  await page.until("explained", () => !$("message").hidden);
+  assert.match(await page.text("#message"), /was not applied/);
+  assert.equal(await page.text(`${card(0)} .switch`), "On");
+  await page.until("gone again", () => $("message").hidden);
+});
+
+test("viewing only offers no changes", async () => {
+  await enter();
+  await openCard(0);
+  await page.intercept();
+  // A knob made while changes were allowed is stopped too.
+  await page.tell({ read_only: true });
+  await dragBy("#piece-0 .slider", 0.25);
+  await page.run(() => document.querySelector("#piece-0 .slider").focus());
+  await page.key("ArrowRight");
+  assert.deepEqual(await page.asked(), []);
+  assert.equal(await page.shown("#viewing"), true);
+  for (const gone of ["#previous", "#next", "#open-save", "#chain .add", ".remove"]) {
+    assert.equal(await page.shown(gone), false, gone);
+  }
+  assert.equal(
+    await page.run(
+      () => [...document.querySelectorAll(".switch, #snapshots button, #chain button")].every((b) => b.disabled),
+    ),
+    true,
+  );
+  await page.tell({ read_only: true, epoch: 50 });
+  assert.notEqual(await count("#piece-0 .slider.locked"), 0);
+});
+
+/* ---------- Backups page ---------- */
+
+const NONE = { running: null, restoring: null, latest: null, problem: null, restored: null, version: 0 };
+const slot = (index, name) => ({ index, label: `01${"ABCD"[index]}`, name, file: name && `${name}.hxpreset` });
+const STORED = {
+  whole: [slot(0, "Glass Morning"), slot(1, "Old House"), slot(2, "Two Amps"), slot(3, null)],
+  part: [slot(1, "Brick House"), slot(3, null)],
+  full: [slot(0, "Glass Morning"), slot(1, "Old House")],
+  undo: [],
+};
+const JUST_PRESETS = { full: false, settings: 0, responses: [], favorites: [] };
+const LIST = [
+  { id: "part", taken: 1766450000, replaced: true, presets: 1, slots: ["01B", "01D"], ...JUST_PRESETS },
+  { id: "whole", taken: 1766440000, replaced: false, presets: 3, slots: Array(128).fill("x"), ...JUST_PRESETS },
+];
+const FULL_LIST = [
+  {
+    id: "undo",
+    taken: 1766450000,
+    replaced: true,
+    full: false,
+    presets: 0,
+    slots: [],
+    settings: 1,
+    responses: [],
+    favorites: [],
+  },
+  {
+    id: "full",
+    taken: 1766440000,
+    replaced: false,
+    full: true,
+    presets: 2,
+    slots: Array(128).fill("x"),
+    settings: 151,
+    responses: ["Room", "Hall"],
+    favorites: ["Clean"],
+  },
+  {
+    id: "part",
+    taken: 1766430000,
+    replaced: true,
+    full: false,
+    presets: 7,
+    slots: Array(7).fill("x"),
+    settings: 0,
+    responses: ["Room"],
+    favorites: [],
+  },
+];
+
+/** The pretend pedal has no backups, so stand in for the server here. */
+const enterWithBackups = async (more = {}) => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      if (!String(path).startsWith("/backups")) return ask(path, options);
+      if (window.answers === "none") throw new TypeError("no answer");
+      const answer = path === "/backups" ? window.answers.list : window.answers.stored[path.split("/")[2]];
+      return answer ? new Response(JSON.stringify(answer)) : new Response(null, { status: 404 });
+    };
+  });
+  await enter();
+  await page.run((list, stored) => { window.answers = { list, stored }; }, LIST, STORED);
+  await page.intercept();
+  await page.tell({ backups: NONE, ...more });
+  await visit("backups");
+  await page.until("the list", () => document.querySelector("#backup-list").children.length);
+};
+
+test("a pretend pedal has no backups", async () => {
+  await enter();
+  await visit("system");
+  assert.equal(await page.text("#backup-summary"), "Backups need a real pedal.");
+  await visit("backups");
+  assert.equal(await page.text("#backup-status"), "Backups need a real pedal.");
+  assert.equal(await page.shown("#back-up"), false);
+});
+
+test("it says when the server looked and found nothing new", async () => {
+  await enterWithBackups();
+  await page.tell({ backups: { ...NONE, latest: 1766460000, checked: 1766560000 } });
+  assert.match(await page.text("#backup-status"), /^Last backed up .+\. Nothing was new .+\.$/);
+  await page.tell({ backups: { ...NONE, latest: 1766660000, checked: 1766560000 } });
+  assert.doesNotMatch(await page.text("#backup-status"), /Nothing was new/);
+});
+
+/** A pedal with these earlier versions of what is playing. `null` for a server that has no answer. */
+const enterWithVersions = async (versions) => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      if (!String(path).startsWith("/versions/")) return ask(path, options);
+      window.askedFor = path;
+      await window.wait;
+      return new Response(JSON.stringify(window.versions), { status: window.versions ? 200 : 404 });
+    };
+  });
+  await enter();
+  await page.run((list) => { window.versions = list; }, versions);
+  await page.intercept();
+  await page.tell({ backups: NONE, simulated: false });
+};
+const VERSIONS = [
+  { id: "01A Glass 2026-12-20 20.15.00.000.hxpreset", taken: 1766460000, name: "Glass Morning" },
+  { id: "2026-12-01 full system", taken: 1765460000, name: "Glass Evening" },
+];
+
+test("an earlier version is put back after a question", async () => {
+  await enterWithVersions(VERSIONS);
+  await page.tap("#open-versions");
+  assert.equal(await page.text("#versions-title"), "Earlier versions of 01A");
+  await page.until("listed", () => $("version-list").children.length === 2);
+  assert.equal(await page.run(() => window.askedFor), "/versions/0");
+  const about = await page.text("#versions-text");
+  assert.match(about, /just before that time.*not when you save on the pedal itself/);
+  await page.tap("#version-list button:last-child");
+  assert.match(await page.text("#restore-title"), /^01A as it was before .*2025/);
+  const text = await page.text("#restore-text");
+  assert.match(await page.text("#hear-text"), /saves nothing/);
+  assert.match(text, /^“Put back” saves “Glass Evening” in 01A, in place of “Glass Morning”\./);
+  assert.equal(await page.text("#confirm-restore"), "Put back");
+  await page.tap("#cancel-restore");
+  assert.deepEqual(await page.asked(), []);
+
+  await page.tell({ backups: NONE, simulated: false, edited: true });
+  await page.tap("#version-list button:first-child");
+  assert.match(await page.text("#restore-text"), /unsaved changes to the preset that is playing will be lost/);
+  await page.tap("#confirm-restore");
+  assert.deepEqual(await page.asked(), [
+    { type: "restore", backup: VERSIONS[0].id, parts: ["presets"], index: 0, discard: true },
+  ]);
+  assert.equal(await page.run(() => $("versions").open), false);
+  await page.tell({ backups: { ...NONE, restoring: 40 }, simulated: false });
+  assert.match(await page.text("#message"), /^Writing to the pedal/);
+  const restored = "1 preset was restored and checked.";
+  await page.tell({ backups: { ...NONE, version: 1, restored }, simulated: false });
+  assert.equal(await page.text("#message"), "1 preset was restored and checked.");
+});
+
+test("an earlier version is heard first", async () => {
+  await enterWithVersions(VERSIONS);
+  await page.tap("#open-versions");
+  await page.until("listed", () => $("version-list").children.length === 2);
+  await page.tap("#version-list button:last-child");
+  await page.tap("#hear-version");
+  const { epoch } = await state();
+  assert.deepEqual(await page.asked(), [{ type: "hear_version", epoch, backup: VERSIONS[1].id }]);
+  assert.equal(await page.run(() => $("restore").open), false);
+  assert.equal(await page.shown("#message"), false, "it does not play yet");
+
+  // The list stays, to try the next one, and has what joined it.
+  await page.run((list) => { window.versions = list; }, [{ ...VERSIONS[0], id: "mine", unsaved: true }, ...VERSIONS]);
+  await page.tell({ backups: NONE, simulated: false, edited: true, version: VERSIONS[1].id });
+  const said = /^This is 01A as it was before .* Save keeps it\. Undo goes back one step\.$/;
+  assert.match(await page.text("#message"), said);
+  await page.until("listed again", () => $("version-list").children.length === 3);
+  const marked = () => page.run(() =>
+    [...$("version-list").children].map((row) => row.innerText.includes("Playing now")));
+  assert.deepEqual(await marked(), [false, false, true]);
+  await page.tell({ backups: NONE, simulated: false, edited: true, version: null });
+  assert.deepEqual(await marked(), [false, false, false]);
+
+  // Only putting it back loses something, and the saved version has to be left first.
+  await page.tap("#version-list button:last-child");
+  assert.doesNotMatch(await page.text("#hear-text"), /lost/);
+  assert.match(await page.text("#restore-text"), /^“Put back” saves .* will be lost\.$/);
+  await page.tap("#cancel-restore");
+  await page.tell({ backups: NONE, simulated: false, comparing: true, version: null });
+  await page.tap("#version-list button:last-child");
+  assert.equal(await page.run(() => $("hear-version").disabled), true);
+  assert.match(await page.text("#hear-text"), /go back to your changes first/);
+  await page.tap("#cancel-restore");
+
+  // Something from a whole backup can only be restored.
+  await page.run(() => confirmRestore("Restore 02A?", "", { index: 4, id: "x" }));
+  assert.equal(await page.shown("#hear-version"), false);
+  assert.equal(await page.text("#confirm-restore"), "Restore");
+});
+
+test("an earlier version that was never saved says so", async () => {
+  await enterWithVersions([{ ...VERSIONS[0], unsaved: true }]);
+  await page.tap("#open-versions");
+  await page.until("listed", () => $("version-list").children.length === 1);
+  assert.equal(await page.text("#version-list .what"), "Glass Morning · Never saved");
+  assert.match(await page.text("#versions-text"), /One that was never saved is how it was then\./);
+  await page.tap("#version-list button");
+  assert.match(await page.text("#restore-title"), /^01A as it was on /);
+});
+
+test("a slot without earlier versions says so", async () => {
+  await enterWithVersions([]);
+  await page.tap("#open-versions");
+  await page.until("said", () => /^There are none yet/.test($("versions-text").textContent));
+  await page.tap("#close-versions");
+  await page.run(() => { window.versions = null; });
+  await page.tap("#open-versions");
+  await page.until("said", () => /could not be loaded/.test($("versions-text").textContent));
+
+  // Another preset is playing before the answer comes.
+  await page.tap("#close-versions");
+  await page.run((list) => {
+    window.versions = list;
+    window.wait = new Promise((resolve) => { window.answer = resolve; });
+  }, VERSIONS);
+  await page.tap("#open-versions");
+  await page.tell({ backups: NONE, simulated: false, preset: 1, epoch: 99 });
+  assert.equal(await page.run(() => $("versions").open), false);
+  await page.run(() => window.answer());
+  await page.still();
+  assert.equal(await count("#version-list button"), 0);
+
+  await page.tell({ backups: NONE, simulated: false, read_only: true });
+  assert.equal(await page.shown("#open-versions"), false, "nothing can be put back");
+  await page.tell({ backups: null });
+  assert.equal(await page.shown("#open-versions"), false, "the pretend pedal has none");
+});
+
+test("a backup is started and followed", async () => {
+  await enterWithBackups();
+  assert.equal(await page.text("#backup-status"), "Nothing has been backed up yet.");
+  assert.equal(await page.shown("#backup-progress"), false);
+  await page.tap("#back-up-presets");
+  assert.deepEqual(await page.asked(), [{ type: "back_up" }]);
+  await page.tap("#back-up-all");
+  assert.deepEqual(await page.asked(), [{ type: "back_up", full: true }]);
+  await page.tell({ backups: { ...NONE, running: 42 } });
+  assert.match(await page.text("#backup-status"), /42%/);
+  assert.equal(await page.run(() => $("backup-progress").value), 42);
+  assert.equal(await page.run(() => $("back-up-presets").disabled && $("back-up-all").disabled), true);
+  // A new one is listed as soon as it is there.
+  await page.run(
+    () => { window.answers.list = [
+      {
+        id: "new",
+        taken: 1766460000,
+        replaced: false,
+        full: false,
+        presets: 9,
+        slots: [],
+        settings: 0,
+        responses: [],
+        favorites: [],
+      },
+    ]; },
+  );
+  await page.tell({ backups: { ...NONE, latest: 1766460000, version: 1 } });
+  await page.until("listed", () => document.querySelectorAll("#backup-list button").length === 1);
+  assert.match(await page.text("#backup-status"), /^Last backed up .*2025/);
+  await page.tell(
+    { backups: { ...NONE, latest: 1766460000, version: 1, problem: "The backup was not finished. It was unplugged." } },
+  );
+  assert.match(await page.text("#backup-status"), /^The backup was not finished\. It was unplugged\. Last backed up /);
+});
+
+test("backups are listed and one preset is restored", async () => {
+  await enterWithBackups();
+  const list = await texts("#backup-list button");
+  assert.match(list[0], /2025.*\s+Replaced or deleted: 01B, 01D$/);
+  assert.match(list[1], /2025.*\s+All presets \(3\)$/);
+  await page.tap("#backup-list button:nth-child(2)");
+  await page.until("its presets", () => document.querySelectorAll(".stored").length);
+  assert.deepEqual((await texts(".stored > div")).map((t) => t.split(/\n+/)), [
+    ["01A", "Glass Morning"], ["01B", "Old House", "Now: Brick House"], ["01C", "Two Amps"],
+  ]);
+  assert.equal(
+    await page.text("#backup-presets .empty"),
+    "Not listed: 1 unused slot. Restoring everything includes them.",
+  );
+  await page.tap("[data-restore='1']");
+  assert.equal(await page.text("#restore-title"), "Restore 01B?");
+  assert.match(
+    await page.text("#restore-text"),
+    /puts \u201cOld House\u201d in 01B, in place of \u201cBrick House\u201d\. What is replaced is copied/,
+  );
+  assert.doesNotMatch(await page.text("#restore-text"), /unsaved/);
+  await page.tap("#cancel-restore");
+  assert.deepEqual(await page.asked(), []);
+  await page.tap("[data-restore='1']");
+  await page.tap("#confirm-restore");
+  assert.deepEqual(
+    await page.asked(),
+    [{ type: "restore", backup: "whole", parts: ["presets"], index: 1, discard: false }],
+  );
+  assert.equal(await page.shown("#backup"), false);
+  await page.tell({ backups: { ...NONE, restoring: 60 } });
+  assert.match(await page.text("#backup-status"), /^Writing to the pedal\u2026 60%\. Leave it alone/);
+  assert.equal(await page.run(() => $("back-up-all").disabled), true);
+  await page.tap("#backup-list button");
+  await page.until("its presets", () => document.querySelectorAll(".stored").length === 2);
+  assert.equal(await page.run(() => [...document.querySelectorAll("[data-restore]")].every((b) => b.disabled)), true);
+  await page.tell({ backups: { ...NONE, restored: "1 preset was restored and checked." } });
+  assert.match(await page.text("#backup-status"), /^1 preset was restored and checked\./);
+  assert.equal(await page.run(() => $("restore-all").disabled), false);
+});
+
+test("restoring everything says what is lost", async () => {
+  await enterWithBackups({ edited: true });
+  await page.tap("#backup-list button:nth-child(2)");
+  await page.tap("#restore-all");
+  assert.equal(await page.text("#restore-title"), "Restore every preset?");
+  assert.match(
+    await page.text("#restore-text"),
+    /puts 4 slots back .* emptied: 1 slot\. .* unsaved changes to the preset that is playing will be lost/,
+  );
+  await page.tap("#confirm-restore");
+  assert.deepEqual(
+    await page.asked(),
+    [{ type: "restore", backup: "whole", parts: ["presets"], index: null, discard: true }],
+  );
+
+  // Undoing one.
+  await page.tap("#backup-list button");
+  await page.until("its presets", () => document.querySelectorAll(".stored").length === 2);
+  await page.tap("[data-restore='3']");
+  assert.match(await page.text("#restore-text"), /^This empties 01D, which now has \u201cVelvet Room\u201d\./);
+  await page.tap("#cancel-restore");
+  await page.tap("#restore-all");
+  assert.equal(await page.text("#restore-title"), "Put back 2 presets?");
+  await page.tap("#cancel-restore");
+  await page.run(() => { window.answers.stored.part.pop(); });
+  await page.tap("#close-backup");
+  await page.tap("#backup-list button");
+  await page.until("just one", () => document.querySelectorAll(".stored").length === 1);
+  assert.equal(await page.text("#restore-all"), "Restore all of it");
+});
+
+test("a copy of just the impulse responses is listed, and put back", async () => {
+  await enterWithBackups();
+  await page.run(() => {
+    window.answers.list = [{
+      id: "irs", taken: 1700000000, replaced: false, full: false, presets: 0, slots: [], settings: 0,
+      responses: ["Mesa", "Orange"], favorites: [],
+    }];
+    window.answers.stored.irs = [];
+  });
+  await page.tell({ backups: { ...NONE, version: 5 } });
+  await page.until("the new list", () => document.querySelectorAll("#backup-list button").length === 1);
+  assert.deepEqual(await texts("#backup-list .what"), ["Impulse responses (2)"]);
+  await page.tap("#backup-list button");
+  await page.until("what is in it", () => !$("restore-all").hidden);
+  await page.tap("#restore-all");
+  await page.tap("#confirm-restore");
+  assert.deepEqual((await page.asked()).at(-1).parts, ["responses"]);
+});
+
+test("a full backup can be restored whole or in parts", async () => {
+  await enterWithBackups({ edited: true });
+  await page.run((list) => { window.answers.list = list; }, FULL_LIST);
+  await page.tell({ edited: true, backups: { ...NONE, version: 5 } });
+  await page.until("the new list", () => document.querySelectorAll("#backup-list button").length === 3);
+  const list = (await texts("#backup-list .what"));
+  assert.deepEqual(list, [
+    "Replaced or deleted: 1 global setting",
+    "Full system: 2 presets, 151 global settings, 2 impulse responses, 1 favorite block",
+    "Replaced or deleted: 7 slots, 1 impulse response",
+  ]);
+  const restore = async (what, title, words) => {
+    await page.tap("#backup-list button:nth-child(2)");
+    await page.until("its parts", () => document.querySelectorAll("#backup-parts .stored").length === 4);
+    await page.tap(`[data-restore=${what}]`);
+    assert.equal(await page.text("#restore-title"), title);
+    assert.match(await page.text("#restore-text"), words);
+    await page.tap("#confirm-restore");
+    const [{ parts, index, discard, backup }] = await page.asked();
+    assert.deepEqual({ index, backup }, { index: null, backup: "full" });
+    return { parts, discard };
+  };
+  const safe = "What is replaced is copied to the server first, so you can put it back from here.";
+  const settings = new RegExp(`as they were, .* footswitches do\\. ${safe}$`);
+  assert.deepEqual(await restore("settings", "Restore 151 global settings?", settings),
+    { parts: ["settings"], discard: false }, "no preset is touched, so no edit is lost");
+  assert.deepEqual(
+    await restore("responses", "Restore 2 impulse responses?", /Ones added since then stay/),
+    { parts: ["responses"], discard: false },
+  );
+  assert.deepEqual(
+    await restore("favorites", "Restore 1 favorite block?", /missing or changed/),
+    { parts: ["favorites"], discard: false },
+  );
+  assert.deepEqual(
+    await restore("presets", "Restore every preset?", /puts 2 slots back/),
+    { parts: ["presets"], discard: true },
+  );
+  const all = /puts 2 slots back .* footswitches do\. .* unsaved changes/;
+  assert.deepEqual(await restore("all", "Restore all of it?", all),
+    { parts: ["presets", "settings", "responses", "favorites"], discard: true });
+  await page.tap("#backup-list button:nth-child(2)");
+  await page.until("its parts", () => document.querySelectorAll("#backup-parts .stored").length === 4);
+  assert.match(await page.text("#backup-parts"), /Room, Hall/);
+  await page.tap("#close-backup");
+
+  // One with settings alone.
+  await page.tap("#backup-list button");
+  await page.until("its part", () => document.querySelectorAll("#backup-parts .stored").length === 1);
+  await page.tap("#restore-all");
+  await page.tap("#confirm-restore");
+  assert.deepEqual((await page.asked())[0].parts, ["settings"]);
+});
+
+test("a backup as big as a real one can be read on every screen", async () => {
+  await enterWithBackups();
+  const big = {
+    ...FULL_LIST[1], id: "big", presets: 128,
+    responses: ["Mesa 4x12 Oversize", "Vox 2x12 Blue Bright", "Fender 1x12 Deluxe", "Marshall 4x12 Greenback"],
+    favorites: ["My Favorite Lead", "Clean With Compression"],
+  };
+  const all = Array.from({ length: 128 }, (_, i) => ({
+    index: i, label: `${i}`, name: `A Long Name ${i}`, file: "x", has_sound: true,
+  }));
+  await page.run((list, stored) => { window.answers = { list, stored: { big: stored } }; }, [big], all);
+  await page.tell({ backups: { ...NONE, version: 9 } });
+  await page.until("the big one", () => document.querySelectorAll("#backup-list button").length === 1);
+  for (const read_only of [false, true]) {
+    await page.tell({ backups: { ...NONE, version: 9 }, read_only });
+    await page.tap("#backup-list button");
+    await page.until("all of it", () => document.querySelectorAll("#backup .stored").length === 132);
+    for (const [device, [width, height]] of Object.entries(SCREENS)) {
+      await page.size(width, height);
+      const wrong = await page.run(() => {
+        const box = (node) => node.getBoundingClientRect();
+        const below = (nodes) => nodes.every((node, i) => !i || box(node).top >= box(nodes[i - 1]).bottom - 1);
+        const list = document.querySelector("#backup .list");
+        const said = [];
+        if (!below([...document.querySelectorAll("#backup .stored")])) said.push("text is on top of other text");
+        if (!below([...$("backup").children].filter((node) => !node.hidden))) said.push(
+          "one part is on top of another",
+        );
+        if (box(list).bottom > box($("backup")).bottom + 1) said.push("the list goes past the end");
+        if (box(list).height < 150) said.push("there is no room for the list");
+        list.scrollTo(0, list.scrollHeight);
+        if (box([...document.querySelectorAll("#backup .stored")].at(-1)).bottom > box(list).bottom + 1) said.push(
+          "the end cannot be reached",
+        );
+        list.scrollTo(0, 0);
+        return said;
+      });
+      assert.deepEqual(wrong, [], `${device}, ${read_only ? "only looking" : "with buttons"}`);
+    }
+    await page.size(375, 812);
+    await page.tap("#close-backup");
+  }
+});
+
+test("an unused slot is listed only if it is used now", async () => {
+  await enterWithBackups();
+  await page.run(() => { window.answers.stored.whole = [
+    { index: 1, label: "01B", name: "New Preset", file: "a", has_sound: true }, {
+      index: 9,
+      label: "03B",
+      name: "New Preset",
+      file: "b",
+      has_sound: false,
+    }, { index: 10, label: "03C", name: "New Preset", file: "c", has_sound: true }]; });
+  await page.tap("#backup-list button:nth-child(2)");
+  await page.until("its presets", () => document.querySelectorAll(".stored").length);
+  assert.deepEqual(
+    (await texts(".stored > div")).map((t) => t.split(/\n+/)),
+    [["01B", "New Preset", "Now: Brick House"], ["03C", "New Preset"]],
+  );
+});
+
+test("backups can be looked at when nothing may change", async () => {
+  await enterWithBackups({ read_only: true });
+  await page.tap("#backup-list button");
+  await page.until("its presets", () => document.querySelectorAll(".stored").length === 2);
+  assert.equal(await page.shown("[data-restore]"), false);
+  assert.equal(await page.shown(".stored button"), false);
+});
+
+test("backups that cannot be loaded are explained", async () => {
+  await enterWithBackups();
+  await page.run(() => { window.answers.stored = {}; });
+  await page.tap("#backup-list button");
+  await page.until("explained", () => $("backup-presets").textContent === "It could not be loaded. Try again.");
+  await page.tap("#close-backup");
+  // A slow answer for one must not end up under another.
+  const shown = await page.run(async () => {
+    const ask = window.fetch;
+    const answers = [];
+    window.fetch = () => new Promise((done) => { answers.push(done); });
+    const both = [
+      openBackup({ id: "a", taken: 1, responses: [], favorites: [] }),
+      ($("backup").close(), openBackup({ id: "b", taken: 2, responses: [], favorites: [] })),
+    ];
+    const one = (name) => new Response(JSON.stringify([{ index: 0, label: "01A", name, file: "x" }]));
+    answers[1](one("second"));
+    await both[1];
+    answers[0](one("first"));
+    await both[0];
+    window.fetch = ask;
+    return $("backup-presets").textContent;
+  });
+  assert.match(shown, /second/);
+  await page.tap("#close-backup");
+  await page.run(() => { window.answers = "none"; });
+  await page.tap("#backup-list button");
+  await page.until("explained", () => $("backup-presets").textContent === "It could not be loaded. Try again.");
+  await page.tap("#close-backup");
+  await visit("sound");
+  await visit("backups");
+  await page.until("explained", () => $("backup-list").textContent.startsWith("The list could not be loaded."));
+});
+
+/* ---------- Presets page ---------- */
+
+test("presets are listed, found and loaded", async () => {
+  await enter();
+  await page.tap("#open-presets");
+  await page.until("the page opens", () => $("tab-presets").ariaCurrent === "page");
+  assert.deepEqual(await texts(".bank .title"), ["Glass Morning", "Brick House", "Two Amps", "Velvet Room"]);
+  await page.type("#search", "01c");
+  assert.deepEqual(await texts(".bank .title"), ["Two Amps"]);
+  await page.type("#search", "new");
+  assert.equal(await page.text("#no-match"), "Only New Presets match, and they are hidden.");
+  await page.type("#search", "zzz");
+  assert.equal(await page.text("#no-match"), "No presets match.");
+  await page.type("#search", "velvet");
+  await page.tap("[data-index='3']");
+  await page.until("it is on the Live page", () => !$("sound").hidden);
+  assert.equal(await page.text("#name"), "Velvet Room");
+  assert.equal((await state()).preset, 3);
+  await visit("presets");
+  await page.tap("[data-index='3']");
+  await page.until("the one playing goes there too", () => !$("sound").hidden);
+});
+
+test("loading from the list asks about unsaved changes", async () => {
+  await enter();
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  await visit("presets");
+  await page.tap("[data-index='2']");
+  assert.equal(await page.shown("#discard"), true);
+  await page.tap("#keep");
+  assert.equal(await page.shown("#presets"), true, "nothing was chosen");
+  await page.tap("[data-index='0']");
+  await page.until("the one playing", () => !$("sound").hidden);
+  assert.equal((await state()).edited, true, "looking at it keeps the edits");
+  await visit("presets");
+  await page.tap("[data-index='2']");
+  await page.tap("#lose");
+  await page.until("it is on the Live page", () => state.preset === 2 && !$("sound").hidden);
+  assert.equal(await page.text("#name"), "Two Amps");
+});
+
+test("the Live page waits until the pedal has loaded the preset", async () => {
+  await enter("#presets");
+  await page.intercept();
+  await page.tap("[data-index='1']");
+  assert.deepEqual(await page.asked(), [{ type: "select_preset", index: 1 }]);
+  await page.tell({ tempo: 99 });
+  assert.equal(await page.shown("#presets"), true, "not before it is there");
+  // It could not be loaded, so what somebody does on the pedal later is no answer.
+  await page.run(() => show({ type: "error", message: "The pedal did not answer." }));
+  await page.tell({ preset: 1 });
+  assert.equal(await page.shown("#presets"), true);
+  await page.tell({ preset: 0 });
+  // Gone to another page meanwhile, and back.
+  await page.tap("[data-index='1']");
+  await visit("gear");
+  await visit("presets");
+  await page.tell({ preset: 1 });
+  assert.equal(await page.shown("#presets"), true, "nobody is moved later on");
+  await page.tap("[data-index='2']");
+  await page.tell({ preset: 2 });
+  await page.until("there", () => !$("sound").hidden);
+});
+
+test("New Presets are hidden until asked for", async () => {
+  await enter("#presets");
+  assert.equal(await page.text("#toggle-new"), "Show 124 New Presets");
+  await page.tap("#toggle-new");
+  assert.equal(await count("[data-index]"), 128);
+  assert.equal(await count(".bank"), 32);
+  await enter("#presets");
+  assert.equal(await page.text("#toggle-new"), "Hide 124 New Presets", "remembered");
+  await page.tap("#toggle-new");
+  await visit("sound");
+  await page.tap("#previous");
+  await page.until("an unnamed one", () => state.preset === 127);
+  await visit("presets");
+  assert.equal((await texts(".bank .label")).at(-1), "32D", "the one playing always shows");
+  await page.run(() => send({ type: "select_preset", index: 0 }));
+  await page.until("and hides once left", () => document.querySelectorAll("[data-index]").length === 4);
+});
+
+test("starred presets have a view of their own", async () => {
+  await enter("#presets");
+  await page.tap("#show-favorites");
+  assert.match(await page.text("#no-match"), /^No favorites yet/);
+  await page.tap("#show-all");
+  for (const index of [1, 3]) {
+    await page.tap(`[data-star='${index}']`);
+    await page.until("starred", (i) => document.querySelector(`[data-star='${i}']`).ariaPressed === "true", index);
+  }
+  assert.equal(await page.run(() => document.activeElement.dataset.star), "3", "the star keeps its place");
+  assert.equal((await state()).preset, 0, "a star does not load anything");
+  await page.tap("#show-favorites");
+  assert.deepEqual(await texts(".bank .title"), ["Brick House", "Velvet Room"]);
+  await page.type("#search", "two");
+  assert.equal(await page.text("#no-match"), "No favorites match.");
+
+  // Another phone has the same stars, and its own idea of what to show.
+  const other = await browser.phone();
+  await other.enter(server.address);
+  await other.tap("#tab-presets");
+  await other.until("the presets", () => !document.querySelector("#presets").hidden);
+  assert.equal(await other.run(() => document.querySelectorAll(".star[aria-pressed=true]").length), 2);
+  assert.equal(await other.run(() => document.querySelectorAll("[data-index]").length), 4);
+  await other.tap("[data-star='1']");
+  await page.type("#search", "");
+  await page.until("gone here too", () => document.querySelectorAll("[data-index]").length === 1);
+  await other.close();
+  await enter("#presets");
+  assert.deepEqual(await texts(".bank .title"), ["Velvet Room"], "remembered");
+});
+
+test("a preset is deleted, once that is confirmed", async () => {
+  await enter("#presets");
+  await page.tap("#choose-deleted");
+  assert.equal(await page.text("#choose-deleted"), "Done");
+  assert.equal(await page.shown("#deleting"), true);
+  assert.equal(await count("#preset-list .star"), 0);
+  await page.tap("[data-index='1']");
+  assert.equal(await page.text("#delete-title"), "Delete 01B Brick House?");
+  await page.tap("#cancel-delete");
+  assert.equal(await count("[data-index='1']"), 1);
+  await page.tap("[data-index='1']");
+  await page.tap("#confirm-delete");
+  await page.until("deleted", () => presets[1].name === "New Preset");
+  await page.until("off the list", () => !document.querySelector("[data-index='1']"));
+  assert.equal((await state()).preset, 0, "tapping it did not load it");
+  await page.tap("#toggle-new");
+  assert.equal(await page.run(() => document.querySelector("[data-index='1']").disabled), true, "nothing to delete");
+
+  // The one that is playing takes its unsaved changes along.
+  await page.run(() => edit({ type: "set_tempo", bpm: 99 }));
+  await page.until("edited", () => state.edited);
+  await page.tap("[data-index='0']");
+  assert.match(await page.text("#delete-text"), /unsaved changes to it are lost/);
+  await page.tap("#confirm-delete");
+  await page.until("an empty one", () => !state.blocks.length && !state.edited && presets[0].name === "New Preset");
+  await page.tap("#choose-deleted");
+  assert.equal(await page.text("#choose-deleted"), "Delete…");
+  assert.ok(await count("#preset-list .star"));
+
+  // It is not still on when the page is opened again.
+  await page.tap("#choose-deleted");
+  await visit("sound");
+  await visit("presets");
+  assert.equal(await page.shown("#deleting"), false);
+  await page.tell({ simulated: false });
+  await page.tap("#choose-deleted");
+  await page.tap("[data-index='2']");
+  assert.match(await page.text("#delete-text"), /copy is kept on the server first/);
+  await page.tap("#cancel-delete");
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#choose-deleted"), false);
+});
+
+test("the preset that is playing is deleted from the Live page", async () => {
+  await enter();
+  await page.tap("#open-delete");
+  assert.equal(await page.text("#delete-title"), "Delete 01A Glass Morning?");
+  await page.tap("#cancel-delete");
+  assert.equal(await page.text("#name"), "Glass Morning");
+  // The question was about a preset that is no longer playing.
+  await page.tap("#open-delete");
+  await page.run(() => send({ type: "select_preset", index: 1 }));
+  await page.until("closed", () => state.preset === 1 && !$("delete").open);
+  await page.run(() => edit({ type: "set_tempo", bpm: 99 }));
+  await page.until("edited", () => state.edited);
+  await page.tap("#open-delete");
+  assert.match(await page.text("#delete-text"), /unsaved changes to it are lost/);
+  await page.tap("#confirm-delete");
+  await page.until("empty", () => $("name").textContent === "New Preset" && !state.blocks.length);
+  assert.equal(await page.run(() => $("open-delete").disabled), true, "nothing to delete");
+  assert.deepEqual(await page.run(() => presets.slice(0, 3).map((p) => p.name)),
+    ["Glass Morning", "New Preset", "Two Amps"]);
+  // From the list it can be about another one, whatever is loaded meanwhile.
+  await visit("presets");
+  await page.tap("#choose-deleted");
+  await page.tap("[data-index='2']");
+  await page.run(() => send({ type: "select_preset", index: 0 }));
+  await page.until("another is playing", () => state.preset === 0);
+  assert.equal(await page.shown("#delete"), true);
+  await page.tap("#cancel-delete");
+  await visit("sound");
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#open-delete"), false);
+});
+
+test("a preset is copied to a slot that nobody uses", async () => {
+  await enter();
+  await page.intercept();
+  await page.tell({ backups: NONE, simulated: false, edited: true });
+  await page.tap("#open-copy");
+  assert.equal(await page.text("#copy-title"), "Copy 01A Glass Morning?");
+  assert.match(await page.text("#copy-text"), /unsaved changes do not go along/);
+  const slots = await page.run(() => [...$("copy-slot").options].map((o) => presets[o.value].name));
+  assert.deepEqual([...new Set(slots)], ["New Preset"], "never one with a sound");
+  const first = await page.run(() => {
+    const { value, selectedOptions } = $("copy-slot");
+    return { index: Number(value), label: selectedOptions[0].text };
+  });
+  assert.equal(await page.text("#confirm-copy"), `Copy to ${first.label}`);
+  await page.tap("#cancel-copy");
+  assert.deepEqual(await page.asked(), []);
+
+  await page.tap("#open-copy");
+  await page.run(() => {
+    $("copy-slot").selectedIndex = 1;
+    $("copy-slot").dispatchEvent(new Event("change"));
+  });
+  assert.notEqual(await page.text("#confirm-copy"), `Copy to ${first.label}`);
+  await page.tap("#confirm-copy");
+  assert.deepEqual(await page.asked(), [
+    { type: "copy_preset", from: 0, to: first.index + 1, name: "Glass Morning" },
+  ]);
+  const restored = "Glass Morning is in 32D now too.";
+  await page.tell({ backups: { ...NONE, version: 1, restored }, simulated: false });
+  assert.equal(await page.text("#message"), restored);
+
+  // Refused, so what is said about backups later is not about this.
+  await page.tap("#open-copy");
+  await page.tap("#confirm-copy");
+  await page.run(() => show({ type: "error", message: "There is a sound in 32D." }));
+  await page.tell({ backups: { ...NONE, version: 2 }, simulated: false });
+  assert.equal(await page.text("#message"), "There is a sound in 32D.");
+  // The server has looked inside by now.
+  await page.run((i) => show({
+    type: "presets", presets: presets.map((p) => (p.index === i ? { ...p, unused: false } : p)),
+  }), first.index);
+  await page.tap("#open-copy");
+  const others = await page.run(() => [...$("copy-slot").options].map((o) => Number(o.value)));
+  assert.equal(others.includes(first.index), false, "not offered again");
+  assert.equal(others.length, slots.length - 1);
+
+  await page.tap("#confirm-copy");
+  await page.tell({ backups: { ...NONE, version: 0 }, simulated: false });
+  assert.match(await page.text("#message"), /^The server was restarted/);
+
+  await page.tap("#open-copy");
+  await page.tell({ backups: NONE, simulated: false, preset: 1, epoch: 99 });
+  assert.equal(await page.run(() => $("copy").open), false, "another one is playing");
+});
+
+test("a preset cannot be copied if every slot is in use", async () => {
+  await enter();
+  await page.run(() => {
+    show({ type: "presets", presets: presets.map((p) => ({ ...p, name: `Song ${p.index}`, unused: false })) });
+  });
+  await page.tap("#open-copy");
+  assert.match(await page.text("#copy-text"), /^Every slot has a preset/);
+  assert.equal(await page.shown("#confirm-copy"), false);
+  assert.equal(await page.shown("#copy-slot"), false);
+});
+
+test("a preset can be copied offline", async () => {
+  await page.open(server.address);
+  await page.tap("#go-offline");
+  await page.tap("#open-copy");
+  const to = await page.run(() => Number($("copy-slot").value));
+  const name = await page.text("#name");
+  await page.tap("#confirm-copy");
+  assert.equal(await page.run((index) => presets[index].name, to), name);
+  assert.match(await page.text("#message"), /now too\.$/);
+  assert.equal(await page.run(() => $("message").classList.contains("good")), true);
+
+  // Somebody built a sound and never gave it a name.
+  await page.tell({ edited: false });
+  await page.run((i) => show({
+    type: "presets",
+    presets: presets.map((p) => (p.index === i ? { ...p, name: "New Preset", unused: false } : p)),
+  }), to);
+  await page.tap("#open-copy");
+  const offered = await page.run(() => [...$("copy-slot").options].map((o) => Number(o.value)));
+  assert.ok(offered.length && !offered.includes(to), "it is not offered");
+  await page.tap("#cancel-copy");
+  await visit("presets");
+  assert.equal(await page.shown(`[data-index='${to}']`), true, "it is listed");
+  await page.tap("#choose-deleted");
+  assert.equal(await page.run((i) => document.querySelector(`[data-index='${i}']`).disabled, to), false);
+});
+
+test("the striped palettes come first, and Ember is there until one is chosen", async () => {
+  await enter();
+  const names = await page.run(() => palettes.slice(0, 4).map((b) => b.dataset.palette));
+  assert.deepEqual(names, ["striped", "striped-yellow", "striped-white", "ember"]);
+  assert.equal(await page.run(() => document.documentElement.dataset.palette), "ember");
+});
+
+test("a preset can be deleted offline", async () => {
+  await page.open(server.address);
+  await page.tap("#go-offline");
+  await visit("presets");
+  await page.tap("#choose-deleted");
+  for (const index of [1, 0]) {
+    await page.tap(`[data-index='${index}']`);
+    await page.tap("#confirm-delete");
+    assert.equal(await page.run((i) => presets[i].name, index), "New Preset");
+  }
+  assert.equal((await state()).blocks.length, 0);
+});
+
+/** The first names in the list, as the app knows them. */
+const firstNames = () => page.run(() => presets.slice(0, 5).map((p) => p.name));
+/** Where a preset in the list is. */
+const slotAt = (index) => page.run((i) => {
+  const box = document.querySelector(`[data-index='${i}']`).getBoundingClientRect();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}, index);
+/** Hold a finger on a preset, and take it to the place of another. */
+const carryPreset = async (from, to) => {
+  const at = await slotAt(from);
+  await page.touch("touchStart", at);
+  await page.until("it lifts", () => document.querySelector(".bank.ghost"));
+  await slide(at, await slotAt(to));
+};
+
+test("a preset is dragged to another slot", async () => {
+  await page.ask("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await enter("#presets");
+  await page.tap("[data-star='1']");
+  await page.until("starred", () => favorites.has(1));
+  await carryPreset(1, 3);
+  assert.equal(await page.run(() => document.querySelector(".target [data-index]").dataset.index), "3");
+  await drop();
+  assert.equal(await page.shown("#move"), true);
+  assert.equal(await count(".ghost, .lifted, .target, .carrying"), 0);
+  assert.equal(await page.text("#move-title"), "Move 01B Brick House to 01D?");
+  const words = await page.text("#move-text");
+  assert.match(words, /everything from 01C to 01D goes up one slot.*“Velvet Room” moves, to 01B/);
+  await page.tap("#cancel-move-preset");
+  assert.deepEqual((await firstNames()).slice(0, 4), ["Glass Morning", "Brick House", "Two Amps", "Velvet Room"]);
+  await carryPreset(1, 3);
+  await drop();
+  await page.tap("#confirm-move");
+  await page.until("moved", () => presets[3].name === "Brick House");
+  assert.deepEqual((await firstNames()).slice(0, 4), ["Glass Morning", "Two Amps", "Velvet Room", "Brick House"]);
+  await page.until("its star went along", () => favorites.has(3) && !favorites.has(1));
+  assert.equal((await state()).preset, 0, "letting go is not a tap");
+
+  // The one that is playing takes its unsaved changes along, unless it is called off.
+  await page.run(() => edit({ type: "set_tempo", bpm: 99 }));
+  await page.until("edited", () => state.edited);
+  await carryPreset(1, 0);
+  await drop();
+  assert.match(await page.text("#move-text"), /^It changes places with “Glass Morning”.*changes.*will be lost/);
+  assert.equal(await page.shown("#confirm-swap"), false);
+  await page.tap("#confirm-move");
+  await page.until("it plays where it is now", () => state.preset === 1 && !state.edited);
+  await page.run(() => edit({ type: "set_tempo", bpm: 98 }));
+  await page.until("edited", () => state.edited);
+  await carryPreset(0, 2);
+  await drop();
+  assert.match(await page.text("#move-text"), /Making room loses your unsaved changes/);
+  await page.tap("#confirm-swap");
+  await page.until("swapped", () => presets[0].name === "Velvet Room" && presets[2].name === "Two Amps");
+  assert.equal((await state()).edited, true, "this one was not in the way");
+});
+
+test("a preset is only carried while the list stays as it is", async () => {
+  await page.ask("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await enter("#presets");
+  await page.intercept();
+  await page.tap("#toggle-new");
+  await page.run(() => scrollTo(0, 0));
+  const at = await slotAt(1);
+  await page.touch("touchStart", at);
+  await page.until("it lifts", () => document.querySelector(".ghost"));
+  await slide(at, { x: at.x, y: await page.run(() => $("tabs").getBoundingClientRect().top - 5) });
+  await page.until("the list goes by", () => scrollY > 300);
+  await page.run(() => show({ type: "favorites", presets: [2] }));
+  assert.equal(await count(".ghost, .target, .carrying"), 0, "somebody changed the list");
+  await drop();
+  assert.equal(await page.shown("#move"), false);
+  // Nor while choosing one to delete.
+  await page.run(() => scrollTo(0, 0));
+  await page.tap("#choose-deleted");
+  await page.touch("touchStart", await slotAt(1));
+  await sleep(400);
+  assert.equal(await count(".ghost"), 0);
+  await drop();
+  assert.deepEqual(await page.asked(), []);
+});
+
+test("a preset is moved by tapping", async () => {
+  await enter("#presets");
+  await page.tap("#choose-moved");
+  assert.equal(await count("[data-index]"), 128, "empty slots are places too");
+  assert.equal(await page.text("#moving-preset"), "Tap the preset to move.");
+  await page.tap("[data-index='2']");
+  assert.match(await page.text("#moving-preset"), /^Tap the slot for Two Amps/);
+  assert.equal(await page.run(() => document.activeElement.dataset.index), "2", "the focus stays");
+  await page.tap("[data-index='2']");
+  assert.equal(await page.text("#moving-preset"), "Tap the preset to move.");
+  await page.tap("[data-index='2']");
+  await page.tap("[data-index='4']");
+  assert.equal(await page.text("#move-title"), "Move 01C Two Amps to 02A?");
+  await page.tap("#confirm-swap");
+  await page.until("moved", () => presets[4].name === "Two Amps" && presets[2].name === "New Preset");
+  assert.equal(await page.text("#moving-preset"), "Tap the preset to move.");
+  await page.tap("[data-index='4']");
+  await page.tap("[data-index='0']");
+  assert.match(await page.text("#move-text"), /everything from 01A to 01D goes down one slot/);
+  await page.tap("#confirm-move");
+  await page.until("what is playing made room", () => state.preset === 1);
+  assert.deepEqual(await firstNames(), ["Two Amps", "Glass Morning", "Brick House", "New Preset", "Velvet Room"]);
+  await page.tap("#choose-deleted");
+  assert.equal(await page.shown("#moving-preset"), false, "one or the other");
+  await page.tap("#choose-moved");
+  assert.equal(await page.shown("#deleting"), false);
+  await page.tap("#choose-moved");
+  assert.equal(await count("[data-index]"), 4);
+});
+
+test("moving on a real pedal says how far it is", async () => {
+  await enter("#presets");
+  await page.intercept();
+  const backups = { running: null, restoring: null, latest: null, problem: null, restored: "Old news.", version: 4 };
+  await page.tell({ simulated: false, backups });
+  assert.equal(await page.shown("#move-status"), false);
+  await page.tap("#choose-moved");
+  await page.tap("[data-index='1']");
+  await page.tap("[data-index='3']");
+  assert.match(await page.text("#move-text"), /copied to the server first/);
+  await page.tap("#confirm-move");
+  assert.deepEqual(await page.asked(), [
+    { type: "move_preset", from: 1, to: 3, swap: false, name: "Brick House", discard: false },
+  ]);
+  assert.equal(await page.shown("#move-status"), false, "not what an earlier one said");
+  await page.tell({ backups: { ...backups, restoring: 40 } });
+  assert.equal(await page.text("#move-status"), "Writing to the pedal… 40%. Leave it alone until this is done.");
+  await page.tell({ backups: { ...backups, version: 5, restored: "Brick House is in 01D now." } });
+  assert.equal(await page.text("#move-status"), "Brick House is in 01D now.");
+  await visit("sound");
+  await visit("presets");
+  assert.equal(await page.shown("#move-status"), false);
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#choose-moved"), false);
+});
+
+test("a preset can be moved offline", async () => {
+  await page.open(server.address);
+  await page.tap("#go-offline");
+  await visit("presets");
+  const [first, second, third] = await firstNames();
+  await page.tap("[data-star='0']");
+  await page.tap("#choose-moved");
+  await page.tap("[data-index='0']");
+  await page.tap("[data-index='2']");
+  await page.tap("#confirm-move");
+  assert.deepEqual((await firstNames()).slice(0, 3), [second, third, first]);
+  assert.equal((await state()).preset, 2, "still playing");
+  assert.equal(await page.run(() => favorites.has(2)), true);
+});
+
+/* ---------- Gear page ---------- */
+
+/** What the tiles say, also those out of sight, which are not drawn. */
+const tiles = () => page.run(() => [...document.querySelectorAll(".gear > button")].map(
+  (tile) => [...tile.querySelectorAll("div")].map((line) => line.textContent).filter(Boolean).join(" | "),
+));
+
+test("all gear is listed, in order, and can be found", async () => {
+  await enter();
+  await visit("gear");
+  const wrong = await page.run(() => [...document.querySelectorAll("#gear-list section")].flatMap((section) => {
+    const names = [...section.querySelectorAll(".gear > button > div:not(.helix, .tag)")].map((n) => n.textContent);
+    const inOrder = names.toSorted((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return names.length && names.join() === inOrder.join() ? [] : [section.querySelector("h3").textContent];
+  }));
+  assert.deepEqual(wrong, []);
+  assert.equal(await count(".gear > button"), await page.run(() => models.length));
+  await page.type("#gear-search", "klon");
+  assert.deepEqual(await tiles(), ["Klon Centaur | Helix: Minotaur"]);
+  // However somebody types it.
+  for (const [typed, wanted] of [["ac30", /AC-30/], ["ts-808", /TS808/], ["rams head", /Ram.s Head/],
+    ["ram’s head", /Ram.s Head/], ["centaur klon", /Klon/]]) {
+    await page.type("#gear-search", typed);
+    const found = await tiles();
+    assert.ok(found.length && found.every((said) => wanted.test(said)), `${typed}: ${found}`);
+  }
+  await page.type("#gear-search", "");
+  await page.choose("#gear-type", "Preamp");
+  assert.equal(await count("#gear-list h3"), 1);
+  assert.ok((await tiles()).every((said) => said.endsWith(" | Preamp, no cab")));
+  await page.type("#gear-search", "klon");
+  assert.equal(await page.text("#gear-list"), "Nothing matches.");
+});
+
+test("gear shows its options, each described", async () => {
+  await enter("#gear");
+  await page.type("#gear-search", "whowatt");
+  await page.choose("#gear-type", "Amp");
+  await page.tap(".gear > button");
+  await page.until("they arrive", () => document.querySelectorAll(".option").length);
+  assert.match(await page.text("#details-title"), /^Hiwatt/);
+  const options = await page.run(() => [...document.querySelectorAll(".option")].map((o) => ({
+    name: o.querySelector("span").textContent,
+    starts: o.querySelector("output").textContent,
+    note: o.querySelector(".note")?.textContent,
+    range: o.lastChild.textContent,
+  })));
+  assert.equal(options.length, 12);
+  assert.equal(options[0].name, "Drive");
+  assert.equal(options[0].range, "0.0 to 10.0");
+  assert.ok(options.every((o) => o.starts && o.note));
+  assert.match(await page.text(".story"), /chiming/);
+  await page.tap("#close-details");
+  assert.equal(await page.shown("#details"), false);
+});
+
+test("microphones are listed by the cabs that have them", async () => {
+  await enter("#gear");
+  await page.choose("#gear-type", "Microphone");
+  assert.equal(await count(".gear > button"), 23);
+  await page.choose("#gear-subtype", "Legacy cabs");
+  assert.equal(await count(".gear > button"), 16);
+  assert.ok(await count('.gear img[src$="shure-sm57.jpg"]'), "photos of those that have one");
+  await page.type("#gear-search", "sm57");
+  await page.tap(".gear > button");
+  await page.until("the text", () => document.querySelector(".story .note"));
+  assert.equal(await page.text("#details-title"), "Shure SM57");
+  assert.match(await page.text("#details-body"), /Helix: 57 Dynamic.*choose it under Mic\./s);
+  assert.equal(await count("#details-body .option"), 0);
+  await page.tap("#close-details");
+  // There is no drawing of one, so no broken picture either.
+  await page.tap("#names-line6");
+  await page.until("the other name", () => document.querySelector(".gear > button").textContent === "57 Dynamic");
+  await page.type("#gear-search", "");
+  assert.equal(await count(".gear > button"), 16);
+  assert.equal(await count(".gear img"), 0);
+  await page.tap(".gear > button");
+  await page.until("another one", () => /Dynamic|Cond|Ribbon/.test($("details-title").textContent));
+  await page.tap("#close-details");
+  await page.tap("#names-real");
+});
+
+test("gear says which presets have it, and leads to them", async () => {
+  await enter();
+  const [name, there] = await page.run(() => {
+    const block = state.blocks[0];
+    return [models.findIndex((m) => m.name === block.name && m.kind === block.category), state.preset];
+  });
+  const openIt = async () => {
+    await visit("gear");
+    await page.run((at) => { showDetails(models[at]); }, name);
+    await page.until("the presets", () => document.querySelector(".used button"));
+  };
+  await openIt();
+  const first = await page.text(".used button");
+  assert.match(first, /^01A Glass Morning$/);
+  await page.tap(".used button");
+  assert.equal(await page.run(() => pageNow()), "sound");
+  assert.equal(await page.run(() => $("details").open), false);
+
+  // From another preset, it is loaded first.
+  await page.run(() => send({ type: "select_preset", index: 1, discard: true }));
+  await page.until("another", () => state.preset === 1);
+  await openIt();
+  await page.tap(".used button");
+  await page.until("back", (index) => state.preset === index && pageNow() === "sound", there);
+
+  // It keeps looking until every slot is known, and says what went wrong.
+  await page.run(() => {
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      if (!String(path).endsWith("/presets")) return ask(path, options);
+      if (window.found === null) throw new TypeError("no answer");
+      return new Response(JSON.stringify(window.found));
+    };
+    window.found = { slots: [], unknown: 3 };
+    showDetails(models[0]);
+  });
+  await page.until("it says so", () => /Still looking through 3 presets/.test($("details-body").textContent));
+  await page.run(() => { window.found = { slots: [], unknown: 0 }; });
+  await page.until("none", () => /None of them has it/.test($("details-body").textContent));
+  await page.run(() => {
+    window.found = null;
+    $("details").close();
+    showDetails(models[0]);
+  });
+  await page.until("no answer", () => /could not be looked through/.test($("details-body").textContent));
+});
+
+test("answers for something that was closed or left change nothing", async () => {
+  await enter();
+  const [versions, bucket] = await page.run(async () => {
+    const ask = window.fetch;
+    const answers = [];
+    window.fetch = () => new Promise((done) => { answers.push(done); });
+    const list = $("open-versions").onclick();
+    $("versions").close();
+    answers.pop()(new Response("[]"));
+    await list;
+    const form = openRemote(); // which is on another page than this one
+    answers.pop()(new Response('{"enabled":true,"bucket":"late"}'));
+    await form;
+    window.fetch = ask;
+    return [$("versions-text").textContent, $("remote-bucket").value];
+  });
+  assert.equal(versions, "Looking for them…");
+  assert.equal(bucket, "");
+});
+
+test("the presets with some gear are not shown once its sheet is closed", async () => {
+  await enter();
+  await visit("gear");
+  await page.tap(".gear > button");
+  await page.until("its presets", () => !/Looking/.test(document.querySelector("#details .used").textContent));
+  const shown = await page.run(async () => {
+    const ask = window.fetch;
+    let answer;
+    window.fetch = () => new Promise((done) => { answer = done; });
+    const used = document.createElement("div");
+    const late = drawUsed(detailed, used);
+    $("details").close();
+    answer(new Response('{"slots":[0],"unknown":0}'));
+    await late;
+    window.fetch = ask;
+    return used.childElementCount;
+  });
+  assert.equal(shown, 0);
+});
+
+test("gear is found in the presets that are there offline", async () => {
+  await page.open(server.address);
+  await page.until("the placeholder", () => !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await page.until("gear", () => models.length);
+  await page.run(() => {
+    const block = state.blocks[0];
+    showDetails(models.find((m) => m.name === block.name && m.kind === block.category));
+  });
+  await page.until("the presets", () => document.querySelector(".used button"));
+  assert.match(await page.text(".used button"), /^01A /);
+});
+
+test("what is said can be tapped away, and is never behind a sheet or over Undo", async () => {
+  await enter();
+  await page.tell({ edited: true, can_undo: true });
+  await page.run(() => say("Something went wrong."));
+  const [message, undo] = await page.run(() =>
+    ["message", "undo"].map((id) => $(id).getBoundingClientRect().toJSON()));
+  assert.ok(message.bottom <= undo.top, "Undo can be tapped");
+  await page.tap("#message");
+  assert.equal(await page.shown("#message"), false);
+
+  const isOnTop = () => page.run(() => {
+    const { left, top, width, height } = $("message").getBoundingClientRect();
+    return document.elementFromPoint(left + width / 2, top + height / 2) === $("message");
+  });
+  await page.run(() => {
+    $("credits").showModal();
+    say("Something else went wrong.");
+  });
+  assert.equal(await isOnTop(), true, "in front of the sheet");
+  await page.run(() => $("credits").close());
+  await page.until("it is still there", () => $("message").checkVisibility());
+  assert.equal(await isOnTop(), true, "after closing it");
+});
+
+test("a name that is refused can be corrected", async () => {
+  await enter();
+  await page.tap("#open-rename");
+  await page.type("#new-name", "Caf\u00e9");
+  await page.tap("#confirm-rename");
+  await page.until("refused", () => $("message").checkVisibility() && $("rename").open);
+  assert.equal(await page.run(() => $("new-name").value), "Caf\u00e9");
+  assert.match(await page.text("#message"), /plain letters/);
+  await page.type("#new-name", "Cafe");
+  await page.tap("#confirm-rename");
+  await page.until("taken", () => $("name").textContent === "Cafe");
+
+  await page.tap("#open-snapshot");
+  await page.type("#snapshot-name", "\u00e9");
+  await page.tap("#rename-snapshot");
+  await page.until("refused", () => $("snapshot").open);
+  await page.tap("#close-snapshot");
+  // What is refused later is not about the name.
+  await page.run(() => {
+    edit({ type: "set_tempo", bpm: 100 });
+    show({ type: "error", message: "No." });
+  });
+  assert.equal(await page.run(() => $("rename").open || $("snapshot").open), false);
+
+  await visit("responses");
+  await page.until("the list", () => document.querySelector("#response-list button"));
+  await page.tap("#response-list button");
+  await page.type("#response-name", "\u00e9");
+  await page.tap("#rename-response");
+  await page.until("refused", () => $("response").open);
+  await page.tap("#close-response");
+  await page.run(() => {
+    coming = [{ id: 5, slot: 7, name: "Mesa" }];
+    drawComing();
+  });
+  await page.run(() => $("new-responses").requestSubmit());
+  await page.until("the choice is back", () => document.querySelectorAll(".new-response").length === 1);
+});
+
+test("the Live page says so when backups have stopped", async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      const answer = await ask(path, options);
+      if (path !== "/remote") return answer;
+      return new Response(JSON.stringify({ ...await answer.json(), stopped: true, problem: "No key." }));
+    };
+  });
+  await enter();
+  await page.until("copying to S3", () => $("backups-stopped").checkVisibility());
+  assert.match(await page.text("#backups-stopped"), /^Copying to S3 has stopped/);
+  await page.tap("#backups-stopped");
+  assert.equal(await page.run(() => pageNow()), "remote");
+  await visit("sound");
+  await page.tell({ backups: { ...NONE, latest: 1766450000, stopped: "The disk is full." } });
+  assert.match(await page.text("#backups-stopped"), /^Backups have stopped/);
+  await page.tap("#backups-stopped");
+  assert.match(await page.text("#backup-status"), /no new one for days\. The disk is full\./);
+});
+
+test("everything can go by Line 6's own names and pictures", async () => {
+  await enter();
+  await openCard(0);
+  const drawings = () => page.run(
+    () => [...document.querySelectorAll("img.picture")].filter((i) => i.checkVisibility()).map((i) => i.src),
+  );
+  assert.ok((await drawings()).some((src) => src.endsWith(".jpg")), "photos");
+  await visit("gear");
+  assert.equal(await page.run(() => $("names-real").ariaPressed), "true");
+  await page.tap("#names-line6");
+  assert.equal(await page.run(() => $("names-line6").ariaPressed), "true");
+  const names = await tiles();
+  assert.ok(names.some((n) => n.includes("Red Squeeze")) && !names.some((n) => n.includes("MXR")), "no real names");
+  assert.ok(!names.some((n) => n.includes("Helix:")));
+  assert.ok(names.some((n) => n.includes("Matching cab: 2x12 Blue Bell")));
+  assert.ok((await drawings()).every((src) => src.endsWith(".png")), "no photos");
+  const [first] = await page.run(
+    () => [...document.querySelectorAll(".gear")].map(
+      (group) => [...group.querySelectorAll("button > div:first-of-type")].map((n) => n.textContent),
+    ),
+  );
+  assert.ok(first.length > 10);
+  assert.deepEqual(
+    first,
+    first.toSorted((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+    "in order of these names",
+  );
+  await page.tap(".gear > button");
+  await page.until("its options", () => document.querySelector("#details-body .option"));
+  assert.equal(await count("#details-body .note"), 0, "Line 6 describes nothing");
+  assert.equal(await page.text(".story"), "");
+  await page.tap("#close-details");
+
+  await visit("sound");
+  assert.equal(await page.text(`${card(0)} .piece-name`), "Red Squeeze");
+  assert.equal(await page.shown("#piece-0 .slider"), true, "what was open stays open");
+  assert.equal((await texts("#chain .title"))[0], "Red Squeeze");
+  assert.ok((await drawings()).every((src) => src.endsWith(".png")));
+  assert.equal(await page.run(() => $("open-credits").hidden), true, "no photo to credit");
+
+  // It is remembered, and Offline follows it.
+  await enter();
+  assert.equal(await page.text(`${card(0)} .piece-name`), "Red Squeeze");
+  await page.tap("#to-start");
+  await page.tap("#go-offline");
+  assert.equal(await page.text(`${card(0)} .piece-name`), "Red Squeeze");
+  await visit("gear");
+  await page.tap("#names-real");
+  await visit("sound");
+  assert.equal(await page.text(`${card(0)} .piece-name`), "MXR Dyna Comp");
+  assert.equal(await page.run(() => $("open-credits").hidden), false);
+});
+
+test("options that cannot be shown are explained", async () => {
+  await enter("#gear");
+  const show = async (answer) => {
+    await page.run((a) => {
+      const ask = window.fetch;
+      window.fetch = async () => {
+        window.fetch = ask;
+        if (a === null) throw new TypeError("no answer");
+        return new Response(a);
+      };
+      return showDetails(models[0]);
+    }, answer);
+    const text = await page.text(".options");
+    await page.tap("#close-details");
+    return text;
+  };
+  assert.equal(await show(null), "The options could not be loaded. Try again.");
+  assert.equal(await show('{"about":null,"options":[]}'), "It has none.");
+  assert.match(await show(`{"about":null,"options":[
+    {"name":"Voice","note":null,"default":"A","range":null,"choices":["A","B"]}]}`), /A, B$/);
+  // A slow answer for one must not end up under another.
+  const late = await page.run(async () => {
+    const ask = window.fetch;
+    let answer;
+    window.fetch = (path) => new Promise((done) => { if (!path.endsWith("/presets")) answer = done; });
+    const first = showDetails(models[0]);
+    $("details").close();
+    window.fetch = ask;
+    await showDetails(models.at(-1));
+    const before = $("details-body").textContent;
+    answer(new Response('{"about":null,"options":[]}'));
+    await first;
+    return before === $("details-body").textContent;
+  });
+  assert.equal(late, true);
+});
+
+test("every photo is credited", async () => {
+  await enter("#system");
+  await page.tap("#open-credits");
+  assert.equal(await count("#credit-list .model"), await page.run(() => photos.length));
+  assert.equal(
+    await page.run(() => [...document.querySelectorAll("#credit-list a")].every((a) => a.href.startsWith("https://"))),
+    true,
+  );
+  await page.tap("#close-credits");
+  assert.equal(await page.shown("#credits"), false);
+});
+
+test("gear that arrives after the pedal's news can be added too", async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    const wait = new Promise((done) => { window.sendGear = done; });
+    window.fetch = async (path, options) => {
+      if (path === "/models") await wait;
+      return ask(path, options);
+    };
+  });
+  await page.open(server.address);
+  await page.tap("#proceed");
+  await page.until("the blocks", () => document.querySelector("#chain .block"));
+  const places = () => page.run(() => document.querySelectorAll("#chain .add").length);
+  assert.equal(await places(), 0, "nothing to add yet");
+  assert.equal(await page.shown("#tab-gear"), false);
+  await page.run(() => window.sendGear());
+  await page.until("the places", () => document.querySelector("#chain .add"));
+  assert.equal(await page.shown("#tab-gear"), true);
+});
+
+test("gear that could not be fetched is asked for again", async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    const wait = window.setTimeout;
+    window.setTimeout = (go, time, ...more) => wait(go, time === 5000 ? 50 : time, ...more);
+    let isFirst = true;
+    window.fetch = async (path, options) => {
+      if (path !== "/models" || !isFirst) return ask(path, options);
+      isFirst = false;
+      throw new TypeError("no connection");
+    };
+  });
+  await enter();
+  await page.until("it is there after all", () => !$("tab-gear").hidden);
+});
+
+test("without Line 6's data there is no gear, and the rest works", async () => {
+  await server.stop();
+  server = await startServer({ bare: true });
+  await enter("#presets");
+  assert.equal(await page.shown("#tab-gear"), false);
+  assert.equal((await texts(".bank .title"))[0], "Glass Morning");
+  await visit("sound");
+  assert.equal(await page.shown("#chain .add"), false, "nothing to add");
+  assert.equal(await page.shown("#open-credits"), false);
+  await openCard(0);
+  assert.match(await page.text("#piece-0 output"), /^[\d.]+$/);
+});
+
+test("the gear is narrowed by type, then by subtype", async () => {
+  await enter("#gear");
+  await page.until("the list", () => document.querySelector(".gear > button"));
+  const options = () => texts("#gear-subtype option");
+  const names = () => page.run(
+    () => [...document.querySelectorAll(".gear .helix")].map((n) => n.textContent.replace("Helix: ", "")),
+  );
+  assert.equal(await page.shown("#gear-subtype"), false, "after a type");
+  await page.choose("#gear-type", "Distortion");
+  assert.deepEqual(await options(), ["All subtypes", "Legacy", "Mono", "Stereo"]);
+  const all = await count(".gear > button");
+  await page.choose("#gear-subtype", "Legacy");
+  assert.equal(await page.text("#gear-list h3"), `Distortion: Legacy (${await count(".gear > button")})`);
+  assert.ok((await names()).includes("Facial Fuzz") && !(await names()).includes("Arbitrator Fuzz"));
+  // The heading stays in view below the menus, not under them.
+  await page.run(() => scrollTo(0, 500));
+  const [head, title] = await page.run(
+    () => [".presets-head", "h3"].map((s) => document.querySelector(`#gear ${s}`).getBoundingClientRect().toJSON()),
+  );
+  assert.ok(Math.abs(title.top - head.bottom) < 2, `${title.top} is next to ${head.bottom}`);
+  await page.type("#gear-search", "fuzz face");
+  assert.deepEqual(await names(), ["Facial Fuzz"]);
+  await page.tap(".gear > button");
+  assert.match(await page.text("#details-body p"), /^Distortion · Legacy · Helix: Facial Fuzz$/);
+  await page.tap("#close-details");
+  await page.type("#gear-search", "");
+  await page.choose("#gear-subtype", "");
+  assert.equal(await count(".gear > button"), all);
+  // Another type starts with all of its own.
+  await page.choose("#gear-subtype", "Mono");
+  await page.choose("#gear-type", "Amp");
+  assert.deepEqual(await options(), ["All subtypes", "Bass", "Guitar"]);
+  assert.match(await page.text("#gear-list h3"), /^Amp \(/);
+  const types = await texts("#gear-type option");
+  assert.equal(types.indexOf("Amp+Cab"), types.indexOf("Amp") + 1, "in alphabetical order");
+  await page.choose("#gear-type", "Amp+Cab");
+  assert.deepEqual(await options(), ["All subtypes", "Bass", "Guitar"]);
+  assert.match(await page.text("#gear-list h3"), /^Amp\+Cab \(/);
+  assert.equal(await count(".gear > button"), await page.run(() => models.filter((m) => m.cab).length));
+  await page.choose("#gear-type", "Send/Return");
+  assert.equal((await names()).some((name) => /[34]/.test(name)), false, "an XL has two of each");
+  await page.choose("#gear-type", "");
+  assert.equal(await page.shown("#gear-subtype"), false);
+  assert.equal(await count(".gear > button"), await page.run(() => models.length));
+});
+
+/* ---------- Backing tracks ---------- */
+
+/** Choose songs of so many seconds, as the app would get them. One of none is not a song. */
+const pickSongs = (songs) => page.run((all) => {
+  const files = new DataTransfer();
+  for (const [name, seconds] of Object.entries(all)) {
+    const rate = 8000;
+    const bytes = new DataView(new ArrayBuffer(44 + seconds * rate * 2));
+    const write = (at, words) => [...words].forEach((letter, i) => bytes.setUint8(at + i, letter.charCodeAt(0)));
+    if (seconds) write(0, "RIFF");
+    write(8, "WAVEfmt ");
+    for (const [at, half] of [[20, 1], [22, 1], [32, 2], [34, 16]]) bytes.setUint16(at, half, true);
+    for (const [at, whole] of [[4, bytes.byteLength - 8], [16, 16], [24, rate], [28, rate * 2],
+      [40, seconds * rate * 2]]) bytes.setUint32(at, whole, true);
+    write(36, "data");
+    files.items.add(new File([bytes], name));
+  }
+  $("track-files").files = files.files;
+  $("track-files").dispatchEvent(new Event("change"));
+}, songs);
+const added = () => page.until("they are added", () => !isAdding);
+const rows = () => texts("#track-list .track-row button:first-child");
+
+test("songs are added, renamed and deleted", async () => {
+  await enter();
+  await visit("tracks");
+  assert.match(await page.text("#tracks-note"), /^Add songs from this device/);
+  await page.run(() => { $("track-files").click = () => { window.isAsked = true; }; });
+  await page.tap("#choose-tracks");
+  assert.equal(await page.run(() => window.isAsked), true);
+  await page.run(() => $("track-files").dispatchEvent(new Event("change"))); // nothing was chosen
+  await pickSongs({ "Slow blues.wav": 5, "Track 10.mp3": 2, "Track 9.wav": 70 });
+  await page.until("it says how it goes", () => $("tracks-status").textContent === "Adding Track 10.mp3 (2 of 3)…");
+  assert.equal(await page.shown("#tracks-progress"), true);
+  await added();
+  assert.equal(await page.text("#tracks-status"), "3 tracks added.");
+  assert.equal(await page.shown("#tracks-progress"), false);
+  assert.deepEqual(await rows(), ["Slow blues\n0:05", "Track 9\n1:10", "Track 10\n0:02"]);
+  assert.equal(await page.text("#tracks-note"), "");
+  assert.equal(await page.shown("#player"), false, "none is on");
+
+  await page.tap(".track-row:nth-child(2) button:last-child");
+  assert.equal(await page.text("#track-title"), "Track 9");
+  await page.type("#track-new-name", "Bossa in C");
+  await page.tap("#rename-track");
+  await page.until("the new name", () => $("track-list").textContent.startsWith("Bossa in C"));
+  await page.tap(".track-row:nth-child(1) button:last-child");
+  await page.tap("#rename-track"); // the same name, so nothing happens
+  await page.tap(".track-row:nth-child(1) button:last-child");
+  await page.tap("#close-track");
+  for (const answer of ["cancel", "confirm"]) {
+    await page.tap(".track-row:nth-child(1) button:last-child");
+    await page.tap("#delete-track");
+    assert.equal(await page.text("#untrack-title"), "Delete Bossa in C?");
+    await page.tap(`#${answer}-untrack`);
+  }
+  await page.until("it is gone", () => tracks.tracks.length === 2);
+  assert.deepEqual(await rows(), ["Slow blues\n0:05", "Track 10\n0:02"]);
+});
+
+test("a song that cannot be added says why, and a short gap in the connection does not matter", async () => {
+  await enter();
+  await visit("tracks");
+  await page.run(() => {
+    const real = window.fetch;
+    window.gaps = 2;
+    window.fetch = async (address, options) => {
+      if (/^\/tracks\//.test(address) && window.gaps-- > 0) throw new TypeError("no connection");
+      const answer = await real(address, options);
+      if (window.gaps !== -2) return answer;
+      return new Response('{"is_checking":true}'); // a long song keeps the server busy for a while
+    };
+  });
+  await pickSongs({ "Long one.wav": 80 });
+  await added();
+  assert.equal(await page.text("#tracks-status"), "1 track added.");
+  await pickSongs({ "Letter.mp3": 0 });
+  await added();
+  assert.match(await page.text("#tracks-status"), /^Letter\.mp3: That file is not a song that can be played/);
+  page.mistakes = page.mistakes.filter((words) => !words.includes("422"));
+  await page.run(() => {
+    window.gaps = 99;
+    window.setTimeout = (work) => queueMicrotask(work); // no need to wait each time
+  });
+  await pickSongs({ "Lost.wav": 1 });
+  await added();
+  assert.equal(await page.text("#tracks-status"), "Lost.wav: The server did not answer. Try again.");
+  assert.equal(await count(".track-row"), 1);
+});
+
+test("a track plays, goes elsewhere, repeats a part and gets louder", async () => {
+  await enter();
+  await visit("tracks");
+  await pickSongs({ "Blues.wav": 60, "Funk.wav": 20 });
+  await added();
+  await page.tap(".track-row:nth-child(1) button");
+  await page.until("it plays", () => player.playing && player.at > 0.5);
+  assert.equal(await page.text("#track-name"), "Blues");
+  assert.equal(await page.text("#play-track"), "Pause");
+  assert.equal((await rows())[0], "Blues\nPlaying");
+  const counted = () => /^0:0[1-9] of 1:00$/.test($("track-place").querySelector("output").value);
+  await page.until("the page counts on", counted);
+
+  const slide = (where, key) => page.run((w, k) => $(w).querySelector(".slider")
+    .dispatchEvent(new KeyboardEvent("keydown", { key: k })), where, key);
+  await slide("track-place", "End");
+  await slide("track-place", "PageDown");
+  await slide("track-place", "PageDown");
+  await page.until("it went there once", () => player.at >= 40 && player.at < 45);
+  await page.tap("#loop-from");
+  await page.until("a loop to the end", () => trackNow().loop?.[1] === 60);
+  await page.until("some of it", () => trackPlace() > trackNow().loop[0] + 0.7);
+  await page.tap("#loop-to");
+  await page.until("a short loop", () => trackNow().loop[1] < 50);
+  assert.match(await page.text("#loop-text"), /^Loops from 0:4\d to 0:4\d$/);
+  await page.until("it goes round", async () => {
+    const before = trackPlace();
+    await new Promise((done) => { setTimeout(done, 100); });
+    return trackPlace() < before;
+  });
+  await page.run(() => send({ type: "seek_track", id: player.id, at: 20 }));
+  await page.until("it is there", () => player.at < 30);
+  await page.tap("#loop-to"); // before its start, so it begins at the start of the song
+  await page.until("another loop", () => trackNow().loop[0] === 0);
+  await page.run(() => send({ type: "seek_track", id: player.id, at: 30 }));
+  await page.until("it is there", () => player.at >= 30);
+  await page.tap("#loop-from"); // after its end, so it ends with the song
+  await page.until("another one", () => trackNow().loop[0] >= 30 && trackNow().loop[1] === 60);
+  await page.tap("#loop-off");
+  await page.until("no loop", () => !trackNow().loop);
+
+  assert.equal(await page.run(() => trackNow().volume), 30, "it begins quietly");
+  await slide("track-volume", "PageUp");
+  await page.until("louder", () => trackNow().volume === 40);
+  assert.equal(await page.run(() => $("track-volume").querySelector("output").value), "40%");
+  assert.equal(await page.run(() => $("track-tempo").querySelector("output").value), "100%");
+  await slide("track-tempo", "Home");
+  await page.until("half as fast", () => trackNow().tempo === 50);
+  const took = await page.run(async () => {
+    const before = trackPlace();
+    await new Promise((done) => { setTimeout(done, 500); });
+    return trackPlace() - before;
+  });
+  assert.ok(took > 0.1 && took < 0.4, `the page counts at that tempo too: ${took}`);
+  await slide("track-tempo", "End");
+  await page.until("faster", () => trackNow().tempo === 120);
+  await page.tap("#loop-from");
+  await page.until("a loop", () => trackNow().loop?.[0] >= 30);
+  await page.until("some of it", () => trackPlace() > trackNow().loop[0] + 0.7);
+  await page.tap("#restart-track");
+  await page.until("the start of the loop", () => trackPlace() < trackNow().loop[0] + 0.5);
+  await page.tap("#loop-off");
+  await page.until("no loop", () => !trackNow().loop);
+  await page.tap("#restart-track");
+  await page.until("the start of the song", () => player.at < 5);
+  await visit("system");
+  assert.equal(await page.text("#tracks-status"), "", "that is old news");
+  await page.tap("#stereo");
+  await page.until("stereo", () => $("stereo-state").textContent === "On");
+  await visit("tracks");
+
+  // Another one takes over, and tapping it again pauses it.
+  await page.tap(".track-row:nth-child(2) button");
+  await page.until("the other one", () => $("track-name").textContent === "Funk" && player.playing);
+  await page.tap(".track-row:nth-child(2) button");
+  await page.until("a pause", () => $("play-track").textContent === "Play");
+  assert.equal((await rows())[1], "Funk\nPaused");
+  for (const words of ["Pause", "Play"]) {
+    await page.tap("#play-track");
+    await page.until("the button does it too", (w) => $("play-track").textContent === w, words);
+  }
+  await page.tell({}); // news about the pedal changes nothing here
+  assert.equal(await page.run(() => {
+    receive({ ...player, type: "player", problem: "The pedal is gone." });
+    return $("track-problem").textContent;
+  }), "The pedal is gone.");
+});
+
+test("a track goes on while somebody plays, and can be paused there", async () => {
+  await enter();
+  assert.equal(await page.shown("#live-track"), false);
+  await visit("tracks");
+  await pickSongs({ "Blues.wav": 30 });
+  await added();
+  await page.tap(".track-row button");
+  await page.until("it plays", () => player.playing);
+  await visit("sound");
+  assert.equal(await page.text("#live-track"), "Pause Blues");
+  await page.tap("#next");
+  await page.until("the next preset", () => state.preset === 1);
+  assert.equal(await page.run(() => player.playing), true);
+  await page.tap("#live-track");
+  await page.until("a pause", () => $("live-track").textContent === "Play Blues");
+  await page.tap("#live-track");
+  await page.until("it goes on", () => $("live-track").textContent === "Pause Blues");
+
+  // The tuner needs the same way to the pedal.
+  await visit("tuner");
+  await page.until("a pause", () => !player.playing);
+  await page.run(() => send({ type: "play_track", id: player.id }));
+  await page.until("a reason", () => player.problem?.startsWith("The tuner is open"));
+  await visit("sound");
+  assert.match(await page.text("#live-track"), /^Play Blues\nThe tuner is open/, "to play it on after tuning");
+  await page.until("it plays on", () => {
+    if (!player.playing) $("live-track").click();
+    return player.playing && !player.problem && player.at > 0;
+  });
+
+  // Somebody who pauses it on its own page is done with it.
+  await visit("tracks");
+  await page.tap("#play-track");
+  await page.until("a pause", () => !player.playing);
+  await visit("sound");
+  assert.equal(await page.shown("#live-track"), false);
+});
+
+test("offline or on a server that only looks, no track can be played", async () => {
+  await enter();
+  await visit("tracks");
+  await page.run(() => receive({
+    type: "tracks", stereo: false, may_play: false,
+    tracks: [{ id: "a", name: "Blues", seconds: 9, volume: 30, tempo: 100, loop: null }],
+  }));
+  assert.match(await page.text("#tracks-note"), /started to look at the pedal/);
+  assert.equal(await page.run(() => document.querySelector(".track-row button").disabled), true);
+  await page.tap("#to-start");
+  await page.tap("#go-offline");
+  await visit("tracks");
+  assert.match(await page.text("#tracks-note"), /do not work offline/);
+  for (const part of ["#player", "#track-list", "#add-tracks"]) {
+    assert.equal(await page.shown(part), false, part);
+  }
+});
+
+/* ---------- Impulse responses ---------- */
+
+/** Choose sound files with one sample for each side, as the app would get them. */
+const pickSounds = (...names) => page.run((all) => {
+  const files = new DataTransfer();
+  for (const name of all) {
+    const bytes = new DataView(new ArrayBuffer(48));
+    const write = (at, words) => [...words].forEach((letter, i) => bytes.setUint8(at + i, letter.charCodeAt(0)));
+    write(0, "RIFF");
+    write(8, "WAVEfmt ");
+    const sides = name.includes("stereo") ? 2 : 1;
+    for (const [at, half] of [[16, 16], [20, 1], [22, sides], [32, 2 * sides], [34, 16], [40, 4], [44, 99], [46, 7]]) {
+      bytes.setUint16(at, half, true);
+    }
+    bytes.setUint32(24, 48000, true);
+    write(36, "data");
+    files.items.add(new File([bytes.buffer], name));
+  }
+  $("response-files").files = files.files;
+  $("response-files").dispatchEvent(new Event("change"));
+}, names);
+const shelf = () => texts("#response-list button");
+/** Have files with "bad" in their name refused. The browser would note a real refusal as a mistake. */
+const refuseBad = () => page.run(() => {
+  const ask = window.fetch;
+  window.fetch = (path, options) => (options?.body?.name?.includes("bad")
+    ? Promise.resolve(new Response('{"problem":"This is not a sound file."}')) : ask(path, options));
+});
+
+test("IRs are added, renamed, replaced and deleted", async () => {
+  await enter();
+  await visit("responses");
+  assert.deepEqual(await texts("#tabs [aria-current]"), ["Settings"]);
+  assert.equal(await page.text("#responses-status"), "2 of 128 slots are used.");
+  assert.deepEqual(await shelf(), ["Big Room 4x12\nIR 1", "Tight 2x12 Ribbon\nIR 3"]);
+
+  await refuseBad();
+  await page.run(() => { $("response-files").click = () => { window.isAsked = true; }; });
+  await page.tap("#choose-responses");
+  assert.equal(await page.run(() => window.isAsked && $("response-files").multiple), true);
+  await pickSounds("Caf\u00e9 4x12.wav", "bad.wav", "\u00e9.wav");
+  await page.until("both are ready", () => document.querySelectorAll(".new-response").length === 2);
+  assert.match(await page.text("#message"), /not a sound file/);
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll(".new-response input")].map((i) => i.value)),
+    ["Caf 4x12", "IR"]);
+  assert.equal(await page.text("#new-text"), "Nothing on the pedal is replaced.");
+  const slots = () => page.run(
+    () => [...document.querySelectorAll(".new-response select")].map((s) => s.selectedOptions[0].text),
+  );
+  assert.deepEqual(await slots(), ["IR 2 (free)", "IR 4 (free)"]);
+  await page.choose(".new-response:nth-child(2) select", "1");
+  assert.equal(await page.text("#new-text"), "Two files cannot go in the same slot.");
+  assert.equal(await page.run(() => $("new-responses").checkValidity()), false);
+  await page.choose(".new-response:nth-child(2) select", "2");
+  assert.match(await page.text("#new-text"), /^This replaces Tight 2x12 Ribbon, .*Backups\.$/);
+  await page.type(".new-response:nth-child(1) input", "Dad\u2019s 4x12");
+  await page.tap("#install-new");
+  await page.until("installed", () => state.responses.length === 3);
+  assert.deepEqual(await shelf(), ["Big Room 4x12\nIR 1", "Dad's 4x12\nIR 2", "IR\nIR 3"]);
+  assert.equal(await page.shown("#new-responses"), false);
+
+  await page.tap("#response-list button:nth-child(2)");
+  assert.equal(await page.text("#response-title"), "IR 2: Dad's 4x12");
+  await page.type("#response-name", "Mine");
+  await page.tap("#rename-response");
+  await page.until("renamed", () => state.responses[1].name === "Mine");
+  // The same name again is not worth sending.
+  await page.tap("#response-list button:nth-child(2)");
+  await page.tap("#rename-response");
+  assert.equal(await page.run(() => $("response").open), false);
+
+  await page.tap("#response-list button:nth-child(2)");
+  await page.tap("#replace-response");
+  assert.equal(await page.run(() => $("response-files").multiple), false);
+  await pickSounds("Other.wav");
+  await page.until("ready", () => $("new-responses").checkVisibility());
+  assert.deepEqual(await slots(), ["IR 2 Mine"]);
+  await page.tap("#cancel-new");
+  assert.equal(await page.shown("#new-responses"), false);
+
+  await page.tap("#response-list button:nth-child(2)");
+  await page.tap("#close-response");
+  await page.tap("#response-list button:nth-child(2)");
+  await page.tap("#delete-response");
+  assert.equal(await page.text("#unload-title"), "Delete Mine?");
+  await page.tap("#cancel-unload");
+  await page.tap("#response-list button:nth-child(2)");
+  await page.tap("#delete-response");
+  await page.tap("#confirm-unload");
+  await page.until("deleted", () => state.responses.length === 2);
+  assert.deepEqual(await shelf(), ["Big Room 4x12\nIR 1", "IR\nIR 3"]);
+});
+
+test("what is used of a stereo IR is chosen and remembered", async () => {
+  await enter();
+  await visit("preferences");
+  assert.equal(await page.run(() => $("stereo-side").value), "left");
+  await page.choose("#stereo-side", "right");
+  await page.open(server.address);
+  await enter("#responses");
+  await pickSounds("A stereo one.wav");
+  await page.until("ready", () => $("new-responses").checkVisibility());
+  assert.match(await page.text("#new-list .now"), /^This file is stereo\. The right channel is used/);
+  await refuseBad();
+  await pickSounds("bad.wav");
+  await page.until("refused", () => $("message").textContent.startsWith("This is not a sound file"));
+  assert.equal(await count(".new-response"), 1, "what was chosen before stays");
+});
+
+test("IRs wait while the pedal is busy, and cannot change when only looking", async () => {
+  await enter();
+  await visit("responses");
+  await page.intercept();
+  await pickSounds("One.wav");
+  await page.until("ready", () => $("new-responses").checkVisibility());
+  await page.tap("#response-list button");
+  await page.tell({ backups: { ...NONE, restoring: 40 } });
+  assert.equal(await page.run(() => $("response").open), false);
+  assert.match(await page.text("#responses-status"), /^Writing to the pedal\u2026 40%/);
+  assert.equal(await page.run(() => $("install-new").disabled && $("choose-responses").disabled), true);
+  assert.equal(await page.run(() => document.querySelector("#response-list button").disabled), true);
+  const restored = "1 impulse response was imported and checked.";
+  await page.tell({ backups: { ...NONE, restored } });
+  assert.equal(await page.text("#responses-status"), `${restored} 2 of 128 slots are used.`);
+  // With every slot in use, the first ones are offered.
+  const full = Array.from({ length: 128 }, (_, slot) => ({ slot, name: `N${slot}` }));
+  await page.tell({ responses: full });
+  assert.match(await page.text("#new-text"), /^This replaces N1,/);
+  await pickSounds("Two.wav");
+  await page.until("the first slot", () => $("new-text").textContent.startsWith("This replaces N0,"));
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#choose-responses"), false);
+});
+
+test("IRs are not shown offline, but the stereo choice is", async () => {
+  await page.open(server.address);
+  await page.until("the placeholder", () => !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await visit("responses");
+  assert.match(await page.text("#responses-status"), /^The pedal keeps these/);
+  assert.equal(await count("#response-list button"), 0);
+  assert.equal(await page.shown("#choose-responses"), false, "there is nowhere to put any");
+  await visit("preferences");
+  assert.equal(await page.shown("#preferences-list"), false);
+  assert.equal(await page.shown("#stereo-side"), true);
+});
+
+test("presets can be numbered, as on the pedal", async () => {
+  await enter();
+  await visit("preferences");
+  await page.choose("[data-setting='27']", "1");
+  await page.until("numbered", () => state.settings[27] === 1);
+  await visit("sound");
+  assert.equal(await page.text("#slot"), "000");
+  await page.tap("#open-rename");
+  assert.equal(await page.text("#rename-title"), "Rename 000");
+  await page.tap("#cancel-rename");
+  await visit("presets");
+  await page.type("#search", "001");
+  assert.match(await page.text("#preset-list"), /^001\s+Brick House/);
+  await page.type("#search", "");
+  await page.run(() => say("05C is empty."));
+  assert.equal(await page.text("#message"), "018 is empty.");
+  // Somebody changes it on the pedal while the list is open.
+  await page.intercept();
+  await page.tell({ settings: { ...(await state()).settings, 27: 0 } });
+  assert.match(await page.text("#preset-list"), /^01A/);
+});
+
+/* ---------- Firmware ---------- */
+
+/** Stand in for what the server found on Line 6's website. */
+const found = (answer) => page.run((a) => {
+  window.fetch = () => (a ? Promise.resolve(new Response(JSON.stringify(a))) : Promise.reject(new TypeError("gone")));
+}, answer);
+const check = async (answer) => {
+  await found(answer);
+  await page.tap("#check-firmware");
+  await page.until("it has looked", () => !$("check-firmware").disabled);
+  return page.text("#firmware-newest");
+};
+
+test("remote storage is set up, and says how it goes", async () => {
+  await enter();
+  await visit("remote");
+  assert.deepEqual(await texts("#tabs [aria-current]"), ["Settings"]);
+  await page.until("it is known", () => $("remote-status").textContent);
+  assert.match(await page.text("#remote-status"), /pretend pedal/);
+  assert.match(await page.text("#remote-keys-now"), /server has/);
+  assert.equal(await page.run(() => $("copy-now").disabled), true);
+
+  // What the server is told, with answers of our own.
+  await page.run(() => {
+    window.sent = [];
+    window.remote = {
+      enabled: false, bucket: "", region: "", folder: "", has_keys: true, key_id: null, endpoint: null,
+      can_copy: true, has_setup: true, left_out: [], unread: [], copying: false, waiting: 0, copied: 0, last: null,
+      problem: null, restoring: false, restored: null, restore_problem: null,
+    };
+    const real = window.fetch;
+    window.fetch = async (address, options) => {
+      if (!String(address).startsWith("/remote")) return real(address, options);
+      if (options?.body) Object.assign(remote, JSON.parse(options.body));
+      if (options?.method) sent.push([address, options.body]);
+      if (window.away) throw new TypeError("no connection");
+      return window.refuse
+        ? new Response(JSON.stringify({ problem: refuse }), { status: 422 })
+        : new Response(JSON.stringify(remote));
+    };
+    return openRemote();
+  });
+  assert.equal(await page.text("#remote-status"), "Off.");
+  assert.equal(await page.run(() => $("remote-enabled").value), "no");
+  assert.match(await page.text("#remote-keys-now"), /found a key on its own computer/);
+  await page.choose("#remote-enabled", "yes");
+  assert.match(await page.text("#restore-setup"), /run the installer/);
+  assert.equal(await page.run(() => $("remote-bucket").value), "");
+  await page.type("#remote-bucket", "arn:aws:s3:::mine");
+  await page.type("#remote-region", "eu-west-1");
+  await page.tap("#save-remote");
+  await page.until("it is saved", () => sent.length && !$("save-remote").disabled);
+  assert.deepEqual(await page.run(() => sent), [
+    ["/remote", JSON.stringify({
+      enabled: true, bucket: "arn:aws:s3:::mine", region: "eu-west-1", folder: "",
+    })],
+  ]);
+  assert.equal(await page.text("#remote-status"), "On. There is nothing to copy yet.");
+  await page.tap("#copy-now");
+  assert.equal(await page.run(() => sent.at(-1)[0]), "/remote/copy");
+
+  const says = (change) => page.run(async (c) => {
+    Object.assign(remote, c);
+    await lookAgain();
+    return $("remote-status").textContent;
+  }, change);
+  assert.equal(await says({ copying: true }), "Looking for new files…");
+  assert.equal(await page.run(() => $("copy-now").disabled), true);
+  assert.equal(await says({ waiting: 1 }), "Copying. 1 file to go.");
+  assert.match(await says({ copying: false, waiting: 0, copied: 2, last: 1700000000 }), /^Up to date\. 2 files .*2023/);
+  assert.match(await says({ problem: "S3 is away.", endpoint: "https://s3.example" }), /^S3 is away\. It tries/);
+  assert.match(await page.text("#remote-keys-now"), /Files go to https:\/\/s3\.example\.$/);
+
+  assert.equal(await page.shown("#remote-left-out"), false);
+  await page.size(320, 640);
+  await says({ left_out: ["/etc/systemd/system/firewalker.service.d/ports.conf"] });
+  assert.match(await page.text("#remote-left-out"), /^Not copied, .* in 1 file: \/etc\/.*\/ports\.conf\. All other/);
+  assert.equal(await page.run(() => document.documentElement.scrollWidth), 320, "a long name does not widen the page");
+  await says({ unread: ["/etc/a.conf", "/etc/b.conf"] });
+  assert.match(await page.text("#remote-left-out"), /ports\.conf\. Not copied, .* read 2 files: .*b\.conf\. All other/);
+  await says({ left_out: [] });
+  assert.match(await page.text("#remote-left-out"), /^Not copied, as the server cannot read/);
+  await page.size(375, 812);
+
+  // Bringing it all back.
+  const restored = async (change) => { await says(change); return page.text("#remote-restored"); };
+  await page.tap("#restore-remote");
+  assert.equal(await page.run(() => sent.at(-1)[0]), "/remote/restore");
+  assert.equal(await restored({ restoring: true }), "Looking for what is missing…");
+  assert.equal(await page.text("#remote-status"), "Restoring.");
+  assert.equal(await page.run(() => $("restore-remote").disabled && $("copy-now").disabled), true);
+  assert.equal(await restored({ waiting: 3 }), "3 files to go.");
+  assert.match(await restored({ restoring: false, waiting: 0, restored: 3 }), /^Brought back 3 files\./);
+  assert.equal(await restored({ restored: 0 }), "Nothing was missing here.");
+  assert.match(await restored({ restore_problem: "S3 is away." }), /^S3 is away\. What had arrived/);
+  // An old problem with copying is not a refusal.
+  await page.run(() => Object.assign(remote, { problem: "S3 is away.", restoring: true }));
+  await page.tap("#restore-remote");
+  await page.until("it has begun", () => $("remote-status").textContent === "Restoring.");
+  await says({ problem: null, restoring: false });
+  await page.run(() => { window.away = true; });
+  await page.tap("#restore-remote");
+  await page.until("it is said", () => document.body.innerText.includes("The server did not answer. Try again."));
+  await page.run(() => { window.away = false; });
+  assert.equal(await page.run(() => $("restore-remote").disabled), false);
+  await says({ has_keys: false });
+  assert.equal(await page.run(() => $("restore-remote").disabled), true);
+
+  // The key goes to the server, and does not stay here.
+  assert.equal(await page.run(() => $("remove-keys").hidden), true);
+  await page.type("#key-id", "AKID");
+  await page.type("#key-secret", "wrong");
+  await page.run(() => { window.refuse = "It is not complete."; });
+  await page.tap("#save-keys");
+  await page.until("it is refused", () => sent.at(-1)[0] === "/remote/keys" && !$("save-keys").disabled);
+  assert.equal(await page.run(() => $("key-secret").value), "wrong", "it can be corrected");
+  await visit("system");
+  assert.equal(await page.run(() => $("key-secret").value), "", "nobody else finds it there");
+  await visit("remote");
+  await page.run(() => { window.refuse = null; });
+  await page.type("#key-secret", "a-long-secret");
+  await page.tap("#save-keys");
+  await page.until("it is gone", () => !$("key-secret").value);
+  assert.deepEqual(await page.run(() => [JSON.parse(sent.at(-1)[1]), $("key-id").value, $("key-secret").type]),
+    [{ id: "AKID", secret: "a-long-secret" }, "", "password"]);
+  await says({ has_keys: true, key_id: "AKID" });
+  assert.match(await page.text("#remote-keys-now"), /^Access key ID: AKID\./);
+  const removals = () => page.run(() => sent.filter(([, body]) => body?.includes('"secret":""')).length);
+  await page.tap("#remove-keys");
+  await page.tap("#cancel-forget");
+  assert.equal(await removals(), 0);
+  await page.tap("#remove-keys");
+  await page.tap("#confirm-forget");
+  assert.equal(await removals(), 1);
+  await says({ has_keys: false, key_id: null });
+  assert.match(await page.text("#remote-keys-now"), /no key yet/);
+
+  await page.run(() => {
+    remote.bucket = "mine"; // as the server gives it
+    return openRemote();
+  });
+  assert.deepEqual(
+    await page.run(() => ["enabled", "bucket", "region"].map((part) => $(`remote-${part}`).value)),
+    ["yes", "arn:aws:s3:::mine", "eu-west-1"],
+  );
+
+  // Typing is not undone by looking, and a refusal is shown.
+  await page.type("#remote-bucket", "other");
+  await says({});
+  assert.equal(await page.run(() => $("remote-bucket").value), "other");
+  await page.run(() => { window.refuse = "No such name."; });
+  await page.tap("#save-remote");
+  await page.until("the reason", () => document.body.textContent.includes("No such name."));
+  await visit("system");
+  await page.run(() => lookAgain());
+  await page.run(() => openRemote());
+  assert.equal(await page.run(() => $("remote-bucket").value), "other", "nothing is filled in on another page");
+  await page.run(async () => {
+    window.fetch = async () => { throw new TypeError("no answer"); };
+    location.hash = "remote";
+    await openRemote();
+  });
+  assert.match(await page.text("#remote-status"), /did not answer/);
+});
+
+test("the pedal's firmware is compared with the newest", async () => {
+  await enter();
+  await visit("firmware");
+  assert.deepEqual(await texts("#tabs [aria-current]"), ["Settings"]);
+  assert.equal(await page.text("#firmware-now"), "Your pedal has version 3.80.");
+  assert.equal(await page.shown("#firmware-newest"), false, "it only looks when asked to");
+  assert.match(
+    await check({ version: "3.80.0", released: "2024-11-19" }),
+    /^That is up to date\. The newest is 3\.80\.0, released .*(19.*2024|2024.*19)/,
+  );
+  assert.equal(await page.shown("#firmware-steps"), false);
+  for (const older of ["3.9.0", "2.99.0"]) assert.match(await check({ version: older, released: null }), /^That is up/);
+  assert.equal(await check({ version: "4.0.0", released: null }), "There is a newer one: 4.0.0.");
+  assert.equal(await count("#firmware-steps li"), 5);
+  assert.equal(await page.shown("#firmware-steps"), true);
+
+  // It was updated meanwhile, or does not say.
+  await page.intercept();
+  await page.tell({ firmware: "4.00" });
+  assert.equal(await page.shown("#firmware-steps"), false);
+  await page.tell({ firmware: null });
+  assert.equal(await page.text("#firmware-now"), "The pedal did not say which version it has.");
+  assert.equal(await page.text("#firmware-newest"), "The newest is 4.0.0.");
+});
+
+test("the Pi changes between the Wi-Fi at home and its own", async () => {
+  await enter();
+  await visit("wifi");
+  await page.until("it says which", () => $("wifi-status").textContent === "The Pi is on Home.");
+  assert.deepEqual(await texts("#networks .look-name"), ["Home", "Firewalker"]);
+  assert.equal(await page.text("#networks [aria-pressed=true] .look-name"), "Home");
+  await page.tap("[data-network=home]");
+  assert.equal(await page.shown("#change-wifi"), false, "it is on that one already");
+  await page.tap("[data-network=own]");
+  assert.equal(await page.text("#change-wifi-title"), "Switch to Firewalker?");
+  assert.match(await page.text("#change-wifi-text"), /loses the app.* no internet/);
+  await page.tap("#stay-on-wifi");
+  assert.equal(await page.text("#wifi-status"), "The Pi is on Home.");
+  await page.tap("[data-network=own]");
+  await page.tap("#confirm-wifi");
+  await page.until("it changes", () => $("wifi-status").textContent.startsWith("The Pi changes to Firewalker."));
+  // The phone is cut off now. The start page says how to go on, until it is back.
+  assert.match(await page.run(() => {
+    isOnline = false;
+    return connectionInWords(heard.state);
+  }), /^The Pi changes to Firewalker\. Join it/);
+  assert.match(await page.run(() => recallWayBack()), /try http:/, "also after loading the app again");
+  assert.deepEqual(await page.run(() => {
+    remember("way-back", JSON.stringify({ words: "long ago", since: Date.now() - WAY_BACK_LASTS }));
+    const old = recallWayBack();
+    remember("way-back", "no such thing");
+    return [old, recallWayBack()];
+  }), [null, null]);
+  assert.equal(await page.run(() => { setOnline(true); return wayBack; }), null);
+  assert.equal(await page.run(() => recall("way-back")), "");
+  assert.equal(await page.run(() => recallWayBack()), null);
+  await page.run(() => openWifi());
+  assert.equal(await page.text("#wifi-status"), "The Pi is on Firewalker.");
+
+  // On its own, it can join another one too.
+  assert.deepEqual(await texts("#near-list .what"),
+    ["Strong, needs a password", "Fair, open", "Weak, needs more than a password"]);
+  assert.equal(await page.run(() => $("near-list").children[2].disabled), true);
+  assert.equal(await page.shown("#leave-network"), false);
+  const room = "#near-list button:nth-child(1)";
+  await page.tap(room);
+  await page.type("#join-password", "secret");
+  await page.tap("#show-password");
+  assert.equal(await page.run(() => $("join-password").type), "text");
+  await page.tap("#cancel-join");
+  await page.until("the password is gone", () => $("join-password").value === "");
+  for (const [password, words] of [
+    ["password", "The Pi could not join The Rehearsal Room. Check the password, or go closer."],
+    ["12345678", "The Pi has joined The Rehearsal Room. On that network, open http://192.0.2.17"],
+  ]) {
+    await page.tap(room);
+    await page.type("#join-password", password);
+    await page.tap("#join .go");
+    await page.until("it tries", () => $("wifi-status").textContent.startsWith("The Pi is joining"));
+    assert.match(await page.run(() => wayBack), /come back in a minute, join Firewalker/);
+    await page.run(() => openWifi());
+    assert.equal(await page.text("#wifi-status"), words);
+    assert.equal(await page.run(() => wayBack), null, "it is over");
+  }
+  assert.equal(await page.text(`${room} .what`), "Joined");
+  await page.tap("#look-near");
+  await page.until("it looks", () => $("wifi-status").textContent.startsWith("The Pi is looking"));
+  await page.tap("#near-list button:nth-child(2)");
+  assert.equal(await page.shown("#join-password"), false, "an open one has none");
+  await page.tap("#cancel-join");
+  assert.equal(await page.text("#leave-network"), "Leave The Rehearsal Room");
+  await page.tap("#leave-network");
+  assert.match(await page.text("#change-wifi-text"), /forgets its password.* has to join Firewalker\./);
+  await page.tap("#confirm-wifi");
+  await page.until("it leaves", () => $("wifi-status").textContent.startsWith("The Pi is leaving"));
+  await page.run(() => openWifi());
+  assert.equal(await page.shown("#leave-network"), false);
+  await page.tap("[data-network=home]");
+  assert.match(await page.text("#change-wifi-text"), /its own Wi-Fi comes back/);
+  assert.match(await page.text("#wifi-note"), /Join Firewalker in your phone.*Open http:\/\/127/s);
+  await page.tap("#confirm-wifi");
+  await page.until("it changes back", () => $("wifi-status").textContent.startsWith("The Pi changes to Home."));
+});
+
+test("a server that cannot change its Wi-Fi says so", async () => {
+  await enter();
+  await visit("wifi");
+  const says = (answer, status = 200) => page.run(async (body, code) => {
+    const real = window.fetch;
+    window.fetch = (address, options) => (address === "/wifi"
+      ? Promise.resolve(new Response(JSON.stringify(body), { status: code })) : real(address, options));
+    await openWifi();
+    window.fetch = real;
+    return [$("wifi-status").textContent, $("networks").hidden];
+  }, answer, status);
+  const none = { now: null, home: null, own: null, no_home: false, near: [] };
+  assert.deepEqual(await says(none), ["This only works on a Raspberry Pi that has its own Wi-Fi. The README says how.",
+    true]);
+  assert.deepEqual(await says(null, 500), ["The server does not answer. Trying again…", true]);
+  assert.deepEqual(await says({ ...none, own: "Mine" }), ["The Pi is not on a Wi-Fi network now.", false]);
+  assert.deepEqual(await says({ ...none, now: "own", home: "Ours", own: "Mine", no_home: true }),
+    ["Ours was not found. The Pi is on Mine.", false]);
+  assert.deepEqual(await texts("#near-list"), ["No network was found. Look again."]);
+  // While the Pi is at it, what was said before stays.
+  const busy = { ...none, now: "own", own: "Mine", busy: true };
+  assert.equal((await says(busy))[0], "Ours was not found. The Pi is on Mine.");
+  await page.run(() => write("wifi-status", ""));
+  assert.equal((await says(busy))[0], "The Pi is changing its Wi-Fi…");
+  await page.run(async () => {
+    const real = window.fetch;
+    window.fetch = async () => new Response(JSON.stringify({ problem: "It cannot." }), { status: 422 });
+    await tellWifi({ to: "own" }, "");
+    window.fetch = real;
+  });
+  assert.match(await page.text("#message"), /It cannot/);
+  await page.run(async () => {
+    const real = window.fetch;
+    window.fetch = async () => { throw new TypeError("no network"); };
+    await tellWifi({ to: "look" }, "");
+    window.fetch = real;
+  });
+  assert.match(await page.text("#message"), /server did not answer/);
+  // A network can have a long name without a space.
+  const long = "W".repeat(32);
+  await says({ ...none, now: "own", own: "Mine", joined: long, near: [{ name: long, signal: 70, lock: "password" }] });
+  assert.equal(await page.run(() => [...$("wifi").querySelectorAll("*")]
+    .some((part) => part.getBoundingClientRect().right > innerWidth)), false);
+  // An answer that comes after somebody has gone on changes nothing.
+  await page.run(() => write("wifi-status", "As it was"));
+  await page.run(async () => {
+    const asked = openWifi();
+    openPage("look");
+    await asked;
+  });
+  assert.equal(await page.run(() => $("wifi-status").textContent), "As it was");
+});
+
+test("a look for firmware that fails is explained", async () => {
+  await enter();
+  await visit("firmware");
+  assert.equal(await check({ problem: "Line 6 is away." }), "");
+  assert.equal(await page.text("#message"), "Line 6 is away.");
+  assert.equal(await check(null), "");
+  assert.match(await page.text("#message"), /did not answer/);
+});
+
+test("offline, the newest firmware can be looked up all the same", async () => {
+  await page.open(server.address);
+  await page.tap("#go-offline");
+  await visit("firmware");
+  assert.match(await page.text("#firmware-now"), /^Connect to the pedal/);
+  assert.equal(await check({ version: "4.0.0", released: null }), "The newest is 4.0.0.");
+  assert.equal(await page.shown("#firmware-steps"), false);
+});
+
+/* ---------- Everywhere ---------- */
+
+/** Stand in for the server and a real pedal, with a file that was exported or made by HX Edit. */
+const enterWithFiles = async (more = {}) => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.sent = [];
+    window.saved = [];
+    window.fetch = async (path, options) => {
+      if (!/^\/(presets\/|setlist|files)/.test(path)) return ask(path, options);
+      window.sent.push([path, options?.method ?? "GET", options?.body?.name ?? null]);
+      if (window.answer == null) throw new TypeError("no answer");
+      return new Response(window.answer);
+    };
+    // Files are let go of after a minute. That is too long to wait here.
+    const wait = window.setTimeout;
+    window.setTimeout = (what, ms) => wait(what, ms === 60000 ? 0 : ms);
+    const revoke = URL.revokeObjectURL;
+    window.freed = 0;
+    URL.revokeObjectURL = (address) => { window.freed += 1; revoke.call(URL, address); };
+    HTMLAnchorElement.prototype.click = function keep() { window.saved.push(this.download); };
+  });
+  await enter();
+  await page.intercept();
+  await page.tell({ backups: NONE, ...more });
+};
+const answerWith = (answer) => page.run((a) => { window.answer = a; }, answer);
+const pick = (name) => page.run((n) => {
+  const files = new DataTransfer();
+  files.items.add(new File(["{}"], n));
+  $("import-file").files = files.files;
+  $("import-file").dispatchEvent(new Event("change"));
+}, name);
+const inFile = (name, more = {}) => ({
+  name, is_empty: false, is_exact: true, blocks: [{ name: "Minotaur", based_on: "Klon Centaur" }], notes: [], ...more,
+});
+
+test("a preset and the setlist are exported", async () => {
+  await enterWithFiles();
+  await visit("files");
+  assert.deepEqual(await texts("#tabs [aria-current]"), ["Settings"]);
+  assert.equal(await page.run(() => $("export-preset").value), "0", "the one that is playing");
+  await answerWith('{"data":{}}');
+  await page.choose("#export-preset", "1");
+  await page.tap("#export-one");
+  await page.until("saved", () => window.saved.length === 1);
+  assert.match(await page.text("#export-status"), /^01B Brick House\.hlx is ready\./);
+  await page.until("the file is let go of", () => window.freed === 1);
+  await answerWith('   {"schema":"L6Setlist"}');
+  await page.tap("#export-all");
+  await page.until("saved", () => window.saved.length === 2);
+  assert.deepEqual(await page.run(() => window.saved), ["01B Brick House.hlx", "HX Stomp XL setlist.hls"]);
+  assert.deepEqual((await page.run(() => window.sent)).map(([path]) => path), ["/presets/1", "/setlist"]);
+
+  await page.tell({ backups: { ...NONE, restoring: 5 } });
+  assert.equal(await page.run(() => $("export-one").disabled && $("export-all").disabled), true);
+});
+
+test("an export that fails is explained", async () => {
+  await enterWithFiles();
+  await visit("files");
+  for (const [answer, words] of [
+    [null, "The server did not answer. Try again."],
+    ['  {"problem":"The pedal is not connected."}', "The pedal is not connected."],
+    ['  {"data', "The server did not send all of it. Try again."],
+  ]) {
+    await answerWith(answer);
+    await page.tap("#export-all");
+    await page.until(words, (w) => $("message").textContent === w && !$("export-all").disabled, words);
+  }
+  assert.deepEqual(await page.run(() => window.saved), []);
+  assert.equal(await page.text("#export-status"), "");
+});
+
+test("a preset is imported into a slot of choice", async () => {
+  await enterWithFiles();
+  await visit("files");
+  assert.equal(await page.shown("#import-found"), false);
+  await page.tap("#choose-file");
+  await page.run(() => $("import-file").dispatchEvent(new Event("change"))); // nothing was chosen
+  assert.deepEqual(await page.run(() => window.sent), []);
+  await pick("mine.hlx");
+  await answerWith('{"problem":"This is not a preset (.hlx) or setlist (.hls) file."}');
+  await pick("cat.jpg");
+  await page.until("refused", () => $("message").textContent.startsWith("This is not a preset"));
+  assert.equal(await page.shown("#import-found"), false);
+  await answerWith(JSON.stringify({ id: 7, name: "Mine", is_setlist: false, presets: [inFile("Mine")] }));
+  await pick("mine.hlx");
+  await page.until("read", () => $("import-found").checkVisibility());
+  assert.equal(await page.text("#import-name"), "mine.hlx");
+  assert.match(await page.text("#import-note"), /^Everything comes back/);
+  assert.equal(await page.shown("#import-all"), false, "there is only one");
+  assert.match(await page.text("#import-list"), /Mine\s+Klon Centaur/);
+
+  await page.tap("[data-import='0']");
+  assert.equal(await page.text("#place-title"), "Import Mine?");
+  const suggested = await page.run(() => presets[$("place-slot").value].name);
+  assert.equal(suggested, "New Preset", "nobody uses that slot");
+  await page.tap("#cancel-place");
+  assert.deepEqual(await page.asked(), []);
+  await page.run(() => {
+    window.before = presets;
+    presets = presets.map((p) => ({ ...p, name: "Taken", unused: false }));
+  });
+  await page.tap("[data-import='0']");
+  assert.equal(await page.run(() => $("place-slot").value), "0", "no slot is unused, so the one that is playing");
+  await page.tap("#cancel-place");
+  await page.run(() => { presets = window.before; });
+  await page.tell({ backups: NONE, edited: true });
+  await page.tap("[data-import='0']");
+  assert.doesNotMatch(await page.text("#place-text"), /unsaved/);
+  await page.choose("#place-slot", "0");
+  assert.match(await page.text("#place-text"), /^This replaces “Glass Morning” in 01A\..*unsaved changes/);
+  await page.tap("#confirm-place");
+  assert.deepEqual(await page.asked(), [{ type: "import", file: 7, preset: 0, slot: 0, discard: true }]);
+
+  await page.tell({ backups: { ...NONE, restoring: 30 } });
+  assert.match(await page.text("#import-status"), /^Writing to the pedal… 30%/);
+  assert.equal(await page.run(() => document.querySelector("[data-import='0']").disabled), true);
+  await page.tell({ backups: { ...NONE, restored: "1 preset was imported and checked." } });
+  assert.equal(await page.text("#import-status"), "1 preset was imported and checked.");
+});
+
+test("a setlist by HX Edit is imported whole, after saying what is lost", async () => {
+  await enterWithFiles({ edited: true, preset: 5 });
+  await visit("files");
+  const presets = [
+    inFile("One", { is_exact: false, notes: ["It has two paths. Check where they split and join."] }),
+    inFile("New Preset", { is_empty: true, blocks: [] }),
+    inFile("Three", { blocks: [] }),
+  ];
+  await answerWith(JSON.stringify({ id: 8, name: "Live", is_setlist: true, presets }));
+  await pick("live.hls");
+  await page.until("read", () => $("import-found").checkVisibility());
+  assert.equal(await page.text("#import-name"), "live.hls: 3 slots");
+  assert.match(await page.text("#import-note"), /not\s+snapshots, footswitches/);
+  const list = await page.text("#import-list");
+  assert.match(list, /two paths/);
+  assert.match(list, /No blocks/);
+  assert.equal(await count("#import-list .stored"), 2, "an empty slot is not listed");
+  await page.tap("#import-all");
+  assert.equal(await page.shown("#place-slot"), false);
+  assert.match(await page.text("#place-text"), /^Every slot from 01A to 01C .*emptied\..*Backups\..*unsaved changes/);
+  await page.tap("#confirm-place");
+  assert.deepEqual(await page.asked(), [{ type: "import", file: 8, preset: null, slot: null, discard: true }]);
+});
+
+test("files need a real pedal that may be changed", async () => {
+  await enter();
+  await visit("files");
+  assert.equal(await page.text("#export-status"), "Exporting needs a real pedal.");
+  assert.equal(await page.shown("#export-one"), false);
+  await visit("files");
+  assert.equal(await page.text("#import-status"), "Importing needs a real pedal.");
+  assert.equal(await page.shown("#choose-file"), false);
+  await page.tell({ backups: NONE, read_only: true });
+  assert.match(await page.text("#import-status"), /only looks at the pedal/);
+  assert.equal(await page.shown("#choose-file"), false);
+  await visit("files");
+  assert.equal(await page.text("#export-status"), "");
+  assert.equal(await page.shown("#export-one"), true, "looking is enough for that");
+});
+
+const menus = () => page.run(() => [...document.querySelectorAll("#settings-list label")]
+  .filter((label) => label.checkVisibility())
+  .map((label) => [label.firstChild.textContent, label.querySelector("select").selectedOptions[0].text]));
+
+test("device settings are shown and changed", async () => {
+  await enter();
+  await visit("settings");
+  assert.deepEqual(await texts("#tabs [aria-current]"), ["Settings"]);
+  await page.until("they arrive", () => document.querySelectorAll("#settings-list select").length);
+  assert.deepEqual(await menus(), [
+    ["EXP/FS Tip", "EXP 1"], ["EXP/FS Ring", "FS5"], ["Tap Function", "Tap/Tuner"],
+    ["FS7 Function", "All Bypass"], ["FS8 Function", "Toggle EXP"],
+  ]);
+  await page.choose("[data-setting='130']", "6");
+  await page.until("changed", () => state.settings[130] === 6);
+  assert.equal((await state()).settings[130], 6, "for everyone");
+  // The pedal's own menu was used. Opening the page again shows that.
+  await page.intercept();
+  await visit("system");
+  await visit("settings");
+  assert.deepEqual(await page.asked(), [{ type: "read_settings" }]);
+  await page.choose("[data-setting='95']", "1");
+  assert.deepEqual((await page.asked()).at(-1), { type: "set_setting", setting: 95, value: 1 });
+  await page.run(() => show({ type: "error", message: "The pedal did not take that setting." }));
+  assert.equal(await page.run(() => document.querySelector("[data-setting='95']").value), "0", "it goes back");
+});
+
+test("device settings that cannot be changed say why", async () => {
+  await enter();
+  await visit("settings");
+  await page.until("they arrive", () => document.querySelectorAll("#settings-list select").length);
+  const isLocked = () => page.run(
+    () => [...document.querySelectorAll("#settings-list select")].every((select) => select.disabled),
+  );
+  assert.equal(await isLocked(), false);
+  await page.tell({ read_only: true });
+  assert.match(await page.text("#settings-status"), /only looks at the pedal/);
+  assert.equal(await isLocked(), true);
+  await page.tell({ read_only: false, backups: { ...NONE, restoring: 5 } });
+  assert.equal(await isLocked(), true);
+  await page.tell({ backups: NONE, settings: { 95: 1 } });
+  assert.deepEqual(await menus(), [["EXP/FS Tip", "FS4"]], "only what this pedal has");
+  await page.tell({ settings: {} });
+  assert.match(await page.text("#settings-status"), /did not say how it is set up/);
+  await page.run(() => toStart());
+  await page.tap("#go-offline");
+  await visit("settings");
+  assert.match(await page.text("#settings-status"), /^The pedal keeps these/);
+  assert.deepEqual(await menus(), []);
+});
+
+test("device settings that cannot be loaded are explained", async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.fetch = (path, ...rest) =>
+      (path === "/settings" ? Promise.reject(new TypeError("gone")) : ask(path, ...rest));
+  });
+  await enter();
+  await visit("settings");
+  await page.until("explained", () => $("settings-status").textContent.startsWith("The settings could not be loaded."));
+});
+
+test("the page finds the server again", async () => {
+  await enter("#presets");
+  await page.tap("#tab-sound");
+  await page.tap("#tempo .slider");
+  await page.run(() => { $("save").showModal(); });
+  page.offline = true;
+  await server.stop();
+  await page.until("it says so", () => !$("link").hidden && $("app").inert);
+  assert.match(await page.text("#link"), /^Reconnecting/);
+  await page.until("the start page", () => !$("start").hidden && $("app").hidden && $("tabs").hidden);
+  assert.equal(await page.text("#usb"), "Lost the server. Reconnecting…");
+  assert.equal(await page.shown("#link"), false);
+  await page.still();
+  assert.equal(await page.shown("#save"), false, "no question is left over it");
+  assert.equal(await page.run(() => $("proceed").disabled), true);
+  await page.run(() => { left.at = Date.now(); }); // the computer that runs this may be slow
+  server = await startServer({ port: server.port });
+  await page.until("back by itself", () => started && !$("sound").hidden);
+  assert.equal(await page.run(() => $("app").inert), false);
+  // A phone that was asleep can have a connection that only looks fine.
+  await page.run(() => { window.old = socket; lastHeard = 0; document.dispatchEvent(new Event("visibilitychange")); });
+  await page.until("a fresh one", () => socket !== window.old && isOnline && socket.readyState === 1);
+  assert.equal(await page.shown("#app"), true, "too short to go back to the start");
+  // Deaf, or the next tick would show that it is alive.
+  await page.run(() => { window.old = socket; socket.onmessage = null; lastHeard = 0; });
+  await page.until("without waking up, too", () => socket !== window.old && isOnline && socket.readyState === 1);
+  assert.equal(await page.shown("#app"), true);
+});
+
+test("a server that goes quiet is noticed soon", async () => {
+  await enter();
+  await page.run(() => { window.hear = socket.onmessage; socket.onmessage = null; });
+  await page.until("it says so", () => !$("link").hidden);
+  assert.equal(await page.text("#link"), "Waiting for the server…");
+  assert.equal(await page.run(() => $("app").inert), false, "it may be over at once");
+  await page.run(() => { socket.onmessage = window.hear; });
+  await page.until("it is back", () => $("link").hidden);
+  // Some seconds in a pocket are no silence.
+  assert.equal(await page.run(() => {
+    lastHeard = Date.now() - 2 * QUIET;
+    document.dispatchEvent(new Event("visibilitychange"));
+    drawConnection();
+    return $("link").hidden;
+  }), true);
+  // Out of sight, a phone hears nothing, and that is no reason to connect again.
+  await page.run(() => {
+    window.old = socket;
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    lastHeard = 0;
+    socket.onmessage = null;
+  });
+  await page.run(() => new Promise((done) => { setTimeout(done, 1200); }));
+  assert.equal(await page.run(() => socket === window.old && $("link").hidden), true);
+});
+
+/** Stand in for the phone's own way to keep the screen on. */
+const lamp = (canStayOn) => page.before(canStayOn ? () => {
+  window.lamps = [];
+  Object.defineProperty(navigator, "wakeLock", { value: { request: async () => {
+    if (window.isFlat) throw new Error("The battery is low.");
+    const lock = { released: false, release() { this.released = true; } };
+    window.lamps.push(lock);
+    return lock;
+  } } });
+} : () => Object.defineProperty(navigator, "wakeLock", { value: undefined }));
+const lit = () => page.run(() => window.lamps.map((lock) => !lock.released));
+
+test("the screen stays on while playing", async () => {
+  await lamp(true);
+  await enter();
+  await page.until("it is on", () => window.lamps.length === 1);
+  await visit("look");
+  assert.deepEqual(await lit(), [false], "only on the Live page");
+  await page.tap("#stay-awake");
+  assert.equal(await page.text("#awake-state"), "Off");
+  await visit("sound");
+  await page.still();
+  assert.deepEqual(await lit(), [false], "it was switched off");
+  await visit("look");
+  await page.tap("#stay-awake");
+  assert.equal(await page.run(() => $("stay-awake").ariaChecked), "true");
+
+  // The phone can say no, or let go of it. The next news tries again.
+  await page.run(() => { window.isFlat = true; });
+  await visit("sound");
+  await page.still();
+  await page.run(() => { window.isFlat = false; });
+  await page.until("it is on again, though nothing has changed", () => window.lamps.length === 2);
+  await page.run(() => { window.lamps[1].released = true; });
+  await page.until("and once more", () => window.lamps.length === 3);
+
+  // Somebody can leave before the phone has answered.
+  await page.run(() => { window.lamps[2].released = true; keepAwake(); openPage("gear"); });
+  await page.until("not for long", () => window.lamps.length === 4 && window.lamps[3].released);
+});
+
+test("a phone that cannot keep the screen on says why", async () => {
+  await lamp(false);
+  await enter("#look");
+  assert.equal(await page.run(() => $("stay-awake").disabled), true);
+  assert.equal(await page.text("#awake-summary"), "Only works at an address that starts with https.");
+});
+
+test("an old bookmark of a page still leads somewhere", async () => {
+  await enter();
+  await page.run(() => { location.hash = "#import"; });
+  await page.until("where importing is now", () => !$("files").hidden);
+});
+
+test("the start page says how long the system has been up, each time it is shown", async () => {
+  await page.before(() => {
+    const ask = window.fetch;
+    window.uptime = 273_900;
+    window.fetch = (path, options) => (path === "/uptime"
+      ? Promise.resolve(Response.json(window.uptime))
+      : ask(path, options));
+  });
+  await page.open(server.address);
+  await page.until("the uptime", () => $("uptime").textContent === "System up for 3 days, 4 hours");
+  assert.equal(await page.shown("#uptime"), true);
+  for (const [seconds, words] of [
+    [59, "less than a minute"], [60, "1 minute"], [3_600, "1 hour"], [7_380, "2 hours, 3 minutes"],
+    [86_400 + 120, "1 day"], [90_061, "1 day, 1 hour"],
+  ]) {
+    await page.run((now) => { window.uptime = now; toStart(); }, seconds);
+    await page.until(words, (said) => $("uptime").textContent === `System up for ${said}`, words);
+  }
+  await page.run(() => { window.uptime = null; toStart(); });
+  await page.until("nothing, where nobody knows", () => $("uptime").hidden);
+  // The server was away, and nobody touched the page meanwhile.
+  await page.run(() => { window.uptime = 60; socket.close(); });
+  await page.until("the uptime again", () => !$("uptime").hidden && $("uptime").textContent.endsWith("for 1 minute"));
+});
+
+test("losing the pedal goes back to the start page", async () => {
+  await enter();
+  await visit("presets");
+  await page.tell({ simulated: false, problem: "Plug the pedal in." });
+  assert.equal(await page.shown("#start"), true);
+  assert.equal(await page.shown("#app"), false);
+  assert.equal(await page.shown("#tabs"), false);
+  assert.equal(await page.text("#usb"), "Plug the pedal in.");
+  await page.run(() => { left.at -= 2 * STILL_THERE; });
+  await page.tell({ simulated: false, problem: null });
+  assert.equal(await page.shown("#start"), true, "until somebody goes on");
+  await page.tap("#proceed");
+  assert.equal(await page.shown("#presets"), true, "where they were");
+});
+
+test("after a short loss of the connection, the app is where it was by itself", async () => {
+  await enter();
+  await openCard(0);
+  await page.size(393, 500);
+  await page.run(() => scrollTo(0, 200));
+  await page.tell({ problem: "Plug the pedal in." });
+  assert.equal(await page.shown("#start"), true);
+  await page.tell({ problem: null });
+  assert.equal(await page.shown("#start"), false);
+  assert.equal(await page.shown("#sound"), true);
+  assert.equal(await page.run(() => scrollY), 200);
+  assert.equal(await page.run(() => document.body.inert), true, "not for a finger that was on its way");
+  await page.until("it can be used", () => !document.body.inert);
+  assert.equal(await page.run(() => open.has(state.blocks[0].id)), true);
+  assert.equal(await page.shown("#message"), false, "nothing to say about it");
+
+  // Not if somebody went there, or had the pedal let go of.
+  await page.tell({ problem: "Disconnected.", released: true });
+  await page.tell({ problem: null, released: false });
+  assert.equal(await page.shown("#start"), true);
+  await page.tap("#proceed");
+  await page.run(() => toStart());
+  await page.tell({ problem: "Plug the pedal in." });
+  await page.tell({ problem: null });
+  assert.equal(await page.shown("#start"), true);
+});
+
+const order = async () => {
+  const { blocks } = await state();
+  return blocks.toSorted((a, b) => a.lane - b.lane || a.position - b.position).map((b) => b.id);
+};
+
+test("a block is moved by tapping where it should go", async () => {
+  await enter();
+  await openCard(1);
+  await page.tap("button[aria-label^='Move Ibanez']");
+  assert.match(await page.text("#moving-text"), /^Tap where Ibanez TS808 .* should go\.$/);
+  assert.equal(await count("#chain .moving"), 1);
+  await page.tap("#cancel-move");
+  assert.equal(await page.shown("#moving"), false);
+  await page.tap("button[aria-label^='Move Ibanez']");
+  await page.tap("#chain .moving");
+  assert.deepEqual(await order(), [0, 1, 2, 3, 4, 5, 6], "left where it was");
+
+  await page.tap("button[aria-label^='Move Ibanez']");
+  await page.tap("button[aria-label='Move it to where BOSS CE-1 is']");
+  await page.until("moved", () => state.edited);
+  assert.deepEqual(await order(), [0, 2, 3, 4, 1, 5, 6]);
+  assert.equal(await page.shown("#moving"), false);
+  assert.match((await texts("#chain .title"))[4], /TS808/);
+  await openCard(0);
+  await page.tap("button[aria-label^='Move MXR']");
+  await page.tap("button[aria-label^='Move it to the free place after']");
+  await page.until("moved to the end", () => state.blocks[0].position === 7);
+  assert.deepEqual(await order(), [2, 3, 4, 1, 5, 6, 0]);
+
+  // Loading another preset forgets what was to be moved.
+  await openCard(2);
+  await page.tap(`${card(2)} button[aria-label^='Move']`);
+  await page.run(() => send({ type: "select_preset", index: 1, discard: true }));
+  await page.until("another preset", () => state.preset === 1);
+  assert.equal(await page.shown("#moving"), false);
+});
+
+/** Where a block in the row is, by its number. */
+const placeOf = (id) => page.run((i) => {
+  const box = document.querySelector(`#chain [data-place='${i}']`).getBoundingClientRect();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}, id);
+/** Hold a finger on it until it lifts. */
+const pickUp = async (id) => {
+  const at = await placeOf(id);
+  await page.touch("touchStart", at);
+  await page.until("it lifts", () => document.querySelector(".ghost"));
+  return at;
+};
+const slide = async (from, to) => {
+  for (let step = 1; step <= 6; step++) {
+    await page.touch("touchMove", { x: from.x + (to.x - from.x) * step / 6, y: from.y + (to.y - from.y) * step / 6 });
+    await sleep(15);
+  }
+};
+const drop = () => page.touch("touchEnd");
+const atRest = async () => {
+  await page.until("it is put down", () => !document.querySelector(".ghost, .lifted, .carrying"));
+  assert.equal(
+    await page.run(() => [...document.querySelectorAll("#chain .block, .piece")].some((n) => n.style.translate)),
+    false,
+  );
+};
+/** Where the name on a card is, brought into view first. */
+const nameOf = (id) => page.run((i) => {
+  const box = document.querySelector(`.piece[data-place='${i}'] .toggle`).getBoundingClientRect();
+  return { x: box.x + box.width / 2, y: box.y + 36 };
+}, id);
+const intoView = (id) => page.run(
+  (i) => document.querySelector(`.piece[data-place='${i}']`).scrollIntoView({ block: "center" }),
+  id,
+);
+const pickUpCard = async (id) => {
+  const at = await nameOf(id);
+  await page.touch("touchStart", at);
+  await page.until("it lifts", () => document.querySelector(".pieces.ghost"));
+  return at;
+};
+const enterByTouch = async () => {
+  await page.ask("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await enter();
+};
+
+test("a block is held, dragged and dropped", async () => {
+  await enterByTouch();
+  const at = await pickUp(0);
+  const to = await placeOf(1);
+  await slide(at, to);
+  assert.equal(await count("#chain .lifted"), 1);
+  assert.ok(
+    Math.abs((await page.run(() => document.querySelector(".ghost").getBoundingClientRect().x + 54)) - to.x) < 8,
+    "it is under the finger",
+  );
+  await sleep(250);
+  assert.ok((await placeOf(1)).x < (await placeOf(0)).x, "the other one has made room");
+  assert.equal(await page.run(() => $("chain").scrollLeft), 0, "the row does not scroll along");
+  await drop();
+  await page.until("moved", () => state.edited);
+  assert.deepEqual(await order(), [1, 0, 2, 3, 4, 5, 6]);
+  assert.deepEqual(
+    (await state()).blocks.map((b) => b.enabled),
+    [true, false, true, true, true, true, true],
+    "letting go is not a tap",
+  );
+  await atRest();
+  // And back to the left.
+  await slide(await pickUp(0), await placeOf(1));
+  await sleep(250);
+  assert.ok((await placeOf(0)).x < (await placeOf(1)).x);
+  await drop();
+  await page.until("back", () => state.blocks.find((b) => b.id === 0).position === 0);
+  assert.deepEqual(await order(), [0, 1, 2, 3, 4, 5, 6]);
+  // A tap still switches it.
+  await page.tap("#chain [data-place='1']");
+  await page.until("on", () => state.blocks.find((b) => b.id === 1).enabled);
+});
+
+test("a swipe scrolls the row and lifts nothing", async () => {
+  await enterByTouch();
+  const at = await placeOf(1);
+  await page.touch("touchStart", at);
+  await slide(at, { x: at.x - 150, y: at.y });
+  await page.until("scrolled", () => $("chain").scrollLeft > 50);
+  await sleep(400);
+  assert.equal(await count(".ghost"), 0);
+  await drop();
+  assert.equal((await state()).edited, false);
+});
+
+test("holding a block at the edge scrolls to the rest of the row", async () => {
+  await enterByTouch();
+  const at = await pickUp(1);
+  await slide(at, { x: 370, y: at.y });
+  await page.until(
+    "the end is there",
+    () => $("chain").scrollLeft + $("chain").clientWidth >= $("chain").scrollWidth - 2,
+  );
+  await drop();
+  await page.until("moved to the free place", () => state.blocks.find((b) => b.id === 1).position === 7);
+  await atRest();
+  // The other way.
+  const there = await pickUp(1);
+  await slide(there, { x: 5, y: there.y });
+  await page.until("the start is there", () => $("chain").scrollLeft === 0);
+  await drop();
+  await page.until("first", () => state.blocks.find((b) => b.id === 1).position === 0);
+  assert.equal((await order())[0], 1);
+});
+
+test("a drag can be called off", async () => {
+  await enterByTouch();
+  await page.intercept();
+  const far = { x: 200, y: (await placeOf(0)).y + 210 };
+  // Let go far away, or where it was.
+  await slide(await pickUp(0), far);
+  await drop();
+  await atRest();
+  await pickUp(0);
+  await drop();
+  await atRest();
+  // The phone takes the finger away, as for a call.
+  await slide(await pickUp(0), await placeOf(1));
+  await page.touch("touchCancel");
+  await atRest();
+  await slide(await pickUp(0), await placeOf(1));
+  await page.key("Escape");
+  await atRest();
+  await drop();
+  // Somebody loads another preset, or the connection goes.
+  await slide(await pickUp(0), await placeOf(1));
+  await page.tell({ epoch: 70 });
+  await atRest();
+  await drop();
+  await pickUp(0);
+  await page.run(() => toStart());
+  await atRest();
+  await page.touch("touchMove", far); // or it could tap what is under it now
+  await drop();
+  await page.tap("#proceed");
+  // It changes while the finger is still waiting for it to lift.
+  await page.touch("touchStart", await placeOf(0));
+  await page.tell({ epoch: 71 });
+  await sleep(400);
+  await atRest();
+  await drop();
+  assert.deepEqual(await page.asked(), []);
+  // Nothing lifts while another one is being moved by tapping, or with view only.
+  await openCard(1);
+  await page.tap("button[aria-label^='Move Ibanez']");
+  await page.touch("touchStart", await placeOf(0));
+  await sleep(400);
+  await atRest();
+  await page.touch("touchCancel");
+  await page.tap("#cancel-move");
+  await page.tell({ epoch: 72, read_only: true });
+  await page.touch("touchStart", await placeOf(0));
+  await sleep(400);
+  await atRest();
+  await drop();
+});
+
+test("a dropped block goes back if the pedal does not move it", async () => {
+  await enterByTouch();
+  await page.intercept();
+  for (const answer of ["a refusal", "nothing"]) {
+    await slide(await pickUp(0), await placeOf(1));
+    await drop();
+    const [{ type, block, to }] = await page.asked();
+    assert.deepEqual({ type, block, to }, { type: "move_block", block: 0, to: 1 });
+    await page.tell({ tempo: 90 });
+    await sleep(250);
+    assert.ok((await placeOf(1)).x < (await placeOf(0)).x, "it stays where it was put meanwhile");
+    assert.equal(await count(".ghost, .lifted"), 0);
+    if (answer === "a refusal") await page.run(() => show({ type: "error", message: "The pedal did not move it." }));
+    await page.until(`back after ${answer}`, () => !document.querySelector(".carrying"));
+    await atRest();
+  }
+});
+
+test("a mouse drags a block without waiting", async () => {
+  await enter();
+  const [at, to] = [await placeOf(0), await placeOf(1)];
+  await page.mouse("mousePressed", at);
+  await page.mouse("mouseMoved", { x: at.x + 4, y: at.y });
+  assert.equal(await count(".ghost"), 0, "a click can be a little unsteady");
+  await page.mouse("mouseMoved", { x: at.x + 40, y: at.y });
+  assert.equal(await count(".ghost"), 1);
+  assert.equal(
+    await page.run(
+      () => ["contextmenu", "dragstart"].some(
+        (own) => $("chain").firstChild.dispatchEvent(new Event(own, { bubbles: true, cancelable: true })),
+      ),
+    ),
+    false,
+  );
+  await page.mouse("mouseMoved", to);
+  await page.mouse("mouseReleased", to);
+  await page.until("moved", () => state.edited);
+  assert.deepEqual((await order()).slice(0, 2), [1, 0]);
+  assert.equal(
+    await page.run(
+      () => $("chain").firstChild.dispatchEvent(new Event("contextmenu", { bubbles: true, cancelable: true })),
+    ),
+    true,
+  );
+  // It goes on moving after the block was put down.
+  await page.intercept();
+  await page.mouse("mousePressed", at);
+  await page.mouse("mouseMoved", to);
+  await page.mouse("mouseReleased", to);
+  await page.mouse("mouseMoved", { x: at.x, y: at.y + 200 });
+  await page.mouse("mouseMoved", at);
+  await sleep(250);
+  assert.ok((await placeOf(0)).x < (await placeOf(1)).x, "the block does not follow");
+  assert.equal((await page.asked()).length, 1);
+});
+
+test("a card is held, dragged and dropped", async () => {
+  await enterByTouch();
+  await intoView(1);
+  const at = await pickUpCard(0);
+  const to = await nameOf(1);
+  await slide(at, to);
+  assert.equal(await count("#pieces .lifted"), 1);
+  assert.ok(
+    Math.abs((await page.run(() => document.querySelector(".ghost").getBoundingClientRect().y + 36)) - to.y) < 8,
+    "it is under the finger",
+  );
+  await sleep(250);
+  assert.ok((await nameOf(1)).y < (await nameOf(0)).y, "the other one has made room");
+  await drop();
+  await page.until("moved", () => state.edited);
+  assert.deepEqual(await order(), [1, 0, 2, 3, 4, 5, 6]);
+  assert.equal(await count(".toggle[aria-expanded=true]"), 0, "letting go is not a tap");
+  await atRest();
+  assert.match(await page.text(".piece .piece-name"), /TS808/);
+  await intoView(1);
+  await slide(await pickUpCard(0), await nameOf(1));
+  await drop();
+  await page.until("back", () => state.blocks.find((b) => b.id === 0).position === 0);
+  assert.deepEqual(await order(), [0, 1, 2, 3, 4, 5, 6]);
+  await openCard(0);
+  assert.equal(await page.shown("#piece-0 .slider"), true, "a tap still opens it");
+});
+
+test("a swipe over the cards scrolls the page, and knobs lift nothing", async () => {
+  await enterByTouch();
+  const at = await nameOf(0);
+  await page.touch("touchStart", at);
+  await slide(at, { x: at.x, y: at.y - 200 });
+  await page.until("scrolled", () => scrollY > 50);
+  await sleep(400);
+  assert.equal(await count(".ghost"), 0);
+  await drop();
+  await openCard(0);
+  await intoView(0);
+  const knob = await page.run(
+    () => { const b = document.querySelector("#piece-0 .slider").getBoundingClientRect(); return {
+      x: b.x + 100,
+      y: b.y + 20,
+    }; },
+  );
+  await page.touch("touchStart", knob);
+  await sleep(400);
+  assert.equal(await count(".ghost"), 0);
+  await drop();
+  assert.deepEqual(await order(), [0, 1, 2, 3, 4, 5, 6]);
+});
+
+test("holding a card at the edge scrolls to the rest of them", async () => {
+  await enterByTouch();
+  const last = () => page.run(
+    () => $("pieces").getBoundingClientRect().bottom <= $("tabs").getBoundingClientRect().top - 40,
+  );
+  await intoView(0);
+  const at = await pickUpCard(0);
+  const bottom = await page.run(() => $("tabs").getBoundingClientRect().top - 6);
+  await slide(at, { x: at.x, y: bottom });
+  await page.until(
+    "the end is there",
+    () => $("pieces").getBoundingClientRect().bottom <= $("tabs").getBoundingClientRect().top - 40,
+  );
+  await sleep(200);
+  assert.equal(await last(), true);
+  const { y } = await page.run(() => ({ y: scrollY }));
+  await sleep(200);
+  assert.equal(await page.run(() => scrollY), y, "and no further");
+  await drop();
+  await page.until("last", () => state.edited);
+  assert.equal((await order()).at(-1), 0);
+  await atRest();
+  // The other way.
+  const id = await page.run(() => Number(document.querySelector(".piece:last-child").dataset.place));
+  await intoView(id);
+  const there = await pickUpCard(id);
+  await slide(there, { x: there.x, y: 5 });
+  await page.until("the start is there", () => $("pieces").getBoundingClientRect().top >= 0);
+  await sleep(200);
+  await drop();
+  await page.until(
+    "first",
+    () => {
+      const [first] = state.blocks.toSorted((a, b) => a.position - b.position);
+      return state.blocks.find((b) => b.id === 0).name === first.name;
+    },
+  );
+  assert.deepEqual(await order(), [0, 1, 2, 3, 4, 5, 6]);
+});
+
+test("an open card can be dragged, and goes back if it is not moved", async () => {
+  await enterByTouch();
+  await page.intercept();
+  await openCard(1);
+  await page.run(() => scrollTo(0, 200));
+  await slide(await pickUpCard(1), await nameOf(0));
+  assert.equal(await count(".ghost .slider, .ghost .remove"), 0, "only its name is carried");
+  await sleep(250);
+  assert.ok((await nameOf(1)).y < (await nameOf(0)).y);
+  await drop();
+  const [{ type, block, to }] = await page.asked();
+  assert.deepEqual({ type, block, to }, { type: "move_block", block: 1, to: 0 });
+  await page.tell({ tempo: 90 });
+  await sleep(250);
+  assert.ok((await nameOf(1)).y < (await nameOf(0)).y, "it stays where it was put meanwhile");
+  await page.run(() => show({ type: "error", message: "The pedal did not move it." }));
+  await atRest();
+  assert.ok((await nameOf(0)).y < (await nameOf(1)).y);
+  // Put back where it was, nothing is asked.
+  await page.tell({ tempo: 91 });
+  await pickUpCard(0);
+  await drop();
+  await atRest();
+  assert.deepEqual(await page.asked(), []);
+});
+
+test("a preset is split into two paths, and made one again", async () => {
+  await enter();
+  const order = () => page.run(() => inOrder().map((b) => [b.based_on ?? b.name, b.lane]));
+  const names = (await order()).map(([name]) => name);
+  assert.equal(await page.text("#open-paths"), "Split paths…");
+  assert.equal(await count(".chain.forked"), 0);
+  await page.tap("#open-paths");
+  assert.equal(await page.shown("#paths-ends"), false);
+  assert.match(await page.text("#paths-text"), /one path/);
+
+  // The third one goes beside the second.
+  await page.tap("#paths-blocks button:nth-child(3)");
+  assert.match(await page.text("#paths-blocks button:nth-child(3)"), /Path 2/);
+  const chosen = () => page.run(() => ["paths-split", "paths-join"].map((id) => $(id).selectedOptions[0].textContent));
+  assert.deepEqual(await chosen(), [`After ${names[0]}`, `After ${names[1]}`]);
+  assert.ok((await page.text("#paths-text")).includes(`Side by side: ${names[1]}, and on path 2: ${names[2]}.`));
+  const later = await page.run(() => $("paths-split").options[3].value);
+  await page.choose("#paths-split", later);
+  assert.deepEqual(await chosen(), [`After ${names[3]}`, `After ${names[3]}`], "it cannot join before it splits");
+  assert.match(await page.text("#paths-text"), /goes on as it is/);
+  await page.choose("#paths-split", "");
+  const was = (await state()).epoch;
+  await page.tap("#paths .go");
+  await page.until("two paths", (e) => state.epoch !== e && state.fork, was);
+  assert.deepEqual(await order(), [...[0, 1, 3].map((i) => [names[i], 0]), [names[2], 1],
+    ...names.slice(4).map((name) => [name, 0])]);
+
+  // A frame goes around what is side by side, and nothing else.
+  const framed = await page.run(() => {
+    const { left: start } = $("chain").getBoundingClientRect();
+    const { split, join } = Object.fromEntries(["split", "join"].map((end) => [end,
+      Number($("chain").style.getPropertyValue(`--${end}`))]));
+    return { start, inside: [...$("chain").children].filter((b) => !b.classList.contains("add"))
+      .map((b) => Number(b.style.gridColumnStart) >= split && Number(b.style.gridColumnStart) < join) };
+  });
+  assert.equal(framed.inside.filter(Boolean).length, 4);
+  assert.equal(await count(".chain.forked"), 1);
+
+  // Something can be added there, and it is as it was left when it is opened again.
+  assert.ok((await state()).spots.some((s) => s.lane === 1));
+  assert.equal(await page.text("#open-paths"), "Change paths…");
+  await page.tap("#open-paths");
+  assert.deepEqual(await chosen(), ["At the start", `After ${names[3]}`]);
+  await page.tap("#paths-blocks button:nth-child(3)"); // the end the paths meet after goes along
+  assert.deepEqual(await chosen(), ["At the start", `After ${names[1]}`]);
+  await page.tap("#cancel-paths");
+  await page.tap("#open-paths");
+  await page.tap("#paths-blocks button:nth-child(4)");
+  const forked = (await state()).epoch;
+  await page.tap("#paths .go");
+  await page.until("one path", (e) => state.epoch !== e && !state.fork, forked);
+  assert.equal(await count(".chain.forked"), 0);
+  assert.equal((await order()).filter(([, lane]) => lane).length, 0);
+
+  // It is about the preset that was playing, and needs a pedal that can be changed.
+  await page.tap("#open-paths");
+  await page.run(() => send({ type: "select_preset", index: 1, discard: true }));
+  await page.until("closed", () => !$("paths").open);
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#open-paths"), false);
+});
+
+test("the first block can go beside the second", async () => {
+  await enter();
+  await page.tap("#open-paths");
+  await page.tap("#paths-blocks button:nth-child(1)");
+  assert.deepEqual(await page.run(() => ["paths-split", "paths-join"].map((id) => $(id).selectedIndex)), [0, 1]);
+  const was = (await state()).epoch;
+  await page.tap("#paths .go");
+  await page.until("two paths", (e) => state.epoch !== e && state.fork, was);
+  const { blocks, fork } = await state();
+  assert.equal(blocks.filter((b) => b.lane === 1 && b.part_of === null).length, 1);
+  assert.equal(fork.split, 0);
+});
+
+test("cards of two paths change places, and a cab goes along with its amp", async () => {
+  await enter();
+  await page.run(() => send({ type: "select_preset", index: 2 }));
+  await page.until("two paths", () => state.preset === 2 && state.blocks.some((b) => b.lane));
+  await page.size(1180, 1400);
+  // It is full, so something has to go first.
+  const was = await page.run(() => {
+    send({ type: "remove_block", epoch: state.epoch, block: state.blocks.find((b) => !b.lane).id });
+    return state.epoch;
+  });
+  await page.until("room", (e) => state.epoch !== e && state.spots.some((s) => !s.lane), was);
+  await page.run(() => {
+    const { model, cab } = models.flatMap((m) => m.choices).find((c) => c.cab);
+    send({ type: "add_block", epoch: state.epoch, spot: state.spots.find((s) => !s.lane).id, model, cab });
+  });
+  await page.until("an amp with its cab", () => state.blocks.some((b) => b.part_of !== null));
+  await page.run(() => scrollTo(0, 0));
+  const { blocks, epoch } = await state();
+  const cab = blocks.find((b) => b.part_of !== null);
+  const whole = blocks.filter((b) => b.part_of === null);
+  const amp = whole.find((b) => b.id === cab.part_of);
+  const other = whole.find((b) => b.lane !== amp.lane);
+  // By the cab's own card, with a mouse.
+  const [at, to, held] = [await nameOf(cab.id), await nameOf(other.id), await nameOf(amp.id)];
+  await page.mouse("mousePressed", at);
+  await page.mouse("mouseMoved", { x: at.x, y: at.y + 30 });
+  assert.equal(await count(".pieces.ghost .piece"), 2);
+  assert.equal(await count("#pieces .lifted"), 2);
+  await page.mouse("mouseMoved", { x: at.x, y: to.y + at.y - held.y });
+  await sleep(250);
+  const upper = amp.lane < other.lane;
+  assert.equal((await nameOf(other.id)).y < (await nameOf(amp.id)).y, upper, "they change places");
+  assert.ok((await nameOf(amp.id)).y < (await nameOf(cab.id)).y);
+  await page.mouse("mouseReleased", { x: at.x, y: to.y + at.y - held.y });
+  await page.until("moved", (e) => state.epoch !== e, epoch);
+  const after = (await state()).blocks;
+  assert.equal(after.find((b) => b.name === amp.name && b.part_of === null).lane, other.lane);
+  assert.equal(after.find((b) => b.name === other.name && b.part_of === null).lane, amp.lane);
+  await atRest();
+});
+
+test("a block is dragged to another path", async () => {
+  await enterByTouch();
+  await page.run(() => send({ type: "select_preset", index: 2 }));
+  await page.until("two paths", () => state.preset === 2 && state.blocks.some((b) => b.lane));
+  await page.size(1180, 820);
+  const { blocks } = await state();
+  const whole = blocks.filter((b) => b.part_of === null);
+  const lower = whole.find((b) => b.lane === 1);
+  const upper = whole.find((b) => b.lane === 0 && b.position === lower.position) ?? whole.find((b) => b.lane === 0);
+  await page.still();
+  const places = [await placeOf(lower.id), await placeOf(upper.id)];
+  await slide(await pickUp(lower.id), places[1]);
+  await sleep(250);
+  const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 12;
+  assert.ok(near(await placeOf(lower.id), places[1]) && near(await placeOf(upper.id), places[0]), "they change places");
+  await drop();
+  await page.until("moved", () => state.edited);
+  const now = (await state()).blocks;
+  const spot = (list, id) => { const { lane, position } = list.find((b) => b.id === id); return { lane, position }; };
+  assert.deepEqual(spot(now, lower.id), spot(blocks, upper.id));
+  assert.deepEqual(spot(now, upper.id), spot(blocks, lower.id));
+  await atRest();
+});
+
+/** Open the sheet with what footswitches and pedals do to a block. */
+const openAssigned = async (id) => {
+  if (!await page.shown(`#piece-${id}`)) await openCard(id);
+  await page.tap(`#piece-${id} > .change + .change`);
+};
+const assignedTo = async (id) => (await state()).assignments.filter((a) => a.block === id)
+  .map(({ param, controller, travel }) => [param, controller.kind, controller.number, travel?.min, travel?.max]);
+const row = (n) => `#control-rows > :nth-child(${n})`;
+
+test("a block is put on a footswitch, and that behaves as told", async () => {
+  await enter();
+  await openCard(1);
+  const words = () => page.text("#piece-1 > .change + .change .what");
+  assert.equal(await words(), "FS1");
+  await openAssigned(1);
+  assert.match(await page.text("#assign-title"), /TS808/);
+  assert.equal(await page.run(() => document.querySelector("#bypass select").value), "1");
+  await page.choose("#bypass .param:nth-child(1) select", "3");
+  await page.until("moved", () => state.footswitches[0]?.number === 3);
+  await page.choose("#bypass .param:nth-child(2) select", "20");
+  await page.until("both", () => state.assignments.some((a) => a.controller.kind === "midi"));
+  assert.equal(await page.run(() => assignedInWords(state.blocks[1])), "FS3, CC 20");
+
+  assert.deepEqual(await texts("#footswitch-list h4"), ["Footswitch 3"]);
+  const now = async () => (await state()).footswitches[0];
+  const call = (to) => page.run((value) => {
+    const name = document.querySelector("#footswitch-list input");
+    name.value = value;
+    name.dispatchEvent(new Event("change"));
+  }, to);
+  await call(" Push’n ");
+  await page.until("a name", () => state.footswitches[0].name === "Push'n");
+  await page.choose("#footswitch-list select", "2");
+  await page.until("red", () => state.footswitches[0].color === 2);
+  await page.tap("#footswitch-list .choices button:nth-child(2)");
+  await page.until("held", () => state.footswitches[0].momentary);
+  assert.deepEqual(await now(), { number: 3, name: "Push'n", momentary: true, color: 2 });
+  await call(" ");
+  await page.until("the name of its block", () => state.footswitches[0].name === null);
+  const lights = await texts("#footswitch-list option");
+  assert.equal(lights[0], "Same as block");
+  assert.deepEqual(lights.slice(1), lights.slice(1).toSorted());
+
+  await page.choose("#bypass .param:nth-child(1) select", "");
+  await page.until("none", () => !state.footswitches.length);
+  assert.equal(await page.shown("#footswitches"), false);
+  await page.choose("#bypass .param:nth-child(2) select", "");
+  await page.until("nothing", () => !state.assignments.some((a) => a.block === 1));
+  await page.tap("#close-assign");
+  assert.equal(await words(), "Nothing assigned");
+});
+
+test("what is chosen in the sheet with assignments can be seen", async () => {
+  await enter();
+  await openAssigned(1);
+  await page.choose(`${row(1)} select`, "pedal-1");
+  await page.until("a pedal", () => state.assignments.some((a) => a.param === 0 && a.block === 1));
+  const [sheet, ...seen] = await page.run(() => ["#assign", "#assign .bar", "#assign .choices [aria-pressed=true]",
+    "#assign .choices [aria-pressed=false]"].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor));
+  for (const color of seen) assert.ok(color !== sheet && color !== "rgba(0, 0, 0, 0)", `${color} on ${sheet}`);
+});
+
+test("a control is moved by a pedal, a footswitch, MIDI or snapshots", async () => {
+  await enter();
+  await openAssigned(0);
+  const { min, max } = (await state()).blocks[0].params[0];
+  assert.equal(await page.shown(`${row(1)} .travel`), false);
+  await page.choose(`${row(1)} select`, "pedal-2");
+  await page.until("a pedal", () => state.assignments.some((a) => a.block === 0));
+  assert.deepEqual(await assignedTo(0), [[0, "pedal", 2, min, max]]);
+  assert.equal(await page.shown(`${row(1)} .travel`), true);
+  await page.run((s) => document.querySelector(s).focus(), `${row(1)} .travel .param:nth-child(2) .slider`);
+  await page.key("End");
+  await page.until("the lower end", (v) => state.assignments[0].travel.min === v, max);
+  await page.run((s) => document.querySelector(s).focus(), `${row(1)} .travel .param:nth-child(3) .slider`);
+  await page.key("Home");
+  await page.until("turned around", (v) => state.assignments[0].travel.max === v, min);
+
+  await page.choose(`${row(1)} select`, "midi");
+  await page.until("MIDI", () => state.assignments[0].controller.kind === "midi");
+  assert.deepEqual(await assignedTo(0), [[0, "midi", 4, max, min]], "as far as before");
+  await page.choose(`${row(1)} .travel select`, "77");
+  await page.until("its number", () => state.assignments[0].controller.number === 77);
+  await page.choose(`${row(1)} select`, "footswitch-8");
+  await page.until("a footswitch", () => state.footswitches.some((f) => f.number === 8));
+  assert.equal(await page.shown("#footswitches"), true);
+  await page.choose(`${row(1)} select`, "snapshots");
+  await page.until("snapshots", () => state.assignments[0].controller.kind === "snapshots");
+  assert.equal(await page.shown(`${row(1)} .travel`), false);
+  await page.choose(`${row(1)} select`, "");
+  await page.until("nothing", () => !state.assignments.some((a) => a.block === 0));
+});
+
+test("a closed card says what is assigned, and an open one has a row for it", async () => {
+  await enter();
+  const pedal = { block: 1, param: null, controller: { kind: "pedal", number: 1 }, travel: null };
+  await page.tell({ assignments: [pedal] });
+  const card = (id) => page.run((i) => document.querySelector(`[data-place="${i}"] .toggle`).innerText, id);
+  assert.match(await card(1), /Assigned: EXP 1$/);
+  assert.doesNotMatch(await card(2), /ssigned/, "nothing is said of nothing");
+  await page.tap('[data-place="1"] .toggle');
+  assert.doesNotMatch(await card(1), /ssigned/);
+  assert.match(await page.text("#piece-1"), /Footswitches and pedals\s+EXP 1/);
+});
+
+test("what was not assigned is put back, and another preset closes the sheet", async () => {
+  await enter();
+  await openAssigned(1);
+  await page.intercept();
+  await page.choose("#bypass select", "5");
+  assert.deepEqual((await page.asked()).at(-1), {
+    type: "assign_switch", epoch: (await state()).epoch, block: 1, number: 5,
+  });
+  await page.run(() => show({ type: "error", message: "The pedal did not make that change." }));
+  assert.equal(await page.run(() => document.querySelector("#bypass select").value), "1");
+  // A pedal can switch a block by itself. The app shows that, and leaves it alone.
+  await page.tell({ assignments: [{ block: 1, param: null, controller: { kind: "pedal", number: 1 }, travel: null }] });
+  assert.match(await page.text("#bypass-pedal"), /^Expression pedal 1 switches it too/);
+  await page.tell({ epoch: 99 });
+  assert.equal(await page.shown("#assign"), false);
+  await page.tell({ read_only: true });
+  await openAssigned(1);
+  assert.equal(await page.run(() => [...document.querySelectorAll("#assign :is(select, input)")]
+    .every((control) => control.disabled)), true, "with view only it can be looked at");
+});
+
+test("the cab in an amp's block is not switched by itself", async () => {
+  await enter();
+  await page.tap("#chain .add");
+  await page.type("#model-search", "marshall super lead nrm");
+  await page.tap("#model-list button");
+  await page.until("added", () => state.blocks.some((b) => b.part_of !== null));
+  const cab = await page.run(() => state.blocks.find((b) => b.part_of !== null).id);
+  await openAssigned(cab);
+  assert.equal(await page.shown("#bypass"), false);
+  await page.choose(`${row(1)} select`, "pedal-1");
+  await page.until("a pedal", (id) => state.assignments.some((a) => a.block === id), cab);
+});
+
+test("footswitches and pedals are assigned offline", async () => {
+  await page.open(server.address);
+  await page.tap("#go-offline");
+  await openAssigned(1);
+  await page.choose("#bypass select", "2");
+  await page.choose("#bypass .param:nth-child(2) select", "9");
+  await page.tap("#footswitch-list .choices button:nth-child(2)");
+  assert.deepEqual((await state()).footswitches, [{ number: 2, name: null, momentary: true, color: 0 }]);
+  const { min, max } = (await state()).blocks[1].params[0];
+  await page.choose(`${row(1)} select`, "pedal-1");
+  assert.deepEqual((await assignedTo(1)).at(-1), [0, "pedal", 1, min, max]);
+  await page.run((s) => document.querySelector(s).focus(), `${row(1)} .travel .param:nth-child(3) .slider`);
+  await page.key("Home");
+  await page.until("less far", (v) => state.assignments.at(-1).travel.max === v, min);
+  await page.choose(`${row(1)} select`, "footswitch-2");
+  assert.deepEqual((await assignedTo(1)).at(-1), [0, "footswitch", 2, min, min]);
+  await page.choose(`${row(1)} select`, "snapshots");
+  await page.choose(`${row(1)} select`, "");
+  await page.choose("#bypass select", "");
+  await page.choose("#bypass .param:nth-child(2) select", "");
+  assert.deepEqual(await assignedTo(1), []);
+  assert.equal((await state()).edited, true);
+  await page.tap("#close-assign");
+  await page.tap(`${card(6)} .toggle`);
+  await page.tap(`${card(6)} .remove`);
+  await page.tap("#confirm-remove");
+  assert.deepEqual((await state()).assignments, [], "gone with its block");
+});
+
+test("the look of the Live page is chosen under Settings and remembered", async () => {
+  const chosen = () => page.run(() => [
+    document.documentElement.dataset.look,
+    ...[...document.querySelectorAll("#looks [aria-pressed=true]")].map((b) => b.dataset.look),
+  ]);
+  await enter();
+  assert.deepEqual(await chosen(), ["cards", "cards"], "as it always was");
+  assert.equal(await page.shown(".stomp"), false);
+  assert.equal(await page.shown("#switch-stage"), false);
+  await visit("system");
+  assert.equal(await page.text("#look-summary"), "Cards");
+  await visit("look");
+  await page.tap("#looks [data-look=board]");
+  assert.equal(await page.run(() => $("look-summary").textContent), "Pedalboard");
+  await enter();
+  assert.deepEqual(await chosen(), ["board", "board"], "after a reload");
+  await page.run(() => localStorage.setItem("look", "gone"));
+  await page.open(server.address);
+  assert.deepEqual(await chosen(), ["cards", "cards"]);
+});
+
+/** Open the app with the Live page in this look. */
+const enterWith = async (look) => {
+  await enterByTouch();
+  await visit("look");
+  await page.tap(`#looks [data-look=${look}]`);
+  await visit("sound");
+};
+const pedal = (id) => `#chain [data-place='${id}']`;
+
+test("a pedal on the board shows its knobs, and its footswitch switches it", async () => {
+  await enterWith("board");
+  assert.equal(await count("#pieces .piece"), 1);
+  assert.equal(await count(`${pedal(0)}[aria-pressed=true]`), 1, "the first one, to begin with");
+  await page.tap(pedal(5));
+  assert.equal(await count(`${pedal(5)}[aria-pressed=true]`), 1);
+  assert.equal(await page.shown("#piece-5 .slider"), true);
+  assert.equal((await state()).edited, false, "looking changes nothing");
+  assert.equal((await state()).blocks[1].enabled, false);
+  await page.tap(`${pedal(1)} .stomp`);
+  await page.until("on", () => state.blocks[1].enabled);
+  assert.equal(await page.shown("#piece-5"), true, "the knobs stay");
+
+  // A knob is small, so it takes more than its own width to turn it all the way.
+  const before = (await state()).blocks[5].params[0];
+  const box = await page.run(() => {
+    const knob = document.querySelector("#piece-5 .slider");
+    knob.scrollIntoView({ block: "center" });
+    const { x, y, width, height } = knob.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  const by = before.value > (before.min + before.max) / 2 ? -48 : 48;
+  await page.mouse("mousePressed", box);
+  await page.mouse("mouseMoved", { x: box.x + by, y: box.y });
+  await page.mouse("mouseReleased", box);
+  const wanted = before.value + (before.max - before.min) * by / 240;
+  await page.until("turned", ([v, range]) => Math.abs(state.blocks[5].params[0].value - v) < range / 50,
+    [wanted, before.max - before.min]);
+
+  // The same pedal stays when the pedal numbers its blocks anew, and the first one takes over without it.
+  await page.run(() => send({ type: "remove_block", block: 5, epoch: state.epoch }));
+  await page.until("gone", () => !state.blocks.some((b) => b.id === 5));
+  assert.equal(await count(`${pedal(0)}[aria-pressed=true]`), 1);
+
+  // With view only the knobs can be looked at, and nothing is switched.
+  await page.intercept();
+  await page.tell({ read_only: true });
+  await page.tap(pedal(2));
+  assert.equal(await count(`${pedal(2)}[aria-pressed=true]`), 1);
+  await page.tap(`${pedal(2)} .stomp`);
+  assert.deepEqual(await page.asked(), []);
+});
+
+test("pedals are dragged from row to row, and added at the end", async () => {
+  await enterWith("board");
+  const rows = await page.run(() => new Set([...$("chain").children].map((n) => n.offsetTop)).size);
+  assert.ok(rows > 1, "they go on in the next row");
+  assert.equal(await count("#chain .add"), 1);
+  // A card with only one on the page is not for dragging.
+  await page.touch("touchStart", await nameOf(0));
+  await sleep(400);
+  assert.equal(await count(".ghost"), 0);
+  await drop();
+  await page.run(() => $("chain").scrollIntoView({ block: "start" }));
+  const [at, to] = [await placeOf(0), await placeOf(4)];
+  assert.notEqual(at.y, to.y);
+  await slide(await pickUp(0), to);
+  await sleep(250);
+  const now = await placeOf(0);
+  assert.ok(Math.hypot(now.x - to.x, now.y - to.y) < 12, "the others have made room");
+  await drop();
+  await page.until("moved", () => state.edited);
+  assert.deepEqual(await order(), [1, 2, 3, 4, 0, 5, 6]);
+  await atRest();
+  // Held at the end, the page scrolls to the rest.
+  await page.size(393, 480);
+  await page.run(() => scrollTo(0, 0));
+  await page.run(() => $("chain").scrollIntoView({ block: "start" }));
+  const from = await page.run(() => scrollY);
+  const held = await pickUp(1);
+  await slide(held, { x: held.x, y: 415 });
+  await page.until("it scrolls", (y) => scrollY > y, from);
+  await page.key("Escape");
+  await atRest();
+  await drop();
+
+  await page.size(393, 852);
+  await page.tap("#chain .add");
+  await page.type("#model-search", "marshall super lead nrm");
+  await page.tap("#model-list button:last-child");
+  await page.until("added, with its knobs", () => state.blocks.length === 8
+    && document.querySelector("#pieces .piece-name").textContent.startsWith("Marshall"));
+});
+
+test("two paths on the board keep lines of their own", async () => {
+  await enterWith("board");
+  await page.run(() => send({ type: "select_preset", index: 2 }));
+  await page.until("two paths", () => state.preset === 2 && state.blocks.some((b) => b.lane));
+  assert.equal(await count("#chain.wraps"), 0);
+  assert.equal(await count("#chain.forked"), 1);
+  await page.run(() => show({ ...state, blocks: [], spots: [] }));
+  assert.equal(await count("#pieces .piece"), 0, "an empty one has no knobs");
+});
+
+test("the board can be used from a keyboard", async () => {
+  await enterWith("board");
+  const press = async (selector) => {
+    await page.run((s) => document.querySelector(s).focus(), selector);
+    await page.key("Enter");
+  };
+  await press(pedal(4));
+  assert.equal(await count(`${pedal(4)}[aria-pressed=true]`), 1);
+  assert.equal(await page.run(() => document.activeElement.dataset.place), "4", "the focus stays");
+  const was = (await state()).blocks[4].enabled;
+  await press("#pieces .switch");
+  await page.until("switched", (on) => state.blocks[4].enabled !== on, was);
+  const { value, step } = (await state()).blocks[4].params[0];
+  await page.run(() => document.querySelector("#piece-4 .slider").focus());
+  await page.key(value > 0 ? "ArrowLeft" : "ArrowRight");
+  await page.until("turned", ([v, s]) => Math.abs(Math.abs(state.blocks[4].params[0].value - v) - s) < s / 2,
+    [value, step]);
+});
+
+test("a pedal is moved by tapping where it should go", async () => {
+  await enterWith("board");
+  await page.tap(pedal(2));
+  await page.tap("#pieces button[aria-label^='Move']");
+  assert.match(await page.text("#moving-text"), /^Tap where .* should go/);
+  const says = () => page.run(() => document.querySelector("#chain .begin").dataset.says);
+  assert.equal(await says(), "Move it to the start");
+  await page.tap(`${pedal(0)} .stomp`);
+  await page.until("moved", () => state.edited);
+  assert.deepEqual(await order(), [2, 0, 1, 3, 4, 5, 6]);
+  assert.equal((await state()).blocks.find((b) => b.id === 0).enabled, true, "that was not for its footswitch");
+  assert.match(await page.text("#pieces .piece-name"), /Bassman/, "its knobs are still there");
+  assert.equal(await says(), "Add at the start");
+});
+
+test("a pedal dropped anywhere on the bar above the others goes to the start", async () => {
+  await enterWith("board");
+  await page.run(() => $("chain").scrollIntoView({ block: "start" }));
+  const bar = await page.run(() => {
+    const { x, y, width, height } = document.querySelector("#chain .begin").getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  });
+  await slide(await pickUp(3), bar);
+  await drop();
+  await page.until("moved", () => state.edited);
+  assert.deepEqual(await order(), [3, 0, 1, 2, 4, 5, 6]);
+
+  // With every place in use there is no bar, and just above the third means the third.
+  await atRest();
+  await page.run(() => {
+    const [last] = state.blocks.toSorted((a, b) => b.position - a.position);
+    const eighth = { ...last, id: 7, position: last.position + 1, part_of: null };
+    receive({ ...state, blocks: [...state.blocks, eighth], spots: [] });
+    $("chain").scrollIntoView({ block: "center" });
+  });
+  assert.equal(await count("#chain .begin"), 0);
+  await page.intercept();
+  const [, second, third] = await order();
+  const top = await page.run(() => $("chain").getBoundingClientRect().top);
+  await slide(await pickUp(second), { x: (await placeOf(third)).x, y: top - 10 });
+  await drop();
+  const { block, to } = (await page.asked()).at(-1);
+  assert.deepEqual([block, to], [second, third]);
+});
+
+test("an amp on the board brings the knobs of its cab", async () => {
+  await enterWith("board");
+  await page.tap("#chain .add");
+  await page.type("#model-search", "marshall super lead nrm");
+  await page.tap("#model-list button");
+  await page.until("both", () => document.querySelectorAll("#pieces .piece").length === 2);
+  assert.equal(await page.text(".piece.included .tag"), "Included cab");
+  assert.equal(await page.run(() => [...document.querySelectorAll("#pieces .piece > [id]")]
+    .every((body) => !body.hidden && body.querySelector(".param"))), true, "both are open");
+  const id = await page.run(() => state.blocks.find((b) => b.part_of !== null).part_of);
+  assert.equal(await count(`${pedal(id)}[aria-pressed=true]`), 1);
+  await page.tap("#pieces .remove");
+  await page.tap("#confirm-remove");
+  await page.until("removed", () => state.blocks.length === 7);
+  assert.equal(await count("#pieces .piece"), 1, "another one takes its place");
+});
+
+test("both looks work offline", async () => {
+  await page.open(server.address);
+  await page.tap("#go-offline");
+  await visit("look");
+  await page.tap("#looks [data-look=board]");
+  await visit("sound");
+  const [first, second] = await page.run(() => wholeBlocks().map((b) => b.id));
+  await page.tap(pedal(second));
+  assert.equal(await page.shown(`#piece-${second}`), true);
+  const was = await page.run((i) => state.blocks.find((b) => b.id === i).enabled, first);
+  await page.tap(`${pedal(first)} .stomp`);
+  assert.equal(await page.run((i) => state.blocks.find((b) => b.id === i).enabled, first), !was);
+  await visit("look");
+  await page.tap("#looks [data-look=stage]");
+  await visit("sound");
+  await page.tap("#snapshots button:nth-child(2)");
+  assert.equal((await state()).snapshot, 1);
+  // It has unsaved changes, so going on asks first.
+  await page.tap("#step-on");
+  assert.equal(await page.shown("#discard"), true);
+  await page.tap("#keep");
+  assert.equal((await state()).preset, 0);
+  await page.tap("#step-on");
+  await page.tap("#lose");
+  assert.equal((await state()).preset, 1);
+});
+
+test("the stage makes use of the screen", async () => {
+  await enterWith("stage");
+  const box = (selector) => page.run((s) => document.querySelector(s).getBoundingClientRect().toJSON(), selector);
+  assert.ok((await box("#quick")).top >= (await box("#steps")).bottom, "favorites come last on a phone");
+  const names = ["WWWWWWWWWW", "Verse", "Chorus", "Solo"];
+  for (const [width, height] of [[320, 568], [852, 393], [1180, 820]]) {
+    await page.size(width, height);
+    await page.run((snapshots) => show({ ...state, snapshots }), names);
+    const isCut = await page.run(() => [
+      ...document.querySelectorAll("#snapshots :is(button, .own), #name, #steps button"),
+    ].some((n) => n.scrollWidth > n.clientWidth + 1));
+    assert.equal(isCut, false, `names are whole at ${width}`);
+  }
+  assert.ok((await box("#quick")).right <= (await box("#snapshots")).left, "and beside the rest on an iPad");
+  await page.tell({ read_only: true });
+  assert.ok((await box("#snapshots")).left < 40, "nothing is left empty without them");
+});
+
+test("on stage there is what is needed to play", async () => {
+  await enterWith("stage");
+  for (const hidden of ["#chain", "#pieces", "#open-save", "#open-rename", "#previous", "#tempo"]) {
+    assert.equal(await page.shown(hidden), false, hidden);
+  }
+  assert.equal(await page.text("#step-back"), "Previous: New Preset");
+  assert.equal(await page.text("#step-on"), "Next: Brick House");
+  assert.equal(await page.shown("#quick-none"), true);
+  await page.tap("#snapshots button:nth-child(2)");
+  await page.until("the snapshot", () => state.snapshot === 1);
+  await page.tap("#step-on");
+  await page.until("the next", () => $("name").textContent === "Brick House");
+  await page.tap("#step-back");
+  await page.until("back", () => state.preset === 0);
+
+  await page.run(() => { for (const index of [0, 3]) send({ type: "set_favorite", index, starred: true }); });
+  await page.until("favorites", () => $("quick-list").children.length === 2);
+  assert.deepEqual(await texts("#quick-list button"), ["01A Glass Morning", "01D Velvet Room"]);
+  await page.tap("#quick-list button:nth-child(2)");
+  await page.until("loaded", () => state.preset === 3);
+  assert.deepEqual(await texts("#quick-list [aria-current]"), ["01D Velvet Room"]);
+  await page.intercept();
+  await page.tap("#quick-list button:nth-child(2)");
+  assert.deepEqual(await page.asked(), [], "it is playing already");
+
+  await page.tap("#switch-stage");
+  assert.equal(await page.text("#switch-stage"), "Back to stage");
+  assert.equal(await page.shown("#chain"), true);
+  assert.equal(await page.shown("#tap-tempo"), false);
+  await page.tap("#switch-stage");
+  assert.equal(await page.shown("#chain"), false);
+  await page.tell({ read_only: true });
+  assert.equal(await page.shown("#steps"), false);
+  assert.equal(await page.shown("#tap-tempo"), false);
+});
+
+test("the tempo is tapped on stage", async () => {
+  await enterWith("stage");
+  await page.intercept();
+  const tap = (at) => page.run((now) => { performance.now = () => now; $("tap-tempo").click(); }, at);
+  await tap(10000);
+  assert.deepEqual(await page.asked(), [], "one tap is no tempo");
+  await tap(10500);
+  await tap(11020);
+  // After a rest it starts anew, and nothing goes past what the pedal takes.
+  await tap(20000);
+  await tap(20100);
+  assert.deepEqual((await page.asked()).map((c) => c.bpm), [120, 118, 240]);
+});
+
+test("the tuner says what is played, and stops listening when nobody looks", async () => {
+  await enter();
+  assert.equal(await page.run(() => hearing), null, "nobody listens before it is open");
+  await visit("tuner");
+  await page.until("a string that is too low", () => $("tuner-words").textContent === "E: too low");
+  assert.equal(await page.text("#tuner-note"), "E2");
+  await page.until("then it is right", () => $("tuner-words").textContent === "E: in tune");
+  assert.equal(await page.run(() => $("tuner").classList.contains("right")), true);
+  await page.until("then it is quiet", () => $("tuner-words").textContent === "Play one string.");
+  assert.equal(await page.shown("#tuner .needle"), false);
+
+  const hide = (isHidden) => page.run((value) => {
+    window.heardLast = hearing;
+    Object.defineProperty(document, "hidden", { value, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, isHidden);
+  const stops = () => page.until("it stops", () => !hearing && heardLast.readyState === WebSocket.CLOSED);
+  await hide(true);
+  await stops();
+  await hide(false);
+  await page.until("it hears again", () => $("tuner-words").textContent.startsWith("E"));
+  await page.run(() => { window.heardLast = hearing; });
+  await visit("sound");
+  await stops();
+});
+
+test("every note has its name, and what is wrong is said", async () => {
+  await enter();
+  const said = await page.run(() => {
+    const words = (heard) => {
+      takePitch(heard);
+      return `${$("tuner-note").textContent} ${$("tuner-words").textContent}`;
+    };
+    // The low B of a bass, one tuned down to A, a guitar in drop D, one in E flat, and the high E.
+    const strings = [30.87, 27.5, 73.42, 77.78, 103.83, 138.59, 185, 233.08, 329.63].map((hz) => words({ hz }));
+    return [...strings, words({ hz: 111 }), words({ hz: null }), words({ hz: null, problem: "No pedal." })];
+  });
+  assert.deepEqual(said, [
+    "B0 B: in tune", "A0 A: in tune", "D2 D: in tune", "E♭2 E♭: in tune", "A♭2 A♭: in tune", "D♭3 D♭: in tune",
+    "G♭3 G♭: in tune", "B♭3 B♭: in tune", "E4 E: in tune", "A2 A: too high", "A2 A: too high", "– No pedal.",
+  ]);
+  // What moves a little stays in tune, until it is well off or another string is played.
+  const isRight = await page.run(() => [2, 4.5, -4.5, 5.5, 4.5, 2, null, 4.5].map((off) => {
+    takePitch({ hz: off === null ? 220 * 2 ** (4.5 / 1200) : 110 * 2 ** (off / 1200) });
+    return $("tuner").classList.contains("right");
+  }));
+  assert.deepEqual(isRight, [true, true, true, false, false, true, false, false]);
+  await visit("tuner");
+  await page.until("it is connected", () => hearing?.readyState === WebSocket.OPEN);
+  await page.run(() => hearing.close());
+  await page.until("it says so", () => $("tuner-words").textContent === "The server does not answer.");
+  await page.until("and tries again", () => $("tuner-words").textContent.startsWith("E"));
+
+  // A connection can also die without a word.
+  await page.run(() => { window.dead = hearing; hearing.onmessage = null; });
+  await page.until("it says so too", () => $("tuner-words").textContent === "The server does not answer.");
+  await page.until("and connects again", () => hearing !== dead && $("tuner-words").textContent.startsWith("E"));
+});
+
+test("the pedal can be muted while tuning", async () => {
+  await enter();
+  await visit("tuner");
+  await page.until("it is connected", () => hearing?.readyState === WebSocket.OPEN);
+  assert.equal(await page.text("#mute-state"), "Off");
+  assert.match(await page.text("#mute-note"), /^This page is not muting the pedal/);
+  await page.tap("#mute");
+  await page.until("it is muted", () => $("mute").ariaChecked === "true");
+  assert.match(await page.text("#mute-note"), /comes back when you leave/);
+
+  // It is heard when the page is left, and muted again on coming back.
+  await visit("sound");
+  assert.equal(await page.run(() => $("mute").ariaChecked), "false");
+  await visit("tuner");
+  await page.until("it is muted again", () => $("mute").ariaChecked === "true");
+  await page.tap("#mute");
+  await page.until("it is heard", () => $("mute").ariaChecked === "false");
+  await visit("sound");
+  await visit("tuner");
+  await page.until("a string", () => $("tuner-words").textContent.startsWith("E"));
+  assert.equal(await page.text("#mute-state"), "Off");
+
+  await page.run(() => { hearing.onmessage = null; takePitch({ hz: null, mute: "failed" }); });
+  assert.match(await page.text("#mute-note"), /still heard/);
+  assert.equal(await page.text("#mute-state"), "Off");
+  await page.run(() => takePitch({ hz: null, mute: "silent" }));
+  assert.match(await page.text("#mute-note"), /silent already/);
+  await page.tell({ read_only: true });
+  await page.run(() => drawMute("off"));
+  assert.equal(await page.run(() => $("mute").disabled), true, "who only views cannot mute");
+});
+
+test("offline the tuner says that it needs the pedal", async () => {
+  await enter();
+  await page.run(() => toStart());
+  await page.tap("#go-offline");
+  await visit("tuner");
+  assert.match(await page.text("#tuner-words"), /needs your pedal/);
+  assert.equal(await page.run(() => $("mute").disabled), true);
+  assert.equal(await page.run(() => hearing), null);
+});
+
+test("a preset is renamed", async () => {
+  await enter();
+  await page.tap("#open-rename");
+  assert.equal(await page.text("#rename-title"), "Rename 01A");
+  assert.equal(await page.shown("#rename-text"), false);
+  assert.equal(await page.run(() => $("new-name").value), "Glass Morning");
+  await page.tap("#cancel-rename");
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  await page.tap("#open-rename");
+  assert.equal(await page.shown("#rename-text"), true);
+  await page.type("#new-name", "Dad’s “Amp” ");
+  await page.tap("#confirm-rename");
+  await page.until("the new name", () => $("name").textContent === `Dad's "Amp"`);
+  assert.equal((await state()).edited, true, "its sound was not saved");
+  await visit("presets");
+  assert.ok((await page.text("#preset-list")).includes(`Dad's "Amp"`));
+
+  // The question was about a preset that is no longer playing.
+  await visit("sound");
+  await page.tap("#open-rename");
+  await page.run(() => send({ type: "select_preset", index: 1, discard: true }));
+  await page.until("closed", () => !$("rename").open);
+  // The same name again is not sent.
+  await page.intercept();
+  await page.tap("#open-rename");
+  await page.tap("#confirm-rename");
+  assert.deepEqual(await page.asked(), []);
+});
+
+/** Rename a snapshot and copy it over another, as far as the page goes. */
+const changeSnapshots = async () => {
+  await page.tap("#open-snapshot");
+  assert.equal(await page.text("#snapshot-title"), "Snapshot 1: Verse");
+  assert.deepEqual(await texts("#snapshot-copies button"), ["Chorus", "Solo", "Dry"]);
+  await page.type("#snapshot-name", "Dad\u2019s ");
+  await page.tap("#rename-snapshot");
+  await page.until("the new name", () => document.querySelector("#snapshots .own").textContent === "Dad's");
+  assert.equal((await state()).edited, true);
+
+  const switches = () => page.run(() => state.blocks.map((b) => b.enabled));
+  const first = await switches();
+  await page.tap("#open-snapshot");
+  await page.tap("#snapshot-copies button:nth-child(1)");
+  assert.equal(await page.text("#message"), "Copying to Chorus");
+  await page.tap("#snapshots button:nth-child(2)");
+  await page.until("chosen", () => state.snapshot === 1);
+  assert.deepEqual(await switches(), first);
+  assert.equal(await page.text("#snapshots [aria-pressed=true] .own"), "Chorus", "it keeps its name");
+};
+
+test("a snapshot is renamed and copied", async () => {
+  await enter();
+  await changeSnapshots();
+  // The question was about the snapshot that was playing.
+  await page.tap("#open-snapshot");
+  await page.run(() => edit({ type: "select_snapshot", index: 2 }));
+  await page.until("closed", () => !$("snapshot").open);
+  // The same name again is not sent.
+  await page.intercept();
+  await page.tap("#open-snapshot");
+  await page.tap("#rename-snapshot");
+  await page.tap("#open-snapshot");
+  await page.tap("#close-snapshot");
+  assert.deepEqual(await page.asked(), []);
+  await page.tell({ snapshots: ["", "", "", ""] });
+  await page.tap("#open-snapshot");
+  assert.deepEqual(await texts("#snapshot-copies button"), ["Snapshot 1", "Snapshot 2", "Snapshot 4"]);
+  await page.tell({ read_only: true });
+  assert.equal(await page.run(() => $("open-snapshot").checkVisibility()), false);
+});
+
+test("a snapshot is renamed and copied offline", async () => {
+  await page.open(server.address);
+  await page.until("the placeholder", () => !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await changeSnapshots();
+});
+
+test("the start page can be reached from anywhere", async () => {
+  await enter();
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  await visit("gear");
+  await page.tap("#to-start");
+  assert.equal(await page.shown("#start"), true);
+  assert.equal(await page.shown("#app"), false);
+  await page.tap("#go-offline");
+  assert.equal(await page.shown("#sound"), true);
+  await visit("presets");
+  assert.equal(await page.text("#offline-text"), "Offline. Your pedal is connected.");
+  await page.tap("#to-start");
+  await page.tap("#proceed");
+  assert.equal(await page.shown("#offline"), false);
+  assert.equal(await page.shown("#sound"), true, "not the page they were on");
+  assert.equal((await state()).edited, true, "nothing was lost on the pedal");
+});
+
+test("no page is opened in the way that makes an iPhone load the app again", async () => {
+  await enter();
+  // Safari loads it all again after a tap that only changes the part of the address after the #.
+  await page.run(() => {
+    window.risky = [];
+    window.navigation.addEventListener("navigate", (event) => {
+      if (event.hashChange && event.navigationType !== "traverse") window.risky.push(event.destination.url);
+    });
+  });
+  const opens = async (selector, where) => {
+    await page.tap(selector);
+    await page.until(`the ${where} page`, (w) => !$(w).hidden && location.hash === `#${w}`, where);
+  };
+  for (const where of ["presets", "gear", "system", "sound"]) await opens(`#tab-${where}`, where);
+  await opens("#tab-system", "system");
+  const under = await page.run(() => UNDER_SYSTEM);
+  const further = { preferences: "settings", colors: "look" };
+  for (const where of under) {
+    const from = further[where];
+    if (from) await opens(`#open-${from}`, from);
+    await opens(`#open-${where}`, where);
+    await opens(`#${where} .back`, from ?? "system");
+    if (from) await opens(`#${from} .back`, "system");
+  }
+  await opens("#tab-sound", "sound");
+  await opens("#open-presets", "presets");
+  await opens("#preset-list [aria-current]", "sound"); // the one that is playing
+  await opens("#open-presets", "presets");
+  await opens('#preset-list [data-index="2"]', "sound"); // another one
+  assert.deepEqual(await page.run(() => window.risky), []);
+
+  await page.run(() => history.back());
+  await page.until("the page before", () => !$("presets").hidden && $("sound").hidden);
+  assert.equal(await page.run(() => $("tab-presets").ariaCurrent), "page");
+  const before = await page.run(() => history.length);
+  await page.tap("#tab-presets");
+  assert.equal(await page.run(() => history.length), before, "the page that is open is not opened again");
+});
+
+test("going back in the browser before the pedal is there does no harm", async () => {
+  await page.before(() => { window.WebSocket = class { close() {} }; });
+  await page.open(server.address);
+  for (const [address, shows] of [["presets", "presets"], ["no-such-page", "sound"]]) {
+    await page.run((a) => { location.hash = a; }, address);
+    await page.until(`${shows} is next`, (s) => !$(s).hidden, shows);
+    assert.equal(await page.shown("#start"), true);
+    assert.equal(await page.shown("#app"), false);
+  }
+});
+
+test("a new name shows in the list right away", async () => {
+  await enter("#presets");
+  await page.run(() => send({ type: "rename", epoch: state.epoch, name: "Morning Two" }));
+  await page.until("renamed", () => document.querySelector("[data-index='0'] .title").textContent === "Morning Two");
+});
+
+test("the placeholder can be used without a pedal", async () => {
+  await page.open(server.address);
+  await page.until("connected", () => isOnline);
+  await page.tell({ simulated: false, problem: "Plug the pedal in." });
+  await page.run(() => { window.sent = []; socket.send = (text) => window.sent.push(text); });
+  await page.tap("#go-offline");
+  assert.equal(await page.text("#offline-text"), "Offline: placeholder presets");
+  assert.equal(await page.text("#name"), "Glass Morning");
+  assert.equal(await page.shown("#simulator"), false);
+  assert.equal(await page.shown("#chain .add"), false);
+  assert.equal(await page.shown("#tab-system"), true, "for the colors");
+
+  await page.tap("#snapshots button:nth-child(2)");
+  assert.equal((await state()).blocks[1].enabled, true);
+  await page.tap(`${card(0)} .switch`);
+  assert.equal(await page.text(`${card(0)} .switch`), "Off");
+  await page.tap("#snapshots button:nth-child(1)");
+  assert.equal(await page.text(`${card(0)} .switch`), "On", "each snapshot has its own switches");
+  await openCard(0);
+  const before = (await state()).blocks[0].params[0].value;
+  await dragBy("#piece-0 .slider", 0.25);
+  assert.ok((await state()).blocks[0].params[0].value > before);
+  assert.equal(await page.text("#piece-0 output"), (await state()).blocks[0].params[0].value.toFixed(1));
+  await dragBy("#tempo .slider", 0.25);
+  assert.equal((await state()).tempo, 142);
+  for (const [block, to, expected] of [[1, 3, [0, 2, 3, 1, 4, 5, 6]], [1, 2, [0, 1, 2, 3, 4, 5, 6]]]) {
+    await page.run((b) => reveal(b), block);
+    await page.tap(`${card(block)} button[aria-label^='Move']`);
+    await page.run((t) => moveTo(t), to);
+    assert.deepEqual(await order(), expected);
+  }
+  await openCard(0);
+  await page.tap(`${card(0)} .remove`);
+  await page.tap("#confirm-remove");
+  assert.equal(await count(".piece"), 6);
+  assert.deepEqual((await state()).blocks.map((b) => b.enabled), [false, true, true, true, true, true]);
+  await page.tap("#open-save");
+  await page.tap("#confirm-save");
+  assert.equal(await page.shown("#open-save"), false, "it is saved");
+  await page.tap("#open-rename");
+  await page.type("#new-name", "Mine");
+  await page.tap("#confirm-rename");
+  assert.equal(await page.text("#name"), "Mine");
+  await page.tap("#next");
+  assert.equal(await page.text("#name"), "Brick House");
+  await page.tap("#next");
+  await page.run(() => { reveal(0); moving = { block: 0, epoch: state.epoch }; moveTo(3); });
+  assert.deepEqual(await order(), [3, 1, 2, 4, 6, 7, 0, 5], "from one path to the other");
+  await page.tap("#open-save");
+  await lookedUp();
+  assert.deepEqual(await listed(), ["Blocks: in other places"], "worked out without the server");
+  await page.tap("#cancel-save");
+  await page.run(() => send({ type: "select_preset", index: 0 }));
+  assert.equal(await page.text("#name"), "Mine");
+  assert.equal(await count(".piece"), 6, "as it was saved");
+
+  await visit("presets");
+  await page.tap("[data-star='2']");
+  await page.tap("[data-star='1']");
+  assert.deepEqual(await texts(".star[aria-pressed=true]"), ["★", "★"]);
+  await page.tap("[data-star='2']");
+  assert.deepEqual(await page.run(() => [...favorites]), [1]);
+  await visit("gear");
+  assert.ok(await count("#gear-list button") > 50);
+  assert.deepEqual(await page.run(() => window.sent), [], "nothing was sent");
+
+  // The pedal is back. Nothing changes until somebody goes back for it.
+  await page.tell({ simulated: false, problem: null });
+  assert.equal(await page.text("#offline-text"), "Offline. Your pedal is connected.");
+  await visit("sound");
+  assert.equal(await count(".piece"), 6);
+  await page.tap("#leave-offline");
+  assert.equal(await page.shown("#offline"), false);
+  assert.equal(await page.text("#usb"), "Connected to the HX Stomp XL.");
+  await page.tap("#proceed");
+  assert.equal(await count(".piece"), 7, "the real one");
+  assert.equal(await page.run(() => favorites.size), 0);
+});
+
+test("the placeholder works without the server too", async () => {
+  await enter();
+  await page.until("its pictures to be fetched", () => {
+    const fetched = new Set(performance.getEntriesByType("resource").map((entry) => entry.name));
+    const files = placeholder?.stored.flatMap((p) => p.blocks).flatMap((b) => [b.picture, b.drawing]).filter(Boolean);
+    return files?.every((file) => fetched.has(new URL(addressOf(file), location.href).href));
+  });
+  page.offline = true;
+  await server.stop();
+  await page.tap("#go-offline");
+  await page.run(() => askPasscode());
+  assert.equal(await count("#sign-in"), 0, "nothing to sign in to");
+  await page.tap("#next");
+  assert.equal(await page.text("#name"), "Brick House");
+  assert.equal(await page.shown("#link"), false);
+  await page.until("the pictures that were kept", () => (
+    [...document.querySelectorAll("#chain img")].every((i) => i.complete && i.naturalWidth)
+  ));
+  await sleep(3500); // longer than it takes to give up on the server
+  assert.equal(await page.shown("#app"), true);
+  await page.tap("#leave-offline");
+  assert.equal(await page.text("#usb"), "Lost the server. Reconnecting…");
+});
+
+const SCREENS = {
+  "the smallest iPhone": [320, 568],
+  "an iPhone": [393, 852],
+  "a big iPhone": [440, 956],
+  "an iPhone on its side": [852, 393],
+  "a big iPhone on its side": [956, 440],
+  "an iPad mini": [744, 1133],
+  "an iPad": [820, 1180],
+  "an iPad on its side": [1180, 820],
+  "a big iPad on its side": [1376, 1032],
+  "an iPad sharing its screen": [507, 1024],
+};
+for (const [device, [width, height]] of Object.entries(SCREENS)) {
+  test(`it fits ${device}`, async () => {
+    await page.size(width, height);
+    await enter();
+    await openCard(2);
+    const box = (selector) => page.run((s) => document.querySelector(s).getBoundingClientRect().toJSON(), selector);
+    const [stage, pieces, first, second] = [
+      await box("#snapshots"),
+      await box("#pieces"),
+      await box("#piece-2 .param"),
+      await box("#piece-2 .param + .param"),
+    ];
+    assert.equal(first.y === second.y, width >= 660, "knobs go side by side where there is room");
+    assert.equal(stage.right <= pieces.left, width >= 980 && height >= 600, "and so do the two halves of the page");
+    assert.equal(
+      await page.run(
+        () => [...document.querySelectorAll("#snapshots :is(button, .own)")].some((b) => b.scrollWidth > b.clientWidth),
+      ),
+      false,
+      "names are whole",
+    );
+    const fits = async (what) => assert.equal(await page.run(() => document.documentElement.scrollWidth), width, what);
+    for (const where of ["sound", "presets", "system", "colors", "look", "gear"]) {
+      await visit(where);
+      await fits(where);
+    }
+    for (const name of ["board", "stage", "cards"]) {
+      await page.run((n) => useLook(n), name);
+      await visit("sound");
+      await fits(name);
+    }
+    await openAssigned(1);
+    await fits("assignments");
+    const wide = await page.run(() => {
+      const sheet = document.querySelector("#assign .list");
+      return sheet.scrollWidth - sheet.clientWidth;
+    });
+    assert.ok(wide <= 0, "nothing sticks out of the sheet");
+    await page.tap("#close-assign");
+    await visit("gear");
+    await page.choose("#gear-type", "Cab");
+    await fits("subtypes");
+    assert.equal(
+      await page.run(
+        () => [...document.querySelectorAll("#gear select")].every((s) => s.getBoundingClientRect().width >= 130),
+      ),
+      true,
+      "both menus can be read",
+    );
+    await page.tap(".gear > button");
+    const sheet = await box("#details");
+    assert.ok(sheet.top >= 0 && sheet.bottom <= height && sheet.left >= 0 && sheet.right <= width, "a sheet fits");
+    assert.equal(sheet.height < height, width >= 660 && height >= 600, "and floats on an iPad");
+    await page.tap("#close-details");
+    assert.equal(await page.shown("#details"), false);
+    await page.tell({ backups: NONE });
+    for (const where of ["backups", "files", "settings", "preferences"]) {
+      await visit(where);
+      await fits(where);
+    }
+    const tabs = await page.run(
+      () => [...document.querySelectorAll("#tabs a")].some((a) => a.scrollWidth > a.clientWidth),
+    );
+    assert.equal(tabs, false, "tabs are whole");
+    // Offline, the last thing on the page can still be reached.
+    await page.run(() => toStart());
+    await fits("start");
+    await page.tap("#go-offline");
+    await visit("sound");
+    await fits("offline");
+    const covered = await page.run(() => {
+      scrollTo(0, document.body.scrollHeight);
+      return $("open-copy").getBoundingClientRect().bottom > $("offline").getBoundingClientRect().top
+        || $("offline").getBoundingClientRect().bottom > $("tabs").getBoundingClientRect().top + 1;
+    });
+    assert.equal(covered, false, "nothing is under the offline bar");
+  });
+}
+
+test("turning the screen keeps everything as it was", async () => {
+  await page.size(820, 1180);
+  await enter();
+  await openCard(2);
+  await page.size(1180, 820);
+  assert.equal(await page.shown("#piece-2 .slider"), true);
+  await page.size(820, 1180);
+  assert.equal(await page.shown("#piece-2 .slider"), true);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("it still works", () => !state.blocks[0].enabled);
+});
+
+test("everything that can be pressed has a name", async () => {
+  await enter();
+  await openCard(2);
+  for (const look of ["cards", "board", "stage"]) {
+    const nameless = await page.run((name) => {
+      useLook(name);
+      return [...document.querySelectorAll("button, a, input, select, [role=slider]")]
+        .filter((n) => !(n.ariaLabel || n.labels?.length || n.textContent.trim() || n.hidden)).map((n) => n.outerHTML);
+    }, look);
+    assert.deepEqual(nameless, [], look);
+  }
+});
+
+test("everything on the Live page is big enough for a finger, in each look", async () => {
+  await enter();
+  await page.run(() => send({ type: "set_favorite", index: 0, starred: true }));
+  await page.until("a favorite", () => favorites.has(0));
+  for (const [width, height] of [[320, 568], [852, 393], [1180, 820]]) {
+    await page.size(width, height);
+    for (const look of ["cards", "board", "stage"]) {
+      const small = await page.run((name) => {
+        useLook(name);
+        return [...document.querySelectorAll("#live :is(button, .stomp, [role=slider])")]
+          .filter((n) => n.checkVisibility()).map((n) => [n, n.getBoundingClientRect()])
+          .filter(([, box]) => box.width < 43.5 || box.height < 43.5)
+          .map(([n, box]) => `${n.id || n.className} ${box.width} x ${box.height}`);
+      }, look);
+      assert.deepEqual(small, [], `${look} at ${width}`);
+    }
+  }
+});
+
+test("storage that is refused does not stop the app", async () => {
+  await page.before(() => {
+    Object.defineProperty(window, "localStorage", { get() { throw new DOMException("refused", "SecurityError"); } });
+  });
+  await enter("#presets");
+  await page.tap("#toggle-new");
+  await page.tap("#show-favorites");
+  await page.tap("#show-all");
+  assert.equal(await count("[data-index]"), 128);
+  await visit("gear");
+  await page.tap("#names-line6");
+  await visit("colors");
+  await page.tap("#palettes [data-palette=surf]");
+  assert.equal(await page.run(() => document.documentElement.dataset.palette), "surf");
+  await visit("sound");
+  assert.equal(await page.text(`${card(0)} .piece-name`), "Red Squeeze");
+});
+
+/* ---------- Movement ---------- */
+
+/** Note everything that moves, from before the page is there. */
+const watchMovement = () => page.before(() => {
+  window.moves = [];
+  const { animate } = Element.prototype;
+  Element.prototype.animate = function (frames, options) {
+    window.moves.push(`${this.id || this.className} ${(frames.translate ?? frames.height)[0]}`);
+    return animate.call(this, frames, options);
+  };
+  addEventListener("animationstart", ({ target, animationName }) => {
+    const from = getComputedStyle(target).getPropertyValue("--from");
+    window.moves.push(`${target.id} ${animationName} ${from}`.trim());
+  });
+});
+/** Wait for this to move, and forget it and whatever moved before. */
+const moved = async (what) => {
+  await page.until(`${what} moves`, (w) => window.moves.includes(w), what);
+  await page.run(() => { window.moves.length = 0; });
+};
+/** Nothing that moves may make the page wider than the screen. */
+const isWide = () => page.run(() => document.documentElement.scrollWidth > innerWidth);
+
+test("pages, presets and cards come from where they are", async () => {
+  await page.movement(true);
+  await watchMovement();
+  await enter();
+  await moved("sound arrive");
+  await visit("presets");
+  assert.equal(await isWide(), false);
+  await moved("presets arrive 28px 0");
+  await visit("sound");
+  await moved("sound arrive -28px 0");
+
+  // The first preset comes after the last, so back from it goes to the left.
+  await page.tap("#previous");
+  await moved("name -28px 0");
+  assert.equal((await state()).preset, 127);
+  await page.tap("#next");
+  assert.equal(await isWide(), false);
+  await moved("name 28px 0");
+
+  const [first] = (await state()).blocks;
+  const height = () => page.run((c) => document.querySelector(c).offsetHeight, card(first.id));
+  const closed = await height();
+  await openCard(first.id);
+  await moved(`piece ${closed}px`);
+  await page.until("the card is open", (id) => !$(`piece-${id}`).parentElement.getAnimations().length, first.id);
+  const opened = await height();
+  assert.ok(opened > closed + 40, `${closed} to ${opened}`);
+  await openCard(first.id);
+  await moved(`piece ${opened}px`);
+  await page.until(
+    "the card is closed",
+    (c, h) => document.querySelector(c).offsetHeight === h, card(first.id), closed,
+  );
+
+  // News about the same preset moves nothing.
+  await page.tell({ tempo: 99 });
+  assert.deepEqual(await page.run(() => window.moves), []);
+});
+
+test("a dialog comes and goes, and is out of the way at once", async () => {
+  await page.movement(true);
+  await watchMovement();
+  await enter();
+  await page.tap("#open-rename");
+  await moved("rename pop");
+  await page.tap("#cancel-rename");
+  assert.equal(await page.run(() => getComputedStyle($("rename")).pointerEvents), "none");
+  await page.tap("#next"); // it was behind the question
+  await page.until("the next preset", () => state.preset === 1);
+  await page.until("the question is gone", () => !$("rename").checkVisibility());
+});
+
+test("colors and names fade over, and are kept", async () => {
+  await page.movement(true);
+  await enter("#system");
+  await page.run(() => {
+    window.fades = 0;
+    const fade = document.startViewTransition.bind(document);
+    document.startViewTransition = (work) => { window.fades++; return fade(work); };
+  });
+  await visit("colors");
+  await page.tap("#palettes [data-palette=surf]");
+  await page.until("the color", () => document.documentElement.dataset.palette === "surf");
+  await page.until("the fade is over", () => !document.getAnimations().length);
+  await visit("gear");
+  await page.tap("#names-line6");
+  await page.until("the names", () => $("names-line6").ariaPressed === "true");
+  assert.equal(await page.run(() => window.fades), 2);
+});
+
+test("transitions are switched off and on under Settings, and remembered", async () => {
+  await page.movement(true);
+  await watchMovement();
+  await enter("#look");
+  const shown = () => page.run(() => [$("movement").ariaChecked, $("movement-state").textContent]);
+  assert.deepEqual(await shown(), ["true", "On"]);
+  await page.tap("#movement");
+  assert.deepEqual(await shown(), ["false", "Off"]);
+  await enter();
+  await page.run(() => { window.moves.length = 0; });
+  await visit("presets");
+  await visit("sound");
+  await openCard(0);
+  await page.tap("#open-rename");
+  await page.tap("#cancel-rename");
+  assert.equal(await page.shown("#rename"), false, "gone at once");
+  assert.deepEqual(await page.run(() => [window.moves, document.getAnimations().length]), [[], 0]);
+  await visit("look");
+  assert.deepEqual(await shown(), ["false", "Off"], "also after opening the app again");
+  await page.tap("#movement");
+  assert.deepEqual(await shown(), ["true", "On"]);
+  await visit("presets");
+  await moved("presets arrive -28px 0");
+
+  // The phone's own setting comes first.
+  await page.movement(false);
+  await visit("look");
+  await page.until("it follows the phone", () => $("movement").disabled);
+  assert.deepEqual(await shown(), ["false", "Off"]);
+  assert.equal(await page.text("#movement-summary"), "Your phone is set to reduce motion.");
+  await page.movement(true);
+  await page.until("it is back on", () => $("movement").ariaChecked === "true");
+});
+
+test("nothing moves for somebody who asked for that", async () => {
+  await page.movement(false);
+  await watchMovement();
+  await enter();
+  await visit("presets");
+  await visit("sound");
+  await page.tap("#next");
+  await page.until("the next preset", () => state.preset === 1);
+  await openCard((await state()).blocks[0].id);
+  await page.run(() => document.querySelector("#palettes [data-palette=surf]").click());
+  await page.tap("#open-rename");
+  await page.tap("#cancel-rename");
+  assert.equal(await page.shown("#rename"), false, "gone at once");
+  assert.deepEqual(await page.run(() => [window.moves, document.getAnimations().length]), [[], 0]);
+});
+
+/* ---------- The tests for a real phone ---------- */
+
+/** Do what one of those tests asks somebody to do. */
+async function doAsAsked(what) {
+  const idOf = async (name) => {
+    // The page can hear of it a moment after the other phone.
+    await page.until(`${name} is on the page`, (n) => state.blocks.some((b) => b.name === n), name);
+    return page.run((n) => state.blocks.find((b) => b.name === n).id, name);
+  };
+  const tile = async (name) => `#chain [data-place="${await idOf(name)}"]`;
+  if (/^In the row of pictures|^Tap (it again|the Tube Screamer)/.test(what)) return page.tap(await tile("Scream 808"));
+  if (/^Open the Tube Screamer's card/.test(what)) {
+    await openCard(await idOf("Scream 808"));
+    return dragBy(".piece:not([hidden]) .param .slider", 1.5);
+  }
+  if (/^In the row, press and hold/.test(what)) {
+    const [from, to] = [await tile("Scream 808"), await tile("70s Chorus")];
+    await page.run((s) => document.querySelector(s).scrollIntoView({ block: "center" }), from);
+    const [at, there] = [await middle(from), await middle(to)];
+    await page.touch("touchStart", at);
+    await page.until("it lifts", () => document.querySelector(".ghost"));
+    await slide(at, { x: there.x + 20, y: there.y });
+    return drop();
+  }
+  if (/^Tap the first \+/.test(what)) {
+    await page.tap("#chain .add");
+    await page.type("#model-search", "klon");
+    return page.tap("#model-list .ways button");
+  }
+  if (/^Tap Undo/.test(what)) return page.tap("#undo");
+  if (/^Tap Rename/.test(what)) {
+    await page.tap("#open-rename");
+    await page.type("#new-name", "Dad\u2019s test"); // as an iPhone does
+    return page.tap("#rename .go");
+  }
+  assert.match(what, /^On the pedal itself/); // which here is another phone
+  return null;
+}
+
+test("what is asked of somebody with a real phone can be done", async () => {
+  await page.ask("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await enter();
+  const phone = await new Phone(server.address).join();
+  phone.settle = () => sleep(50); // a pretend pedal is quicker than a real one
+  const at = { work: phone.presets.findLast((p) => p.name === "New Preset").index };
+  const models = await phone.fetch("/models");
+  const asked = [];
+  const person = {
+    async does(what, check) {
+      // Nobody is so fast that the page has not heard yet what the other phone did.
+      const { epoch, blocks } = phone.state;
+      const isHere = (e, all) => state.epoch === e && JSON.stringify(state.blocks) === all;
+      await page.until("it is here too", isHere, epoch, JSON.stringify(blocks));
+      if (!await doAsAsked(what)) await turnOnPedal(phone, what);
+      await phone.until(what, check);
+      asked.push(what);
+    },
+    async sees(question) { asked.push(question); },
+  };
+  for (const check of Object.values(HAND_CHECKS)) {
+    await phone.load(at.work);
+    await page.until("it plays here too", (index) => state.preset === index && !state.edited, at.work);
+    try {
+      await check({ phone, person, models, at });
+    } catch (error) {
+      if (!(error instanceof Skipped && /https/.test(error.message))) throw error;
+    }
+    // The set itself puts the slot back from its backup, which a pretend pedal does not have.
+    const { name } = phone.presets[at.work];
+    if (name === "New Preset") continue;
+    phone.send({ type: "delete_preset", index: at.work, name, discard: true });
+    await phone.until("the slot is blank", () => phone.presets[at.work].name === "New Preset");
+    await phone.settle(); // the state comes after the names
+  }
+  phone.leave();
+  assert.ok(asked.length > Object.keys(HAND_CHECKS).length);
+});
+
+/** Turn a knob from elsewhere, if that is what is asked. */
+async function turnOnPedal(phone, what) {
+  if (!what.startsWith("On the pedal itself")) return;
+  const block = phone.state.blocks.find((b) => b.name === "Scream 808");
+  phone.edit("set_param", { block: block.id, param: block.params[0].id, value: block.params[0].min });
+}
+
+test("somebody with a real phone can say no, skip, or leave", async () => {
+  const input = new PassThrough();
+  const phone = { isClosed: false, state: { problem: null, preset: 9 } };
+  const person = new Person(phone, input);
+  person.slot = 9;
+  const asked = (...lines) => {
+    const done = person.sees("Is it red?");
+    for (const line of lines) input.write(`${line}\n`);
+    return done;
+  };
+  const told = (line) => {
+    const done = person.does("Tap it.", () => false);
+    input.write(`${line}\n`);
+    return done;
+  };
+  await asked("what?", "Yes");
+  await assert.rejects(asked("n it is blue"), /No: Is it red\? it is blue/);
+  await assert.rejects(asked("s"), Skipped);
+  await person.does("Tap it.", () => true);
+  await assert.rejects(told("n nothing happens"), /does not work: Tap it\. nothing happens/);
+  await assert.rejects(told("s"), Skipped);
+  person.answers.push("y"); // typed too early, for the question before
+  await assert.rejects(asked("n"), /No: Is it red/);
+  phone.state.preset = 3;
+  await assert.rejects(person.does("Tap it.", () => true), /^Error: Another preset is playing/);
+  await assert.rejects(asked("y"), /^Error: Another preset is playing/);
+  phone.state.preset = 9;
+  phone.state.problem = "Plug the pedal in.";
+  await assert.rejects(person.does("Tap it.", () => false), Lost);
+  phone.state.problem = null;
+  phone.isClosed = true;
+  await assert.rejects(person.sees("Is it red?"), Lost);
+  phone.isClosed = false;
+  input.end();
+  await assert.rejects(person.sees("Is it red?"), Skipped);
+});
+
+/* ---------- On a PC ---------- */
+
+/** Be a PC with a mouse and no touch, this wide. */
+async function atDesk(width, height = 768) {
+  await page.ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await page.ask("Emulation.setTouchEmulationEnabled", { enabled: false });
+}
+
+test("a mouse sees what it can click, and reaches the whole row", async () => {
+  await enter();
+  const look = (selector) => page.run((s) => {
+    const { backgroundImage, cursor } = getComputedStyle(document.querySelector(s));
+    return [backgroundImage !== "none", cursor];
+  }, selector);
+  // A phone that can be touched has none of it.
+  await page.ask("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await page.until("a phone", () => matchMedia("(hover: none)").matches);
+  assert.equal(await page.run(() => getComputedStyle($("chain")).scrollbarWidth), "none");
+  assert.notEqual((await look("#next"))[1], "pointer");
+  await atDesk(1000);
+  // GitHub's computers have no mouse, and Chrome cannot be told otherwise there. So what is for one is switched on.
+  const found = await page.run(() => {
+    const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+    const forMouse = rules.filter((rule) => rule.conditionText === "(hover: hover) and (pointer: fine)");
+    for (const rule of forMouse) rule.media.mediaText = "all";
+    return forMouse.length;
+  });
+  assert.equal(found, 1);
+  for (const selector of ["#next", "#chain .block", "#tab-gear", "#snapshots button"]) {
+    assert.deepEqual(await look(selector), [false, "pointer"], selector);
+    await page.mouse("mouseMoved", await middle(selector));
+    assert.deepEqual(await look(selector), [true, "pointer"], selector);
+  }
+  assert.equal(await page.run(() => getComputedStyle($("chain")).scrollbarWidth), "thin");
+  assert.ok(await page.run(() => $("chain").scrollWidth > $("chain").clientWidth), "there is more than fits");
+  assert.ok(await page.run(() => $("chain").offsetHeight > $("chain").clientHeight), "the bar has room of its own");
+});
+
+test("a keyboard keeps its place after adding and saving", async () => {
+  await enter();
+  await atDesk(1366);
+  const place = () => page.run(() => {
+    const { id, className, textContent } = document.activeElement;
+    return id || `${className} ${textContent}`;
+  });
+  await page.run(() => { document.querySelector("#chain .add:last-child").focus(); });
+  await page.key("Enter");
+  await page.type("#model-search", "pro co rat");
+  const many = (await state()).blocks.length;
+  await page.run(() => { document.querySelector("#model-list button").focus(); });
+  await page.key("Enter");
+  await page.until("added", (n) => state.blocks.length > n && !$("models").open, many);
+  assert.match(await place(), /^toggle .*RAT/);
+
+  await page.run(() => $("open-save").focus());
+  await page.key("Enter");
+  await page.until("asked", () => $("save").open);
+  assert.equal(await page.text("#confirm-save"), "Save to 01A");
+  await page.run(() => $("confirm-save").focus());
+  await page.key("Enter");
+  await page.until("saved", () => !state.edited);
+  assert.equal(await place(), "open-presets");
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  // One that fails can be tried again at once.
+  await page.intercept();
+  await page.run(() => $("open-save").focus());
+  await page.key("Enter");
+  await page.until("asked again", () => $("save").open);
+  await page.run(() => $("confirm-save").focus());
+  await page.key("Enter");
+  await page.run(() => show({ type: "error", message: "No." }));
+  assert.equal(await place(), "open-save");
+});
+
+test("a keyboard keeps its place after removing a block", async () => {
+  await enter();
+  await atDesk(1366);
+  const names = async () => (await state()).blocks.filter((b) => b.part_of === null).map((b) => b.name);
+  const removeWithKeys = async (at) => {
+    const many = (await names()).length;
+    await page.run((n) => {
+      const card = $("pieces").children[n];
+      card.querySelector(".toggle").click();
+      card.querySelector(".remove").focus();
+    }, at);
+    await page.key("Enter");
+    await page.until("asked", () => $("remove").open);
+    await page.run(() => $("confirm-remove").focus());
+    await page.key("Enter");
+    await page.until("removed", (n) => state.blocks.filter((b) => b.part_of === null).length < n, many);
+    return page.run(() => [...$("pieces").children].findIndex((n) => n.contains(document.activeElement)));
+  };
+  assert.equal(await removeWithKeys(1), 1, "on the one that is there now");
+  assert.equal(await removeWithKeys((await names()).length - 1), (await names()).length - 1, "on the last");
+  while ((await names()).length > 1) await removeWithKeys(0);
+  assert.equal(await removeWithKeys(0), -1);
+  assert.equal(await page.run(() => document.activeElement.matches("#chain .add")), true);
+});
+
+test("the first knob on a card is not under the button to save", async () => {
+  await enter();
+  await atDesk(1366);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  for (const at of [0, 2]) {
+    await openCard(at);
+    const isHidden = await page.run((n) => {
+      const slider = $(`piece-${n}`).querySelector(".slider");
+      slider.focus();
+      slider.scrollIntoView({ block: "nearest" });
+      return slider.getBoundingClientRect().bottom > $("open-save").getBoundingClientRect().top;
+    }, at);
+    assert.equal(isHidden, false);
+  }
+});
+
+test("a card begins with its knobs", async () => {
+  await enter();
+  for (const look of ["cards", "board"]) {
+    await page.run((name) => useLook(name), look);
+    if (look === "cards") await openCard(0);
+    const order = await page.run(() => [...document.querySelector("#pieces .piece > [id]").children]
+      .map((node) => (node.matches(".param") ? "knob" : node.className)));
+    assert.equal(order[0], "knob");
+    assert.deepEqual(order.slice(order.lastIndexOf("knob") + 1), ["option-row change", "option-row change", "foot"]);
+  }
+});
+
+/** The cab of the first preset, its Position knob from 0 to 1, and how far the mic is from the middle. */
+const micOf = () => page.run(() => {
+  const { id, params } = state.blocks.find((b) => b.category === "cab");
+  const { value: now, min, max } = params.find((p) => p.name === "Position");
+  const value = (now - min) / (max - min);
+  const [picture, mic, cap] = [".speaker", ".speaker .head", ".speaker .cap"]
+    .map((s) => document.querySelector(`#piece-${id} ${s}`)?.getBoundingClientRect());
+  if (!mic) return { id, value };
+  return {
+    id, value, y: picture.y + picture.height / 2, x: mic.x + mic.width / 2, width: picture.width,
+    isLevel: Math.abs(mic.y + mic.height / 2 - cap.y - cap.height / 2) < 1,
+    off: (mic.x + mic.width / 2 - picture.x - picture.width / 2) / picture.width,
+  };
+});
+/** How far off the middle the mic belongs, in widths of the picture. */
+const belongs = (value) => value * (165 / 400);
+
+test("the mic stands on the speaker where the knob has it, in each look", async () => {
+  await enter();
+  await openCard((await micOf()).id);
+  for (const look of ["cards", "stage", "board"]) {
+    await page.run((name) => { useLook(name); isEditing = true; draw(); }, look);
+    const { id, value } = await micOf();
+    if (look === "board") await page.run((n) => pick(state.blocks.find((b) => b.id === n)), id);
+    const { off, isLevel } = await micOf();
+    assert.ok(isLevel, "at the center it is in the middle of the speaker, not above it");
+    assert.ok(Math.abs(off - belongs(value)) < 0.01, `${look}: ${off} for ${value}`);
+  }
+  // Somebody turns it on the pedal, or elsewhere.
+  const { id } = await micOf();
+  await page.run((block) => {
+    const { epoch, blocks } = state;
+    const { id: param, max } = blocks.find((b) => b.id === block).params.find((p) => p.name === "Position");
+    send({ type: "set_param", epoch, block, param, value: max });
+  }, id);
+  await until("the mic is at the rim", async () => Math.abs((await micOf()).off - belongs(1)) < 0.01);
+});
+
+test("dragging the mic turns its knob, and one undo takes it back", async () => {
+  await enter();
+  const before = await micOf();
+  await openCard(before.id);
+  await page.run(() => document.querySelector(".speaker").scrollIntoView({ block: "center" }));
+  const { x, y, width } = await micOf();
+  await page.mouse("mousePressed", { x, y });
+  for (const part of [0.1, 0.2, 0.3]) await page.mouse("mouseMoved", { x: x + part * width * (165 / 400), y });
+  await page.mouse("mouseReleased", { x, y });
+  // Next to the mic, a finger only scrolls.
+  await page.mouse("mousePressed", { x: x - width * 0.2, y });
+  await page.mouse("mouseMoved", { x, y });
+  await page.mouse("mouseReleased", { x, y });
+  const value = before.value + 0.3;
+  await until("the pedal has it", async () => Math.abs((await micOf()).value - value) < 0.02);
+  assert.ok(Math.abs((await micOf()).off - belongs(value)) < 0.02, "it stays under the finger");
+  await page.tap("#undo");
+  await until("it is back", async () => (await micOf()).value === before.value);
+  assert.equal(await page.run(() => state.edited), false);
+});
+
+test("only a cab that says where its mic is has the picture", async () => {
+  await enter();
+  const pictures = await page.run(() => {
+    const position = {
+      id: 1, name: "Position", value: 5, min: 0, max: 10, step: 0.1, unit: "", options: [], text: null,
+    };
+    const drawn = (category, param) => speaker({ category, params: [param] }, [control(param, false, () => {})]);
+    return [
+      drawn("cab", position), drawn("cab", { ...position, name: "Distance" }), drawn("wah", position),
+      drawn("volume", position),
+    ].map((nodes) => nodes.length);
+  });
+  assert.deepEqual(pictures, [1, 0, 0, 0]);
+});
+
+test("the striped palettes show their stripes where they are chosen", async () => {
+  await page.open(server.address);
+  const art = await page.run(() => palettes.map((button) =>
+    /stripes[^"]*/.exec(getComputedStyle(button, "::before").backgroundImage)?.[0] ?? null));
+  assert.deepEqual(art.filter(Boolean), ["stripes.svg", "stripes-yellow.svg", "stripes-white.svg"]);
+  assert.deepEqual(art.slice(3).filter(Boolean), []);
+});

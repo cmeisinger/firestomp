@@ -1,0 +1,337 @@
+{
+ "knob": {
+  "dspToDisplayScale": 10,
+  "format": "%.1f"
+ },
+ "plain": {
+  "format": "%.0f"
+ },
+ "decibels": {
+  "format": "%.1f",
+  "formatUnits": "%+.1f dB"
+ },
+ "hertz": {
+  "format": [
+   {
+    "lowerBound": 0,
+    "upperBound": 1000,
+    "formatUnits": "%.0f Hz"
+   },
+   {
+    "lowerBound": 1000,
+    "upperBound": 99999,
+    "formatUnits": "%.1f kHz",
+    "unitsMultiplier": 0.001
+   }
+  ]
+ },
+ "slow_hertz": {
+  "format": "%.1f",
+  "formatUnits": "%.1f Hz"
+ },
+ "seconds": {
+  "format": "%.1f",
+  "formatUnits": "%.1f s"
+ },
+ "milliseconds": {
+  "dspToDisplayScale": 1000,
+  "format": "%.0f",
+  "formatUnits": "%.0f ms"
+ },
+ "inches": {
+  "format": "%.1f",
+  "formatUnits": "%.1f \""
+ },
+ "degrees": {
+  "format": "%.0f",
+  "formatUnits": "%.0f deg"
+ },
+ "semitones": {
+  "format": "%+.0f"
+ },
+ "pan": {
+  "dspToDisplayScale": 1,
+  "format": [
+   {
+    "lowerBound": -101,
+    "upperBound": -0.5,
+    "formatUnits": "Left %.0f",
+    "unitsMultiplier": -1
+   },
+   {
+    "lowerBound": -0.5,
+    "upperBound": 0.5,
+    "formatUnits": "Center"
+   },
+   {
+    "lowerBound": 0.5,
+    "upperBound": 101,
+    "formatUnits": "Right %.0f"
+   }
+  ]
+ },
+ "note_sync": {
+  "format": [
+   "1/1",
+   "1/2 Dotted",
+   "1/2",
+   "1/2 Triplet",
+   "1/4 Dotted",
+   "1/4",
+   "1/4 Triplet",
+   "1/8 Dotted",
+   "1/8",
+   "1/8 Triplet",
+   "1/16 Dotted",
+   "1/16",
+   "1/16 Triplet",
+   "1/32 Dotted",
+   "1/32",
+   "1/32 Triplet",
+   "1/64 Dotted",
+   "1/64",
+   "1/64 Triplet"
+  ]
+ },
+ "off_on": {
+  "format": [
+   "Off",
+   "On"
+  ]
+ },
+ "slow_fast": {
+  "format": [
+   "Slow",
+   "Fast"
+  ]
+ },
+ "low_high": {
+  "format": [
+   "Low",
+   "High"
+  ]
+ },
+ "down_up": {
+  "format": [
+   "Down",
+   "Up"
+  ]
+ },
+ "chorus_vibrato": {
+  "format": [
+   "Chorus",
+   "Vibrato"
+  ]
+ },
+ "tapers": {
+  "format": [
+   "Linear",
+   "Logarithmic"
+  ]
+ },
+ "waves": {
+  "format": [
+   "Sine",
+   "Triangle"
+  ]
+ },
+ "passes": {
+  "format": [
+   "Low Pass",
+   "Band Pass",
+   "High Pass"
+  ]
+ },
+ "stages": {
+  "format": [
+   "4 Stage",
+   "8 Stage",
+   "12 Stage",
+   "16 Stage"
+  ]
+ },
+ "places": {
+  "format": [
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-",
+   "-"
+  ]
+ },
+ "cabMICir": {
+  "format": [
+   "57 Dynamic",
+   "409 Dynamic",
+   "421 Dynamic",
+   "30 Dynamic",
+   "906 Dynamic",
+   "121 Ribbon",
+   "160 Ribbon",
+   "4038 Ribbon",
+   "414 Cond",
+   "84 Cond",
+   "67 Cond",
+   "87 Cond"
+  ]
+ },
+ "cabMICirBass": {
+  "format": [
+   "7 Dynamic",
+   "12 Dynamic",
+   "20 Dynamic",
+   "40 Dynamic",
+   "52 Dynamic",
+   "88 Dynamic",
+   "112 Dynamic",
+   "D6 Dynamic",
+   "84 Ribbon",
+   "121 Ribbon",
+   "47 Cond",
+   "47 Cond FET"
+  ]
+ },
+ "mic": {
+  "format": [
+   "57 Dynamic",
+   "409 Dynamic",
+   "421 Dynamic",
+   "30 Dynamic",
+   "20 Dynamic",
+   "7 Dynamic",
+   "12 Dynamic",
+   "112 Dynamic",
+   "121 Ribbon",
+   "160 Ribbon",
+   "4038 Ribbon",
+   "414 Cond",
+   "84 Cond",
+   "67 Cond",
+   "87 Cond",
+   "47 Cond"
+  ]
+ }
+}

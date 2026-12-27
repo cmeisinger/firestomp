@@ -1,0 +1,53 @@
+[
+ {
+  "symbolicID": "HD2_PitchPitchWham",
+  "name": "Pitch Wham",
+  "params": [
+   {
+    "symbolicID": "Pedal",
+    "name": "Pedal Position",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "Heel",
+    "name": "Heel Pitch",
+    "valueType": 0,
+    "displayType": "semitones",
+    "min": -24,
+    "max": 24,
+    "default": 0
+   },
+   {
+    "symbolicID": "Toe",
+    "name": "Toe Pitch",
+    "valueType": 0,
+    "displayType": "semitones",
+    "min": -24,
+    "max": 24,
+    "default": 12
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ }
+]

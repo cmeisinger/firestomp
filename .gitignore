@@ -1,0 +1,24 @@
+/target
+# Line 6's files, which everybody copies from their own HX Edit. They may not be passed on.
+/line6-data/
+/passcode.txt
+/favorites.json
+/favorites.new
+/notes.json
+/notes.new
+/s3-keys.json
+/s3-keys.new
+/remote-storage.json
+/tracks
+/tracks.json
+/tracks.new
+/remote-storage.new
+/remote-storage.partial
+/remote-storage.setup/
+/backups
+/qa
+__pycache__/
+/.claude/
+/share-*.json
+.env
+/firewalker-pi.tar.gz

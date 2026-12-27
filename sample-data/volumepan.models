@@ -1,0 +1,41 @@
+[
+ {
+  "symbolicID": "HD2_VolPanGain",
+  "name": "Gain",
+  "params": [
+   {
+    "symbolicID": "Gain",
+    "name": "Gain",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_VolPanVol",
+  "name": "Volume",
+  "params": [
+   {
+    "symbolicID": "Pedal",
+    "name": "Position",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 1.0
+   },
+   {
+    "symbolicID": "VolumeTaper",
+    "name": "Curve",
+    "valueType": 2,
+    "displayType": "tapers",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ }
+]

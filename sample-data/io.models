@@ -1,0 +1,68 @@
+[
+ {
+  "symbolicID": "HD2_AppDSPFlowSplitY",
+  "name": "Split Y",
+  "params": [
+   {
+    "symbolicID": "BalanceA",
+    "name": "Balance A",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BalanceB",
+    "name": "Balance B",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "bypass",
+    "name": "Bypass",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   }
+  ]
+ },
+ {
+  "symbolicID": "HelixStomp_AppDSPFlowInput",
+  "name": "Input",
+  "params": [
+   {
+    "symbolicID": "noiseGate",
+    "name": "Input Gate",
+    "valueType": 2,
+    "displayType": "off_on",
+    "min": false,
+    "max": true,
+    "default": false
+   },
+   {
+    "symbolicID": "threshold",
+    "name": "Threshold",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -80.0,
+    "max": 0.0,
+    "default": -50.0
+   },
+   {
+    "symbolicID": "decay",
+    "name": "Decay",
+    "valueType": 1,
+    "displayType": "milliseconds",
+    "min": 0.01,
+    "max": 1.5,
+    "default": 0.1
+   }
+  ]
+ }
+]

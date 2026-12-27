@@ -1,0 +1,1394 @@
+[
+ {
+  "symbolicID": "HD2_AmpWhoWatt100",
+  "name": "WhoWatt 100",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_4x12WhoWatt100",
+  "ircablink": "HD2_CabMicIr_4x12WhoWatt100"
+ },
+ {
+  "symbolicID": "HD2_AmpTweedBluesNrm",
+  "name": "Tweed Blues Nrm",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_4x10TweedP10R",
+  "ircablink": "HD2_CabMicIr_4x10TweedP10R"
+ },
+ {
+  "symbolicID": "HD2_AmpUSDoubleNrm",
+  "name": "US Double Nrm",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_2x12DoubleC12N",
+  "ircablink": "HD2_CabMicIr_2x12DoubleC12N"
+ },
+ {
+  "symbolicID": "HD2_AmpUSDoubleVib",
+  "name": "US Double Vib",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_2x12DoubleC12N",
+  "ircablink": "HD2_CabMicIr_2x12DoubleC12N"
+ },
+ {
+  "symbolicID": "HD2_AmpBritPlexiNrm",
+  "name": "Brit Plexi Nrm",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_4x12Greenback25",
+  "ircablink": "HD2_CabMicIr_4x12Greenback25"
+ },
+ {
+  "symbolicID": "HD2_AmpBrit2204",
+  "name": "Brit 2204",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_4x12BritV30",
+  "ircablink": "HD2_CabMicIr_4x12BritV30"
+ },
+ {
+  "symbolicID": "HD2_AmpCaliRectifire",
+  "name": "Cali Rectifire",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_4x12CaliV30",
+  "ircablink": "HD2_CabMicIr_4x12CaliV30"
+ },
+ {
+  "symbolicID": "HD2_AmpGermanMahadeva",
+  "name": "German Mahadeva",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_4x12UberV30",
+  "ircablink": "HD2_CabMicIr_4x12UberV30"
+ },
+ {
+  "symbolicID": "HD2_AmpEVPanamaRed",
+  "name": "EV Panama Red",
+  "params": [
+   {
+    "symbolicID": "Gain",
+    "name": "Gain",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Low",
+    "name": "Low",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "High",
+    "name": "High",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_4x12XXLV30",
+  "ircablink": "HD2_CabMicIr_4x12XXLV30"
+ },
+ {
+  "symbolicID": "HD2_AmpA30FawnNrm",
+  "name": "A30 Fawn Nrm",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Cut",
+    "name": "Cut",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Presence",
+    "name": "Presence",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_2x12BlueBell",
+  "ircablink": "HD2_CabMicIr_2x12BlueBell"
+ },
+ {
+  "symbolicID": "HD2_AmpSVBeastNrm",
+  "name": "Ampeg SVT Nrm",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "MidFreq",
+    "name": "Mid Freq",
+    "valueType": 0,
+    "displayType": "plain",
+    "min": 0,
+    "max": 2,
+    "default": 1
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_8x10SVTAV",
+  "ircablink": "HD2_CabMicIr_8x10SVTAV"
+ },
+ {
+  "symbolicID": "HD2_AmpSVBeastBrt",
+  "name": "Ampeg SVT Brt",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "MidFreq",
+    "name": "Mid Freq",
+    "valueType": 0,
+    "displayType": "plain",
+    "min": 0,
+    "max": 2,
+    "default": 1
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "ChVol",
+    "name": "Ch Vol",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.7
+   },
+   {
+    "symbolicID": "Master",
+    "name": "Master",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.8
+   },
+   {
+    "symbolicID": "Sag",
+    "name": "Sag",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Hum",
+    "name": "Hum",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Ripple",
+    "name": "Ripple",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bias",
+    "name": "Bias",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "BiasX",
+    "name": "Bias X",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ],
+  "cablink": "HD2_CabMicIr_8x10SVTAV",
+  "ircablink": "HD2_CabMicIr_8x10SVTAV"
+ }
+]

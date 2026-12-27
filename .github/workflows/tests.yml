@@ -1,0 +1,180 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces the run before it. Every merge is tested.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  RUST: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+# Side by side, on Linux, as on a Raspberry Pi. There is no pedal here, so the
+# test that needs one is skipped. Nor is there anything of Line 6's: the tests use sample-data/.
+jobs:
+  style:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: style-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      - name: Formatting
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests of the scripts, and that nothing of Line 6's is here
+        run: python3 -m unittest discover tests
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      # They mostly wait for the pretend pedal, so more at once than there are processors. With 32,
+      # some were too slow for their own time limits.
+      - name: Tests
+        run: cargo test --locked
+        env:
+          RUST_TEST_THREADS: 8
+  # The tests for the real pedal, tried on the pretend one.
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      - name: Rehearsal
+        run: cargo test --locked --test rehearsal -- --ignored --nocapture
+  # The slowest, so two computers do half each.
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        share: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal
+          rustup default "$RUST"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: app-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      - name: Build
+        run: cargo build --locked
+      - name: Tests of the app, in Chrome
+        run: node tests/app/run.mjs --share ${{ matrix.share }}/2 share-${{ matrix.share }}.json
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-tests-${{ matrix.share }}
+          path: share-${{ matrix.share }}.json
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
+  # Whether the halves are all of the tests, and used every part of the app's script.
+  app-whole:
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: app-tests-*
+          merge-multiple: true
+      - name: Put the halves together
+        run: node tests/app/run.mjs --join share-1.json share-2.json
+  # Builds what goes on a Raspberry Pi, installs it here as if this were one, and keeps it for 30 days. Anybody can
+  # download it, so pi/try.sh looks that nothing of Line 6's is in it, and that the licenses are.
+  pi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --target aarch64-unknown-linux-musl
+          rustup default "$RUST"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: pi-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+      # With musl it needs nothing from the system, so it runs on any version of Raspberry Pi OS.
+      - name: Build
+        run: cargo build --release --locked --target aarch64-unknown-linux-musl
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+      - name: The licenses of the libraries are up to date
+        run: cargo fetch --locked && python3 tools/third-party-licenses.py --check
+      - name: Pack
+        run: sh pi/pack.sh target/aarch64-unknown-linux-musl/release/firewalker
+      # Lets this computer run programs for the Pi's processor.
+      - name: Install QEMU
+        run: sudo apt-get update -q && sudo apt-get install -qy qemu-user-static binfmt-support
+      - name: Install it and try it
+        run: sh pi/try.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firewalker-pi
+          path: firewalker-pi.tar.gz
+          retention-days: 30
+          if-no-files-found: error

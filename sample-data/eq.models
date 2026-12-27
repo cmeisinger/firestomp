@@ -1,0 +1,164 @@
+[
+ {
+  "symbolicID": "HD2_EQSimple3Band",
+  "name": "Simple EQ",
+  "params": [
+   {
+    "symbolicID": "LowGain",
+    "name": "Low Gain",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "MidFreq",
+    "name": "Mid Freq",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 200.0,
+    "max": 5000.0,
+    "default": 800.0
+   },
+   {
+    "symbolicID": "MidGain",
+    "name": "Mid Gain",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "HighGain",
+    "name": "High Gain",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_CaliQ",
+  "name": "Cali Q Graphic",
+  "params": [
+   {
+    "symbolicID": "80Hz",
+    "name": "80Hz",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "240Hz",
+    "name": "240Hz",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "750Hz",
+    "name": "750Hz",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "2200Hz",
+    "name": "2200Hz",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "6600Hz",
+    "name": "6600Hz",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_EQLowShelfHighShelf",
+  "name": "Low/High Shelf",
+  "params": [
+   {
+    "symbolicID": "LowGain",
+    "name": "Low Gain",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "LowFreq",
+    "name": "Low Freq",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 1000.0,
+    "default": 200.0
+   },
+   {
+    "symbolicID": "HighGain",
+    "name": "High Gain",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -10.0,
+    "max": 10.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "HighFreq",
+    "name": "High Freq",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 500.0,
+    "max": 20000.0,
+    "default": 4000.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ }
+]

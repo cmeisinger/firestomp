@@ -1,0 +1,796 @@
+//! Serves the phone app and its live connection.
+
+use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::body::{Body, Bytes, to_bytes};
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodRouter, get, post};
+use axum::{Extension, Json, Router};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use hyper_util::server::conn::auto::Builder;
+use hyper_util::service::TowerToHyperService;
+use serde::{Deserialize, Serialize};
+use tokio::net::TcpListener;
+use tokio::sync::mpsc;
+
+use crate::backup::Library;
+use crate::connections::{Limits, Seats, Watched};
+use crate::device::Gear;
+use crate::engine::{Command, Engine};
+use crate::exchange::{self, Files, Import, Install};
+use crate::favorites::Favorites;
+use crate::firmware::Newest;
+use crate::models::Models;
+use crate::passcode::{Guess, Passcode};
+use crate::ready::{self, Ready};
+use crate::remote::{self, Remote};
+use crate::settings::SHOWN;
+use crate::sim::Placeholder;
+use crate::tracks::{self, Order, Tracks};
+use crate::tuner::Tuner;
+use crate::wifi::Wifi;
+
+/// How often the phone hears from us, so it can tell a quiet link from a dead one.
+const TICK: Duration = Duration::from_secs(1);
+/// How long a phone may say nothing before the tuner stops for it. It answers every tick, and Wi-Fi
+/// can hold that up for a moment.
+const GONE: Duration = Duration::from_secs(4);
+/// The longest message a phone may send, in bytes. A command is far shorter.
+const MAX_MESSAGE: usize = 32 * 1024;
+/// How long a request may take to arrive.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(10);
+/// Far more than any passcode, in bytes.
+const LONGEST_GUESS: usize = 64;
+/// The most of a request or an answer held for one connection, in bytes.
+const MOST_BUFFERED: usize = 64 * 1024;
+
+/// The app loads nothing from elsewhere, and nobody else may show it in a frame.
+const CSP: &str = "default-src 'self'; connect-src 'self' ws: wss:; \
+                   frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+/// A file of the app, which is built into the program.
+macro_rules! asset {
+    ($type:literal, $file:literal) => {
+        always(Ready::packed(
+            $type,
+            include_bytes!(concat!("../web/", $file)).as_slice(),
+        ))
+    };
+}
+
+/// Give everybody the same answer.
+fn always<S: Clone + Send + Sync + 'static>(ready: Ready) -> MethodRouter<S> {
+    get(move |asked: HeaderMap| async move { ready.answer(&asked) })
+}
+
+/// Everything the server answers to.
+///
+/// `models` brings the real amps and pedals to browse, if the user has them.
+/// `library` has the backups to choose from. A pretend pedal has none.
+/// `newest` knows where to look for new firmware.
+/// `remote` copies what is kept here to S3.
+/// With a `passcode`, other devices have to give it before they get anywhere.
+pub fn router(
+    engine: Engine,
+    favorites: Favorites,
+    models: Option<Arc<Models>>,
+    library: Option<Library>,
+    newest: Newest,
+    remote: Remote,
+    passcode: Option<Passcode>,
+) -> Router {
+    let list = models.as_ref().map_or(&[][..], |m| m.list());
+    let photos = models.as_ref().map_or(&[][..], |m| m.photos());
+    let placeholder = Placeholder::new(models.as_deref());
+    let to_ask = models.clone();
+    let to_find = models.clone();
+    let to_open = library.clone();
+    let models_to_read = models.clone();
+    let to_show = models.clone();
+    let files = Files::default();
+    let private = Router::new()
+        .route("/photos", always(Ready::json(&photos)))
+        .route("/models", always(Ready::json(&list)))
+        .route(
+            "/models/{id}",
+            get(move |Path(id): Path<String>| async move {
+                let details = to_ask.and_then(|models| models.details(&id));
+                details.map(Json).ok_or(StatusCode::NOT_FOUND)
+            }),
+        )
+        .route(
+            "/models/{id}/presets",
+            get(move |State(shared), Path(id)| presets_with(to_find, shared, id)),
+        )
+        .route(
+            "/pictures/{name}",
+            get(move |Path(name): Path<String>, asked: HeaderMap| picture(to_show, name, asked)),
+        )
+        .route(
+            "/backups",
+            get(move || async move {
+                Json(
+                    from_disk(move || library.map(|l| l.list()))
+                        .await
+                        .unwrap_or_default(),
+                )
+            }),
+        )
+        .route(
+            "/backups/{id}",
+            get(move |Path(id): Path<String>| async move {
+                let found = from_disk(move || to_open.and_then(|l| l.slots(&id))).await;
+                found.map(Json).ok_or(StatusCode::NOT_FOUND)
+            }),
+        )
+        .route("/placeholder", always(Ready::json(&placeholder)))
+        .route("/settings", get(|| async { Json(SHOWN) }))
+        .route("/firmware", get(move || newest_firmware(newest)))
+        .route("/uptime", get(uptime))
+        .route("/saved", get(saved))
+        .route("/versions/{index}", get(versions))
+        .route("/live", get(live))
+        .route("/tuner", get(tuner))
+        .with_state(Shared {
+            engine: engine.clone(),
+            favorites,
+            files: files.clone(),
+        })
+        .merge(exchange::router(engine, models_to_read, files))
+        .merge(remote::router(remote))
+        .merge(crate::wifi::router())
+        .merge(tracks::router())
+        .layer(middleware::from_fn_with_state(
+            passcode.clone(),
+            known_phones,
+        ));
+    Router::new()
+        .route("/", asset!("text/html; charset=utf-8", "index.html"))
+        .route("/app.css", asset!("text/css; charset=utf-8", "app.css"))
+        .route(
+            "/app.js",
+            asset!("text/javascript; charset=utf-8", "app.js"),
+        )
+        .route(
+            "/manifest.webmanifest",
+            asset!("application/manifest+json", "manifest.webmanifest"),
+        )
+        .route("/logo.svg", asset!("image/svg+xml", "logo.svg"))
+        .route("/stripes.svg", asset!("image/svg+xml", "stripes.svg"))
+        .route(
+            "/stripes-yellow.svg",
+            asset!("image/svg+xml", "stripes-yellow.svg"),
+        )
+        .route(
+            "/stripes-white.svg",
+            asset!("image/svg+xml", "stripes-white.svg"),
+        )
+        .route("/icon-180.png", asset!("image/png", "icon-180.png"))
+        .route("/icon-512.png", asset!("image/png", "icon-512.png"))
+        .route("/build", get(|| async { env!("FIREWALKER_BUILD") }))
+        .route("/passcode", post(sign_in).with_state(passcode))
+        .merge(private)
+        .layer(middleware::from_fn(guard))
+}
+
+/// A public name that this server has, such as `pedal.example.com`, in small letters.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Name(String);
+
+impl std::str::FromStr for Name {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        let is_part = |part: &str| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        };
+        if text.split('.').all(is_part) {
+            Ok(Self(text.to_ascii_lowercase()))
+        } else {
+            Err(format!("{text} is not a name such as pedal.example.com"))
+        }
+    }
+}
+
+/// Let phones open the app by this name too. Without it, all public names are turned away.
+pub fn also_known_as(app: Router, name: Name) -> Router {
+    app.layer(Extension(name))
+}
+
+/// Let phones tune with this. Without it, the tuner says that it hears nothing.
+pub fn with_tuner(app: Router, tuner: Tuner) -> Router {
+    app.layer(Extension(tuner))
+}
+
+/// Let phones play these. Without them, there is nothing to play.
+pub fn with_tracks(app: Router, tracks: Tracks) -> Router {
+    app.layer(Extension(tracks))
+}
+
+/// The same, for a computer whose Wi-Fi can be changed.
+pub fn with_wifi(app: Router, wifi: Wifi) -> Router {
+    app.layer(Extension(wifi))
+}
+
+/// The newest firmware, or why it is not known.
+async fn newest_firmware(newest: Newest) -> Response {
+    match newest.look().await {
+        Ok(release) => Json(release).into_response(),
+        Err(problem) => Json(serde_json::json!({ "problem": problem })).into_response(),
+    }
+}
+
+/// The stored version of the preset that is playing, if there is one.
+async fn saved(State(shared): State<Shared>) -> Response {
+    match shared.engine.saved().await {
+        Ok(saved) => Json(saved).into_response(),
+        Err(problem) => (StatusCode::NOT_FOUND, problem).into_response(),
+    }
+}
+
+/// Which slots have an amp or effect in them.
+#[derive(Serialize)]
+struct Found {
+    slots: Vec<usize>,
+    /// How many slots have not been looked into yet.
+    unknown: usize,
+}
+
+/// The slots that have the amp or effect with this id, whichever of its versions.
+async fn presets_with(models: Option<Arc<Models>>, shared: Shared, id: String) -> Response {
+    let list = models.as_deref().map_or(&[][..], Models::list);
+    let Some(wanted) = list.iter().find(|m| m.id == id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let inside = match shared.engine.inside().await {
+        Ok(inside) => inside,
+        Err(problem) => return (StatusCode::NOT_FOUND, problem).into_response(),
+    };
+    let is_it = |gear: &Gear| {
+        gear.name == wanted.name && gear.based_on == wanted.based_on && gear.kind == wanted.kind
+    };
+    let has_it = |slot: &Option<Vec<Gear>>| slot.iter().flatten().any(is_it);
+    let slots = inside.iter().enumerate().filter(|(_, slot)| has_it(slot));
+    Json(Found {
+        slots: slots.map(|(index, _)| index).collect(),
+        unknown: inside.iter().filter(|slot| slot.is_none()).count(),
+    })
+    .into_response()
+}
+
+/// The versions that a slot had before the one it has now.
+async fn versions(State(shared): State<Shared>, Path(index): Path<usize>) -> Response {
+    match shared.engine.earlier(index).await {
+        Ok(versions) => Json(versions).into_response(),
+        Err(problem) => (StatusCode::NOT_FOUND, problem).into_response(),
+    }
+}
+
+/// What a live connection works with.
+#[derive(Clone)]
+struct Shared {
+    engine: Engine,
+    favorites: Favorites,
+    files: Files,
+}
+
+/// Answer whoever connects, for as long as the program runs.
+///
+/// `axum::serve` waits forever for a request to be finished, or for an answer to
+/// be taken, so anyone could hold on to connections until there are none left for
+/// the phones. This keeps to `limits`.
+pub async fn serve(listener: TcpListener, app: Router, limits: Limits) {
+    let seats = Seats::new(limits);
+    loop {
+        let Ok((socket, address)) = listener.accept().await else {
+            // Such as having too many open. Some may be gone in a moment.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            continue;
+        };
+        // Too many already, so this one is hung up on.
+        let Some(seat) = seats.take(address.ip()) else {
+            continue;
+        };
+        // Small messages, that are of no use late.
+        let _ = socket.set_nodelay(true);
+        let app = app.clone();
+        tokio::spawn(async move {
+            let mut server = Builder::new(TokioExecutor::new()).http1_only();
+            server
+                .http1()
+                .timer(TokioTimer::new())
+                .header_read_timeout(limits.request)
+                .max_buf_size(MOST_BUFFERED);
+            let app = TowerToHyperService::new(app.layer(Extension(ConnectInfo(address))));
+            let socket = Watched::new(socket, limits.quiet, seat);
+            // An error here is the phone's doing, and it knows.
+            let _ = server
+                .serve_connection_with_upgrades(TokioIo::new(socket), app)
+                .await;
+        });
+    }
+}
+
+/// Read files without holding up every other phone meanwhile.
+async fn from_disk<T: Send + 'static>(
+    read: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
+    tokio::task::spawn_blocking(read).await.ok().flatten()
+}
+
+/// The cookie with a phone's key.
+const COOKIE: &str = "firewalker";
+
+/// Who asks. With HTTPS, nginx on this computer passes on what phones ask, and says for whom. Anybody
+/// else could make that up, so it is not believed from elsewhere.
+fn caller(about: &Extensions, headers: &HeaderMap) -> Option<IpAddr> {
+    let ConnectInfo(address) = about.get::<ConnectInfo<SocketAddr>>()?;
+    let address = address.ip().to_canonical();
+    match headers.get("x-real-ip") {
+        Some(phone) if address.is_loopback() => {
+            let phone: IpAddr = phone.to_str().ok()?.parse().ok()?;
+            Some(phone.to_canonical())
+        }
+        _ => Some(address),
+    }
+}
+
+/// This computer is let in as it is. Anything else needs the cookie.
+async fn known_phones(
+    State(passcode): State<Option<Passcode>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(passcode) = passcode else {
+        return next.run(request).await;
+    };
+    let from = caller(request.extensions(), request.headers());
+    let from_here = from.is_some_and(|address| address.is_loopback());
+    let has_key = request
+        .headers()
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|cookies| cookies.to_str().ok())
+        .flat_map(|cookies| cookies.split(';'))
+        .filter_map(|cookie| cookie.trim().split_once('='))
+        .any(|(name, key)| name == COOKIE && passcode.opens(key));
+    if from_here || has_key {
+        next.run(request).await
+    } else {
+        StatusCode::UNAUTHORIZED.into_response()
+    }
+}
+
+/// Trade the right passcode for a cookie.
+async fn sign_in(State(passcode): State<Option<Passcode>>, request: Request) -> Response {
+    let (parts, body) = request.into_parts();
+    if !is_own_page(&parts.headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(passcode) = passcode else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    let guess = tokio::time::timeout(PATIENCE, to_bytes(body, LONGEST_GUESS)).await;
+    let Ok(Ok(guess)) = guess else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let from = caller(&parts.extensions, &parts.headers);
+    match passcode.guess(&String::from_utf8_lossy(&guess), from).await {
+        Guess::Right(key) => {
+            let cookie =
+                format!("{COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict");
+            (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
+        }
+        Guess::Wrong => StatusCode::UNAUTHORIZED.into_response(),
+        Guess::Busy => StatusCode::TOO_MANY_REQUESTS.into_response(),
+    }
+}
+
+/// How many seconds this computer has been on. `null` where it does not say, as on Windows.
+async fn uptime() -> Json<Option<u64>> {
+    let told = tokio::fs::read_to_string("/proc/uptime").await;
+    Json(told.ok().and_then(|told| seconds_on(&told)))
+}
+
+/// The first of the two numbers in Linux's `/proc/uptime`, without its fraction.
+fn seconds_on(told: &str) -> Option<u64> {
+    told.split(['.', ' ']).next()?.parse().ok()
+}
+
+/// A photo or drawing of a model. These hardly ever change under the same name, so
+/// a phone keeps them for a day, and after that only asks whether they are still right.
+async fn picture(models: Option<Arc<Models>>, name: String, asked: HeaderMap) -> Response {
+    let Some(path) = models.and_then(|m| m.picture_path(&name)) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let kind = if path.extension().is_some_and(|e| e == "jpg") {
+        "image/jpeg"
+    } else {
+        "image/png"
+    };
+    match tokio::fs::read(path).await {
+        Ok(bytes) => {
+            let day = [(header::CACHE_CONTROL, "max-age=86400")];
+            (day, Ready::new(kind, bytes).answer(&asked)).into_response()
+        }
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// What makes the pedal or the backups be read. A page elsewhere could not see the answer, but could
+/// ask again and again. Browsers let no other site send a header like this one, and say where a
+/// request comes from only with HTTPS.
+const KEEP_BUSY: [&str; 4] = ["/setlist", "/presets/", "/saved", "/versions/"];
+const OWN_MARK: &str = "x-firewalker";
+
+/// Turn away requests addressed to a public name. A hostile web page can point
+/// its own domain at this machine, and that is what such a request looks like.
+async fn guard(request: Request, next: Next) -> Response {
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or_default();
+    let own = request.extensions().get::<Name>();
+    let is_own = own.is_some_and(|Name(own)| *own == name_in(host));
+    if !is_local_host(host) && !is_own {
+        return (
+            StatusCode::FORBIDDEN,
+            "Open this app by the Pi's address, its .local name or the one given with --name.",
+        )
+            .into_response();
+    }
+    let path = request.uri().path();
+    let keeps_busy = KEEP_BUSY.iter().any(|start| path.starts_with(start));
+    if keeps_busy && !request.headers().contains_key(OWN_MARK) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let known = request.headers().get(header::IF_NONE_MATCH).cloned();
+    let is_get = request.method() == Method::GET;
+    let mut response = next.run(request).await;
+    if is_get
+        && response.status() == StatusCode::OK
+        && !response.headers().contains_key(header::CACHE_CONTROL)
+        && !response.headers().contains_key(header::ETAG)
+    {
+        response = only_if_new(response, known).await;
+    }
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CSP),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    // Other sites cannot show its pictures either, to tell whether it is here.
+    headers.insert(
+        header::HeaderName::from_static("cross-origin-resource-policy"),
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-cache"));
+    response
+}
+
+/// A phone that kept an answer from before says so, by its tag. If it would get
+/// the same one again, it is told that instead. All answers here are in memory.
+async fn only_if_new(response: Response, known: Option<HeaderValue>) -> Response {
+    let (mut parts, body) = response.into_parts();
+    let Ok(bytes) = to_bytes(body, usize::MAX).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let tag = ready::tag(&bytes);
+    let same = known.as_ref() == Some(&tag);
+    parts.headers.insert(header::ETAG, tag);
+    if same {
+        parts.status = StatusCode::NOT_MODIFIED;
+        parts.headers.remove(header::CONTENT_LENGTH);
+        return Response::from_parts(parts, Body::empty());
+    }
+    Response::from_parts(parts, Body::from(bytes))
+}
+
+/// An address, a name with no dots in it, or one that ends in `.local`.
+fn is_local_host(host: &str) -> bool {
+    let name = name_in(host);
+    !name.is_empty()
+        && (name.parse::<IpAddr>().is_ok() || !name.contains('.') || name.ends_with(".local"))
+}
+
+/// The name or address that a request is for, without the port, in small letters.
+fn name_in(host: &str) -> String {
+    let name = if let Some(rest) = host.strip_prefix('[') {
+        rest.split(']').next().unwrap_or_default()
+    } else {
+        host.split(':').next().unwrap_or_default()
+    };
+    name.trim_end_matches('.').to_ascii_lowercase()
+}
+
+/// Browsers let any page open a socket to any address, so the page has to be ours.
+/// Programs that are not browsers send no origin.
+pub(crate) fn is_own_page(headers: &HeaderMap) -> bool {
+    let Some(origin) = headers.get(header::ORIGIN) else {
+        return true;
+    };
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
+    let origin = origin
+        .to_str()
+        .ok()
+        .and_then(|o| o.split_once("://"))
+        .map(|(_, authority)| authority);
+    origin.is_some() && origin == host
+}
+
+/// Take nothing large. The size of a message only counts once all of it is here, and that of a frame
+/// as soon as it is announced: many that never end would fill the memory.
+fn small_messages(ws: WebSocketUpgrade) -> WebSocketUpgrade {
+    ws.max_message_size(MAX_MESSAGE).max_frame_size(MAX_MESSAGE)
+}
+
+/// Open the live connection, if it is our own page that asks.
+async fn live(
+    State(shared): State<Shared>,
+    tracks: Option<Extension<Tracks>>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    if !is_own_page(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    small_messages(ws).on_upgrade(move |socket| {
+        serve_phone(socket, shared, tracks.map(|Extension(tracks)| tracks))
+    })
+}
+
+/// Tell a phone all the news and pass on its commands, until it is gone.
+async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Tracks>) {
+    let (mut engine, mut favorites) = (shared.engine.clone(), shared.favorites.clone());
+    let mut notes = favorites.notes.news.clone();
+    let mut songs = tracks.as_ref().map(|tracks| tracks.list.clone());
+    let mut player = tracks.as_ref().map(|tracks| tracks.player.clone());
+    let (errors_tx, mut errors) = mpsc::channel::<String>(16);
+    let mut tick = tokio::time::interval(TICK);
+    favorites.news.mark_changed();
+    notes.mark_changed();
+    engine.presets.mark_changed();
+    engine.state.mark_changed();
+    for news in [&mut songs, &mut player].into_iter().flatten() {
+        news.mark_changed();
+    }
+    loop {
+        let outgoing: String = tokio::select! {
+            // Presets first, so a phone always has names for the state it gets.
+            biased;
+            changed = favorites.news.changed() => match changed {
+                Ok(()) => latest(&mut favorites.news),
+                Err(_) => return,
+            },
+            changed = notes.changed() => match changed {
+                Ok(()) => latest(&mut notes),
+                Err(_) => return,
+            },
+            changed = engine.presets.changed() => match changed {
+                Ok(()) => latest(&mut engine.presets),
+                Err(_) => return,
+            },
+            changed = engine.state.changed() => match changed {
+                Ok(()) => latest(&mut engine.state),
+                Err(_) => return,
+            },
+            Some(message) = next(&mut songs) => message,
+            Some(message) = next(&mut player) => message,
+            Some(message) = errors.recv() => error_json(&message),
+            _ = tick.tick() => r#"{"type":"tick"}"#.into(),
+            incoming = socket.recv() => match incoming {
+                Some(Ok(Message::Text(text))) => match handle(&shared, tracks.as_ref(), &text, &errors_tx) {
+                    Ok(()) => continue,
+                    Err(message) => error_json(&message),
+                },
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                Some(Ok(_)) => continue,
+            },
+        };
+        if socket.send(Message::Text(outgoing.into())).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// Tell a phone what the tuner hears, for as long as it has it open.
+async fn tuner(
+    tuner: Option<Extension<Tuner>>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let Some(Extension(tuner)) = tuner else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !is_own_page(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    small_messages(ws).on_upgrade(async move |socket| {
+        tell_what_is_heard(socket, &tuner).await;
+        // Whoever leaves the tuner is heard again, also if it is still open on another phone.
+        tuner.mute(false);
+    })
+}
+
+async fn tell_what_is_heard(mut socket: WebSocket, tuner: &Tuner) {
+    let mut news = tuner.listen();
+    let mut tick = tokio::time::interval(TICK);
+    let mut last_seen = Instant::now();
+    news.mark_changed();
+    loop {
+        let outgoing = tokio::select! {
+            changed = news.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+                let heard = serde_json::json!(*news.borrow_and_update()).to_string();
+                Message::Text(heard.into())
+            }
+            // A phone that has gone without a word must not keep the pedal muted. Browsers answer by themselves.
+            _ = tick.tick() => {
+                if last_seen.elapsed() > GONE {
+                    return;
+                }
+                Message::Ping(Bytes::new())
+            }
+            incoming = socket.recv() => {
+                last_seen = Instant::now();
+                match incoming {
+                    Some(Ok(Message::Text(text))) => {
+                        if let Ok(wish) = serde_json::from_str::<Wish>(&text) {
+                            tuner.mute(wish.mute);
+                        }
+                    }
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                    Some(Ok(_)) => {}
+                }
+                continue;
+            }
+        };
+        if socket.send(outgoing).await.is_err() {
+            return;
+        }
+    }
+}
+
+/// What a phone asks of the tuner.
+#[derive(Deserialize)]
+struct Wish {
+    mute: bool,
+}
+
+/// Wait for news from something that is not always there.
+async fn next(news: &mut Option<tokio::sync::watch::Receiver<Arc<str>>>) -> Option<String> {
+    let news = news.as_mut()?;
+    news.changed().await.ok()?;
+    Some(latest(news))
+}
+
+/// The newest message, marked as seen.
+fn latest(channel: &mut tokio::sync::watch::Receiver<Arc<str>>) -> String {
+    channel.borrow_and_update().to_string()
+}
+
+/// How a phone hears that something went wrong.
+fn error_json(message: &str) -> String {
+    serde_json::json!({ "type": "error", "message": message }).to_string()
+}
+
+/// The requests that are not for the pedal as they are: it knows nothing of
+/// favorites, notes, or files.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum Ours {
+    SetFavorite { index: u8, starred: bool },
+    SetNote { index: u8, note: String },
+    Import(Import),
+    InstallResponses { files: Vec<Install> },
+}
+
+/// Pass a command on without waiting for it, so a fast-moving knob can queue up
+/// and be thinned out.
+fn handle(
+    shared: &Shared,
+    tracks: Option<&Tracks>,
+    text: &str,
+    errors: &mpsc::Sender<String>,
+) -> Result<(), String> {
+    if let (Some(tracks), Ok(order)) = (tracks, serde_json::from_str::<Order>(text)) {
+        return tracks.follow(order);
+    }
+    let mut deleted = None;
+    let answer = match serde_json::from_str(text) {
+        Ok(Ours::SetFavorite { index, starred }) => return shared.favorites.set(index, starred),
+        Ok(Ours::SetNote { index, note }) => return shared.favorites.notes.set(index, &note),
+        Ok(Ours::Import(wanted)) => shared.files.import(&shared.engine, &wanted)?,
+        Ok(Ours::InstallResponses { files }) => shared.files.install(&shared.engine, files)?,
+        Err(_) => {
+            let command: Command =
+                serde_json::from_str(text).map_err(|_| "That request was not understood.")?;
+            if let Command::DeletePreset { index, .. } = &command {
+                deleted = u8::try_from(*index).ok();
+            }
+            shared.engine.send(command)?
+        }
+    };
+    let errors = errors.clone();
+    let notes = shared.favorites.notes.clone();
+    tokio::spawn(async move {
+        let outcome = match (answer.await, deleted) {
+            // The note was about what is gone.
+            (Ok(Ok(())), Some(index)) => notes.set(index, ""),
+            (Ok(outcome), _) => outcome,
+            (Err(_), _) => Ok(()),
+        };
+        if let Err(message) = outcome {
+            let _ = errors.send(message).await;
+        }
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linux_says_how_long_it_has_been_on() {
+        assert_eq!(seconds_on("86713.45 341020.11\n"), Some(86713));
+        assert_eq!(seconds_on("7 3\n"), Some(7));
+        assert_eq!(seconds_on(""), None);
+        assert_eq!(seconds_on("up a while"), None);
+    }
+
+    #[test]
+    fn only_local_names_are_served() {
+        for ok in [
+            "localhost:8080",
+            "192.168.1.20:8080",
+            "raspberrypi",
+            "raspberrypi.local:8080",
+            "[fe80::1]:8080",
+        ] {
+            assert!(is_local_host(ok), "{ok}");
+        }
+        for bad in ["", "evil.example", "evil.example:8080", "x.local.evil.com"] {
+            assert!(!is_local_host(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_a_name_can_be_the_servers_own() {
+        assert_eq!(
+            "Pedal.Example.com".parse(),
+            Ok(Name("pedal.example.com".into()))
+        );
+        for bad in [
+            "",
+            ".",
+            "a..b",
+            "http://a.b",
+            "a.b:80",
+            "a.b/",
+            "*.b",
+            "a b",
+        ] {
+            assert!(bad.parse::<Name>().is_err(), "{bad}");
+        }
+    }
+}

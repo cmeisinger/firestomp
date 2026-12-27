@@ -1,0 +1,650 @@
+[
+ {
+  "symbolicID": "HD2_DistMinotaur",
+  "name": "Minotaur",
+  "params": [
+   {
+    "symbolicID": "Gain",
+    "name": "Gain",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Tone",
+    "name": "Tone",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DistScream808",
+  "name": "Scream 808",
+  "params": [
+   {
+    "symbolicID": "Gain",
+    "name": "Gain",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Tone",
+    "name": "Tone",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DistTriangleFuzz",
+  "name": "Triangle Fuzz",
+  "params": [
+   {
+    "symbolicID": "Sustain",
+    "name": "Sustain",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Tone",
+    "name": "Tone",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DistArbitratorFuzz",
+  "name": "Arbitrator Fuzz",
+  "params": [
+   {
+    "symbolicID": "Fuzz",
+    "name": "Fuzz",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DistRamsHead",
+  "name": "Bighorn Fuzz",
+  "params": [
+   {
+    "symbolicID": "Sustain",
+    "name": "Sustain",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Tone",
+    "name": "Tone",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DistVerminDist",
+  "name": "Vermin Dist",
+  "params": [
+   {
+    "symbolicID": "Gain",
+    "name": "Gain",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Filter",
+    "name": "Filter",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4BuzzSaw",
+  "name": "Buzz Saw",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4ColorDrive",
+  "name": "Colordrive",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4FacialFuzz",
+  "name": "Facial Fuzz",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4FuzzPi",
+  "name": "Fuzz Pi",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4HeavyDistortion",
+  "name": "Heavy Dist",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4JumboFuzz",
+  "name": "Jumbo Fuzz",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4OctaveFuzz",
+  "name": "Octave Fuzz",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4Overdrive",
+  "name": "Overdrive",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_DM4TubeDrive",
+  "name": "Tube Drive",
+  "params": [
+   {
+    "symbolicID": "Drive",
+    "name": "Drive",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Bass",
+    "name": "Bass",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mid",
+    "name": "Mid",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Treble",
+    "name": "Treble",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Output",
+    "name": "Output",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   }
+  ]
+ }
+]

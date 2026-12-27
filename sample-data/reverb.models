@@ -1,0 +1,227 @@
+[
+ {
+  "symbolicID": "HD2_ReverbHall",
+  "name": "Hall",
+  "params": [
+   {
+    "symbolicID": "Decay",
+    "name": "Decay",
+    "valueType": 1,
+    "displayType": "seconds",
+    "min": 0.1,
+    "max": 10.0,
+    "default": 2.0
+   },
+   {
+    "symbolicID": "Predelay",
+    "name": "Predelay",
+    "valueType": 1,
+    "displayType": "milliseconds",
+    "min": 0.0,
+    "max": 0.25,
+    "default": 0.02
+   },
+   {
+    "symbolicID": "LowCut",
+    "name": "Low Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 400.0,
+    "default": 20.0
+   },
+   {
+    "symbolicID": "HighCut",
+    "name": "High Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 1000.0,
+    "max": 20000.0,
+    "default": 20000.0
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.3
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "HD2_ReverbRoom",
+  "name": "Room",
+  "params": [
+   {
+    "symbolicID": "Decay",
+    "name": "Decay",
+    "valueType": 1,
+    "displayType": "seconds",
+    "min": 0.1,
+    "max": 10.0,
+    "default": 2.0
+   },
+   {
+    "symbolicID": "Predelay",
+    "name": "Predelay",
+    "valueType": 1,
+    "displayType": "milliseconds",
+    "min": 0.0,
+    "max": 0.25,
+    "default": 0.02
+   },
+   {
+    "symbolicID": "LowCut",
+    "name": "Low Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 400.0,
+    "default": 20.0
+   },
+   {
+    "symbolicID": "HighCut",
+    "name": "High Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 1000.0,
+    "max": 20000.0,
+    "default": 20000.0
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.3
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ },
+ {
+  "symbolicID": "VIC_DynPlate",
+  "name": "Dynamic Plate",
+  "params": [
+   {
+    "symbolicID": "Decay",
+    "name": "Decay",
+    "valueType": 1,
+    "displayType": "seconds",
+    "min": 0.1,
+    "max": 60.0,
+    "default": 3.0
+   },
+   {
+    "symbolicID": "PreDelay",
+    "name": "Predelay",
+    "valueType": 1,
+    "displayType": "milliseconds",
+    "min": 0.0,
+    "max": 0.5,
+    "default": 0.02
+   },
+   {
+    "symbolicID": "Damping",
+    "name": "Damping",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 100.0,
+    "max": 20000.0,
+    "default": 5000.0
+   },
+   {
+    "symbolicID": "MatrFreq",
+    "name": "Rate",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "VarDelayAmpl",
+    "name": "Depth",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.5
+   },
+   {
+    "symbolicID": "Mix",
+    "name": "Mix",
+    "valueType": 1,
+    "displayType": "knob",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.3
+   },
+   {
+    "symbolicID": "BassFreq",
+    "name": "Low Freq",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 1000.0,
+    "default": 100.0
+   },
+   {
+    "symbolicID": "BassBoost",
+    "name": "Low Boost",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": 0.0,
+    "max": 12.0,
+    "default": 0.0
+   },
+   {
+    "symbolicID": "LowCut",
+    "name": "Low Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 20.0,
+    "max": 400.0,
+    "default": 20.0
+   },
+   {
+    "symbolicID": "HighCut",
+    "name": "High Cut",
+    "valueType": 1,
+    "displayType": "hertz",
+    "min": 1000.0,
+    "max": 20000.0,
+    "default": 20000.0
+   },
+   {
+    "symbolicID": "Level",
+    "name": "Level",
+    "valueType": 1,
+    "displayType": "decibels",
+    "min": -40.0,
+    "max": 10.0,
+    "default": 0.0
+   }
+  ]
+ }
+]
