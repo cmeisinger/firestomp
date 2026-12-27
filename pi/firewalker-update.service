@@ -17,7 +17,7 @@ TimeoutStartSec=45min
 RuntimeDirectory=firewalker-update
 RuntimeDirectoryMode=755
 RuntimeDirectoryPreserve=yes
-PrivateTmp=yes
+# No PrivateTmp= or the like: a wish could then not be moved there from the app's folder.
 
 [Install]
 WantedBy=multi-user.target

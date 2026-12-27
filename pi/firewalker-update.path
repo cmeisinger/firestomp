@@ -4,6 +4,9 @@ Description=Firewalker's updates, asked for in the app
 
 [Path]
 PathExists=/run/firewalker/update
+# More than anybody taps. A wish that stays would otherwise start it without end.
+TriggerLimitIntervalSec=60
+TriggerLimitBurst=30
 
 [Install]
 WantedBy=multi-user.target

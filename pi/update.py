@@ -210,7 +210,13 @@ class Pi:
         except FileNotFoundError:
             return None
         except OSError as error:
-            raise Problem("The wish could not be taken.") from error
+            # Gone it has to be, or it would come again and again.
+            if self.wish.is_dir() and not self.wish.is_symlink():
+                shutil.rmtree(self.wish, ignore_errors=True)
+            else:
+                self.wish.unlink(missing_ok=True)
+            print(f"The wish could not be taken: {error}", file=sys.stderr)
+            return []
         try:
             opened = os.open(taken, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
             with open(opened, "rb") as file:

@@ -11,6 +11,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).parent.parent / "pi" / "update.py"
 SPEC = importlib.util.spec_from_file_location("update", SCRIPT)
@@ -194,6 +195,13 @@ class Update(unittest.TestCase):
         with contextlib.suppress(PermissionError):  # Windows does not open folders
             self.pi.carry_out()
         self.assertFalse(self.pi.wish.exists())
+        # One that cannot be taken is thrown away.
+        self.pi.wish.write_text("check", encoding="utf8")
+        with mock.patch.object(Path, "replace", side_effect=OSError("another disk")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.pi.carry_out()
+        self.assertFalse(self.pi.wish.exists())
+        self.assertFalse((self.pi.told / "check").exists())
         self.assertEqual(self.ask("check")["version"], "1.1.0")
 
     def test_the_check_finds_what_is_not_as_it_was(self):
