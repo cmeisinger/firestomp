@@ -93,7 +93,7 @@ have drawings where the app also has photos.
   its own tempo, from 50 to 120%, at which its notes stay as high as they are. Both sides are mixed for an amp
   with one speaker, unless **Tracks in stereo** is on under Settings. The server plays, so a track goes on when presets
   change or the phone is locked. While one plays,
-  news from the pedal takes up to a quarter of a second longer, and a Raspberry Pi 3 runs slower, as it otherwise loses
+  news from the pedal takes up to a quarter of a second longer, and a Raspberry Pi 3 runs slower, as it otherwise loses many more
   bits of the sound. It pauses when the tuner opens, as both need the same way to the pedal. Like the tuner, this needs a Raspberry Pi with
   `alsa-utils`
 - Works offline on placeholder presets, to look around without the pedal
@@ -102,9 +102,7 @@ have drawings where the app also has photos.
 It cannot install firmware. HX Edit does that.
 
 Some of it has only been tried with the pretend pedal, not a real one: changing device settings and
-preset numbering, renaming and copying snapshots, adding and deleting impulse responses, importing
-files, moving and copying presets, and restoring anything but presets. Copying to a real
-bucket works, but bringing files back from one has not been tried.
+preset numbering, adding, renaming and deleting impulse responses, and restoring anything but presets.
 
 After an update of the server, the app loads itself again, once nothing is open or being moved,
 and goes back to the page it was on.
@@ -187,7 +185,8 @@ Home Screen gives it an icon.
 ### On a Raspberry Pi
 
 It needs a Raspberry Pi with the 64-bit Raspberry Pi OS (Lite is enough). A real Pi has connected to a real pedal and
-read its presets, and changed its sounds. HX Edit does not run on a Pi, so do steps 1, 2, 3 and 5 above on a PC or Mac first.
+read its presets, and changed its sounds. HX Edit does not run on a Pi, so do steps 1, 2, 3 and 5 above on a PC or Mac first. For this, step 2 is
+only Python and Git, without Rust.
 Below, the Pi is called `firewalker`, and `you` is your login there.
 
 1. **Put the system on a card** with Raspberry Pi Imager. There, set the name of the Pi, your login, the Wi-Fi at home **with
@@ -290,7 +289,7 @@ The name then leads to HTTPS. The Pi's address and its `.local` name go on worki
 internet is gone. The app then no longer has the right to use low ports. To do without nginx again, take
 `--listen 127.0.0.1:8088` out of `/etc/firewalker.conf`, switch nginx off and run `install.sh`. Every certificate is in public lists, so the name can be found there, but not the app.
 
-Do not make it reachable from the internet: the connection is not encrypted.
+Do not make it reachable from the internet, also not with HTTPS: it is made for the devices in your own network.
 
 #### A Wi-Fi of its own
 
