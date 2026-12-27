@@ -1,8 +1,16 @@
-//! What is so on an HX Stomp XL and may be otherwise on another HX pedal, gathered in one place.
+//! What is so on an HX Stomp XL and may be otherwise on another HX pedal.
 //!
-//! Three things are too long for here: the pedal's settings are in `settings`, where a preset keeps
-//! everything is in `pedal::layout` and `pedal::assigning`, and what a new block is given is in `sim`.
-//! `docs/pedal.md` says how all of it was found out.
+//! For another pedal, these have to be looked at too:
+//!
+//! - `settings`: the pedal's settings.
+//! - `pedal::layout` and `pedal::assigning`: where a preset keeps everything.
+//! - `sim`: what a new block is given.
+//! - `models`: which blocks can be added. Send 3 and 4 are left out, as there is one pair of sockets.
+//! - `web/app/`: the pedals and footswitches in `assigning.js`, the slots in `responses.js`, how slots
+//!   are numbered in `device.js`, and the name of a file in `files.js`. `web/index.html` says that there
+//!   is room for 8 blocks.
+//!
+//! `docs/pedal.md` says how most of it was found out.
 
 use std::ops::Range;
 
@@ -61,7 +69,7 @@ pub const NOT_SETTINGS: [i64; 3] = [TEMPO, 28, 157];
 
 /// As a sound card: the two channels with its own sound, counted from 0.
 pub const SOUND: [usize; 2] = [0, 1];
-/// The channel that has the guitar as it comes in. Line 6 calls it USB 5.
+/// The channel that has the guitar as it comes in, also counted from 0. Line 6 calls it USB 5.
 pub const DRY: usize = 4;
 
 /// The software that files for HX Edit are written for, 3.80, as HX Edit writes it.
