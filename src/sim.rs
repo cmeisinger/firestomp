@@ -10,23 +10,21 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::assignments::{
-    Assignment, Controller, End, FOOTSWITCHES, Footswitch, NO_TRAVEL, NOTHING_ON_IT, Travel,
-    WITH_ITS_AMP,
+    Assignment, Controller, End, Footswitch, NO_TRAVEL, NOTHING_ON_IT, Travel, WITH_ITS_AMP,
 };
 use crate::device::{
-    Block, Category, Device, Fork, Gear, MOST_BLOCKS, Move, NOT_A_COPY, NOT_EDITED, NOT_PATHS,
-    NOT_THAT_COPY, NOT_THAT_ONE, NOT_THERE, NOTHING_SAVED, PRESETS, PanelAction, Param, Paths,
-    PresetEntry, RELEASED, Result, Saved, Spot, State, arrange, gaps, in_use, is_unnamed, new_name,
-    preset_name, slot_label, snapshot_name, with_cab,
+    Block, Category, Device, Fork, Gear, Move, NOT_A_COPY, NOT_EDITED, NOT_PATHS, NOT_THAT_COPY,
+    NOT_THAT_ONE, NOT_THERE, NOTHING_SAVED, PanelAction, Param, Paths, PresetEntry, RELEASED,
+    Result, Saved, Spot, State, arrange, gaps, in_use, is_unnamed, new_name, preset_name,
+    slot_label, snapshot_name, with_cab,
 };
 use crate::models::Models;
 use crate::pedal::LOOK_ONLY;
 use crate::responses::{NOT_THAT_RESPONSE, NewResponse, Response, response_name};
 use crate::settings::{self, NOT_A_CHOICE, Settings};
 use crate::undo::{History, NOTHING_THERE, Turning, Way};
+use crate::xl::{self, FOOTSWITCHES, MOST_BLOCKS, PRESETS, SNAPSHOTS};
 
-/// How many snapshots each preset has.
-const SNAPSHOTS: usize = 4;
 /// The slowest and fastest tempo, in beats per minute.
 pub const TEMPO: std::ops::RangeInclusive<f32> = 40.0..=240.0;
 
@@ -486,7 +484,7 @@ impl Device for SimulatedPedal {
 
     fn state(&self) -> State {
         State {
-            device: "HX Stomp XL".into(),
+            device: xl::NAME.into(),
             firmware: Some("3.80".into()),
             simulated: true,
             read_only: self.read_only,

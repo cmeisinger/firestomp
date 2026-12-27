@@ -569,6 +569,7 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | File | Job |
 |---|---|
 | `src/device.rs` | What the app needs from a pedal: the `Device` trait and its data |
+| `src/xl.rs` | What is so on an HX Stomp XL and may be otherwise on another HX pedal |
 | `src/sim.rs` | A pretend HX Stomp XL |
 | `src/pedal/` | The real pedal, over USB: `link.rs` has every request it is sent |
 | `build.rs` | Puts the commit it was built from on the start page |

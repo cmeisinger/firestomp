@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::watch;
 
-use crate::device::{Move, PRESETS};
+use crate::device::Move;
 use crate::notes::{Notes, keep, read_kept};
+use crate::xl::PRESETS;
 
 /// The file with the notes.
 pub const NOTES: &str = "notes.json";

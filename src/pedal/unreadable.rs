@@ -12,6 +12,8 @@ use hx_proto::{ChannelId, Frame};
 use hx_usb::Error;
 use hx_usb::replay::Dir;
 
+use crate::xl::TUNER_OPEN;
+
 /// More than this many, within `LATELY`, is a connection that has gone wrong.
 const PUT_UP_WITH: usize = 3;
 const LATELY: Duration = Duration::from_secs(10);
@@ -43,17 +45,13 @@ pub(super) fn is_one_message(error: &Error) -> bool {
             || problem.starts_with("malformed RPC message"))
 }
 
-/// What an XL announces while its tuner is open, without the 8 bytes before it. The value at the end is
-/// missing, which makes it unreadable. The number before that changes.
-const TUNER: [u8; 10] = [0x82, 0x69, 0x16, 0x6a, 0x84, 0x52, 0x00, 0x44, 0x0b, 0x79];
-
 /// Whether all that makes no sense is about the pedal's tuner.
 pub(super) fn is_tuner<'a>(said: impl Iterator<Item = &'a (Dir, Vec<u8>)>) -> bool {
     let all = all(said);
     let is_it = |(channel, message): &(u16, Vec<u8>)| {
         *channel == ChannelId::EVENTS.device
-            && message.len() == HEADER + TUNER.len() + 2
-            && message[HEADER..].starts_with(&TUNER)
+            && message.len() == HEADER + TUNER_OPEN.len() + 2
+            && message[HEADER..].starts_with(&TUNER_OPEN)
     };
     !all.is_empty() && all.iter().all(is_it)
 }
@@ -174,7 +172,7 @@ mod tests {
 
     #[test]
     fn what_it_says_about_its_tuner_is_known() {
-        let said = |number: u8| [&TUNER[..], &[number, 0x6a]].concat();
+        let said = |number: u8| [&TUNER_OPEN[..], &[number, 0x6a]].concat();
         let is_it = |channel, bodies: &[&[u8]]| is_tuner([transfer(channel, bodies)].iter());
         for number in [0x1c, 0x20] {
             assert!(is_it(ChannelId::EVENTS, &[&announcement(), &said(number)]));
@@ -182,7 +180,7 @@ mod tests {
         assert!(!is_it(ChannelId::DATA, &[&said(0x1c)]));
         assert!(!is_it(ChannelId::EVENTS, &[&[], &said(0x1c)]));
         assert!(!is_it(ChannelId::EVENTS, &[&said(0x1c), &[]]));
-        assert!(!is_it(ChannelId::EVENTS, &[&TUNER]));
+        assert!(!is_it(ChannelId::EVENTS, &[&TUNER_OPEN]));
         assert!(!is_it(ChannelId::EVENTS, &[&announcement()]));
     }
 

@@ -34,3 +34,4 @@ pub mod undo;
 pub mod unsaved;
 pub mod web;
 pub mod wifi;
+pub mod xl;

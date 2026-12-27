@@ -21,8 +21,9 @@ use crate::device::Result;
 use crate::engine::Engine;
 use crate::files::{self, Incoming, Opened, Sound};
 use crate::models::Models;
-use crate::responses::{NewResponse, Recording, SLOTS, Side, read_wav, response_name};
+use crate::responses::{NewResponse, Recording, Side, read_wav, response_name};
 use crate::web::{PATIENCE, is_own_page};
+use crate::xl::RESPONSES;
 
 /// More than a file with a whole setlist, in bytes.
 const LARGEST_FILE: usize = 4 * 1024 * 1024;
@@ -30,7 +31,7 @@ const LARGEST_FILE: usize = 4 * 1024 * 1024;
 const FILES_KEPT: usize = 4;
 /// The same for sound files, which are small once made ready. As many as the pedal
 /// has slots can go on it at once.
-const RECORDINGS_KEPT: usize = 2 * SLOTS as usize;
+const RECORDINGS_KEPT: usize = 2 * RESPONSES as usize;
 const AGAIN: &str = "Choose the file again.";
 const NO_MODELS: &str = "This needs Line 6's files on the server.";
 

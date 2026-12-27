@@ -98,7 +98,7 @@ mod tests {
         let file = folder.join("unsaved.json");
         let written = Written {
             now: Some(Unsaved {
-                device: "HX Stomp XL".into(),
+                device: crate::xl::NAME.into(),
                 index: 3,
                 name: "Größe".into(),
                 taken: 1,

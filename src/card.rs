@@ -6,13 +6,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::pitch::RATE;
+use crate::xl::DRY;
 
 /// Where Linux tells about its sound cards.
 pub(crate) const CARDS: &str = "/proc/asound";
 /// Line 6, as the first half of what a USB device says it is.
 const LINE_6: &str = "0e41:";
-/// The channel that has the guitar as it comes in, counted from 0. Line 6 calls it USB 5.
-pub(crate) const DRY: usize = 4;
 /// Each sample of a channel is a whole number of this many bytes.
 pub(crate) const SAMPLE: usize = 4;
 

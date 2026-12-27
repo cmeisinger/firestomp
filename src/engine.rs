@@ -12,13 +12,14 @@ use tokio::sync::{oneshot, watch};
 use crate::assignments::{Controller, End, Footswitch};
 use crate::backup::{Kept, Version};
 use crate::device::{
-    Block, Device, Gear, Move, PRESETS, PanelAction, Param, Part, Paths, PresetEntry, Result,
-    Saved, State, in_use,
+    Block, Device, Gear, Move, PanelAction, Param, Part, Paths, PresetEntry, Result, Saved, State,
+    in_use,
 };
 use crate::files::{Incoming, Sound};
 use crate::log;
 use crate::responses::{NewResponse, check_new};
 use crate::undo::{Turning, Way};
+use crate::xl::PRESETS;
 
 /// How often the pedal is asked for news when no commands arrive.
 const POLL: Duration = Duration::from_millis(30);

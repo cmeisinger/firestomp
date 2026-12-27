@@ -9,16 +9,9 @@ use hx_proto::msgpack::{Key, Value};
 use hx_proto::{Preset, rpc};
 
 use crate::pedal::{assignments_of, footswitches_of};
-
-/// Announcements by a real XL, recorded while it was used.
-const LOADING: i64 = 8;
-const LOADED: i64 = 4;
-const SAVED: i64 = 5;
-const SNAPSHOT_CHANGING: i64 = 42;
-const SNAPSHOT_CHANGED: i64 = 46;
-const KNOB: i64 = 30;
-/// A block switched on or off, or given another model.
-const BLOCK: i64 = 49;
+use crate::xl::announced::{
+    BLOCK, KNOB, LOADED, LOADING, SAVED, SNAPSHOT_CHANGED, SNAPSHOT_CHANGING,
+};
 
 /// Keeps track of unsaved changes.
 #[derive(Default)]

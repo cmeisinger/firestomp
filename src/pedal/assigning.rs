@@ -14,9 +14,10 @@ use hx_usb::Error;
 use super::changes::{CHANGING, Pair, models_in};
 use super::link::Link;
 use super::values::{Knob, SECOND_HALF};
-use crate::assignments::{Assignment, Controller, FOOTSWITCHES, Footswitch, Travel};
+use crate::assignments::{Assignment, Controller, Footswitch, Travel};
 use crate::device::Result;
 use crate::models::Models;
+use crate::xl::FOOTSWITCHES;
 
 /// How long to wait for the pedal to show what it was asked for.
 const TAKES: Duration = Duration::from_secs(2);

@@ -7,15 +7,12 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::xl::{FIRMWARE_FOR, FIRMWARE_LIST};
+
 use chrono::NaiveDate;
 use serde::Serialize;
 use tokio::sync::Mutex;
 
-/// Line 6's public list of firmware for the pedal.
-const LIST: &str = "https://line6.com/software/index.html\
-                    ?hardware=HX%20Stomp%20XL&name=Flash%20Memory&os=All&submit_form=set";
-/// How a release in that list says that it is for this pedal.
-const FOR_THIS: &str = "<b>HX Stomp XL</b>";
 /// How long an answer is good for. New firmware comes out once or twice a year.
 const FRESH: Duration = Duration::from_hours(1);
 /// The same for a failure, so that trying again soon makes sense.
@@ -45,7 +42,7 @@ pub struct Newest {
 impl Newest {
     /// As Line 6's website has it.
     pub fn online() -> Self {
-        Self::from(|| download(LIST))
+        Self::from(|| download(FIRMWARE_LIST))
     }
 
     /// The same, with the page from somewhere else. Tests have their own.
@@ -96,7 +93,7 @@ fn newest_in(page: &str) -> Option<Release> {
     let releases = page.split("class=\"release-details\"").skip(1);
     let releases = releases.filter_map(|release| {
         let about = &release[..release.find("</div>")?];
-        let version = after(about, "<b>Version ").filter(|_| about.contains(FOR_THIS))?;
+        let version = after(about, "<b>Version ").filter(|_| about.contains(FIRMWARE_FOR))?;
         let numbers: Result<Vec<u32>, _> = version.split('.').map(str::parse).collect();
         let released = after(about, "<b>Released ");
         let released = released.and_then(|day| NaiveDate::parse_from_str(day, "%m/%d/%y").ok());

@@ -3,9 +3,10 @@
 use std::collections::VecDeque;
 
 use super::link::Link;
-use super::settings::{NOT_SETTINGS, SETTINGS, setting_json};
+use super::settings::setting_json;
 use crate::backup::{Backup, Kind, Library};
 use crate::device::{Result, slot_label};
+use crate::xl::{NOT_SETTINGS, SETTINGS};
 
 /// Something to copy, or to read again and compare with its file.
 enum Task {

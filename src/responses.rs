@@ -4,9 +4,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::device::Result;
+use crate::xl::RESPONSES;
 
-/// How many the pedal has room for.
-pub const SLOTS: u8 = 128;
 /// How many samples the pedal keeps of one. HX Edit always sends this many, with
 /// silence after a shorter one. More would lock the pedal up.
 const LENGTH: usize = hx_usb::ir::MAX_SAMPLES;
@@ -57,7 +56,7 @@ pub fn response_name(name: &str) -> Result<&str> {
 
 /// See that these can go on the pedal, each in a slot of its own.
 pub fn check_new(responses: &[NewResponse]) -> Result<()> {
-    let mut taken = [false; SLOTS as usize];
+    let mut taken = [false; RESPONSES as usize];
     for response in responses {
         response_name(&response.name)?;
         let place = taken.get_mut(usize::from(response.slot));
