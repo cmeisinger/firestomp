@@ -314,6 +314,8 @@ publish 9.0.1 0000000 "$work/bad/firewalker"
 sudo rm /run/firewalker-update/last
 sudo systemctl restart firewalker
 told '"version":"9.0.1"' "the next version is not announced"
+# So long after one update the app takes no wish for another.
+sleep 11
 wish '{"to": "install", "version": "9.0.1"}' || fail "the app cannot ask for the next update"
 told '"state":"back"' "a version that does not run stays"
 grep -q "^9.0.0 " /usr/local/lib/firewalker/package/VERSION || fail "the version before is not back"
