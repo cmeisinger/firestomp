@@ -616,6 +616,39 @@ mod tests {
     }
 
     #[test]
+    fn files_that_lead_elsewhere_or_have_endless_lists_are_refused() {
+        let home = Home::new("harmful");
+        fs::write(home.0.join("secret.json"), "secret").unwrap();
+        let (desk, _answer) = Desk::new(home.files(), None);
+        let with = |name: &str, old: &str, new: &str| {
+            let mut files = sample();
+            let bytes = &mut files.iter_mut().find(|f| f.0 == name).unwrap().1;
+            let text = String::from_utf8(bytes.clone()).unwrap();
+            assert!(text.contains(old), "{old}");
+            *bytes = text.replace(old, new).into();
+            files
+        };
+        let absolute = home.0.join("secret.json");
+        let absolute = absolute.to_str().unwrap().replace('\\', "/");
+        for place in [
+            "../../secret.json",
+            "..\\\\..\\\\secret.json",
+            "..",
+            "",
+            &absolute,
+        ] {
+            let image = format!("\"image\": \"{place}\"");
+            let files = with("HX_ModelCatalog.json", "\"image\": \"drive.png\"", &image);
+            let problem = send(&desk, &files).unwrap_err();
+            assert!(problem.contains("not a file name"), "{place}: {problem}");
+            desk.0.lock().unwrap().copying = None;
+        }
+        let files = with("amp.models", "\"max\": 2,", "\"max\": 3000000,");
+        assert!(send(&desk, &files).unwrap_err().contains("too long"));
+        assert!(!home.files().exists());
+    }
+
+    #[test]
     fn a_list_that_cannot_be_right_is_refused() {
         let home = Home::new("list");
         let (desk, _answer) = Desk::new(home.files(), None);

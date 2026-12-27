@@ -1018,8 +1018,8 @@ async fn old_backups_go_from_s3_too_if_somebody_chose_how_many_to_keep() {
     assert_eq!((status.problem, status.copied), (None, 9));
     assert_eq!(names().len(), 7);
     *storage.may_delete.lock().unwrap() = true;
-    let status = look(&|status| status.copied == 7).await;
-    assert!(!status.may_not_delete);
+    let status = look(&|status| status.copied == 7 && !status.may_not_delete).await;
+    assert_eq!(status.problem, None);
     let mut left = vec![
         "2025-12-01 10.00.00 automatic",
         "2025-12-02 10.00.00 automatic",

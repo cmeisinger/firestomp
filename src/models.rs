@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use crate::device::{Block, Category, Param};
 use crate::my_gear::MyGear;
 
+/// More than any list of Line 6's has.
+const LONGEST_LIST: f32 = 1000.0;
+
 /// Everything known about Line 6's models, and the gear behind them.
 pub struct Models {
     dir: PathBuf,
@@ -125,6 +128,7 @@ impl Models {
     /// Read the folder, and the files kept by hand next to it.
     pub fn load(dir: &Path) -> Result<Self, String> {
         let catalog = Catalog::load_from(dir).map_err(|e| e.to_string())?;
+        check(&catalog)?;
         let mine = MyGear::load(dir.parent().unwrap_or(dir));
         let mut gear = read_names(&dir.with_file_name("real-names.json"))?;
         mine.rename(&mut gear);
@@ -193,10 +197,14 @@ impl Models {
         if self.photos.iter().any(|p| p.file == name) {
             return Some(self.dir.with_file_name("photos").join(name));
         }
-        self.catalog
-            .models()
-            .any(|m| m.image.as_deref() == Some(name))
-            .then(|| self.dir.join("icons_models").join(name))
+        let is_drawing = is_plain(name) && {
+            let mut models = self.catalog.models();
+            models.any(|m| m.image.as_deref() == Some(name))
+        };
+        let path = is_drawing.then(|| self.dir.join("icons_models").join(name))?;
+        // A link could lead anywhere.
+        let is_link = std::fs::symlink_metadata(&path).is_ok_and(|about| about.is_symlink());
+        (!is_link).then_some(path)
     }
 
     /// The real gear behind a model. `None` for Line 6's own designs, and for
@@ -619,6 +627,26 @@ fn read_cabs(path: &Path) -> Result<HashMap<String, String>, String> {
         .into_iter()
         .filter_map(|amp| Some((amp.id, amp.ircablink?)))
         .collect())
+}
+
+/// Whether it is the name of a file, and no way to another folder.
+fn is_plain(name: &str) -> bool {
+    !name.contains(['/', '\\', ':']) && !matches!(name, "" | "." | "..")
+}
+
+/// The files can come from anybody in the network, so what they say is not trusted.
+fn check(catalog: &Catalog) -> Result<(), String> {
+    for model in catalog.models() {
+        if model.image.as_deref().is_some_and(|name| !is_plain(name)) {
+            return Err(format!("The picture of {} is not a file name.", model.id));
+        }
+        let is_list = |p: &hx_catalog::Param| matches!(p.kind, Kind::Enum | Kind::Switch);
+        let mut lists = model.params.iter().filter(|p| is_list(p));
+        if lists.any(|p| p.max.is_nan() || p.max > LONGEST_LIST) {
+            return Err(format!("A list of {} is too long.", model.id));
+        }
+    }
+    Ok(())
 }
 
 /// The photos are optional.

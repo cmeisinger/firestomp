@@ -185,9 +185,7 @@ impl Releases {
                 if self.look(true).await?.version != version {
                     return Err("There is a newer version by now. Look again.".into());
                 }
-                let state: Value =
-                    serde_json::from_str(&self.engine.state.borrow()).unwrap_or_default();
-                let backups = &state["state"]["backups"];
+                let backups = &self.engine.told()["backups"];
                 if !backups["running"].is_null() || !backups["restoring"].is_null() {
                     return Err("Presets are being copied. Wait until that is done.".into());
                 }
@@ -200,6 +198,11 @@ impl Releases {
         let checked = self.told("check")["at"].as_u64().unwrap_or_default();
         if words == "check" && now().saturating_sub(checked) < PAUSE {
             return Err("The files were checked just now.".into());
+        }
+        // Too many wishes in a row, and systemd would no longer look for one.
+        let finished = self.told("status")["at"].as_u64().unwrap_or_default();
+        if now().saturating_sub(finished) < PAUSE {
+            return Err("The last update has only just ended. Try again in a moment.".into());
         }
         // One must not take the place of another. If nobody took it for long, it is worth another try.
         let waiting = std::fs::symlink_metadata(&self.places.wish).and_then(|wish| wish.modified());

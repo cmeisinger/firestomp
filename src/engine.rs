@@ -441,6 +441,11 @@ pub struct Engine {
 }
 
 impl Engine {
+    /// The latest state of the pedal as the phones got it, to look something up in it.
+    pub fn told(&self) -> serde_json::Value {
+        serde_json::from_str(&self.state.borrow()).unwrap_or_default()
+    }
+
     /// Give the pedal a thread of its own.
     ///
     /// # Panics
