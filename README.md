@@ -1,9 +1,9 @@
 # Firewalker
 
-Control a Line 6 HX Stomp XL from a phone, a tablet or a computer. A small server runs on the computer the pedal
-is plugged into, which can be a Raspberry Pi:
+Control a Line 6 HX Stomp XL from a phone, a tablet or a computer. A small server runs on a Raspberry Pi
+that the pedal is plugged into:
 
-    HX Stomp XL --USB-- computer (this server) --Wi-Fi-- browser
+    HX Stomp XL --USB-- Raspberry Pi (this server) --Wi-Fi-- browser
 
 Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners and are used only to say what a model is based on.
 
@@ -12,6 +12,8 @@ power is pulled. Make a full backup with HX Edit first. There is no warranty of 
 
 You need your own copy of Line 6's HX Edit, which is free of charge: without its files, only a pretend pedal works. They are not
 part of this project. [From nothing to a working pedal](#from-nothing-to-a-working-pedal) goes through all of it.
+
+It is made for the 64-bit Raspberry Pi OS. Developers can also [build it](docs/building.md) for a PC or a Mac.
 
 Much of the code was written with AI.
 
@@ -131,111 +133,56 @@ has to have been opened while the server was running.
 
 ## From nothing to a working pedal
 
-It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need the pedal, a USB cable, and a PC or a Mac.
+It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need the pedal, a USB cable, a Raspberry Pi that can run the
+64-bit Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your login
+there.
 
 1. **Install HX Edit** from Line 6's website on the PC or Mac, connect the pedal, and make a backup there. Then close it: only
    one program can use the pedal.
-2. **Install the tools:** [Rust](https://rustup.rs), [Python 3](https://www.python.org/downloads/) and
-   [Git](https://git-scm.com). Rust asks for Microsoft's C++ build tools on Windows, and for Apple's command line tools on a Mac:
-   say yes to those. It has to be Rust 1.91 or later: `rustup update` gets the newest. Remote storage and the firmware check also use `curl`, which comes with Windows, macOS and
-   Raspberry Pi OS.
-3. **Get this project.** The app is called Firewalker, and its repository Firestomp:
+2. **Put the system on a card** with Raspberry Pi Imager. There, set the name of the Pi, your login, the Wi-Fi at home **with
+   its country**, and SSH. Put the card into the Pi and switch it on.
+3. **Get Firewalker onto the Pi.** Open a terminal on the PC or Mac. The first line takes you to the Pi, and the others are for there:
 
-       git clone https://github.com/cmeisinger/firestomp.git
+       ssh you@firewalker.local
+       curl -fLO https://github.com/cmeisinger/firestomp/releases/latest/download/firewalker-pi.tar.gz
+       sha256sum firewalker-pi.tar.gz
 
-   Open a terminal in the folder `firestomp` that this makes. All that follows is typed there.
-4. **Try it without the pedal:**
+   The last one shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of the
+   [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
+4. **Install it,** still there:
 
-       cargo run -- --simulate
-
-   The first time takes some minutes. Then open http://127.0.0.1:8088. This pretend pedal can be changed as you like. It has
-   only a few dozen amps and effects, from a small practice set. The next step brings all of them. Stop it with Ctrl+C.
-5. **Copy Line 6's files from your HX Edit:**
-
-       python tools/get-line6-data.py
-
-   On a Mac it is `python3`. If HX Edit is not in its usual place, add the path to its `res` folder. This makes the folder `line6-data/`,
-   which says what the pedal's numbers mean. [These files are Line 6's](#line-6s-files): keep them to yourself.
-6. **Start it with the pedal** plugged in and HX Edit closed. To begin with, look only:
-
-       cargo run --release -- --view-only
-
-7. **Let it make changes** once that shows your presets: stop it, and start it without `--view-only`. Make a **Full system backup** in the app
-   first, under Settings, then Backups. Then change something in a preset that you do not need.
-8. **Reach it from a phone** in the same network:
-
-       cargo run --release -- --listen 0.0.0.0:8088
-
-   and open `http://<this computer's address>:8088`. It asks once for the passcode that the server prints. The address looks like
-   `192.168.1.20`: on Windows `ipconfig` shows it as IPv4 address, on a Mac it is in the settings under Wi-Fi, Details.
-   When Windows asks whether other devices may reach the program, allow it for private networks. Otherwise the phone finds
-   nothing.
-
-To have it without a computer beside the pedal, go on with a [Raspberry Pi](#on-a-raspberry-pi).
-
-## Run it
-
-For everyday use, `cargo run --release` takes longer to build once and is quicker after that than `cargo run`.
-Without a pedal, `--simulate` uses a pretend one. If there is no `line6-data/`, its amps, effects and pictures are from
-`sample-data/`, a small set made for this project. That one is only for `--simulate` and for tests, never for a real pedal, because
-many of its ranges are not the pedal's.
-
-The passcode is kept in `passcode.txt`. Delete that file for a
-new one. `--no-passcode` lets every device on the network in without asking.
-The connection is not encrypted, so use it on a network you trust. Other websites cannot
-reach it, even from a browser on the same network, and it serves no files but its own.
-No one device can take all of its connections. Add
-`--view-only` to look at the pedal without being able to change it. What the server keeps can still be
-changed: favorites, notes, remote storage and the Pi's Wi-Fi. In Safari, Share > Add to
-Home Screen gives it an icon.
-
-### On a Raspberry Pi
-
-It needs a Raspberry Pi with the 64-bit Raspberry Pi OS (Lite is enough). A real Pi has connected to a real pedal and
-read its presets, and changed its sounds. HX Edit does not run on a Pi, so do steps 1, 2, 3 and 5 above on a PC or Mac first. For this, step 2 is
-only Python and Git, without Rust.
-Below, the Pi is called `firewalker`, and `you` is your login there.
-
-1. **Put the system on a card** with Raspberry Pi Imager. There, set the name of the Pi, your login, the Wi-Fi at home **with
-   its country**, and SSH.
-2. **Get the package,** `firewalker-pi.tar.gz`, from the [releases](../../releases). None of Line 6's files are in it.
-3. **Copy it to the Pi** and unpack it:
-
-       scp firewalker-pi.tar.gz you@firewalker.local:
-       ssh you@firewalker.local tar -xf firewalker-pi.tar.gz
-
-4. **Copy your `line6-data` into the unpacked folder,** from the folder of this project:
-
-       scp -r line6-data you@firewalker.local:firewalker/
-
-5. **Install it,** on the Pi (`ssh you@firewalker.local`):
-
+       tar -xf firewalker-pi.tar.gz
        sudo sh firewalker/install.sh
 
-6. **Plug the pedal into the Pi,** and open `http://firewalker.local` on a phone in the same network.
+5. **Copy Line 6's files.** Open `http://firewalker.local` in a browser on the PC or Mac that has HX Edit. The page there asks
+   for HX Edit's folder and copies what it needs, once. [These files are Line 6's](#line-6s-files): keep them to yourself. Without
+   HX Edit, the same page has a pretend pedal to look around with.
+6. **Plug the pedal into the Pi,** and open `http://firewalker.local` on a phone in the same network. Make a **Full system
+   backup** in the app first, under Settings, then Backups. Then change something in a preset that you do not need.
 
-Without step 4 it is installed but does not run, and says what to do. Steps 2, 3 and 5 also update it. What is
-in `/opt/firewalker` stays, `line6-data` too, so step 4 is only needed again after an update to HX Edit.
+[The manual](docs/manual.md) goes on from here.
+
+**Another version:** each [release](../../releases) has its own `firewalker-pi.tar.gz`. To go back to an older one, or on to a newer one,
+do steps 3 and 4 with the address of that file. What is yours in `/opt/firewalker` stays, Line 6's files too.
+
+## On the Raspberry Pi
 
 It uses the standard port, 80, so there is no number to type. It does not
 run as root: it has a user of its own, `firewalker-app`, which gets only the right to that port, to Line 6 pedals
 and, for the tuner and the tracks, to sound. It
 starts with the Pi, and again if it ever stops.
 
-To build the package yourself, on Linux, or on Windows with WSL:
-
-    rustup target add aarch64-unknown-linux-musl
-    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld \
-        cargo build --release --locked --target aarch64-unknown-linux-musl
-    sh pi/pack.sh target/aarch64-unknown-linux-musl/release/firewalker
-
-GitHub does the same for every change, and tries it on a Linux computer without a pedal.
-
 - **What it keeps** is in `/opt/firewalker`, and an update leaves it alone. To move from another computer,
   copy `backups/`, `favorites.json` and `notes.json` there while it is stopped, and give them to its user with
   `cd /opt/firewalker && sudo chown -R firewalker-app: backups favorites.json notes.json`.
 - **How it runs** is in `/etc/firewalker.conf`. It lets in every device on the network, without a passcode,
-  unless `--no-passcode` is taken out there.
+  unless `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file for a
+  new one. `--view-only` there lets everybody look at the pedal without being able to change it. What the server keeps can
+  still be changed: favorites, notes, remote storage and the Pi's Wi-Fi. After a change: `sudo systemctl restart firewalker`.
+- **Who can reach it.** The connection is not encrypted, so use it on a network you trust. Other websites cannot
+  reach it, even from a browser on the same network, and it serves no files but its own.
+  No one device can take all of its connections.
+- **On a phone,** Share, then Add to Home Screen in Safari gives it an icon.
 - **Another name** needs a DNS record that leads to the Pi's address at home, and the server has to know it:
   `sudo sh firewalker/install.sh pedal.example.com` the first time, or `--name pedal.example.com` in that file.
   All other public names are refused, so that a hostile website cannot reach the pedal through one.
@@ -245,7 +192,7 @@ GitHub does the same for every change, and tries it on a Linux computer without 
   `sudo rm /etc/cloud/cloud-init.disabled` and `sudo systemctl enable NetworkManager-wait-online`. The next update
   leaves them out again.
 
-#### Updates from the app
+### Updates from the app
 
 From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Raspberry Pi, and checks the installed files.
 [The manual](docs/manual.md#updates) says what it does and what it cannot know. The app may not change its own program: it only
@@ -256,13 +203,13 @@ newest release of this project, never an older one, and only if the SHA-256 is r
 - **What it did** is shown by `journalctl -u firewalker-update`.
 - **To switch it off**: `sudo systemctl mask --now firewalker-update.path`
 
-#### A new Pi, or another one
+### A new Pi, or another one
 
 All that makes a Pi what it is, in this order. Each step can be done again, and shows nothing secret:
 
-1. The system, the package and `line6-data`, as in steps 1 to 4 above.
+1. The system and the package, as in steps 2 and 3 above.
 2. `sudo sh firewalker/install.sh pedal.example.com` installs the app, what the tuner, the tracks and the Wi-Fi need, and starts it.
-   At the end it says what is not set up yet. Leave the name out if you have none.
+   At the end it says what is not set up yet. Leave the name out if you have none. Then copy Line 6's files as in step 5.
 3. `sudo sh firewalker/https.sh pedal.example.com`, for HTTPS. The name has to lead to the address of this Pi.
 4. `sudo sh firewalker/wifi.sh setup`, for a Wi-Fi of its own.
 5. In the app, under Settings, then Remote storage, type the key again and restore from S3, if you use it.
@@ -270,7 +217,7 @@ All that makes a Pi what it is, in this order. Each step can be done again, and 
 Passwords and keys are never copied, so you type them again. Whoever updates the Pi over SSH needs their key in
 `~/.ssh/authorized_keys` there. That, and whether `sudo` asks for a password, is up to you: no script changes it.
 
-#### With HTTPS
+### With HTTPS
 
     sudo sh firewalker/https.sh pedal.example.com
 
@@ -309,7 +256,7 @@ internet is gone. The app then no longer has the right to use low ports. To do w
 
 Do not make it reachable from the internet, also not with HTTPS: it is made for the devices in your own network.
 
-#### A Wi-Fi of its own
+### A Wi-Fi of its own
 
 For playing where there is no Wi-Fi, the Pi can have its own. Set it up once, at home. It asks for a name and a password:
 
@@ -326,82 +273,11 @@ with a page to sign in on do not work.
 
 The app itself may not change the network. It leaves a wish in `/run/firewalker`, and `wifi.sh` carries it out.
 
-### Tests
-
-| Command | What it tests |
-|---|---|
-| `cargo test --lib` | Commands, backups, files, favorites, impulse responses, the passcode, S3 and unsaved changes |
-| `cargo test --test live` | The server as phones use it: live updates, sign-in, limits, and refusing other sites |
-| `cargo test --test usb` | The USB side, against a pretend XL that answers with the pedal's own messages |
-| `cargo test --test models` | Names, pictures and control descriptions of the practice set, or of all models with your own files |
-| `cargo test --test program` | Starting and stopping the program |
-| `cargo test --test remote` | Copying to S3 and restoring from it, against a pretend one |
-| `node tests/app/run.mjs` | The app, used in several copies of Chrome or Edge at once, on ten screen sizes |
-| `python -m unittest discover tests` | The script for Line 6's files, the [style of the code](docs/style-code.md), and that no secret gets into git |
-
-None of them needs a pedal or Line 6's files. They use `sample-data/`. [docs/developing.md](docs/developing.md) says more.
-
-`cargo test` runs all of the first six. The app's tests need `cargo build` first and Node 22
-or later, and fail if any part of `web/app/` is never used. GitHub runs everything, along
-with `cargo fmt --check` and `cargo clippy`, on every pull request and every merge to `main`.
-None of it touches a real pedal, even if one is plugged in.
-
-One more test is for a real pedal:
-
-    cargo test --test pedal -- --ignored --nocapture
-
-It reads every preset, without loading or changing any, and compares them with the latest
-backup. A preset saved since then shows up as different. Stop the server first.
-
-### Trying everything on the real pedal
-
-A longer set uses the app's own server with the real pedal. It never runs with the other tests, and only
-after the pedal's owner has said yes to that run. Leave the pedal and the app alone meanwhile. First see what it would do:
-
-    node tests/real/run.mjs http://the-server
-
-That only reads. It shows the plan, and a code that is good for 15 minutes and only for that plan. Then:
-
-    node tests/real/run.mjs http://the-server --go CODE
-
-It needs two blank slots and nothing unsaved. It makes a full backup, tries blocks, knobs, snapshots,
-assignments, undo, copying, importing and earlier versions in those two slots, measures how long the pedal takes,
-puts the slots back, and compares all 128. `--only look` picks groups. `--also models,settings,irs` adds every amp
-and effect once, the device settings, and an impulse response of its own. With Ctrl+C it puts everything back
-first. If it loses the pedal, it writes nothing more and says which backup and slots to look at.
-
-To only measure how long the pedal takes, add `--only speed`, to the plan and to the run. It switches, turns, moves
-and undoes one thing at a time, and shows the middle and the longest time of each. It also taps quickly, 150 ms apart,
-and checks that the last tap wins. The times go from sending to the first answer that shows it, so they have the
-network and the server in them.
-
-`--only hand` is for a real phone. It says step by step what to do on it: tap, drag, type, turn it, lock it, and
-switch off its Wi-Fi. It watches on the pedal whether that worked, and asks about what only eyes and ears can tell.
-Answer `y`, `n` or `s` (skip) at the computer, so start it in a window of your own: with no keyboard, every step is
-skipped. Use the https address, as the screen only stays on there. It takes about 25 minutes.
-
-`--only alike --keep real.json` is to see whether the pretend pedals of the tests are like the real one. It does a
-fixed list of about 400 things in the two blank slots, and writes down in `real.json` what the pedal says to each: the
-sound, the words of a refusal, what comes first and how long it takes. Only what the list built itself is written
-down, and no preset of yours, no name, serial number or address. Look at the file all the same before you give it to
-anybody. An existing file is never written over. Then this compares it, without a pedal:
-
-    FIREWALKER_REAL=/path/to/real.json cargo test --test rehearsal alike -- --ignored --nocapture
-
-That does the same list with `--simulate` and with the pretend XL in `tests/fake`, and says in words where each of
-them is different from the real one. It lists what may differ and why, and what it did not compare. Anything else makes
-it fail. Without a file it compares the two pretend ones with each other, and fails if they differ in a way that is not
-listed in `KNOWN` in `tests/real/compare.mjs`. To compare files that are there already:
-
-    node tests/real/compare.mjs real.json another.json
-
-`cargo test --test rehearsal -- --ignored` tries this set on the pretend XL. It takes a few minutes, and GitHub does it every time.
-
-Stop it with Ctrl+C, so that it lets go of the pedal properly.
+## More about how it works
 
 ### Log levels
 
-`--log-level` sets how much the server prints, or `FIREWALKER_LOG` in the environment. If both are
+`--log-level` in `/etc/firewalker.conf` sets how much the server prints, or `FIREWALKER_LOG` in the environment. If both are
 there, the option counts. Each level also has what those above it have:
 
 | Level | What it adds |
@@ -527,16 +403,32 @@ where the volume knob stands, are not treated as settings.
 
 ### Line 6's files
 
-A real pedal needs `line6-data/`, because it describes its blocks by number. On a computer with HX Edit installed and Python 3:
+A real pedal needs `line6-data/`, because it describes its blocks by number, and these files say what the numbers mean. As long as they
+are not there, the server shows a page that asks for them in place of the app.
 
-    python tools/get-line6-data.py
+Open that page on the PC or Mac that has HX Edit, say yes to using the files only for yourself, and choose HX Edit's folder:
 
-This copies HX Edit's own files for the models, controls and pictures into that folder, and fetches nothing from the internet.
-Restart the server to use them. Do it again after an update to HX Edit.
+- On Windows it is `C:\Program Files (x86)\Line6\HX Edit\res`.
+- On a Mac it is inside the program: in Finder, Applications, Line6, hold Control and click HX Edit, Show Package Contents, Contents.
+  Copy the folder Resources from there to the desktop, and choose the copy.
+
+The browser sends only the lists of models and controls and their pictures (`HX_ModelCatalog.json`, `HelixControls.json`, `Helix.sym`,
+`*.models` and `icons_models/*.png`, about 18 MB) to the server, and nothing to the internet. The server uses them only once all have
+arrived and can be read, and then takes no others. Everybody in your network can open that page while it is there, so copy them soon.
+
+**After an update to HX Edit** they have to be copied again. Only somebody who can log in to the Pi can start that:
+
+    sudo rm -r /opt/firewalker/line6-data
+    sudo systemctl restart firewalker
+
+Then the page is back. Until the files are copied, only the pretend pedal works. Your presets, backups and favorites are not touched.
+
+With a `line6-data` folder on another computer, `scp -r line6-data you@firewalker.local:firewalker/` and then
+`sudo sh firewalker/install.sh` on the Pi do the same.
 
 **These files belong to Line 6.** They are not in this project, and its license does not cover them. They are for your own use, under
 the terms of the license that HX Edit came with, so read those. Do not pass them on, do not put them into a repository, and do not
-send them with a report of a problem. Git ignores the folder, and `pi/pack.sh` leaves it out.
+send them with a report of a problem. Git ignores the folder, and the package for the Pi never has them.
 
 ### Names of amps and effects
 
@@ -546,7 +438,7 @@ send them with a report of a problem. Git ignores the folder, and `pi/pack.sh` l
 
 Change `real` to correct a name, then restart the server. Leave it empty if there is no
 real one; "Line 6 Original" counts as that too. The app then shows Line 6's name, from your own files. If the
-model has a photo, change the name in `photos/photos.json` as well. The script above adds an empty line for each new
+model has a photo, change the name in `photos/photos.json` as well. [A script](docs/building.md#line-6s-files-with-a-script) adds an empty line for each new
 model, and says which ones have no real name. It never changes a name that is there.
 
 The names were first gathered from [helixhelp.com](https://helixhelp.com/models) and Line 6's list. They are the plain names of
@@ -613,16 +505,17 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/undo.rs` | Remembers the changes to the preset that is playing, to undo and redo them |
 | `src/edits.rs` | Works out whether the loaded preset has unsaved changes |
 | `src/unsaved.rs` | The file with unsaved changes, for after the pedal was switched off |
+| `src/line6.rs` | Takes in Line 6's files from the browser of the computer with HX Edit, while there are none |
 | `src/models.rs` | Real names, controls, units and pictures, read from `line6-data/` |
 | `src/engine.rs` | Owns the pedal on one thread, queues commands, publishes the latest state |
 | `src/web.rs` | Serves `web/` and the live WebSocket at `/live` |
 | `src/connections.rs` | Limits what any one device can take up of the server |
-| `docs/` | How to [work on it](docs/developing.md), how the [code](docs/style-code.md) is written, how the [app](docs/style-app.md) looks and talks, and what is known about the [pedal](docs/pedal.md) |
+| `docs/` | How to [build it](docs/building.md) and [work on it](docs/developing.md), how the [code](docs/style-code.md) is written, how the [app](docs/style-app.md) looks and talks, and what is known about the [pedal](docs/pedal.md) |
 | `sample-data/` | A small practice set of amps and effects, for `--simulate` and the tests |
 | `backing-tracks/` | Three drum tracks to play along with |
 | `tools/` | Scripts for Line 6's files, the practice set, the drum tracks, the licenses of the libraries, and screenshots |
 | `pi/` | What installs it on a Raspberry Pi |
-| `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server. `web/app/` has a file for each page |
+| `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server. `web/app/` has a file for each page, and `setup.html` asks for Line 6's files |
 
 Choices made with the real pedal in mind:
 
@@ -661,4 +554,4 @@ that does not cover: photos, which keep their own licenses, Line 6's files, whic
 Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group. All other names of products and makers belong to their
 owners too. They are used only to say what a model is based on, and nobody they belong to has anything to do with this project.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to take part, and [SECURITY.md](SECURITY.md) how to tell about a hole.
+[docs/building.md](docs/building.md) says how to build it, [CONTRIBUTING.md](CONTRIBUTING.md) how to take part, and [SECURITY.md](SECURITY.md) how to tell about a hole.

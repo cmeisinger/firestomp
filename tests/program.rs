@@ -42,6 +42,7 @@ fn help_and_mistakes_are_answered() {
         "--no-passcode",
         "--view-only",
         "--simulate",
+        "--no-practice-set",
         "--log-level",
         "--try-restore",
         "FIREWALKER_LOG",
@@ -153,4 +154,59 @@ async fn a_pretend_pedal_can_be_there_only_to_be_looked_at() {
     assert!(said.iter().any(|m| m.contains(r#""read_only":true"#)));
     let refused = said.last().unwrap();
     assert!(refused.contains("look at the pedal"), "{refused}");
+}
+
+/// The answer to `asked`, such as `GET /`.
+fn answer(address: &str, asked: &str) -> std::io::Result<String> {
+    let mut socket = TcpStream::connect(address)?;
+    write!(
+        socket,
+        "{asked} HTTP/1.1\r\nHost: {address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )?;
+    let mut answer = String::new();
+    socket.read_to_string(&mut answer)?;
+    Ok(answer)
+}
+
+#[test]
+fn without_line_6_files_it_asks_for_them_and_then_becomes_the_app() {
+    let free = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = free.local_addr().unwrap().to_string();
+    drop(free);
+    // Away from any files that are beside this project.
+    let home = std::env::temp_dir().join(format!("firewalker-asks-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let copy = home.join(if cfg!(windows) {
+        "firewalker.exe"
+    } else {
+        "firewalker"
+    });
+    std::fs::copy(env!("CARGO_BIN_EXE_firewalker"), &copy).unwrap();
+    let mut child = Command::new(&copy)
+        .args(["--simulate", "--no-practice-set", "--listen", &address])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let output = BufReader::new(child.stdout.take().unwrap());
+    let running = Running(child);
+    let mut lines = output.lines().map_while(Result::ok);
+    let ready = lines.find(|l| l.starts_with("Ready at")).unwrap();
+    assert!(ready.contains("Line 6's files"), "{ready}");
+    let page = answer(&address, "GET /").unwrap();
+    assert!(page.contains("One thing is missing"));
+    let chosen = answer(&address, "POST /line6/pretend").unwrap();
+    assert!(chosen.starts_with("HTTP/1.1 204"), "{chosen}");
+    let ready = lines.find(|l| l.starts_with("Ready at")).unwrap();
+    assert!(ready.contains("Ctrl+C"), "{ready}");
+    let page = answer(&address, "GET /").unwrap();
+    assert!(page.contains("<title>Firewalker</title>"));
+    drop(running);
+    // Windows can hold on to the program for a moment.
+    for _ in 0..50 {
+        if std::fs::remove_dir_all(&home).is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }

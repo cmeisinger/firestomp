@@ -1,7 +1,7 @@
 # The Firewalker manual
 
 How to play with, change and look after the sounds of your HX Stomp XL with Firewalker. It starts where the
-installation ends: [the README](../README.md#from-nothing-to-a-working-pedal) says how to install it on a PC, a Mac or
+installation ends: [the README](../README.md#from-nothing-to-a-working-pedal) says how to install it on
 a Raspberry Pi.
 
 Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Use it at your own risk, and make a full backup with
@@ -50,10 +50,9 @@ then the app shows **Edited** beside the slot. Loading another preset loses it, 
 
 ## The first ten minutes
 
-1. **Plug the pedal** into the computer or the Raspberry Pi, and switch it on.
-2. **Open the app** in a browser: `http://firewalker.local` if you installed it on a Raspberry Pi of that name, or
-   `http://127.0.0.1:8088` on the computer itself. If it asks for a passcode, the server printed it when it started,
-   and keeps it in the file `passcode.txt`.
+1. **Plug the pedal** into the Raspberry Pi, and switch it on.
+2. **Open the app** in a browser: `http://firewalker.local` if your Raspberry Pi has that name. If it asks for a passcode,
+   the server keeps it in the file `passcode.txt`. If it says that [one thing is missing](#line-6s-files), do that first.
 3. **Wait for the pedal.** The start page says when it is connected. Tap **Continue**.
 4. **Make a backup first.** Tap **Settings**, then **Backups**, then **Full system backup**. Leave the pedal alone
    until it is done.
@@ -503,7 +502,8 @@ the Live and Presets pages can be tried. Adding blocks, a second path, backups, 
 Nothing reaches your pedal, and it is all forgotten when you leave Offline. Tap **Start page** at the bottom, or the
 flame, to leave.
 
-To have a whole pretend pedal, start the server with `--simulate`. [The README](../README.md#run-it) says more.
+For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
+`/etc/firewalker.conf` on the Raspberry Pi.
 
 ## Using HX Edit as well
 
@@ -513,8 +513,23 @@ Only one program at a time can use the pedal.
 2. If the pedal is plugged into a Raspberry Pi, move the cable to the computer with HX Edit.
 3. When you are done, close HX Edit, move the cable back, and tap **Reconnect**.
 
-After an update of HX Edit, copy its files again, or new amps and effects have no name in the app: see [Line 6's
-files](../README.md#line-6s-files).
+### Line 6's files
+
+A new Firewalker shows **One thing is missing** in place of the app. It needs some files from your own HX Edit, to know
+what the amps, effects and knobs are called.
+
+1. Open the same address on the PC or Mac that has HX Edit. A phone or a tablet cannot do this.
+2. Read what the page says about the files, and tick **Yes**. They are Line 6's, and for you alone.
+3. Tap **Choose folder…** and pick HX Edit's folder. The page says where it is on Windows and on a Mac. If the browser
+   asks whether to upload all files, say yes: only the ones that are needed are sent, and only to your Raspberry Pi.
+4. Tap **Copy the files**, and leave the page open. After a minute or so the app opens by itself, on every device that
+   has the page open.
+
+If the copying is interrupted, begin again: half a copy is never used. **Use the pretend pedal** on the same page is for
+looking around without HX Edit. The page is back after the Raspberry Pi was switched off and on.
+
+After an update of HX Edit, copy its files again, or new amps and effects have no name in the app. [The
+README](../README.md#line-6s-files) has the two commands for that.
 
 ## How do I…?
 
@@ -539,9 +554,9 @@ files](../README.md#line-6s-files).
 | What happens | What to do |
 |---|---|
 | The start page does not find the pedal | Is it on, and is the USB cable in? Is HX Edit closed? Then tap **Reconnect**. If that does not help, switch the pedal off and on |
-| The phone does not find the app | Is it in the same network? On a Raspberry Pi, wait a minute after switching it on. If `firewalker.local` does not open, try the Pi's address, which your router lists. On a PC, start the server with `--listen 0.0.0.0:8088`, and let it through the firewall |
-| It works on the computer, but not on the phone | The same: without `--listen`, only the computer itself can open it |
-| It asks for a passcode | The server printed it when it started. It is also in `passcode.txt`, in the folder that has `line6-data`, or beside the program if there is none. On a Raspberry Pi: `sudo cat /opt/firewalker/passcode.txt` |
+| The phone does not find the app | Is it in the same network? On a Raspberry Pi, wait a minute after switching it on. If `firewalker.local` does not open, try the Pi's address, which your router lists |
+| The app says **One thing is missing** | It needs [Line 6's files](#line-6s-files) from your HX Edit |
+| It asks for a passcode | On the Raspberry Pi: `sudo cat /opt/firewalker/passcode.txt` |
 | The app says "Viewing only" | The server was started with `--view-only`. Start it without |
 | The pedal does not answer any more | Switch it off, wait a few seconds, and switch it on. The app connects by itself |
 | A block cannot be added | All 8 are in use, or the pedal has no processing power left. Remove one, or take a simpler amp or reverb |
@@ -549,7 +564,7 @@ files](../README.md#line-6s-files).
 | "The tuner is open, so the track cannot play" | Leave the Tuner page, on every phone that has it open |
 | Tracks or tuner say that the server cannot | They need a Raspberry Pi. An update with `install.sh` adds what is missing there |
 | Presets have numbers instead of 01A | **Settings**, **Device settings**, **Presets and IRs**, **Preset numbering** |
-| Gear has only a few amps | The practice set is in use. Copy the files of your own HX Edit: see [the README](../README.md#line-6s-files) |
+| Gear has only a few amps | The pretend pedal is in use. Switch the Raspberry Pi off and on, and copy [Line 6's files](#line-6s-files) |
 | "Backups have stopped" on the Live page | Tap it: the page says why. Then tap **Full system backup** |
 | The phone goes dark while playing | **Keep the screen on** needs an `https` address. Or change it in the phone's own settings |
 | The app looks odd after an update | Load the page again |

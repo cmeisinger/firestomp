@@ -486,6 +486,86 @@ button:disabled:active {
   min-height: 52px;
 }
 
+/* The page that asks for Line 6's files, before there is an app */
+.setup {
+  max-width: 640px;
+}
+
+.setup h1 {
+  margin: 8px 0 0;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.setup form {
+  display: grid;
+  gap: 20px;
+}
+
+.setup section {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--raised);
+}
+
+.setup p,
+.setup code {
+  overflow-wrap: anywhere;
+}
+
+.setup p:empty {
+  display: none;
+}
+
+.setup .address {
+  font-size: 20px;
+  font-weight: 650;
+  color: var(--signal);
+}
+
+.setup .small {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.setup .wrong {
+  color: var(--danger);
+}
+
+.setup .agree {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+}
+
+.setup .agree input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--signal);
+}
+
+.setup section button {
+  background: var(--lifted);
+}
+
+.setup .main {
+  min-height: 56px;
+  background: var(--signal);
+  color: var(--on-signal);
+  font-weight: 650;
+}
+
+.setup button:disabled {
+  background: var(--raised);
+  color: var(--muted);
+}
+
 /* Showing values, not offering controls */
 .read-only .preset {
   grid-template-columns: minmax(0, 1fr);

@@ -3,6 +3,8 @@
 /line6-data/
 # Somebody's own names, notes and photos.
 /my-gear/
+/line6-data.partial/
+/line6-data.old/
 /passcode.txt
 /favorites.json
 /favorites.new

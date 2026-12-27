@@ -1,5 +1,5 @@
 //! The real amps, pedals and controls, read from the `line6-data` folder that
-//! `tools/get-line6-data.py` makes from the user's own HX Edit. A pretend pedal can do with the small
+//! `src/line6.rs` takes in from the user's own HX Edit. A pretend pedal can do with the small
 //! practice set in `sample-data`. Many of its ranges are not the pedal's, so a real one never gets it.
 
 use std::collections::HashMap;

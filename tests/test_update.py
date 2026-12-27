@@ -48,6 +48,7 @@ class PretendPi(update.Pi):
         super().__init__(root, owner=os.getuid() if hasattr(os, "getuid") else 0)
         self.website = {}
         self.broken = set()
+        self.asking = set()
         self.runs = ""
         self.installed = []
 
@@ -88,6 +89,10 @@ class PretendPi(update.Pi):
 
     def lock(self):
         """Nobody else is there."""
+
+    def asks_for_files(self):
+        """Some versions cannot read them."""
+        return self.runs in self.asking
 
     def running(self):
         """What answers."""
@@ -170,11 +175,20 @@ class Update(unittest.TestCase):
         self.assertEqual((told["state"], self.pi.installed), ("back", ["1.2.0", "1.1.0"]))
         self.assertIn("1.1.0 is back", told["words"])
         self.assertEqual(self.pi.version_of(self.pi.keep / "package")[0], "1.1.0")
+        # The same if it cannot read Line 6's files any more, but not if there were none before.
+        (self.pi.told / "last").unlink()
+        self.pi.broken, self.pi.asking = set(), {"bad1234"}
+        self.assertEqual(self.ask("update 1.2.0")["state"], "back")
+        (self.pi.told / "last").unlink()
+        self.pi.asking = {"bad1234", "abc1234"}
+        self.assertEqual(self.ask("update 1.2.0")["state"], "done")
+        self.put("1.1.0")
+        self.pi.asking = set()
         # If the old one does not run either, that is said, and it ends there.
         (self.pi.told / "last").unlink()
         self.pi.broken = {"1.2.0", "1.1.0"}
         self.assertIn("Neither", self.ask("update 1.2.0")["words"])
-        self.assertEqual(len(self.pi.installed), 4)
+        self.assertEqual(self.pi.installed, ["1.2.0", "1.1.0"])
 
     def test_what_was_cut_off_is_finished(self):
         (self.pi.keep / "unfinished").touch()

@@ -202,6 +202,11 @@ class Pi:
             time.sleep(1)
         return ""
 
+    def asks_for_files(self):
+        """Whether the page for Line 6's files is there in place of the app."""
+        command = ["curl", "-q", "--silent", "--fail", "--max-time", "5", "http://127.0.0.1/line6"]
+        return subprocess.run(command, stdout=subprocess.DEVNULL, check=False).returncode == 0
+
     def tell(self, name, what):
         """Leave something for the app to read."""
         new = self.told / f"{name}.new"
@@ -301,7 +306,9 @@ class Pi:
         """Install a package that was checked. If it does not run, the one before comes back."""
         version, commit = self.version_of(folder)
         before = self.version_of(self.keep / "package")
-        if self.brings_up(folder):
+        did_ask = self.asks_for_files()
+        # One that can no longer read Line 6's files does not run either.
+        if self.brings_up(folder) and (did_ask or not self.asks_for_files()):
             return {"state": "done", "version": version}
         previous = self.keep / "previous"
         is_replaced = self.version_of(self.keep / "package") == (version, commit)

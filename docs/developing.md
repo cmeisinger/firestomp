@@ -4,16 +4,8 @@
 [CONTRIBUTING.md](../CONTRIBUTING.md) says what cannot go in. How code is written is in [style-code.md](style-code.md), how the
 app looks and talks in [style-app.md](style-app.md), and what is known about the pedal in [pedal.md](pedal.md).
 
-## What you need
-
-[Rust](https://rustup.rs), Node 22 or later, Python 3.10 or later, and Chrome or Edge. Neither a pedal nor HX Edit is needed.
-
-    cargo run -- --simulate --listen 127.0.0.1:8090
-
-starts the server with a pretend pedal, whose blocks, controls and pictures are in `sample-data/`. That folder was made for this
-project. It is only for `--simulate` and for tests: many of its ranges are not those of a real pedal.
-
-If you have a `line6-data/` of your own, `--simulate` uses that one instead. Tests never need it.
+[building.md](building.md) says what you need, and how to build and start it with a pretend pedal. Neither a pedal nor HX Edit is
+needed for any of this. If you have a `line6-data/` of your own, `--simulate` uses that one. Tests never need it.
 
 ## Before a pull request
 
@@ -37,6 +29,78 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 - On Windows a running server locks `target/debug/firewalker.exe`. Build elsewhere with `CARGO_TARGET_DIR`, and point
   `FIREWALKER` at that program for the app's tests.
 - `PARTS=4 node tests/app/run.mjs` uses fewer browsers at once, if the computer is busy.
+
+## Tests
+
+| Command | What it tests |
+|---|---|
+| `cargo test --lib` | Commands, backups, files, favorites, impulse responses, the passcode, S3 and unsaved changes |
+| `cargo test --test live` | The server as phones use it: live updates, sign-in, limits, and refusing other sites |
+| `cargo test --test usb` | The USB side, against a pretend XL that answers with the pedal's own messages |
+| `cargo test --test models` | Names, pictures and control descriptions of the practice set, or of all models with your own files |
+| `cargo test --test setup` | The page that asks for Line 6's files, and what it refuses |
+| `cargo test --test program` | Starting and stopping the program |
+| `cargo test --test remote` | Copying to S3 and restoring from it, against a pretend one |
+| `node tests/app/run.mjs` | The app, used in several copies of Chrome or Edge at once, on ten screen sizes |
+| `python -m unittest discover tests` | The script for Line 6's files, the [style of the code](style-code.md), and that no secret gets into git |
+
+None of them needs a pedal or Line 6's files. They use `sample-data/`.
+
+`cargo test` runs all of the first seven. The app's tests need `cargo build` first and Node 22
+or later, and fail if any part of `web/app/` is never used. GitHub runs everything, along
+with `cargo fmt --check` and `cargo clippy`, on every pull request and every merge to `main`.
+None of it touches a real pedal, even if one is plugged in.
+
+One more test is for a real pedal:
+
+    cargo test --test pedal -- --ignored --nocapture
+
+It reads every preset, without loading or changing any, and compares them with the latest
+backup. A preset saved since then shows up as different. Stop the server first.
+
+## Trying everything on the real pedal
+
+A longer set uses the app's own server with the real pedal. It never runs with the other tests, and only
+after the pedal's owner has said yes to that run. Leave the pedal and the app alone meanwhile. First see what it would do:
+
+    node tests/real/run.mjs http://the-server
+
+That only reads. It shows the plan, and a code that is good for 15 minutes and only for that plan. Then:
+
+    node tests/real/run.mjs http://the-server --go CODE
+
+It needs two blank slots and nothing unsaved. It makes a full backup, tries blocks, knobs, snapshots,
+assignments, undo, copying, importing and earlier versions in those two slots, measures how long the pedal takes,
+puts the slots back, and compares all 128. `--only look` picks groups. `--also models,settings,irs` adds every amp
+and effect once, the device settings, and an impulse response of its own. With Ctrl+C it puts everything back
+first. If it loses the pedal, it writes nothing more and says which backup and slots to look at.
+
+To only measure how long the pedal takes, add `--only speed`, to the plan and to the run. It switches, turns, moves
+and undoes one thing at a time, and shows the middle and the longest time of each. It also taps quickly, 150 ms apart,
+and checks that the last tap wins. The times go from sending to the first answer that shows it, so they have the
+network and the server in them.
+
+`--only hand` is for a real phone. It says step by step what to do on it: tap, drag, type, turn it, lock it, and
+switch off its Wi-Fi. It watches on the pedal whether that worked, and asks about what only eyes and ears can tell.
+Answer `y`, `n` or `s` (skip) at the computer, so start it in a window of your own: with no keyboard, every step is
+skipped. Use the https address, as the screen only stays on there. It takes about 25 minutes.
+
+`--only alike --keep real.json` is to see whether the pretend pedals of the tests are like the real one. It does a
+fixed list of about 400 things in the two blank slots, and writes down in `real.json` what the pedal says to each: the
+sound, the words of a refusal, what comes first and how long it takes. Only what the list built itself is written
+down, and no preset of yours, no name, serial number or address. Look at the file all the same before you give it to
+anybody. An existing file is never written over. Then this compares it, without a pedal:
+
+    FIREWALKER_REAL=/path/to/real.json cargo test --test rehearsal alike -- --ignored --nocapture
+
+That does the same list with `--simulate` and with the pretend XL in `tests/fake`, and says in words where each of
+them is different from the real one. It lists what may differ and why, and what it did not compare. Anything else makes
+it fail. Without a file it compares the two pretend ones with each other, and fails if they differ in a way that is not
+listed in `KNOWN` in `tests/real/compare.mjs`. To compare files that are there already:
+
+    node tests/real/compare.mjs real.json another.json
+
+`cargo test --test rehearsal -- --ignored` tries this set on the pretend XL. It takes a few minutes, and GitHub does it every time.
 
 ## Before a change to what people see
 

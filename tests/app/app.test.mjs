@@ -1,6 +1,9 @@
 // `node tests/app/run.mjs` runs these, in several browsers at once.
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, afterEach, before, beforeEach, test as run } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -58,6 +61,159 @@ const visit = async (where) => {
   await page.until(`the ${where} page`, (w) => !$(w).hidden, where);
 };
 const openCard = (id) => page.tap(`${card(id)} .toggle`);
+
+/* ---------- Before there is an app ---------- */
+
+/** A folder as HX Edit has it, inside of another one. It is the practice set, without its mark. */
+async function pretendHxEdit() {
+  const folder = await mkdtemp(join(tmpdir(), "firewalker-hx-edit-"));
+  const res = join(folder, "HX Edit", "res");
+  await cp("sample-data", res, { recursive: true });
+  await rm(join(res, "PRACTICE-SET"));
+  await writeFile(join(res, "HX Edit.exe"), "not for the server");
+  await writeFile(join(res, "icons_models", "notes.txt"), "nor this");
+  return folder;
+}
+/** Leave the server that was started for this test, for one that asks for Line 6's files. */
+const askForFiles = async () => {
+  await server.stop();
+  server = await startServer({ asks: true });
+  page.offline = true; // it looks for the app, which is not there yet, and some of this goes wrong on purpose
+  await page.open(server.address);
+};
+/** The page loads again by itself, so nothing of its script can be used here. */
+const appOpens = () => page.until("the app", () => document.querySelector("#proceed")?.disabled === false);
+const saysFound = (words) => page.until(words, (w) => $("found").textContent.startsWith(w), words);
+
+test("Line 6's files are copied from a folder, and then the app opens", async () => {
+  const folder = await pretendHxEdit();
+  await askForFiles();
+  await page.until("it can be done here", () => !$("copy").hidden);
+  assert.equal(await page.shown("#on-a-phone"), false);
+  assert.equal(await page.shown("#broken"), false);
+  await page.give("#folder", join(folder, "HX Edit", "res", "icons_models"));
+  await saysFound("HX Edit's files are not in that folder.");
+  await page.give("#folder", resolve("sample-data"));
+  await saysFound("That is the practice set of Firewalker");
+  assert.equal(await page.run(() => $("go").disabled), true);
+  await page.give("#folder", folder);
+  await saysFound("Found ");
+  const names = await page.run(() => chosen.map(({ name }) => name));
+  assert.ok(names.includes("amp.models") && names.includes("Helix.sym") && names.includes("icons_models/amp.png"));
+  assert.ok(!names.some((name) => /exe|txt|README/.test(name)), "only what is needed is sent");
+  assert.equal(await page.run(() => $("go").disabled), true, "not without a yes");
+  await page.tap("#agreed");
+
+  // The server says what is wrong with one of them, and nothing is kept.
+  await page.run(() => {
+    window.whole = [...chosen];
+    const at = chosen.findIndex(({ name }) => name === "amp.models");
+    chosen[at] = { name: "amp.models", file: new File(["nonsense"], "amp.models") };
+  });
+  await page.tap("#go");
+  await page.until("it is refused", () => $("state").textContent.startsWith("The files could not be read"));
+  assert.equal(existsSync(join(server.folder, "line6-data")), false);
+  assert.equal(await page.shown("#progress"), false);
+
+  // One gets lost on the way, and is sent again. Then another one does for good.
+  await page.run(() => {
+    chosen = window.whole;
+    const ask = window.fetch;
+    window.lost = 0;
+    window.fetch = (path, options) => {
+      const isLost = /\/3$/.test(path) || (/\/1$/.test(path) && !window.lost);
+      if (isLost) window.lost += 1;
+      return isLost ? Promise.reject(new TypeError("lost")) : ask(path, options);
+    };
+    window.setTimeout = ((later) => (work) => later(work, 5))(window.setTimeout);
+    window.heal = () => { window.fetch = ask; };
+  });
+  await page.tap("#go");
+  await page.until("it gives up", () => $("state").textContent === "The server did not answer. Try again.");
+  assert.equal(await page.run(() => window.lost), 5);
+  assert.equal(existsSync(join(server.folder, "line6-data")), false);
+
+  await page.run(() => window.heal());
+  await page.tap("#go"); // at once, although a copy is only half done
+  await appOpens();
+  assert.ok(existsSync(join(server.folder, "line6-data", "icons_models", "amp.png")));
+  assert.equal(existsSync(join(server.folder, "line6-data.partial")), false);
+  await page.tap("#proceed");
+  await page.until("the gear", () => models.length > 0 && !$("tab-gear").hidden);
+  await rm(folder, { recursive: true, force: true });
+});
+
+test("a phone is told to use a computer, and opens the app when that is done", async () => {
+  const userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 Version/18.5 Safari";
+  await page.ask("Emulation.setUserAgentOverride", { userAgent });
+  await askForFiles();
+  await page.until("it says so", () => !$("on-a-phone").hidden);
+  assert.equal(await page.shown("#copy"), false);
+  assert.equal(await page.text(".address"), server.address.slice(0, -1));
+  for (const [width, height] of [[320, 568], [820, 1180]]) {
+    await page.size(width, height);
+    assert.equal(await page.run(() => document.documentElement.scrollWidth), width);
+  }
+  // Somebody else does it, here with the pretend pedal.
+  const { status } = await fetch(`${server.address}line6/pretend`, { method: "POST" });
+  assert.equal(status, 204);
+  await appOpens();
+});
+
+test("the page for the files can also start the pretend pedal", async () => {
+  await askForFiles();
+  await page.until("it can be done here", () => !$("copy").hidden);
+  await page.size(320, 568);
+  assert.equal(await page.run(() => document.documentElement.scrollWidth), 320, "it fits a small screen");
+  await page.run(() => {
+    window.ask = window.fetch;
+    window.fetch = async () => Response.json({ problem: "Not now." }, { status: 422 });
+  });
+  await page.tap("#pretend");
+  await page.until("why not", () => $("pretending").textContent === "Not now.");
+  await page.run(() => { window.fetch = window.ask; });
+  await page.tap("#pretend");
+  await appOpens();
+});
+
+test("the page for the files asks for the passcode, and says what is wrong with old files", async () => {
+  await page.before(() => {
+    let known = false;
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      if (path === "/passcode") {
+        if (options.body === "lost") throw new TypeError("no answer");
+        known = options.body === "12345678";
+        return new Response(null, { status: known ? 204 : 401 });
+      }
+      if (path !== "/line6") return ask(path, options);
+      return known ? Response.json({ problem: "Half of it is gone." }) : new Response(null, { status: 401 });
+    };
+  });
+  await askForFiles();
+  await page.until("it asks", () => $("sign-in"));
+  assert.equal(await page.shown("#setup"), false);
+  for (const [code, answer] of [
+    ["11111111", "That is not the passcode."], ["lost", "The server did not answer. Try again."],
+  ]) {
+    await page.type("#sign-in input", code);
+    await page.tap("#sign-in button");
+    await page.until(answer, (a) => document.querySelector("#sign-in [role=status]").textContent === a, answer);
+  }
+  await page.type("#sign-in input", "12345678");
+  await page.tap("#sign-in button");
+  await page.until("it is let in", () => !$("sign-in") && !$("copy").hidden);
+  assert.equal(await page.text("#broken"), "There are files already, but they cannot be used. Half of it is gone.");
+});
+
+test("an open app gives way to the page for the files", async () => {
+  await enter();
+  const { port } = server;
+  page.offline = true;
+  await server.stop();
+  server = await startServer({ port, asks: true });
+  await page.until("the page for the files", () => document.querySelector("#setup"));
+});
 
 /* ---------- Start page ---------- */
 

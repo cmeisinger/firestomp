@@ -1,7 +1,7 @@
 # Taking part
 
-Reports of what does not work are welcome, and so are changes. [docs/developing.md](docs/developing.md) says how to build
-and test, and [docs/pedal.md](docs/pedal.md) what is known about the pedal.
+Reports of what does not work are welcome, and so are changes. [docs/building.md](docs/building.md) says how to build
+it, [docs/developing.md](docs/developing.md) how to test, and [docs/pedal.md](docs/pedal.md) what is known about the pedal.
 
 ## What cannot go in
 

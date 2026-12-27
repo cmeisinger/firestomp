@@ -50,10 +50,10 @@ async function stop(child) {
 }
 
 /** Always `--simulate`, so a pedal that is plugged in is never touched. */
-async function launch(program, port) {
+async function launch(program, port, more) {
   const child = spawn(
     program,
-    ["--simulate", "--listen", `127.0.0.1:${port}`],
+    ["--simulate", "--listen", `127.0.0.1:${port}`, ...more],
     { stdio: ["ignore", "pipe", "inherit"] },
   );
   let said = "";
@@ -65,27 +65,32 @@ async function launch(program, port) {
   return child;
 }
 
-/** On this port, or on any that is free. */
-export async function startServer({ port, bare = false } = {}) {
+/** What the app needs beside Line 6's files. */
+const OURS = ["real-names.json", "option-notes.json", "gear-notes.json"];
+
+/** On this port, or on any that is free. With `asks`, it has nothing about the gear, and asks for Line 6's files. */
+export async function startServer({ port, bare = false, asks = false } = {}) {
   let folder = null;
   let program = PROGRAM;
-  if (bare) {
+  if (bare || asks) {
     // Away from line6-data and sample-data, as where neither is there.
     folder = await mkdtemp(join(tmpdir(), "firewalker-bare-"));
     program = join(folder, exe);
     await copyFile(PROGRAM, program);
+    if (asks) for (const name of OURS) await copyFile(name, join(folder, name));
   }
   let child = null;
   // Tests run side by side, and another one can take a free port before the server does.
   for (let tries = port ? 1 : 3; !child; tries -= 1) {
     const at = port ?? await freePort();
-    child = await launch(program, at).catch((error) => {
+    child = await launch(program, at, asks ? ["--no-practice-set"] : []).catch((error) => {
       if (tries <= 1) throw error;
     });
     if (child) port = at;
   }
   return {
     port,
+    folder,
     address: `http://127.0.0.1:${port}/`,
     async stop() {
       await stop(child);
@@ -327,6 +332,13 @@ class Page {
     const text = key === "Enter" ? "\r" : undefined; // without it, Enter presses no button
     await this.ask("Input.dispatchKeyEvent", { type: "keyDown", key, windowsVirtualKeyCode, text });
     await this.ask("Input.dispatchKeyEvent", { type: "keyUp", key, windowsVirtualKeyCode });
+  }
+
+  /** Choose these files or this folder, as if in the window that the browser opens. */
+  async give(selector, ...paths) {
+    const { root } = await this.ask("DOM.getDocument");
+    const { nodeId } = await this.ask("DOM.querySelector", { nodeId: root.nodeId, selector });
+    await this.ask("DOM.setFileInputFiles", { nodeId, files: paths });
   }
 
   /** Pick one of a menu's choices, once there is such a menu. */
