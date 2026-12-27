@@ -9,6 +9,16 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
 
+/// The system chooses a free port. If a test looked for one, another could take it first.
+const ANY_PORT: &str = "127.0.0.1:0";
+
+/// Where the program says that it is, in the line that begins with "Ready at".
+fn address_in(ready: &str) -> String {
+    let address = ready.split_once("http://").unwrap().1;
+    let end = address.find([' ', ',']).unwrap();
+    address[..end].trim_end_matches('.').into()
+}
+
 fn program(options: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_firewalker"));
     command.args(options).stdin(Stdio::null());
@@ -56,7 +66,7 @@ fn help_and_mistakes_are_answered() {
 
 /// All it prints to the normal output until it is ready.
 fn said_while_starting(options: &[&str], setting: &str) -> String {
-    let mut child = program(&[&["--simulate", "--listen", "127.0.0.1:0"], options].concat())
+    let mut child = program(&[&["--simulate", "--listen", ANY_PORT], options].concat())
         .env("FIREWALKER_LOG", setting)
         .stdout(Stdio::piped())
         .spawn()
@@ -91,17 +101,14 @@ fn an_address_in_use_is_explained() {
 
 #[tokio::test]
 async fn a_pretend_pedal_can_be_there_only_to_be_looked_at() {
-    let free = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = free.local_addr().unwrap().to_string();
-    drop(free);
-    let mut child = program(&["--simulate", "--view-only", "--listen", &address])
+    let mut child = program(&["--simulate", "--view-only", "--listen", ANY_PORT])
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let output = BufReader::new(child.stdout.take().unwrap());
     let _running = Running(child);
     let mut lines = output.lines().map_while(Result::ok);
-    assert!(lines.any(|l| l.starts_with("Ready at")));
+    let address = address_in(&lines.find(|l| l.starts_with("Ready at")).unwrap());
 
     let url = format!("ws://{address}/live");
     let (mut phone, _) = tokio_tungstenite::connect_async(url).await.unwrap();
@@ -143,9 +150,6 @@ fn answer(address: &str, asked: &str) -> std::io::Result<String> {
 
 #[test]
 fn without_line_6_files_it_asks_for_them_and_then_becomes_the_app() {
-    let free = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = free.local_addr().unwrap().to_string();
-    drop(free);
     // Away from any files that are beside this project.
     let home = std::env::temp_dir().join(format!("firewalker-asks-{}", std::process::id()));
     std::fs::create_dir_all(&home).unwrap();
@@ -156,7 +160,7 @@ fn without_line_6_files_it_asks_for_them_and_then_becomes_the_app() {
     });
     std::fs::copy(env!("CARGO_BIN_EXE_firewalker"), &copy).unwrap();
     let mut child = Command::new(&copy)
-        .args(["--simulate", "--no-practice-set", "--listen", &address])
+        .args(["--simulate", "--no-practice-set", "--listen", ANY_PORT])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
@@ -166,12 +170,14 @@ fn without_line_6_files_it_asks_for_them_and_then_becomes_the_app() {
     let mut lines = output.lines().map_while(Result::ok);
     let ready = lines.find(|l| l.starts_with("Ready at")).unwrap();
     assert!(ready.contains("Line 6's files"), "{ready}");
+    let address = address_in(&ready);
     let page = answer(&address, "GET /").unwrap();
     assert!(page.contains("One thing is missing"));
     let chosen = answer(&address, "POST /line6/pretend").unwrap();
     assert!(chosen.starts_with("HTTP/1.1 204"), "{chosen}");
     let ready = lines.find(|l| l.starts_with("Ready at")).unwrap();
     assert!(ready.contains("Ctrl+C"), "{ready}");
+    assert_eq!(address_in(&ready), address);
     let page = answer(&address, "GET /").unwrap();
     assert!(page.contains("<title>Firewalker</title>"));
     drop(running);

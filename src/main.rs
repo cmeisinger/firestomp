@@ -101,6 +101,9 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // With port 0 the system chose one.
+    options.listen = listener.local_addr().unwrap_or(listen);
+    let listen = options.listen;
     let models = match find_models(&listener, &mut options).await {
         Ok(models) => models,
         Err(ended) => return ended,
