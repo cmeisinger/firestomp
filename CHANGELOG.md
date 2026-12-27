@@ -11,6 +11,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - A manual for everybody who uses the app: docs/manual.md
 - Raspberry Pi OS (64-bit) is the system this app is made for. Installing it takes no more than the package of a
   release: no Rust, no Python and no Git
+- The package is called `firewalker-pi-64bit.tar.gz`, so that its name says which system it is for. There is none for the
+  32-bit Raspberry Pi OS
 - Line 6's files are copied in the browser of the PC or Mac that has HX Edit. Without them the server shows a page that
   asks for them, where it did not run before. The same page has a pretend pedal to look around with
 - How to build it, also for a PC or a Mac, is in docs/building.md

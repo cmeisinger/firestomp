@@ -71,7 +71,7 @@ On Linux, or on Windows with WSL:
         cargo build --release --locked --target aarch64-unknown-linux-musl
     sh pi/pack.sh target/aarch64-unknown-linux-musl/release/firewalker
 
-That makes `firewalker-pi.tar.gz`, the same package as in a release. With musl it needs nothing from the system, so it runs on any
+That makes `firewalker-pi-64bit.tar.gz`, the same package as in a release. With musl it needs nothing from the system, so it runs on any
 version of the 64-bit Raspberry Pi OS. `pi/pack.sh` leaves Line 6's files out, even if you have them.
 
 ## How GitHub does it

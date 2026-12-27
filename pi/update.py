@@ -23,8 +23,10 @@ from pathlib import Path, PurePosixPath
 PROJECT = "cmeisinger/firestomp"
 NEWEST = f"https://api.github.com/repos/{PROJECT}/releases/latest"
 RELEASED = f"https://github.com/{PROJECT}/releases/download"
-PACKAGE = "firewalker-pi.tar.gz"
+PACKAGE = "firewalker-pi-64bit.tar.gz"
 SUMS = "SHA256SUMS"
+# What it is called beside the package, where each system has its own.
+PUBLISHED_SUMS = f"{SUMS}-64bit"
 
 MEGABYTE = 1024 * 1024
 LARGEST_PACKAGE = 100 * MEGABYTE
@@ -407,7 +409,7 @@ class Pi:
     def published(self, version, text):
         """How the list compares with the one that was published with that version."""
         try:
-            theirs = self.download(f"{RELEASED}/v{version}/{SUMS}", MEGABYTE)
+            theirs = self.download(f"{RELEASED}/v{version}/{PUBLISHED_SUMS}", MEGABYTE)
         except NotThere:
             return "none"
         except Problem:

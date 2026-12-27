@@ -277,7 +277,7 @@ class Update(unittest.TestCase):
 
     def test_the_check_finds_what_is_not_as_it_was(self):
         sums = (self.pi.keep / "package" / "SHA256SUMS").read_bytes()
-        self.pi.website[f"{update.RELEASED}/v1.1.0/SHA256SUMS"] = sums
+        self.pi.website[f"{update.RELEASED}/v1.1.0/SHA256SUMS-64bit"] = sums
         found = self.ask("check")
         self.assertEqual([found[kind] for kind in update.HEADINGS], [[], [], [], []])
         self.assertEqual((found["published"], found["files"]), ("same", len(sums.splitlines())))

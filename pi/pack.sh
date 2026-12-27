@@ -1,5 +1,6 @@
 #!/bin/sh
-# Puts what a Raspberry Pi needs into one file, firewalker-pi.tar.gz. GitHub does this for every change.
+# Puts what a Raspberry Pi needs into one file, firewalker-pi-64bit.tar.gz. GitHub does this for every change.
+# The name says which Raspberry Pi OS it is for. There is none for the 32-bit one.
 # Line 6's files are left out, even if they are here: nobody may pass them on. install.sh says how to add your own.
 #
 #     sh pi/pack.sh <the program, built for the Pi>
@@ -10,6 +11,13 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+# So that the name is true: a 64-bit program (02) for ARM's 64-bit processors (b7).
+kind=$(od -An -t x1 -j 4 -N 1 "$program")$(od -An -t x1 -j 18 -N 1 "$program")
+if [ "$kind" != " 02 b7" ]; then
+    echo "$program is not for a 64-bit Raspberry Pi OS." >&2
+    exit 1
+fi
+
 mkdir "$work/firewalker"
 install -m 755 "$program" "$work/firewalker/firewalker"
 cd "$top"
@@ -19,5 +27,5 @@ cp -r sample-data photos real-names.json option-notes.json gear-notes.json LICEN
     pi/update.py pi/firewalker-update.service pi/firewalker-update.path "$work/firewalker/"
 sh tools/checksums.sh "$work/firewalker"
 # It is published beside the package, so that an installation can be compared with it later.
-cp "$work/firewalker/SHA256SUMS" SHA256SUMS
-tar --create --gzip --owner=0 --group=0 --file firewalker-pi.tar.gz --directory "$work" firewalker
+cp "$work/firewalker/SHA256SUMS" SHA256SUMS-64bit
+tar --create --gzip --owner=0 --group=0 --file firewalker-pi-64bit.tar.gz --directory "$work" firewalker

@@ -174,9 +174,9 @@ jobs:
         run: sh pi/try.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: firewalker-pi
+          name: firewalker-pi-64bit
           path: |
-            firewalker-pi.tar.gz
-            SHA256SUMS
+            firewalker-pi-64bit.tar.gz
+            SHA256SUMS-64bit
           retention-days: 30
           if-no-files-found: error

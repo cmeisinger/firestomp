@@ -134,24 +134,27 @@ has to have been opened while the server was running.
 ## From nothing to a working pedal
 
 It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need the pedal, a USB cable, a Raspberry Pi that can run the
-64-bit Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your login
+**64-bit** Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your login
 there.
 
 1. **Install HX Edit** from Line 6's website on the PC or Mac, connect the pedal, and make a backup there. Then close it: only
    one program can use the pedal.
-2. **Put the system on a card** with Raspberry Pi Imager. There, set the name of the Pi, your login, the Wi-Fi at home **with
+2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit**. There, set the name of the Pi, your login, the Wi-Fi at home **with
    its country**, and SSH. Put the card into the Pi and switch it on.
 3. **Get Firewalker onto the Pi.** Open a terminal on the PC or Mac. The first line takes you to the Pi, and the others are for there:
 
        ssh you@firewalker.local
-       curl -fLO https://github.com/cmeisinger/firestomp/releases/latest/download/firewalker-pi.tar.gz
-       sha256sum firewalker-pi.tar.gz
+       curl -fLO https://github.com/cmeisinger/firestomp/releases/latest/download/firewalker-pi-64bit.tar.gz
+       sha256sum firewalker-pi-64bit.tar.gz
 
    The last one shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of the
    [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
+
+   `64bit` in the name is the system that it is for. There is no package for the 32-bit Raspberry Pi OS. On a Pi that is set up already,
+   `getconf LONG_BIT` says which one it has: `64` or `32`.
 4. **Install it,** still there:
 
-       tar -xf firewalker-pi.tar.gz
+       tar -xf firewalker-pi-64bit.tar.gz
        sudo sh firewalker/install.sh
 
 5. **Copy Line 6's files.** Open `http://firewalker.local` in a browser on the PC or Mac that has HX Edit. The page there asks
@@ -162,8 +165,9 @@ there.
 
 [The manual](docs/manual.md) goes on from here.
 
-**Another version:** each [release](../../releases) has its own `firewalker-pi.tar.gz`. To go back to an older one, or on to a newer one,
-do steps 3 and 4 with the address of that file. What is yours in `/opt/firewalker` stays, Line 6's files too.
+**Another version:** each [release](../../releases) has its own `firewalker-pi-64bit.tar.gz`. To go back to an older one, or on to a newer one,
+do steps 3 and 4 with the address of that file. What is yours in `/opt/firewalker` stays, Line 6's files too. In 1.0.0 the file
+is called `firewalker-pi.tar.gz`, and it is for the 64-bit system as well.
 
 ## On the Raspberry Pi
 

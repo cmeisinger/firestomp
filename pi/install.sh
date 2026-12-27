@@ -22,7 +22,7 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 if ! "$here/firewalker" --help >/dev/null 2>&1; then
-    echo "This needs a 64-bit Raspberry Pi OS. Nothing was changed." >&2
+    echo "This package is for the 64-bit Raspberry Pi OS, and this is another system. Nothing was changed." >&2
     exit 1
 fi
 

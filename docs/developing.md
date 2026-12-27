@@ -118,8 +118,8 @@ the maker and the model, and leave it empty when in doubt.
 
 ## Releases
 
-A release is a tag such as `v1.0.0` on a commit of `main` whose checks have passed, with that run's `firewalker-pi.tar.gz` and
-a few plain words on what is new.
+A release is a tag such as `v1.0.0` on a commit of `main` whose checks have passed, with that run's `firewalker-pi-64bit.tar.gz` and
+`SHA256SUMS-64bit`, and a few plain words on what is new.
 
 Numbers follow [semantic versioning](https://semver.org): the first goes up when something that people have stops working as it did
 (kept files, the settings of the server, its addresses), the second for something new, the third for repairs. The version in `Cargo.toml`
