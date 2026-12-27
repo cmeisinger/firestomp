@@ -12,7 +12,8 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 -I /usr/local/lib/firewalker/update.py carry-out
-TimeoutStartSec=45min
+# Twice as long as an installation may take, and some more.
+TimeoutStartSec=50min
 # The app reads there what came of it. Only root can write there.
 RuntimeDirectory=firewalker-update
 RuntimeDirectoryMode=755

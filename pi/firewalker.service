@@ -33,6 +33,7 @@ ReadWritePaths=/opt/firewalker
 # But not its own program and what came with it. A dash is for what may not be there.
 ReadOnlyPaths=/opt/firewalker/firewalker /opt/firewalker/sample-data /opt/firewalker/photos
 ReadOnlyPaths=/opt/firewalker/real-names.json /opt/firewalker/option-notes.json /opt/firewalker/gear-notes.json
+ReadOnlyPaths=/opt/firewalker/LICENSE /opt/firewalker/NOTICE /opt/firewalker/THIRD-PARTY-LICENSES
 ReadOnlyPaths=-/opt/firewalker/my-gear
 ProtectHome=yes
 PrivateTmp=yes

@@ -81,9 +81,13 @@ class PretendPi(update.Pi):
             if place := self.place_of(name):
                 place.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(kept / name, place)
-        (self.keep / "unfinished").unlink(missing_ok=True)
         self.runs = "" if version in self.broken else commit
-        return version not in self.broken
+        if self.runs:
+            (self.keep / "unfinished").unlink(missing_ok=True)
+        return bool(self.runs)
+
+    def lock(self):
+        """Nobody else is there."""
 
     def running(self):
         """What answers."""
@@ -186,6 +190,27 @@ class Update(unittest.TestCase):
         self.pi.carry_out()
         self.assertEqual(self.pi.installed, [])
         self.assertIn("cut off", json.loads((self.pi.told / "status").read_text(encoding="utf8"))["words"])
+
+    def test_a_version_that_does_not_run_goes_back_after_a_power_cut_too(self):
+        self.pi.broken = {"1.2.0"}
+        self.put("1.2.0")
+        (self.pi.keep / "unfinished").touch()
+        self.pi.carry_out()
+        told = json.loads((self.pi.told / "status").read_text(encoding="utf8"))
+        self.assertEqual((told["state"], self.pi.installed), ("back", ["1.2.0", "1.1.0"]))
+        self.assertFalse((self.pi.keep / "unfinished").exists())
+        # And if neither runs, it ends there.
+        self.pi.broken = {"1.2.0", "1.1.0"}
+        (self.pi.keep / "unfinished").touch()
+        self.pi.carry_out()
+        self.assertFalse((self.pi.keep / "unfinished").exists())
+
+    def test_whatever_goes_wrong_is_told(self):
+        self.pi.website[update.NEWEST] = b"[" * 200_000
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.ask("update 1.2.0")["state"], "failed")
+            with mock.patch.object(self.pi, "published", side_effect=RuntimeError):
+                self.assertIsNone(self.ask("check")["version"])
 
     def test_a_wish_can_be_anything(self):
         for words in ("", "update", "update 1.2", "update 1.2.0 x", "update ../1.2.0", "rm -rf /", "x" * 5000, "\0"):

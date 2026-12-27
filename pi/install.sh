@@ -31,6 +31,15 @@ if [ -n "$name" ] && ! "$here/firewalker" --name "$name" --help >/dev/null 2>&1;
     exit 1
 fi
 
+# One at a time. update.py has the lock already when it runs this.
+if [ -z "${FIREWALKER_HAS_LOCK:-}" ]; then
+    exec 9>/run/firewalker-install.lock
+    if ! flock --nonblock 9; then
+        echo "An update is under way. Try again in some minutes. Nothing was changed." >&2
+        exit 1
+    fi
+fi
+
 # This comes before the app is stopped, as it can take minutes. The first is for the tuner and the tracks, the others
 # are for a Wi-Fi of its own. The app works without them.
 missing=
@@ -82,7 +91,7 @@ install -d -o "$user" -g "$user" -m 750 "$home"
 # What is there may be from when the app ran as `firewalker`, or was copied from another computer.
 # The program and its own files are put there again below, and belong to root.
 chown -R "$user:" "$home"
-install -m 755 "$new/firewalker" "$home/firewalker"
+install -T -m 755 "$new/firewalker" "$home/firewalker"
 for part in sample-data photos real-names.json option-notes.json gear-notes.json \
     LICENSE NOTICE THIRD-PARTY-LICENSES; do
     rm -rf "${home:?}/$part"
@@ -98,6 +107,12 @@ if [ -d "$here/my-gear" ]; then
     rm -rf "$home/my-gear"
     cp -r "$here/my-gear" "$home/my-gear"
 fi
+# Everybody who opens the app can see what is in them, so nothing there may lead to a file elsewhere.
+for part in line6-data my-gear; do
+    if [ -d "$here/$part" ] && [ -d "$home/$part" ] && [ ! -L "$home/$part" ]; then
+        find "$home/$part" ! -type f ! -type d -delete
+    fi
+done
 # The app may write beside them. So a link there is left alone, as it could lead to files of root's.
 for part in line6-data my-gear; do
     if [ -d "$home/$part" ] && [ ! -L "$home/$part" ]; then
@@ -130,7 +145,6 @@ install -m 755 "$new/wifi.sh" "$keep/wifi.sh"
 install -m 644 "$new/update.py" "$keep/update.py"
 sh "$new/ports.sh"
 sync
-rm "$keep/unfinished"
 systemctl enable --quiet firewalker-update.service
 systemctl enable --quiet --now firewalker-update.path
 sh /usr/local/lib/firewalker/wifi.sh name
@@ -148,6 +162,7 @@ from your own HX Edit and is Line 6's, so it cannot be in this package.
 
 To only look around with a pretend pedal, add --simulate to OPTIONS in /etc/firewalker.conf, and run this again.
 TEXT
+    rm "$keep/unfinished"
     exit 0
 fi
 systemctl start firewalker
@@ -163,6 +178,7 @@ until curl --silent --fail --max-time 2 --output /dev/null http://127.0.0.1/buil
     fi
     sleep 1
 done
+rm "$keep/unfinished"
 echo "Firewalker is running, build $(curl --silent http://127.0.0.1/build)."
 # Not `name`: on an update, what was chosen before counts.
 known=$(sed -n 's/^OPTIONS=.*--name \([^ "]*\).*/\1/p' /etc/firewalker.conf)

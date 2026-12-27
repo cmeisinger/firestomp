@@ -33,7 +33,9 @@ const FAILED: Duration = Duration::from_secs(10);
 /// More of what is new than anybody reads on a phone.
 const LONGEST_NOTES: usize = 6000;
 /// The helper gives up by then, in seconds.
-const TOO_LONG: u64 = 50 * 60;
+const TOO_LONG: u64 = 55 * 60;
+/// So long after a check nobody needs another one, and a wish is taken much sooner.
+const PAUSE: u64 = 10;
 
 /// A version that was published.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -194,6 +196,16 @@ impl Releases {
         };
         if self.status()["work"]["state"] == "working" {
             return Err("An update is being installed.".into());
+        }
+        let checked = self.told("check")["at"].as_u64().unwrap_or_default();
+        if words == "check" && now().saturating_sub(checked) < PAUSE {
+            return Err("The files were checked just now.".into());
+        }
+        // One must not take the place of another. If nobody took it for long, it is worth another try.
+        let waiting = std::fs::symlink_metadata(&self.places.wish).and_then(|wish| wish.modified());
+        let age = waiting.ok().and_then(|since| since.elapsed().ok());
+        if age.is_some_and(|age| age.as_secs() < PAUSE) {
+            return Err("The Pi is still busy with the last thing. Try again.".into());
         }
         leave(&self.places.wish, &words)
             .map_err(|error| format!("The Pi could not be asked for that: {error}"))

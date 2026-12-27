@@ -49,7 +49,7 @@ impl MyGear {
         let photos = photos.into_iter().filter(|photo| {
             // Only a name, so that it cannot lead out of the folder.
             let is_name = Path::new(&photo.file).file_name() == Some(photo.file.as_ref());
-            let is_there = is_name && folder.join("photos").join(&photo.file).is_file();
+            let is_there = is_name && is_plain(&folder.join("photos").join(&photo.file));
             if !is_there {
                 log::warn(format_args!("{FOLDER} has no photo {}", photo.file));
             }
@@ -108,8 +108,10 @@ impl MyGear {
             return None;
         }
         let path = self.folder.join(name);
-        let size = std::fs::metadata(&path).ok()?.len();
-        if size > LARGEST_ART {
+        if !is_plain(&path) {
+            return None;
+        }
+        if std::fs::metadata(&path).ok()?.len() > LARGEST_ART {
             log::warn(format_args!("{FOLDER}/{name} is too large"));
             return None;
         }
@@ -117,9 +119,14 @@ impl MyGear {
     }
 }
 
+/// Whether it is a file and no link. Everybody can see these, so none may lead to a file elsewhere.
+fn is_plain(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|about| about.is_file())
+}
+
 /// What a file has, or nothing if it is not there or makes no sense.
 fn or_none<T: Default>(path: &Path, read: impl Fn(&Path) -> Result<T, String>) -> T {
-    if !path.exists() {
+    if !is_plain(path) {
         return T::default();
     }
     read(path).unwrap_or_else(|problem| {

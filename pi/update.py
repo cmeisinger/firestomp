@@ -46,6 +46,11 @@ ELSEWHERE = {
 }
 
 
+# What a check says if there is nothing to compare with.
+NOT_CHECKED = {"version": None, "files": 0, "changed": [], "missing": [], "unknown": [], "rights": [],
+               "published": "unknown"}
+
+
 class Problem(Exception):
     """Why something could not be done, in words for the app."""
 
@@ -57,17 +62,19 @@ class NotThere(Problem):
 def download(address, limit):
     """What is at an address, if it is not more than that."""
     command = ["curl", "-q", "--silent", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https"]
-    command += ["--max-time", "600", "--connect-timeout", "20", "--max-filesize", str(limit), address]
+    command += ["--max-time", "600", "--connect-timeout", "20", "--max-filesize", str(limit)]
+    # Its answer's number comes last, to tell "there is none" from other trouble.
+    command += ["--write-out", "%{http_code}", address]
     with subprocess.Popen(command, stdout=subprocess.PIPE) as curl:
-        found = curl.stdout.read(limit + 1)
-        if len(found) > limit:
+        found = curl.stdout.read(limit + 4)
+        if len(found) > limit + 3:
             curl.kill()
             raise Problem("The download is larger than it can be.")
-    if curl.returncode == 22:
+    if curl.returncode == 22 and found[-3:] == b"404":
         raise NotThere("GitHub does not have it.")
     if curl.returncode:
         raise Problem("GitHub could not be reached. Is the Pi online?")
-    return found
+    return found[:-3]
 
 
 def numbers(version):
@@ -128,15 +135,16 @@ def listed(text):
     return found
 
 
-def sum_of(path):
-    """The SHA-256 of a plain file. None if there is none, or something else."""
+def sum_of(path, size=None):
+    """The SHA-256 of a plain file. None if there is none, or something else, or not of that size."""
     try:
         opened = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
                          | getattr(os, "O_BINARY", 0))
     except OSError:
         return None
     with open(opened, "rb") as file:
-        if not stat.S_ISREG(os.fstat(opened).st_mode):
+        about = os.fstat(opened)
+        if not stat.S_ISREG(about.st_mode) or size not in (None, about.st_size):
             return None
         sha = hashlib.sha256()
         while part := file.read(MEGABYTE):
@@ -169,8 +177,20 @@ class Pi:
         return download(address, limit)
 
     def run_installer(self, folder):
-        """Whether the package in this folder installs itself."""
-        return subprocess.run(["sh", str(folder / "install.sh")], timeout=1500, check=False).returncode == 0
+        """Whether the package in this folder installs itself, in the time that it has."""
+        has_lock = {**os.environ, "FIREWALKER_HAS_LOCK": "yes"}
+        try:
+            command = ["sh", str(folder / "install.sh")]
+            return subprocess.run(command, timeout=1300, check=False, env=has_lock).returncode == 0
+        except (OSError, subprocess.SubprocessError) as error:
+            print(error, file=sys.stderr)
+            return False
+
+    def lock(self):
+        """Wait until nobody else installs anything. It holds until this program ends."""
+        import fcntl  # here, as Windows has none, and the tests run there too
+        self.locked = open(self.root / "run/firewalker-install.lock", "w", encoding="ascii")
+        fcntl.flock(self.locked, fcntl.LOCK_EX)
 
     def running(self):
         """The commit that the app which answers was built from, once it does."""
@@ -227,20 +247,25 @@ class Pi:
 
     def carry_out(self):
         """Finish what was cut off, and then do what the app wants."""
+        self.lock()
         self.finish()
         words = self.take_wish()
         if words is None:
             return
         if words == ["check"]:
-            self.tell("check", self.check())
+            try:
+                self.tell("check", self.check())
+            except Exception as error:  # whatever it is, somebody waits for an answer
+                print(repr(error), file=sys.stderr)
+                self.tell("check", NOT_CHECKED)
         elif len(words) == 2 and words[0] == "update" and numbers(words[1]):
             self.tell("status", {"state": "working", "version": words[1]})
             try:
                 self.tell("status", self.update(words[1]))
             except Problem as problem:
                 self.tell("status", {"state": "failed", "version": words[1], "words": str(problem)})
-            except (OSError, ValueError, subprocess.SubprocessError) as error:
-                print(error, file=sys.stderr)
+            except Exception as error:  # as above
+                print(repr(error), file=sys.stderr)
                 text = "Something went wrong. The log of firewalker-update says more."
                 self.tell("status", {"state": "failed", "version": words[1], "words": text})
 
@@ -276,38 +301,45 @@ class Pi:
         """Install a package that was checked. If it does not run, the one before comes back."""
         version, commit = self.version_of(folder)
         before = self.version_of(self.keep / "package")
-        try:
-            is_installed = self.run_installer(folder)
-        except subprocess.TimeoutExpired:
-            is_installed = False
-        if is_installed and self.running() == commit:
+        if self.brings_up(folder):
             return {"state": "done", "version": version}
         previous = self.keep / "previous"
         is_replaced = self.version_of(self.keep / "package") == (version, commit)
         if before is None or before == (version, commit) or not is_replaced or self.version_of(previous) != before:
             raise Problem(f"Version {version} could not be installed. The log of firewalker-update says more.")
         # Only once, and only to the one that was replaced just now.
-        is_back = self.run_installer(previous) and self.running() == before[1]
-        if not is_back:
+        if not self.brings_up(previous):
             raise Problem(f"Neither version {version} nor {before[0]} runs. The log of firewalker says more.")
         return {"state": "back", "version": version, "words": f"Version {version} did not run, so {before[0]} is back."}
 
+    def brings_up(self, folder):
+        """Install the package in this folder, and see whether it is the one that then answers."""
+        commit = (self.version_of(folder) or ("", ""))[1]
+        return self.run_installer(folder) and self.running() == commit
+
     def finish(self):
-        """If the Pi was switched off in the middle of an update, do it again from root's copy, which is whole."""
+        """If the Pi was switched off in the middle of an update, do it again from root's copy, which is whole.
+
+        The mark for that is only taken away once the app answers. If it does not, the version before has its turn.
+        """
         package, coming = self.keep / "package", self.keep / "package.new"
         if not package.exists() and coming.exists():
             coming.rename(package)
         if not (self.keep / "unfinished").exists():
             return
-        version, commit = self.version_of(package) or ("", "")
-        is_fine = version and not self.unlike(package, package)
-        if is_fine and self.run_installer(package) and self.running() == commit:
-            self.tell("status", {"state": "done", "version": version})
-        else:
-            # Not at every start again.
-            (self.keep / "unfinished").unlink(missing_ok=True)
-            words = "An update was cut off and could not be finished. Install it again."
-            self.tell("status", {"state": "failed", "version": version, "words": words})
+        previous = self.keep / "previous"
+        version = (self.version_of(package) or [""])[0]
+        before = (self.version_of(previous) or [""])[0]
+        told = {"state": "failed", "version": version,
+                "words": "An update was cut off and could not be finished. Install it again."}
+        if version and not self.unlike(package, package) and self.brings_up(package):
+            told = {"state": "done", "version": version}
+        elif before and not self.unlike(previous, previous) and self.brings_up(previous):
+            told = {"state": "back", "version": version,
+                    "words": f"The update to {version} was cut off and did not run, so {before} is back."}
+        # Not at every start again.
+        (self.keep / "unfinished").unlink(missing_ok=True)
+        self.tell("status", told)
 
     def unlike(self, folder, package):
         """The files in a folder that are not as the list in a package says, or that it does not know."""
@@ -334,8 +366,7 @@ class Pi:
         except (OSError, UnicodeDecodeError, Problem):
             version = None
         if version is None:
-            return {"version": None, "files": 0, "changed": [], "missing": [], "unknown": [], "rights": [],
-                    "published": "unknown"}
+            return NOT_CHECKED
         found = {"changed": [], "missing": [], "unknown": [], "rights": []}
         for name, right in sums.items():
             place = self.place_of(name)
@@ -344,7 +375,9 @@ class Pi:
             if not os.path.lexists(place):
                 found["missing"].append(name)
                 continue
-            if sum_of(place) != right:
+            # The app could have made it endlessly large.
+            kept = package / name
+            if sum_of(place, kept.stat().st_size if kept.is_file() else None) != right:
                 found["changed"].append(name)
             about = os.lstat(place)
             if os.name == "posix" and (about.st_uid != self.owner or about.st_mode & 0o022):

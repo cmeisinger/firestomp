@@ -256,6 +256,19 @@ told '"state":"back"' "a version that does not run stays"
 grep -q "^9.0.0 " /usr/local/lib/firewalker/package/VERSION || fail "the version before is not back"
 verify >/dev/null || fail "after going back not all is as it was"
 
+# Whoever has taken over the app can leave anything there. It is gone soon, and does no harm.
+for made in "ln -s /etc/shadow" "mkfifo" "mkdir"; do
+    # shellcheck disable=SC2086 # a program and its options
+    sudo -u firewalker-app $made /run/firewalker/update
+    tries=0
+    while sudo test -e /run/firewalker/update || sudo test -L /run/firewalker/update; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 20 ] || fail "$made stays as a wish"
+        sleep 1
+    done
+done
+systemctl is-active --quiet firewalker-update.path || fail "it no longer waits for a wish"
+
 # Switched off in the middle.
 sudo touch /usr/local/lib/firewalker/unfinished
 sudo rm /opt/firewalker/real-names.json

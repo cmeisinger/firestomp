@@ -2006,8 +2006,16 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
         std::fs::read_to_string(&places.wish).unwrap(),
         "update 99.0.0\n"
     );
+    // Another wish does not take its place.
+    assert!(
+        wish("", json!({"to": "check"}))
+            .await
+            .contains("still busy")
+    );
+    std::fs::remove_file(&places.wish).unwrap();
     assert!(wish("", json!({"to": "check"})).await.contains(" 204"));
     assert_eq!(std::fs::read_to_string(&places.wish).unwrap(), "check\n");
+    std::fs::remove_file(&places.wish).unwrap();
     assert_eq!(looked.load(Ordering::Relaxed), 1, "GitHub is asked once");
 
     // One at a time, unless it was cut off long ago.
@@ -2015,6 +2023,8 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs();
+    std::fs::write(folder.join("check"), json!({"at": now}).to_string()).unwrap();
+    assert!(wish("", json!({"to": "check"})).await.contains("just now"));
     let work = |at: u64| json!({"state": "working", "version": "99.0.0", "at": at}).to_string();
     std::fs::write(folder.join("status"), work(now)).unwrap();
     assert!(
