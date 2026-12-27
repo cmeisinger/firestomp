@@ -76,7 +76,7 @@ The first public release.
 
 ### To know
 
-- **Nothing of Line 6's is included.** A real pedal needs files that you copy from your own HX Edit. README.md says how.
+- **None of Line 6's files are included.** A real pedal needs files that you copy from your own HX Edit. README.md says how.
 - Without them there is a pretend pedal, with a small practice set of amps and effects.
 - Some things were only tried with the pretend pedal so far. README.md lists them.
 - It was tried with an HX Stomp XL on firmware 3.80, and with no other pedal.

@@ -194,7 +194,7 @@ Below, the Pi is called `firewalker`, and `you` is your login there.
 
 1. **Put the system on a card** with Raspberry Pi Imager. There, set the name of the Pi, your login, the Wi-Fi at home **with
    its country**, and SSH.
-2. **Get the package,** `firewalker-pi.tar.gz`, from the [releases](../../releases). It has nothing of Line 6's in it.
+2. **Get the package,** `firewalker-pi.tar.gz`, from the [releases](../../releases). None of Line 6's files are in it.
 3. **Copy it to the Pi** and unpack it:
 
        scp firewalker-pi.tar.gz you@firewalker.local:
