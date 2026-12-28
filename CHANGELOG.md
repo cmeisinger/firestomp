@@ -2,7 +2,7 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.2.1 – 2026-12-28
 
 - Processor and memory shows the temperature in °F
 - **Check for updates** asks GitHub again when you tap it, at most once a minute. Before, the answer could be an hour old
@@ -14,8 +14,17 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - If you choose to keep more backups than before, the app no longer asks whether to delete some
 - Processor and memory: after the Raspberry Pi was off for a day or more, what was measured before is there at once, not
   only after a minute
+- If Line 6's files are damaged, the page for them says so in plain words, and what to do. It also refuses half a
+  picture, and files that would make every start take minutes. If you load that page again while it copies, you can begin
+  again at once
+- After the Raspberry Pi's clock was ahead for a while, updates and the check of the files no longer say "just now" until
+  that time has come
+- `install.sh` and `https.sh` say so if the program beside them is missing or lacks the right to run
 - The Line 6 Catalyst has a drawing of its own
 - Many corrections in the README, the manual and the other documents
+
+([#28](https://github.com/cmeisinger/firestomp/pull/28), [#29](https://github.com/cmeisinger/firestomp/pull/29),
+[#30](https://github.com/cmeisinger/firestomp/pull/30))
 
 ## 1.2.0 – 2026-12-28
 

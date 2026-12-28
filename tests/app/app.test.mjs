@@ -111,7 +111,8 @@ test("Line 6's files are copied from a folder, and then the app opens", async ()
     chosen[at] = { name: "amp.models", file: new File(["nonsense"], "amp.models") };
   });
   await page.tap("#go");
-  await page.until("it is refused", () => $("state").textContent.startsWith("The files could not be read"));
+  await page.until("it is refused", () => $("state").textContent.startsWith("The files are not used."));
+  assert.match(await page.text("#state"), /Copy them again from HX Edit\.$/);
   assert.equal(existsSync(join(server.folder, "line6-data")), false);
   assert.equal(await page.shown("#progress"), false);
 
@@ -140,6 +141,34 @@ test("Line 6's files are copied from a folder, and then the app opens", async ()
   assert.equal(existsSync(join(server.folder, "line6-data.partial")), false);
   await page.tap("#proceed");
   await page.until("the gear", () => models.length > 0 && !$("tab-gear").hidden);
+  await rm(folder, { recursive: true, force: true });
+});
+
+test("whoever loads the page again while it copies can begin again at once", async () => {
+  const folder = await pretendHxEdit();
+  await askForFiles();
+  const begin = async () => {
+    await page.until("it can be done here", () => !$("copy").hidden);
+    await page.give("#folder", folder);
+    await saysFound("Found ");
+    await page.tap("#agreed");
+    await page.tap("#go");
+  };
+  await page.before(() => {
+    const ask = window.fetch;
+    // The first copy does not get beyond its second file.
+    window.fetch = (path, options) => {
+      const isHeld = /^\/line6\/\d+\/1$/.test(path) && !sessionStorage.getItem("held");
+      if (isHeld) sessionStorage.setItem("held", "yes");
+      return isHeld ? new Promise(() => {}) : ask(path, options);
+    };
+  });
+  await page.load(server.address);
+  await begin();
+  await page.until("it copies", () => $("progress").value > 0);
+  await page.load(server.address);
+  await begin();
+  await appOpens();
   await rm(folder, { recursive: true, force: true });
 });
 
@@ -2570,6 +2599,19 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await choose("");
   await isKept("");
   assert.deepEqual(await page.run(() => window.chosen), [10, 5, 20, null, 50, null]);
+
+  // Another phone chose something else meanwhile, so that more than was shown here is less than there are.
+  await page.run(() => { window.most = 5; loadMost(); });
+  await isKept("5");
+  for (const [going, onS3] of [[30, false], [0, true]]) {
+    await page.run((...news) => { [window.going, window.onS3] = news; window.most = null; }, going, onS3);
+    await choose("20");
+    await isOpen(true);
+    await page.tap("#cancel-fewer");
+  }
+  assert.equal((await page.run(() => window.chosen)).length, 6, "nothing without a yes");
+  await page.run(() => { window.going = 0; window.onS3 = false; loadMost(); });
+  await isKept("");
   assert.equal(await page.run(() => $("fewer-backups").open), false);
 
   await page.run(() => { window.isCountAway = true; });
@@ -5196,6 +5238,11 @@ test("the page about the processor fits every screen", async () => {
       .filter((node) => node.getBoundingClientRect().right > innerWidth).length
       + (document.documentElement.scrollWidth > innerWidth));
     assert.equal(wide, 0, `${width}`);
+    const gap = await page.run(() => {
+      const [first, second] = [...document.querySelectorAll(".trend")].map((trend) => trend.getBoundingClientRect());
+      return Math.max(second.top - first.bottom, second.left - first.right);
+    });
+    assert.equal(gap, 12, `${width}`);
   }
 });
 

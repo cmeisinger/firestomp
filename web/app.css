@@ -2907,6 +2907,7 @@ body:has(.offline-bar:not([hidden])) .afloat {
 }
 
 #trends,
+#trend-list,
 #resources,
 #facts {
   display: grid;
@@ -2914,21 +2915,21 @@ body:has(.offline-bar:not([hidden])) .afloat {
   gap: 12px;
 }
 
-#trends > h2 {
+#trend-list > h2 {
   margin-top: 8px;
 }
 
-#trends > p {
+#trend-list > p {
   color: var(--muted);
 }
 
 @media (min-width: 660px) {
-  #trends,
+  #trend-list,
   #facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  #trends > :not(.trend) {
+  #trend-list > :not(.trend) {
     grid-column: 1 / -1;
   }
 }

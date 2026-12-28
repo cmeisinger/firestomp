@@ -30,6 +30,11 @@ if [ ! -x "$home/firewalker" ] || [ ! -e "$conf" ]; then
     exit 1
 fi
 # The one beside this script. The app could put another in its own folder, and this runs as root.
+if [ ! -f "$here/firewalker" ] || [ ! -x "$here/firewalker" ]; then
+    echo "The program firewalker is not beside this script, or lacks the right to run." >&2
+    echo "Unpack the package on the Pi with tar, and run https.sh from there. Nothing was changed." >&2
+    exit 1
+fi
 if [ -z "$name" ] || ! "$here/firewalker" --name "$name" --help >/dev/null 2>&1; then
     echo "Say which name it is for, such as pedal.example.com. Nothing was changed." >&2
     exit 1

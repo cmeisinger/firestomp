@@ -399,7 +399,10 @@ fn missing_or_broken_files_are_named() {
     // The photos are a bonus, so doing without them is fine.
     assert!(whole.unwrap().photos().is_empty());
     let error = broken.err().unwrap();
-    assert!(error.contains("real-names.json"), "{error}");
+    assert!(error.to_string().contains("real-names.json"), "{error}");
+    // Copying Line 6's files again would not help.
+    let words = error.in_words();
+    assert!(words.contains("does not help"), "{words}");
 }
 
 #[test]

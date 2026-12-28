@@ -3,6 +3,7 @@
 //! practice set in `sample-data`. Many of its ranges are not the pedal's, so a real one never gets it.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::path::{Path, PathBuf};
 
 use hx_catalog::{Catalog, Kind};
@@ -14,6 +15,13 @@ use crate::my_gear::MyGear;
 
 /// More than what can be set on any model of Line 6's: each control, and each entry of its lists.
 const MOST_ENTRIES: f64 = 5000.0;
+/// Going through all models and symbols for each entry of the catalog is quick with these many. HX Edit 3.82 has 681
+/// models, 833 symbols and 983 entries.
+const MOST_MODELS: usize = 3000;
+/// The same for the controls of one of them. The most there are is 43.
+const MOST_CONTROLS: usize = 200;
+/// The same for a list to choose from. The longest there is has 202 entries.
+const LONGEST_LIST: usize = 1000;
 /// Longer than any name, entry of a list or way to write a number, in letters.
 const LONGEST_TEXT: usize = 200;
 /// A number in `%+.1f` or `%03d` says how many letters it takes. Two digits are enough for that.
@@ -138,12 +146,44 @@ pub struct Choice {
     pub cab: Option<u32>,
 }
 
+/// Why there are no models: what is wrong, for the log.
+#[derive(Debug)]
+pub enum Unusable {
+    /// With Line 6's files.
+    Theirs(String),
+    /// With one that this project keeps by hand.
+    Ours(String),
+}
+
+impl fmt::Display for Unusable {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let (Self::Theirs(problem) | Self::Ours(problem)) = self;
+        f.write_str(problem)
+    }
+}
+
+impl From<String> for Unusable {
+    fn from(problem: String) -> Self {
+        Self::Ours(problem)
+    }
+}
+
+impl Unusable {
+    /// What to do about it, for the page that takes in Line 6's files.
+    pub fn in_words(&self) -> String {
+        match self {
+            Self::Theirs(_) => "Some of them are damaged. Copy them again from HX Edit.".into(),
+            Self::Ours(problem) => format!(
+                "One of Firewalker's own files cannot be read, so copying does not help: {problem}"
+            ),
+        }
+    }
+}
+
 impl Models {
     /// Read the folder, and the files kept by hand next to it.
-    pub fn load(dir: &Path) -> Result<Self, String> {
-        let catalog = Catalog::load_from(dir).map_err(|e| e.to_string())?;
-        check(&catalog)?;
-        check_texts(&read_json(&dir.join("HelixControls.json"))?)?;
+    pub fn load(dir: &Path) -> Result<Self, Unusable> {
+        let (catalog, cabs) = read_line6(dir).map_err(Unusable::Theirs)?;
         let mine = MyGear::load(dir.parent().unwrap_or(dir));
         let mut gear = read_names(&dir.with_file_name("real-names.json"))?;
         mine.rename(&mut gear);
@@ -161,7 +201,7 @@ impl Models {
             )?),
             drawn: read_if_there(&dir.with_file_name("drawings").join("drawings.json"))?,
             mine,
-            cabs: read_cabs(&dir.join("amp.models"))?,
+            cabs,
         };
         models.list = models.make_list();
         Ok(models)
@@ -635,6 +675,14 @@ pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// All that is needed of Line 6's files: the catalog, and which cab goes with each amp.
+fn read_line6(dir: &Path) -> Result<(Catalog, HashMap<String, String>), String> {
+    let catalog = Catalog::load_from(dir).map_err(|e| e.to_string())?;
+    check(&catalog)?;
+    check_texts(&read_json(&dir.join("HelixControls.json"))?)?;
+    Ok((catalog, read_cabs(&dir.join("amp.models"))?))
+}
+
 /// Which cab goes with each amp. The catalog only knows `cablink`, the pairs from
 /// before firmware 3.50 brought new cabs, and many amps got another one then.
 fn read_cabs(path: &Path) -> Result<HashMap<String, String>, String> {
@@ -658,6 +706,20 @@ fn is_plain(name: &str) -> bool {
 
 /// The files can come from anybody in the network, so what they say is not trusted.
 fn check(catalog: &Catalog) -> Result<(), String> {
+    // What is on the shelves is among these as well.
+    let listed = catalog.categories().iter().map(|c| c.models.len()).sum();
+    let models = catalog.models().count();
+    if [listed, models, catalog.symbols().len()]
+        .iter()
+        .any(|&count| count > MOST_MODELS)
+    {
+        return Err("There are more models than HX Edit has.".into());
+    }
+    let mut controls = (catalog.symbols().iter().map(|s| s.parameters.len()))
+        .chain(catalog.models().map(|model| model.params.len()));
+    if controls.any(|count| count > MOST_CONTROLS) {
+        return Err("A model has more controls than any of Line 6's.".into());
+    }
     // The list of all gear repeats these for each model.
     for category in catalog.categories() {
         let shelves = category.subcategories.iter().map(|shelf| &shelf.name);
@@ -708,6 +770,7 @@ fn check_texts(controls: &Value) -> Result<(), String> {
             }
             Ok(())
         }
+        Value::Array(all) if all.len() > LONGEST_LIST => Err("A list is too long.".into()),
         Value::Array(all) => all.iter().try_for_each(check_texts),
         Value::Object(all) => all.values().try_for_each(check_texts),
         _ => Ok(()),
@@ -728,4 +791,32 @@ fn step(span: f32) -> f32 {
         .into_iter()
         .find(|step| span / step >= 99.0)
         .unwrap_or(0.001)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// Only where everybody may make links, so not on Windows.
+    #[test]
+    fn a_link_in_the_place_of_a_picture_is_not_followed() {
+        let top = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let home = std::env::temp_dir().join(format!("firewalker-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let pictures = home.join("icons_models");
+        std::fs::create_dir_all(&pictures).unwrap();
+        let mut models = Models::load(&top.join("sample-data")).unwrap();
+        models.dir.clone_from(&home);
+        let name = models.catalog.models().find_map(|m| m.image.clone());
+        let name = name.unwrap();
+        std::fs::write(home.join("secret"), "secret").unwrap();
+        std::fs::write(pictures.join(&name), "a picture").unwrap();
+        let plain = models.picture_path(&name);
+        std::fs::remove_file(pictures.join(&name)).unwrap();
+        std::os::unix::fs::symlink(home.join("secret"), pictures.join(&name)).unwrap();
+        let link = models.picture_path(&name);
+        std::fs::remove_dir_all(&home).unwrap();
+        assert_eq!(plain, Some(pictures.join(&name)));
+        assert_eq!(link, None);
+    }
 }
