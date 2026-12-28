@@ -11,9 +11,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - After Line 6's files are copied, or the pretend pedal is chosen, the page always changes to the app. Now and then a
   browser got the old page once more, which did nothing until it was loaded again
 - "Save your changes first?" can show what changed, as the question before saving does
-- Photos for 48 more amps, cabs, effects and microphones, such as the Roland JC-120, the Vox AC-30, the Fender Deluxe
-  Reverb and the Boss SD-1. Photo credits, in Settings, says who took them,
-  and where one shows a close relative instead
+- Photos for 47 more amps, cabs, effects and microphones, such as the Roland JC-120, the Vox AC-30, the Fender Deluxe
+  Reverb and the Boss SD-1. Photo credits, in Settings, says who took them, and where one shows a
+  close relative instead
 
 ## 1.1.0 – 2026-12-27
 
