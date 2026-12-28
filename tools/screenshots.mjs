@@ -12,7 +12,7 @@ const built = process.env.FIREWALKER
   ?? resolve("target", "debug", process.platform === "win32" ? "firewalker.exe" : "firewalker");
 process.env.FIREWALKER = join(place, basename(built));
 await copyFile(built, process.env.FIREWALKER);
-for (const name of ["sample-data", "real-names.json", "option-notes.json", "gear-notes.json"]) {
+for (const name of ["drawings", "sample-data", "real-names.json", "option-notes.json", "gear-notes.json"]) {
   await cp(name, join(place, name), { recursive: true });
 }
 const { startBrowser, startServer } = await import("../tests/app/browser.mjs");
@@ -112,6 +112,7 @@ async function shootReal() {
   await page.run(() => {
     const ask = window.fetch;
     const answers = {
+      "/most-backups": { most: 10 },
       "/backups": [
         { id: "a", taken: 1766860000, replaced: false, full: true, presets: 41, slots: Array(128).fill("x"),
           settings: 180, responses: [1, 2, 3], favorites: [1] },

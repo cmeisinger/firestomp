@@ -2,14 +2,34 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.2.1 – 2026-12-28
 
-- If Line 6's files are damaged, the page for them says so in plain words and what to do. It also refuses half a picture,
-  and whoever loads the page again while it copies can begin again at once
-- After the Raspberry Pi's clock was ahead for a while, updates and the check of the files no longer say "just now"
+- Processor and memory shows the temperature in °F
+- **Check for updates** asks GitHub again when you tap it, at most every 5 minutes. Before, the answer could be an hour
+  old
+- Updates: **Install** is above the words about the new version, and the link to GitHub is there also when you have the
+  newest one. If the check finds damaged files while there is a newer version, you can install that one to repair them.
+  If the Pi does not begin to install, the page says so. After an installation, it no longer
+  shows what an earlier check found
+- **Save your changes first?** says on its buttons which preset comes next, and fits on a phone on its side
+- The page of a piece of gear says what its photo shows if that is not quite the same, such as a reissue
+- **Keep at most**, under Backups: if an answer of the server got lost, old copies on S3 could be deleted without a
+  question. Now nothing is changed then. While there is a limit, the app also asks before you switch copying to S3 on
+  or choose another bucket or folder, as older copies there can be deleted. It no longer asks if you choose to keep more
+  than before
+- Processor and memory: after the Raspberry Pi was off for a day or more, what was measured before is there at once, not
+  only after a minute
+- If Line 6's files are damaged, the page for them says so in plain words, and what to do. It also refuses a picture
+  that is cut off, and files that would make every start take minutes. If you load that page again while it copies, you
+  can begin again at once
+- If the Raspberry Pi's clock was ahead for a while, updates and the check of the files no longer refuse with "just now"
   until that time has come
 - `install.sh` and `https.sh` say so if the program beside them is missing or lacks the right to run
-- Files that would make every start take minutes are refused
+- The Line 6 Catalyst has a drawing of its own
+- Many corrections in the README, the manual and the other documents
+
+([#28](https://github.com/cmeisinger/firestomp/pull/28), [#29](https://github.com/cmeisinger/firestomp/pull/29),
+[#30](https://github.com/cmeisinger/firestomp/pull/30))
 
 ## 1.2.0 – 2026-12-28
 
@@ -70,8 +90,8 @@ The first public release.
 
 ### Playing and changing sounds
 
-- Control an HX Stomp XL from a phone, a tablet or a computer: presets, snapshots, tempo, blocks and their knobs. What is
-  changed on the pedal shows at once
+- Control an HX Stomp XL from a phone, a tablet or a computer: presets, snapshots, tempo, blocks and their knobs. What
+  is changed on the pedal shows at once
 - Add, remove, replace and move blocks, and split a preset into two signal paths
 - Undo and redo, compare with the saved version, and see what was changed before saving
 - Save changes as a new preset, and leave the old one as it was
@@ -138,7 +158,8 @@ The first public release.
 
 ### To know
 
-- **None of Line 6's files are included.** A real pedal needs files that you copy from your own HX Edit. README.md says how.
+- **None of Line 6's files are included.** A real pedal needs files that you copy from your own HX Edit. README.md says
+  how.
 - Without them there is a pretend pedal, with a small practice set of amps and effects.
 - Some things were only tried with the pretend pedal so far. README.md lists them.
 - It was tried with an HX Stomp XL on firmware 3.80, and with no other pedal.

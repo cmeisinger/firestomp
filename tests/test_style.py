@@ -69,6 +69,16 @@ class Style(unittest.TestCase):
             ]
         )
 
+    def test_lines_of_documents_are_not_too_long(self):
+        found = []
+        for path in subprocess.run(["git", "ls-files", "*.md"], cwd=ROOT, capture_output=True, text=True,
+                                   check=True).stdout.splitlines():
+            for number, line in enumerate((ROOT / path).read_text(encoding="utf-8").splitlines(), 1):
+                # A row of a table has to be one line.
+                if len(line) > LONGEST_LINE and not line.lstrip().startswith("|"):
+                    found.append(f"{path}:{number} has {len(line)} characters")
+        self.none(found)
+
     def test_every_file_says_what_it_is_for(self):
         self.none(
             [

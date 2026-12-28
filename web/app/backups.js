@@ -131,13 +131,16 @@ async function chooseMost() {
   const most = Number($("most-backups").value) || null;
   $("most-backups").value = mostKept ?? ""; // until somebody said yes
   if (!most) return keepMost(null);
-  const [count, remote] = await Promise.all([ask(`/most-backups/${most}`), ask("/remote")]);
-  if (!count) return say("The server did not answer. Try again.");
+  // Another phone can have chosen something else since this page was opened.
+  const [now, count, remote] = await Promise.all([ask("/most-backups"), ask(`/most-backups/${most}`), ask("/remote")]);
+  if (!now || !count || !remote) return say("The server did not answer. Try again.");
   const { going, until } = count;
   // Without a zone in it, a phone elsewhere shows the server's day, as the folder has it.
   const day = until && new Date(until).toLocaleDateString([], { dateStyle: "medium" });
-  const isOnS3 = Boolean(remote?.enabled);
-  if (!going && !isOnS3) return keepMost(most);
+  const isOnS3 = remote.enabled;
+  // Keeping more than before deletes nothing, on S3 either.
+  const isMore = now.most !== null && most >= now.most;
+  if (!going && (!isOnS3 || isMore)) return keepMost(most);
   $("fewer-backups-title").textContent = `Keep only ${most} backups?`;
   $("fewer-backups-text").textContent = [
     going ? `This deletes the ${going === 1 ? "oldest backup" : `${going} oldest backups`} from the server,`

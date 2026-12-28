@@ -1155,6 +1155,15 @@ test("unsaved changes are only lost on purpose", async () => {
   await page.until("edited", () => state.edited);
   await page.tap("#next");
   assert.equal(await page.shown("#discard"), true);
+  // The buttons say which one comes next, and all of it is on a phone on its side, also with the list.
+  assert.deepEqual(await texts("#discard .stack button"),
+    ["Save, then load 01B", "Load 01B without saving", "Stay here"]);
+  await page.size(852, 393);
+  await page.tap("#show-changes");
+  await page.until("the list", () => $("discard-changes").checkVisibility());
+  assert.equal(await page.run(() => [...document.querySelectorAll("#discard button, #discard-note")]
+    .filter((node) => node.getBoundingClientRect().bottom > innerHeight).length), 0);
+  await page.size(393, 852);
   await page.tap("#keep");
   assert.equal((await state()).preset, 0);
   await page.tap("#next");
@@ -2530,8 +2539,8 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
     Object.assign(window, { most: null, going: 7, chosen: [], onS3: false, mayNot: false });
     window.fetch = async (path, options) => {
       if (window.isAway) throw new TypeError("no answer");
+      if (path === window.lost) throw new TypeError("no answer");
       if (path === "/remote") return Response.json({ enabled: window.onS3, may_not_delete: window.mayNot });
-      if (path === "/most-backups/5" && window.isCountAway) throw new TypeError("no answer");
       if (path.startsWith("/most-backups/")) {
         return Response.json({ going: window.going, until: window.going ? "2026-12-12T23:30:00" : null });
       }
@@ -2571,26 +2580,48 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await isKept("10");
   // S3 can have more than there are here.
   await page.run(() => { window.going = 0; window.mayNot = true; });
-  await choose("20");
+  await choose("5");
   await isOpen(true);
   assert.match(await words(), /^Nothing is deleted from the server now\. On S3/);
   await page.tap("#confirm-fewer");
-  await isKept("20");
+  await isKept("5");
   await page.until("what is missing", () => !$("keep-most-problem").hidden);
   assert.match(await page.text("#keep-most-problem"), /s3:DeleteObject/);
 
   // Nothing to lose, nothing to ask.
+  await choose("20");
+  await isKept("20");
+  await choose("");
+  await isKept("");
   await page.run(() => { window.onS3 = false; });
   await choose("50");
   await isKept("50");
   await choose("");
   await isKept("");
-  assert.deepEqual(await page.run(() => window.chosen), [10, 20, 50, null]);
+  assert.deepEqual(await page.run(() => window.chosen), [10, 5, 20, null, 50, null]);
+
+  // Another phone chose something else meanwhile, so that more than was shown here is less than there are.
+  await page.run(() => { window.most = 5; loadMost(); });
+  await isKept("5");
+  for (const [going, onS3] of [[30, false], [0, true]]) {
+    await page.run((...news) => { [window.going, window.onS3] = news; window.most = null; }, going, onS3);
+    await choose("20");
+    await isOpen(true);
+    await page.tap("#cancel-fewer");
+  }
+  assert.equal((await page.run(() => window.chosen)).length, 6, "nothing without a yes");
+  await page.run(() => { window.going = 0; window.onS3 = false; loadMost(); });
+  await isKept("");
   assert.equal(await page.run(() => $("fewer-backups").open), false);
 
-  await page.run(() => { window.isCountAway = true; });
-  await choose("5");
-  await page.until("words", () => /did not answer/.test(document.body.textContent));
+  const answers = await page.run(() => window.chosen.length);
+  for (const lost of ["/most-backups/5", "/remote"]) {
+    await page.run((path) => { window.lost = path; $("message").textContent = ""; }, lost);
+    await choose("5");
+    await page.until("words", () => /did not answer/.test($("message").textContent));
+  }
+  assert.equal(await page.run(() => window.chosen.length), answers, "nothing goes if one answer is lost");
+  await page.run(() => { window.lost = null; });
   await page.run(() => { window.refuses = true; });
   await choose("");
   await page.until("why", () => /The disk is full/.test(document.body.textContent));
@@ -3737,6 +3768,23 @@ test("options that cannot be shown are explained", async () => {
   assert.equal(late, true);
 });
 
+test("gear says when its photo shows a close relative", async () => {
+  await enter("#gear");
+  await page.until("the credits", () => photos.length);
+  const notes = await page.run(() => {
+    const [relative, itself] = [photos.find(({ shows }) => shows), photos.find(({ shows }) => !shows)];
+    return [relative, itself].map(({ file }) => relativeNote({ picture: file }).map((note) => note.textContent))
+      .concat(`Photo: ${relative.shows}.`);
+  });
+  assert.deepEqual(notes, [[notes[2]], [], notes[2]]);
+  await page.run(() => {
+    const model = models.find(({ picture: file }) => file);
+    photos = [{ file: model.picture, shows: "a later one" }]; // eslint-disable-line no-global-assign
+    showDetails(model);
+  });
+  assert.equal(await page.text("#details-body .note"), "Photo: a later one.");
+});
+
 test("every photo is credited", async () => {
   await enter("#system");
   await page.tap("#open-credits");
@@ -4393,11 +4441,43 @@ test("remote storage is set up, and says how it goes", async () => {
     ["yes", "arn:aws:s3:::mine", "eu-west-1"],
   );
 
+  // With a limit for backups, older copies in another place are asked about before they can go.
+  await page.run(() => {
+    const before = window.fetch;
+    window.fetch = async (address, options) => {
+      if (address !== "/most-backups") return before(address, options);
+      if (window.isLimitAway) throw new TypeError("no answer");
+      return Response.json({ most: 5 });
+    };
+  });
+  const saved = () => page.run(() => sent.filter(([address]) => address === "/remote").length);
+  const save = async () => {
+    await page.tap("#save-remote");
+    await page.until("it knows", () => !$("save-remote").disabled);
+  };
+  const count = await saved();
+  await save();
+  assert.equal(await saved(), count + 1, "nothing to ask in the same place");
+  await page.run(() => { remote.enabled = false; });
+  await save();
+  assert.match(await page.text("#fewer-copies-text"), /at most 5\. .* cannot be undone/);
+  await page.tap("#cancel-copies");
+  await page.run(() => { window.isLimitAway = true; });
+  await save();
+  assert.equal(await page.run(() => $("fewer-copies").open), false);
+  await page.run(() => { window.isLimitAway = false; });
+  assert.equal(await saved(), count + 1, "not without a yes");
+  await save();
+  await page.tap("#confirm-copies");
+  await page.until("it is saved", (wanted) => sent.filter(([address]) => address === "/remote").length === wanted,
+    count + 2);
+
   // Typing is not undone by looking, and a refusal is shown.
   await page.type("#remote-bucket", "other");
   await says({});
   assert.equal(await page.run(() => $("remote-bucket").value), "other");
   await page.run(() => { window.refuse = "No such name."; });
+  await page.choose("#remote-enabled", "no");
   await page.tap("#save-remote");
   await page.until("the reason", () => document.body.textContent.includes("No such name."));
   await visit("system");
@@ -5006,7 +5086,7 @@ test("a week and a month are averages, with the highest of each as a thin line",
   await page.tap("#open-usage");
   await page.until("the lines", () => $("trends").checkVisibility());
   assert.deepEqual((await trends())[0], ["App: 1% Highest: 1%", "1%", "1 hour ago", 2]);
-  assert.equal(await page.text("#temperature figcaption b"), "51.5 °C");
+  assert.equal(await page.text("#temperature figcaption b"), "125 °F");
   assert.equal(await page.shown("#usage-highest"), false);
   await page.tap("#spans [data-span='week']");
   await page.until("the week", () => document.querySelector(".trend-from").textContent === "7 days ago");
@@ -5089,8 +5169,11 @@ test("everything about the computer is there for whoever wants it", async () => 
   await page.tap("#all-resources");
   await page.until("everything", () => $("facts").textContent.includes("MHz"));
   assert.equal(await page.run(() => $("all-resources").ariaChecked), "true");
+  // 124.7 of 200 degrees is 38% from the top.
+  assert.equal(await page.text("#temperature .trend-top"), "200 °F");
+  assert.match(await page.run(() => document.querySelector("#temperature path").getAttribute("d")), /L1000 37\.6$/);
   const temperature = await page.text("#temperature figcaption");
-  assert.equal(temperature.replaceAll("\n", " "), "Temperature: 51.5 °C Highest: 61.2 °C");
+  assert.equal(temperature.replaceAll("\n", " "), "Temperature: 125 °F Highest: 142 °F");
   assert.deepEqual(await facts(), [
     `Each core${await page.run(() => inPercent(12.5))}, 3%, 0%, 100%`,
     "Speed600 MHz", "Limit now600 of 1,200 MHz", "Power supplyEnough",
@@ -5142,18 +5225,21 @@ test("the page about the processor says why there is nothing to see", async () =
   await page.run(() => openUsage());
   await says("The server does not answer.");
   await tellUsage({ cores: 1, memory: 500, with_helpers: false, samples: [] });
-  await says("The app has just started.");
-  assert.equal(await page.shown("#trends"), false);
+  await says("Nothing was measured in the last hour. The app has just started");
+  assert.equal(await page.shown("#trend-list"), false);
   await tellUsage({ cores: 1, memory: 500, with_helpers: false, samples: [[1, 100, 100, 9, 100, null]] });
-  await page.until("the first minute", () => $("trends").checkVisibility());
+  await page.until("the first minute", () => $("trend-list").checkVisibility());
   assert.equal(await page.text("#usage-status"), "");
   assert.equal((await trends())[0][0], "App: 100% Highest: 100%");
   assert.match(await page.text("#usage-cores"), /busy all the time/);
   assert.match(await page.text("#usage-helpers"), /without/);
-  // Nothing from the last hour.
+  // Nothing from the last hour, but what was before can be seen.
   await tellUsage({ cores: 1, memory: 500, with_helpers: false, samples: [[4000, 1, 1, 9, 100, null]] });
   await page.run(() => openUsage());
+  await says("Nothing was measured in the last hour.");
+  await page.tap("#spans [data-span='day']");
   await page.until("no value", () => document.querySelector(".trend-now").textContent === "not known");
+  assert.equal(await page.shown("#trend-list"), true);
   // An answer that comes after the page was left is not drawn, and it does not ask again.
   assert.equal(await page.run(async () => {
     const asked = openUsage();
@@ -5189,6 +5275,11 @@ test("the page about the processor fits every screen", async () => {
       .filter((node) => node.getBoundingClientRect().right > innerWidth).length
       + (document.documentElement.scrollWidth > innerWidth));
     assert.equal(wide, 0, `${width}`);
+    const gap = await page.run(() => {
+      const [first, second] = [...document.querySelectorAll(".trend")].map((trend) => trend.getBoundingClientRect());
+      return Math.max(second.top - first.bottom, second.left - first.right);
+    });
+    assert.equal(gap, 12, `${width}`);
   }
 });
 
@@ -7244,11 +7335,24 @@ test("a newer version is announced, and installed after a question", async () =>
   await pretendUpdates({ ...UP_TO_DATE, newest, work: { state: "back", version: "1.2.0", words, at: 5 } });
   assert.equal(await page.text("#update-status"), words);
   assert.equal(await page.shown("#update-offer"), true, "to try again");
+  // Nobody takes the wish if that is switched off on the Pi.
+  await pretendUpdates({ ...UP_TO_DATE, newest });
+  await page.tap("#install-update");
+  await page.tap("#yes-update");
+  await page.until("it waits", () => $("update-status").textContent.startsWith("Installing version 1.2.0"));
+  await page.run(() => { installingSince -= 61_000; return openUpdates(); });
+  assert.match(await page.text("#update-status"), /did not begin to install version 1\.2\.0\./);
+  assert.equal(await page.shown("#install-update"), true);
+  // Until it does after all.
+  await pretendUpdates({ ...UP_TO_DATE, newest, work: { state: "working", version: "1.2.0", at: 9 } });
+  assert.match(await page.text("#update-status"), /^Installing version 1\.2\.0/);
   await pretendUpdates({ ...UP_TO_DATE, newest, can_install: false, can_check: false });
   assert.deepEqual([await page.shown("#install-update"), await page.shown("#installation")], [false, false],
     "elsewhere than on a Pi there is only the link");
+  assert.equal(await page.text("#offer-link"), "Read about version 1.2.0 on GitHub");
   await pretendUpdates({ ...UP_TO_DATE, work: { state: "done", version: "1.1.0", at: 5 } });
   assert.equal(await page.text("#update-status"), "Version 1.1.0 is installed.");
+  assert.equal(await page.text("#offer-link"), "Read about version 1.1.0 on GitHub");
 });
 
 test("the installed files are checked, and repaired from the same version", async () => {
@@ -7273,6 +7377,19 @@ test("the installed files are checked, and repaired from the same version", asyn
   await page.tap("#repair");
   assert.equal(await page.text("#confirm-update-title"), "Install version 1.1.0 again?");
   await page.tap("#no-update");
+  const newest = { ...UP_TO_DATE.newest, version: "1.2.0", is_newer: true };
+  await pretendUpdates({ ...UP_TO_DATE, newest, check: { ...fine, missing } });
+  assert.equal(await page.text("#repair"), "Repair by installing version 1.2.0");
+  await page.tap("#repair");
+  assert.equal(await page.text("#confirm-update-title"), "Install version 1.2.0?");
+  await page.tap("#no-update");
+  await pretendUpdates({ ...UP_TO_DATE, newest: { ...newest, version: "1.0.0", is_newer: false },
+    check: { ...fine, missing } });
+  assert.equal(await page.shown("#repair"), false, "an older one repairs nothing");
+  await pretendUpdates({ ...UP_TO_DATE, work: { state: "done", version: "1.1.0", at: fine.at + 1 },
+    check: { ...fine, missing } });
+  assert.equal(await page.text("#check-status"), "Not checked since version 1.1.0 was installed.");
+  assert.deepEqual([await page.shown("#repair"), (await texts("#check-list li")).length], [false, 0]);
   await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, version: null } });
   assert.match(await page.text("#check-status"), /no list of what was installed/);
   await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, unknown: ["mine.conf"], rights: ["wifi.sh"] } });

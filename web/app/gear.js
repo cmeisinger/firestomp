@@ -112,7 +112,7 @@ async function showDetails(m) {
   const story = element("div", { className: "story" });
   const used = element("div", { className: "used" }, element("p", { textContent: "Looking…" }));
   $("details-body").replaceChildren(...picture(m),
-    element("p", { textContent: about }), ...cabNote(m), story,
+    ...relativeNote(m), element("p", { textContent: about }), ...cabNote(m), story,
     ...m.category === MICROPHONE ? [] : [element("h3", { textContent: "In your presets" }), used],
     ...m.category === MICROPHONE
       ? [element("p", { textContent: "To use it, open a cab on the Live page and choose it under Mic." })]
@@ -130,6 +130,12 @@ async function showDetails(m) {
   if (!details) options.textContent = "The options could not be loaded. Try again.";
   else if (!details.options.length) options.textContent = "It has none.";
   else options.replaceChildren(...details.options.map(optionRow));
+}
+
+/** What the photo shows, if that is not quite this one, such as a close relative. */
+function relativeNote(m) {
+  const shown = photos.find(({ file, shows }) => shows && file === imageOf(m));
+  return shown ? [element("p", { className: "note", textContent: `Photo: ${shown.shows}.` })] : [];
 }
 
 /** Which slots have it, and how many are not known yet. */

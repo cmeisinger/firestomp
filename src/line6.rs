@@ -36,8 +36,8 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// HX Edit 3.8 has about 450 of them with 18 MB together, and the largest has 0.6 MB.
 const MOST_FILES: usize = 2000;
 const MOST_BYTES: u64 = 64 * 1024 * 1024;
-/// What nginx in front lets through is a little more.
-const LARGEST_FILE: u64 = 4 * 1024 * 1024;
+/// The largest that HX Edit has is about half of it. nginx in front lets more through.
+const LARGEST_FILE: u64 = 1024 * 1024;
 const LONGEST_NAME: usize = 100;
 /// The list of them, in bytes.
 const LONGEST_LIST: usize = 512 * 1024;
@@ -778,6 +778,18 @@ mod tests {
             }
         });
         assert!(models.contains("more models"), "{models}");
+        let categories = with("HX_ModelCatalog.json", &|all| {
+            fill(&mut all["categories"], 101);
+            for (number, category) in all["categories"]
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .enumerate()
+            {
+                category["id"] = number.into();
+            }
+        });
+        assert!(categories.contains("more categories"), "{categories}");
         let controls = with("Helix.sym", &|all| {
             all[0]["parameters"] = vec!["Drive"; 201].into();
         });
@@ -821,7 +833,7 @@ mod tests {
             }
         };
         assert!(refused(&many(MOST_FILES, 1)).contains("more than"));
-        assert!(refused(&many(17, LARGEST_FILE)).contains("more than"));
+        assert!(refused(&many(65, LARGEST_FILE)).contains("more than"));
         assert!(!home.files().exists() && !partial(&home.files()).exists());
     }
 

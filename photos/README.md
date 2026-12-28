@@ -10,8 +10,8 @@ Settings, Photo credits. A changed photo under CC BY-SA stays under that same li
 A photo is only added if:
 
 - its license is CC0, public domain, CC BY or CC BY-SA,
-- it is the uploader's own work, or from Flickr or Pixabay with a license that Commons has checked, or from Flickr with a
-  license that we saw on the photo's own page on the day in `checked`, or its owner gave permission and Commons has
+- it is the uploader's own work, or from Flickr or Pixabay with a license that Commons has checked, or from Flickr with
+  a license that we saw on the photo's own page on the day in `checked`, or its owner gave permission and Commons has
   confirmed that,
 - if it is straight from Flickr, its account looks like the photographer's,
 - nothing speaks against any of that,
@@ -21,7 +21,7 @@ A photo is only added if:
 A photo may stand in for a close relative by the same maker, if `shows` says what it is. Never for another maker's
 device, unless that maker took over the same product.
 
-Gear without a photo gets a drawing. This project's own are in `drawings/`, and are made by a script from a few words, such
-as the kind of device, its color and its number of knobs. No photo or drawing of a maker or of Line 6 was used. They are
-under this project's license, which gives no right to the names, logos or designs of the makers. With your own copy of
-HX Edit, Line 6's drawings can be shown instead: choose **Line 6 names** on the Gear page.
+Gear without a photo gets a drawing. This project's own are in `drawings/`, and are made by a script from a few words,
+such as the kind of device, its color and its number of knobs. No photo or drawing of a maker or of Line 6 was used.
+They are under this project's license, which gives no right to the names, logos or designs of the makers. With your own
+copy of HX Edit, Line 6's drawings can be shown instead: choose **Line 6 names** on the Gear page.

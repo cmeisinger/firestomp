@@ -21,6 +21,9 @@ function load(index, look = false) {
     const { label, name } = presets[index];
     $("discard-text").textContent = `“${presets[state.preset].name}” has changes that are not saved. `
       + `Loading ${asOnPedal(label)} ${name} loses them.`;
+    // With the list open, a small screen has no room for the words above, so the buttons say which one comes next.
+    $("save-first").textContent = `Save, then load ${asOnPedal(label)}`;
+    $("lose").textContent = `Load ${asOnPedal(label)} without saving`;
     // Only the version that is playing can be saved, or compared.
     $("save-first").disabled = $("show-changes").hidden = state.comparing;
     hideChanges();

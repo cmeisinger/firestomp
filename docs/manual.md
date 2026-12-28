@@ -51,8 +51,9 @@ then the app shows **Edited** beside the slot. Loading another preset loses it, 
 ## The first ten minutes
 
 1. **Plug the pedal** into the Raspberry Pi, and switch it on.
-2. **Open the app** in a browser: `http://firewalker.local` if your Raspberry Pi has that name. If it asks for a passcode,
-   the server keeps it in the file `passcode.txt`. If it says that [one thing is missing](#line-6s-files), do that first.
+2. **Open the app** in a browser: `http://firewalker.local` if your Raspberry Pi has that name. If it asks for a
+   passcode, the server keeps it in the file `passcode.txt`. If it says that [one thing is missing](#line-6s-files), do
+   that first.
 3. **Wait for the pedal.** The start page says when it is connected. Tap **Continue**.
 4. **Make a backup first.** Tap **Settings**, then **Backups**, then **Full system backup**. Leave the pedal alone
    until it is done.
@@ -77,10 +78,11 @@ The tabs at the bottom lead to everything:
 | **Gear** | All amps, effects and microphones, what they are, and which of your presets have them |
 | **Tracks** | Songs to play along with |
 | **Tuner** | A tuner for guitar and bass |
-| **Settings** | Backups, copies on S3, files, the pedal's own settings, looks and Wi-Fi |
+| **Settings** | Backups, copies on S3, files, the pedal's own settings, looks, Wi-Fi and updates |
 
-**The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry Pi how
-long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it back.
+**The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry
+Pi how long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it
+back.
 
 If the pedal or the server is gone for more than a moment, the app goes back to the start page. If it is there again
 within a minute, the app returns to where you were by itself.
@@ -107,10 +109,10 @@ that this manual calls "at the end of the page", are then on the left, under the
 
 What you do on the pedal itself shows in the app right away.
 
-**If you have changed something** and go to another preset, the app asks first: **Save, then load**, **Load without
-saving**, or **Stay here**. **Show what changed** lists every difference from the saved version, such as "Gain 5.0 →
-6.2". The app cannot ask if you change presets on the pedal itself: your changes are then lost, as
-they are without the app.
+**If you have changed something** and go to another preset, the app asks first: save your changes and then load it, load
+it without saving, or stay. The buttons say which slot comes next. **Show what changed** lists every difference from the
+saved version, such as "Gain 5.0 → 6.2". The app cannot ask if you change presets on the pedal itself: your changes are
+then lost, as they are without the app.
 
 ## Live: changing a sound
 
@@ -123,7 +125,7 @@ is, so you do not have to hit the exact spot. Other things have buttons or a men
 
 On an amp's card there is also:
 
-- **5 more knobs**, with what few people turn: Sag, Hum, Ripple and Bias. How many there are depends on the amp.
+- **5 more knobs**, with what few people turn, such as Sag, Hum, Ripple and Bias. How many there are depends on the amp.
 - **About this amp**, with what the real one is, what it is like, and what each knob does.
 
 ### The microphone in front of a cab
@@ -300,9 +302,8 @@ Everything the pedal has, by type, subtype or name. Tap one for:
 
 **Real gear** and **Line 6 names** change how things are called in the whole app: "Klon Centaur", or "Minotaur" as on
 the pedal. With Line 6's names there are Line 6's drawings instead of the photos and drawings of the real gear, and no
-descriptions. If the pedal's
-screen says something else than the app, this is why. With the real names, the pedal's own name is in small print
-below.
+descriptions. If the pedal's screen says something other than the app, this is why. With the real names, the pedal's own
+name is in small print below.
 
 Microphones are listed too. To use one, open a cab on the Live page, and choose it under **Mic**.
 
@@ -365,9 +366,10 @@ Backups are kept on the server.
 - **By itself**, the server makes a full one each day, soon after the pedal is switched on and while nobody touches
   it. It keeps it only if something is new, and for about a month.
 - **"Replaced or deleted"** in the list is what the app copied before it overwrote or deleted something.
-- **Keep at most** is how many there may be. With a number, the oldest ones are deleted for new ones, on S3 too if you copy
-  there. The newest full one always stays, but others that you made yourself go like the rest. The app asks before it deletes any for this the first time, and not after that.
-  **Earlier versions** of a preset that were only in a deleted backup are gone with it.
+- **Keep at most** is how many there may be. With a number, the oldest ones are deleted for new ones, on S3 too if you
+  copy there. The newest full one always stays, but others that you made yourself go like the rest. The app asks before
+  it deletes any the first time, and not after that. **Earlier versions** of a preset that were only in a deleted backup
+  are gone with it.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
 will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put
@@ -381,7 +383,8 @@ only restore its own.
 
 Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background:
 backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is
-deleted there, except old backups if you chose how many to keep. [The README](../README.md#remote-storage) says how to make the bucket and its key.
+deleted there, except old backups if you chose how many to keep. [The README](../README.md#remote-storage) says how to
+make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
@@ -455,10 +458,11 @@ that goes wrong can leave the pedal unable to start, so HX Edit does that. The p
 ### Updates
 
 On a Raspberry Pi, the app can update itself. Settings says so when there is a newer version: opening Settings asks
-GitHub for the newest release, at most once an hour. Installing an update and **Check the files** ask GitHub too. It then sees
-your internet address, as with any website. We send nothing else about you. **Install** shows what the update does
-and asks first. The app is then gone for a minute or two and comes back by itself. Your presets, settings, backups and
-tracks stay. Save what you changed on the pedal before.
+GitHub for the newest release, at most once an hour. **Check for updates** asks again, at most every 5 minutes.
+Installing an update and **Check the files** ask GitHub too. It then sees your internet address, as with any website. We
+send nothing else about you. **Install** shows what the update does and asks first. The app is then gone for a minute or
+two and comes back by itself. Your presets, settings, backups and tracks stay. Save what you changed on the pedal
+before.
 
 - Only the newest published release can be installed this way, and never an older one than you have.
 - The download is compared with the checksum that GitHub gives for it. This trusts the project's account on GitHub.
@@ -467,11 +471,11 @@ tracks stay. Save what you changed on the pedal before.
 
 On other computers this page only leads to the release on GitHub.
 
-**Check the files** compares every file of the app with the SHA-256 checksum it came with, and the list of checksums with
-the one published on GitHub. If something is damaged, install the same version again from there. The check does not look at
-your settings, Line 6's files, `my-gear` or the rest of the system. It finds accidents, such as a bad memory card. It
-cannot rule out that somebody took over the Pi, as this page could then be wrong too. More certain is the same check on the Pi
-itself:
+**Check the files** compares every file of the app with the SHA-256 checksum it came with, and the list of checksums
+with the one published on GitHub. If something is damaged, a button on this page installs the same version again, or a
+newer one if there is one. The check does not look at your settings, Line 6's files, `my-gear` or the rest of the
+system. It finds accidents, such as a bad memory card. It cannot rule out that somebody took over the Pi, as this page
+could then be wrong too. More certain is the same check on the Pi itself:
 
     sudo python3 -I /usr/local/lib/firewalker/update.py verify
 
@@ -483,17 +487,17 @@ If the app no longer starts, this installs the same version again from the copy 
 
 <img src="manual/usage.jpg" alt="How much of the processor and the memory was in use" width="230">
 
-How hard the Raspberry Pi has to work, for the last hour, day, week or month. There is a line for the app and one for the
-whole computer, with the value now and the highest one. Each line has a scale of its own, so look at the number at its
-top.
+How hard the Raspberry Pi has to work, for the last hour, day, week or month. There is a line for the app and one for
+the whole computer, with the value now and the highest one. Each line has a scale of its own, so look at the number at
+its top.
 
 - **Processor:** the average of each minute, for a week that of each 10 minutes, and for a month that of each hour.
   100% means that all cores were busy. A Raspberry Pi has four, so one busy core is 25%. A Raspberry Pi 3 runs
   slower while a track plays, so the same work then takes a larger part of it.
 - **Memory:** what is in use, measured once a minute. If the line of the app only ever goes up, over many hours, please
   tell us.
-- The app includes the programs that it starts, such as the one that plays the tracks. If you started the app by hand and
-  not as the service that the package installs, they are not counted, and the page says so.
+- The app includes the programs that it starts, such as the one that plays the tracks. If you started the app by hand
+  and not as the service that the package installs, they are not counted, and the page says so.
 
 For a week or a month there is also a thin line, with the highest minute in each step, so that a short peak still
 shows. A gap in a line means that the app was not running then.
@@ -502,24 +506,24 @@ All of it is kept in a file on the server, `usage.dat`, so it goes on after a re
 never grows, because what is new takes the place of what is oldest. To spare the memory card, only the new values are
 written, every 15 minutes and when the app is stopped. After a power cut up to 15 minutes are missing.
 
-A Raspberry Pi has no clock that goes on while it is off. It asks the network for the time. Without a network it does not
-know how long it was off, so the gap can be too short, or some of the time before it may be missing.
+A Raspberry Pi has no clock that goes on while it is off. It asks the network for the time. Without a network it does
+not know how long it was off, so the gap can be too short, or some of the time before it may be missing.
 
 **Everything about the computer** adds what else the server knows, as it is now:
 
-- **Temperature**, also as a line. A Raspberry Pi slows down by itself from about 80 °C.
-- **Processor:** how busy each core is, and how fast they run. A Raspberry Pi 3 is kept to a lower speed while a track plays.
-  "Too little" at the power supply means that it needs a stronger one, or a better cable.
-- **Memory:** what is kept in case it is needed again makes room as soon as something else needs it. Swap is what did not
-  fit in the memory.
+- **Temperature**, also as a line. A Raspberry Pi slows down by itself from about 176 °F (80 °C).
+- **Processor:** how busy each core is, and how fast they run. A Raspberry Pi 3 is kept to a lower speed while a track
+  plays. "Too little" at the power supply means that it needs a stronger one, or a better cable.
+- **Memory:** what is kept in case it is needed again makes room as soon as something else needs it. Swap is what did
+  not fit in the memory.
 - **Memory card:** how much room there is, and what is read and written.
 - **Network:** what came in and went out. "In all" is since the computer was started.
 - How long the computer and the app have been running.
 
 What your computer does not tell is left out. The switch is off at first, and each phone remembers its own.
 
-The server has to run on Linux, and the first values come after a minute. None of this is in the backups or in the remote
-storage.
+The server has to run on Linux, and the first values come after a minute. None of this is in the backups or in the
+remote storage.
 
 ### Photo credits
 
@@ -555,7 +559,7 @@ Nothing reaches your pedal, and it is all forgotten when you leave Offline. Tap 
 flame, to leave.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
-`/etc/firewalker.conf` on the Raspberry Pi.
+`/etc/firewalker.conf` on the Raspberry Pi and start it again.
 
 ## Using HX Edit as well
 
@@ -633,6 +637,7 @@ first and leave out what is private, and do not send Line 6's files along.
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.
 - **Not tried on a real pedal yet**, only on the pretend one: changing device settings and preset numbering, adding,
-  renaming and deleting IRs, restoring anything but presets, and whether a block keeps its footswitch, and stays off,
-  when it is changed for another. Make a full backup before you use those.
+  renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block to the other path
+  while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
+  changed for another. Make a full backup before you use those.
 - **Firmware:** it was tried with 3.80.

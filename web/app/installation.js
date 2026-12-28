@@ -4,6 +4,9 @@ let updatesTimer = 0;
 let updatesAsked = 0; // counts the questions, as an earlier one can be answered last
 let looked = 0; // how often the settings page has asked, while it is open
 let installing = null; // the version that somebody just asked for, until the server says how it goes
+let installingSince = 0;
+let notBegun = null; // the one that the Pi did not begin to install
+const TOO_LATE = 60_000; // The Pi begins within seconds
 let checkedAt = 0; // when the last check was
 let isChecking = false; // somebody waits for another one
 
@@ -25,11 +28,18 @@ function drawUpdates({ version, build: commit, newest, can_install: canInstall, 
   const isNews = Boolean(newest?.is_newer);
   write("update-summary", isNews ? `Version ${newest.version} is available.`
     : "Newer versions of this app, and a check of its files.");
-  if (work?.state && work.version === installing) installing = null;
+  if (work?.state && [installing, notBegun].includes(work.version)) installing = notBegun = null;
+  else if (installing && Date.now() - installingSince > TOO_LATE) {
+    notBegun = installing;
+    installing = null;
+  }
   const isWorking = Boolean(installing) || work?.state === "working";
   const going = installing ?? work?.version;
   if (isWorking) {
     write("update-status", `Installing version ${going}. That takes a minute or two. The app comes back by itself.`);
+  } else if (notBegun) {
+    write("update-status", `The Pi did not begin to install version ${notBegun}. Updates from the app may be switched`
+      + " off on the Pi. Installing a version by hand switches them on again.");
   } else if (work?.words) write("update-status", work.words);
   else if (isNews) write("update-status", "");
   else if (work?.state === "done" && work.version === version) {
@@ -40,20 +50,32 @@ function drawUpdates({ version, build: commit, newest, can_install: canInstall, 
   if (isNews) {
     write("offer-title", `Version ${newest.version}`);
     write("offer-notes", plain(newest.notes));
-    $("offer-page").href = newest.page;
     $("install-update").hidden = !canInstall;
     $("install-update").onclick = () => askToInstall(newest.version, version);
   }
+  $("offer-link").hidden = !newest;
+  if (newest) {
+    $("offer-page").href = newest.page;
+    write("offer-page", `Read about version ${newest.version} on GitHub`);
+  }
   $("installation").hidden = !canCheck;
-  drawCheck(check, newest?.version === version && canInstall && !isWorking ? version : null);
+  // One built between releases can be newer than the newest release, which then is no repair for it.
+  const isRepair = canInstall && !isWorking && (isNews || newest?.version === version);
+  // What was found before the last installation says nothing about these files.
+  const isOld = work?.state === "done" && work.at > check?.at;
+  drawCheck(isOld ? null : check, isRepair ? newest.version : null, version);
+  if (isOld && !isChecking) {
+    write("check-status", `Not checked since version ${work.version} was installed.`);
+    $("check-list").replaceChildren();
+  }
 }
 
 /** What is new, without the signs that make headings and links on GitHub. */
 const plain = (notes) => notes.replace(/^#+\s*/gm, "").replace(/\*\*|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
   .replace(/^[-*] /gm, "• ").trim();
 
-/** What the last check of the files found, and the version that can be installed again. */
-function drawCheck(check, repair) {
+/** What the last check of the files found, and the version that can be installed to repair it, if there is one. */
+function drawCheck(check, repair, now) {
   const at = check?.at ?? 0;
   if (isChecking && at === checkedAt) return; // still at it
   isChecking = false;
@@ -84,8 +106,8 @@ function drawCheck(check, repair) {
   const more = found.length > most ? [`And ${found.length - most} more`] : [];
   $("check-list").replaceChildren(...[...found.slice(0, most), ...more].map((text) => element("li", {}, text)));
   $("repair").hidden = !repair || !found.length;
-  write("repair", `Install version ${repair} again`);
-  $("repair").onclick = () => askToInstall(repair, repair);
+  write("repair", repair === now ? `Install version ${repair} again` : `Repair by installing version ${repair}`);
+  $("repair").onclick = () => askToInstall(repair, now);
 }
 
 /** Say what an update does, before it does it. */
@@ -99,8 +121,11 @@ function askToInstall(version, now) {
     $("confirm-update").close();
     if (await tellUpdates({ to: "install", version })) {
       installing = version;
+      installingSince = Date.now();
+      notBegun = null;
       write("update-status", `Installing version ${version}…`);
       $("update-offer").hidden = true;
+      $("repair").hidden = true;
     }
   };
   $("confirm-update").showModal();

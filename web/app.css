@@ -1613,6 +1613,11 @@ button.option-row {
   font-weight: 650;
 }
 
+#install-update {
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
 #join-password {
   margin: 0 0 8px;
 }
@@ -2708,6 +2713,21 @@ body:has(.offline-bar:not([hidden])) .afloat {
   }
 }
 
+/* A phone on its side is low and wide, so the buttons go next to each other. */
+@media (max-height: 480px) and (min-width: 560px) {
+  #discard {
+    max-width: 640px;
+  }
+
+  #discard > .stack {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #discard > .changes {
+    max-height: 34dvh;
+  }
+}
+
 #show-changes {
   margin-bottom: 12px;
 }
@@ -2887,6 +2907,7 @@ body:has(.offline-bar:not([hidden])) .afloat {
 }
 
 #trends,
+#trend-list,
 #resources,
 #facts {
   display: grid;
@@ -2894,21 +2915,21 @@ body:has(.offline-bar:not([hidden])) .afloat {
   gap: 12px;
 }
 
-#trends > h2 {
+#trend-list > h2 {
   margin-top: 8px;
 }
 
-#trends > p {
+#trend-list > p {
   color: var(--muted);
 }
 
 @media (min-width: 660px) {
-  #trends,
+  #trend-list,
   #facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  #trends > :not(.trend) {
+  #trend-list > :not(.trend) {
     grid-column: 1 / -1;
   }
 }

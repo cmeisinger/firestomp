@@ -40,15 +40,19 @@ async function openUsage() {
 function drawUsage() {
   for (const button of spans) button.ariaPressed = String(button.dataset.span === span);
   const isLinux = Boolean(usage?.samples);
-  const isEmpty = !usage?.samples?.length;
-  $("trends").hidden = $("temperature").hidden = isEmpty;
+  const { length, long } = SPANS[span];
+  // An hour comes with its day, which can have more.
+  const isEmpty = !usage?.samples?.some(([ago]) => ago <= length);
+  $("trends").hidden = !isLinux;
+  $("trend-list").hidden = $("temperature").hidden = isEmpty;
   $("all-resources").hidden = !isLinux;
   $("all-resources").ariaChecked = String(showsAll);
   write("all-resources-state", showsAll ? "On" : "Off");
   $("resources").hidden = !isLinux || !showsAll;
   write("usage-status", isUsageLost ? LOST_USAGE
     : !isLinux ? "This only works when the server is a Raspberry Pi or another computer with Linux."
-      : isEmpty ? "The app has just started. This begins in a minute." : "");
+      : isEmpty ? `Nothing was measured in the last ${long.replace(/^1 /, "")}. The app has just started. The first`
+        + " values come in a minute." : "");
   if (isEmpty) return;
   const { cores } = usage;
   const { each } = SPANS[usage.span];
@@ -74,7 +78,8 @@ function drawTrend(trend) {
   const known = usage.samples.filter((sample) => sample[place] !== null);
   trend.hidden = !known.length;
   if (!known.length) return;
-  const read = (at) => known.map((sample) => [sample[0] + since, sample[at]]).filter(([ago]) => ago <= length);
+  const inUnit = of === "temperature" ? toFahrenheit : (value) => value;
+  const read = (at) => known.map((sample) => [sample[0] + since, inUnit(sample[at])]).filter(([ago]) => ago <= length);
   const samples = read(place);
   const highs = each ? read(place + USAGE.length - 1) : [];
   const say = { busy: inPercent, memory: inMegabytes }[of.split("_")[1]] ?? inDegrees;
@@ -83,7 +88,8 @@ function drawTrend(trend) {
   // There is no more memory than that, so it also shows how much is left.
   const top = of === "all_memory" ? Math.max(usage.memory, highest) : roundUp(highest);
   const { now } = usage;
-  part("now").textContent = now && now[0] + since < GAP * 60 && now[place] !== null ? say(now[place]) : "not known";
+  const isNow = now && now[0] + since < GAP * 60 && now[place] !== null;
+  part("now").textContent = isNow ? say(inUnit(now[place])) : "not known";
   part("highest").textContent = `Highest: ${say(highest)}`;
   part("top").textContent = say(top);
   part("from").textContent = `${long} ago`;
@@ -148,7 +154,9 @@ function drawResources({ cores, clock, lacks_power: lacksPower, memory, room, di
 const inPercent = (value) => `${value.toLocaleString([], { maximumFractionDigits: value < 10 ? 1 : 0 })}%`;
 const inMegabytes = (value) => `${value.toLocaleString([], { maximumFractionDigits: value < 100 ? 1 : 0 })} MB`;
 
-const inDegrees = (value) => `${value.toLocaleString([], { maximumFractionDigits: 1 })} °C`;
+const inDegrees = (value) => `${value.toLocaleString([], { maximumFractionDigits: 0 })} °F`;
+/** The server measures and keeps degrees Celsius, as Linux tells them. */
+const toFahrenheit = (celsius) => celsius * 1.8 + 32;
 
 /** As the memory, 1024 of one are the next. */
 function inBytes(value) {

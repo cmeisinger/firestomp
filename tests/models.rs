@@ -570,7 +570,8 @@ fn all_real_gear_has_a_photo_or_a_drawing() {
     let names: Vec<serde_json::Value> =
         serde_json::from_slice(&std::fs::read(top.join("real-names.json")).unwrap()).unwrap();
     let is_real = |name: &&str| {
-        let own = ["Line 6 ", "Benadrian ", "Ben Adrian "];
+        // Nobody here knows well enough what the ones by Ben Adrian look like.
+        let own = ["Line 6 Original", "Benadrian ", "Ben Adrian "];
         !name.is_empty() && !own.iter().any(|maker| name.starts_with(maker))
     };
     let real: HashSet<_> = names
