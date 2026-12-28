@@ -598,15 +598,15 @@ test("the snapshots are in one row, with a number and the name that somebody gav
 test("a tap on a snapshot counts when news comes in before the finger is up", async () => {
   await enter();
   const { x, y } = await page.run(() => {
-    const { left, top } = document.querySelector("#snapshots button:nth-child(3) .number").getBoundingClientRect();
+    const { left, top } = document.querySelector("#snapshots button:nth-child(4) .number").getBoundingClientRect();
     return { x: left + 4, y: top + 4 };
   });
   const mouse = (type) => page.ask("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
   await mouse("mousePressed");
   await page.run(() => draw());
   await mouse("mouseReleased");
-  await page.until("chosen", () => state.snapshot === 2);
-  assert.equal(await page.text("#snapshots [aria-pressed=true] .own"), "Solo");
+  await page.until("chosen", () => state.snapshot === 3);
+  assert.equal(await page.text("#snapshots [aria-pressed=true] .own"), "Dry");
 });
 
 /** The middle of something, once it is on screen. */
