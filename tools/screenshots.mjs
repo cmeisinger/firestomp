@@ -97,8 +97,8 @@ async function shootManual() {
         (plays ? 27 : 15) + i / 60, (plays ? 214 : 198) + wave * 2,
         (plays ? 54 : 47) + wave / 2];
     }).filter((_, i) => i < 24 || i > 31); // it was switched off for a while
-    window.fetch = (path, options) => (path === "/usage"
-      ? Promise.resolve(Response.json({ cores: 4, memory: 906, with_helpers: true, samples }))
+    window.fetch = (path, options) => (path === "/usage/day"
+      ? Promise.resolve(Response.json({ cores: 4, memory: 906, with_helpers: true, now: samples.at(-1), samples }))
       : ask(path, options));
   });
   await visit("#tab-system", "#open-usage");

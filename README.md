@@ -540,7 +540,7 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/models.rs` | Real names, controls, units and pictures, read from `line6-data/` |
 | `src/engine.rs` | Owns the pedal on one thread, queues commands, publishes the latest state |
 | `src/web.rs` | Serves `web/` and the live WebSocket at `/live` |
-| `src/usage/` | Measures the processor and the memory once a minute, keeps the last day in `usage.json`, and tells everything else about the computer |
+| `src/usage/` | Measures the processor and the memory once a minute, keeps the last day, week and month in `usage.dat`, which never grows, and tells everything else about the computer |
 | `src/connections.rs` | Limits what any one device can take up of the server |
 | `docs/` | How to [build it](docs/building.md) and [work on it](docs/developing.md), how the [code](docs/style-code.md) is written, how the [app](docs/style-app.md) looks and talks, and what is known about the [pedal](docs/pedal.md) |
 | `sample-data/` | A small practice set of amps and effects, for `--simulate` and the tests |

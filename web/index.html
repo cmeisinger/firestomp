@@ -279,7 +279,7 @@
       </a>
       <a id="open-usage" class="option-row" href="#usage">
         <span>Processor and memory
-          <span class="what">How much of them the app and the whole computer use, for up to a day.</span></span>
+          <span class="what">How much of them the app and the whole computer use, for up to a month.</span></span>
         <span aria-hidden="true">›</span>
       </a>
       <button id="open-credits" class="quiet" aria-haspopup="dialog" hidden>Photo credits</button>
@@ -484,16 +484,19 @@
       <p id="usage-status" role="status"></p>
       <div id="trends" hidden>
         <div id="spans" class="which" role="group" aria-label="How far back">
-          <button type="button" data-hours="1">Last hour</button>
-          <button type="button" data-hours="24">Last day</button>
+          <button type="button" data-span="hour">Hour</button>
+          <button type="button" data-span="day">Day</button>
+          <button type="button" data-span="week">Week</button>
+          <button type="button" data-span="month">Month</button>
         </div>
+        <p id="usage-highest"></p>
         <h2>Processor</h2>
         <p id="usage-cores"></p>
         <figure class="trend" data-of="app_busy">
           <figcaption>App: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
           <div class="plot" aria-hidden="true">
             <span class="trend-top"></span>
-            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
             <span class="trend-zero">0</span>
             <span class="trend-from"></span>
             <span class="trend-to">Now</span>
@@ -503,7 +506,7 @@
           <figcaption>Whole computer: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
           <div class="plot" aria-hidden="true">
             <span class="trend-top"></span>
-            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
             <span class="trend-zero">0</span>
             <span class="trend-from"></span>
             <span class="trend-to">Now</span>
@@ -515,7 +518,7 @@
           <figcaption>App: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
           <div class="plot" aria-hidden="true">
             <span class="trend-top"></span>
-            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
             <span class="trend-zero">0</span>
             <span class="trend-from"></span>
             <span class="trend-to">Now</span>
@@ -525,7 +528,7 @@
           <figcaption>Whole computer: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
           <div class="plot" aria-hidden="true">
             <span class="trend-top"></span>
-            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
             <span class="trend-zero">0</span>
             <span class="trend-from"></span>
             <span class="trend-to">Now</span>
@@ -545,7 +548,7 @@
           <figcaption>Temperature: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
           <div class="plot" aria-hidden="true">
             <span class="trend-top"></span>
-            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/><path class="highs"/></svg>
             <span class="trend-zero">0</span>
             <span class="trend-from"></span>
             <span class="trend-to">Now</span>
