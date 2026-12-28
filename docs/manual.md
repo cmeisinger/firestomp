@@ -312,7 +312,7 @@ name is in small print below.
 
 Microphones are listed too. To use one, open a cab on the Live page, and choose it under **Mic**.
 
-**Something is called wrong, or you have a better photo?** [Names, notes and pictures](gear.md) says how to use your own.
+**Something is called wrong, or you have a better photo?** [Names, notes and pictures](gear.md) says how to use yours.
 
 ## Tracks
 
