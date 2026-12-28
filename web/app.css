@@ -2400,6 +2400,14 @@ body:has(.offline-bar:not([hidden])) .afloat {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.which:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.which:has(> :nth-child(4)) button {
+  padding: 0 4px;
+}
+
 .which button {
   min-height: 44px;
 }
@@ -2976,6 +2984,11 @@ body:has(.offline-bar:not([hidden])) .afloat {
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+
+.plot .highs {
+  stroke: var(--muted);
+  stroke-width: 1px;
 }
 
 .trend-top {

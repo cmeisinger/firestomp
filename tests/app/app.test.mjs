@@ -2522,7 +2522,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   const shown = () => page.run(() => $("most-backups").value);
   const isOpen = (wanted) => page.until(`the question ${wanted}`, (w) => $("fewer-backups").open === w, wanted);
   const isKept = (wanted) => page.until(`kept ${wanted}`, (w) => $("most-backups").value === w, wanted);
-  assert.equal(await page.shown("#keep-most"), true);
+  await page.until("how many are kept", () => $("keep-most").checkVisibility());
   assert.equal(await shown(), "");
 
   await choose("10");
@@ -4918,9 +4918,10 @@ test("the start page says how long the system has been up, each time it is shown
 });
 
 /** Let the server answer this when it is asked what was used, or for everything else about the computer. */
-const tellUsage = (told, path = "/usage") => page.run((answer, about) => {
+const tellUsage = (told, path = "/usage/day") => page.run((answer, about) => {
   window.realFetch ??= window.fetch;
-  (window.answers ??= {})[about] = answer;
+  const now = answer.samples?.at(-1)?.slice(0, 6) ?? null;
+  (window.answers ??= {})[about] = answer.samples ? { now, ...answer } : answer;
   window.fetch = (address, options) => {
     if (!(address in window.answers)) return window.realFetch(address, options);
     const found = window.answers[address];
@@ -4958,10 +4959,53 @@ test("a page shows how much of the processor and the memory was in use", async (
   assert.match(await page.text("#usage-cores"), /all 4 cores were busy, and one of them is 25%/);
   assert.match(await page.text("#usage-memory"), /How much of the 906 MB was in use/);
   assert.match(await page.text("#usage-helpers"), /includes/);
-  await page.tap("#spans [data-hours='24']");
+  await page.tap("#spans [data-span='day']");
   assert.deepEqual((await trends())[0], ["App: 1.2% Highest: 40%", "50%", "24 hours ago", 4]);
-  assert.deepEqual(await page.run(() => spans.map((button) => button.ariaPressed)), ["false", "true"]);
-  await page.tap("#spans [data-hours='1']");
+  const pressed = await page.run(() => spans.map((button) => button.ariaPressed));
+  assert.deepEqual(pressed, ["false", "true", "false", "false"]);
+  await page.tap("#spans [data-span='hour']");
+});
+
+test("a week and a month are averages, with the highest of each as a thin line", async () => {
+  // What the server really sends: its own tests compare with the same file.
+  const { day, week } = JSON.parse(readFileSync(new URL("usage.json", import.meta.url), "utf8"));
+  await enter();
+  await tellUsage(day);
+  await tellUsage(week, "/usage/week");
+  await tellUsage("away", "/usage/month");
+  await visit("system");
+  await page.tap("#open-usage");
+  await page.until("the lines", () => $("trends").checkVisibility());
+  assert.deepEqual((await trends())[0], ["App: 1% Highest: 1%", "1%", "1 hour ago", 2]);
+  assert.equal(await page.text("#temperature figcaption b"), "51.5 °C");
+  assert.equal(await page.shown("#usage-highest"), false);
+  await page.tap("#spans [data-span='week']");
+  await page.until("the week", () => document.querySelector(".trend-from").textContent === "7 days ago");
+  assert.deepEqual((await trends())[0], ["App: 1% Highest: 9%", "10%", "7 days ago", 2]);
+  const lines = () => page.run(() => [...document.querySelectorAll("#trends .trend:first-of-type path")]
+    .map((path) => path.getAttribute("d")));
+  assert.deepEqual(await lines(),
+    ["M988 90.0L988 90.0M1000 90.0L1000 90.0", "M988 10.0L988 10.0M1000 80.0L1000 80.0"]);
+  assert.match(await page.text("#usage-cores"), /^The average of each 10 minutes\./);
+  assert.equal(await page.text("#usage-highest"), "The thin line is the highest minute in each 10 minutes.");
+  // What is there stays until there is something else, and says what it is.
+  await page.tap("#spans [data-span='month']");
+  await page.until("that it is away", () => $("usage-status").textContent.startsWith("The server does not answer."));
+  assert.equal((await trends())[0][2], "7 days ago");
+  await tellUsage(week, "/usage/month");
+  await page.run(() => openUsage());
+  assert.equal((await trends())[0][2], "30 days ago");
+  assert.match(await page.text("#usage-cores"), /^The average of each hour\./);
+  // Back to minutes, without the thin line. An answer for what is no longer wanted is not drawn.
+  await page.run(async () => {
+    const asked = openUsage();
+    document.querySelector("#spans [data-span='day']").click();
+    await asked;
+  });
+  await page.until("the day", () => document.querySelector(".trend-from").textContent === "24 hours ago");
+  assert.equal((await lines())[1], "");
+  assert.equal(await page.shown("#usage-highest"), false);
+  await page.tap("#spans [data-span='hour']");
 });
 
 test("a restart leaves a gap, and what is drawn stays when an answer gets lost", async () => {
@@ -4979,8 +5023,8 @@ test("a restart leaves a gap, and what is drawn stays when an answer gets lost",
   await page.until("that it is away", () => $("usage-status").textContent.startsWith("The server does not answer."));
   assert.equal(await page.shown("#trends"), true);
   assert.equal(await page.text(".trend-now"), "10%");
-  await page.tap("#spans [data-hours='24']");
-  await page.tap("#spans [data-hours='1']");
+  await page.tap("#spans [data-span='day']");
+  await page.tap("#spans [data-span='hour']");
   assert.match(await page.text("#usage-status"), /^The server does not answer/, "a tap does not change that");
   // The longer it is away, the less is known about now.
   await page.run(() => { usage.came -= 600_000; return openUsage(); });
@@ -5101,7 +5145,13 @@ test("the page about the processor fits every screen", async () => {
   await visit("system");
   await page.tap("#open-usage");
   await page.until("the lines", () => $("trends").checkVisibility());
-  await page.tap("#spans [data-hours='24']");
+  await tellUsage({
+    cores: 4, memory: 16_000, with_helpers: true,
+    samples: Array.from({ length: 720 }, (_, i) => [(720 - i) * 3600 - 30,
+      ...[100, 100, 1234.5, 15_999.9, 104.9, 100, 100, 1234.5, 15_999.9, 104.9]]),
+  }, "/usage/month");
+  await page.tap("#spans [data-span='month']");
+  await page.until("the month", () => document.querySelector(".trend-from").textContent === "30 days ago");
   await page.tap("#all-resources");
   await page.until("everything", () => $("facts").checkVisibility() && $("facts").textContent.includes("MHz"));
   for (const [width, height] of [[320, 568], [393, 852], [852, 393], [820, 1180], [1180, 820]]) {

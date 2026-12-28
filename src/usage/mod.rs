@@ -1,38 +1,35 @@
-//! How much of the processor and the memory the app and the whole computer use, for the last day, and everything else
-//! that the computer tells about itself now. Only Linux tells, in the files below `/proc` and `/sys`.
+//! How much of the processor and the memory the app and the whole computer use, for the last month, and everything
+//! else that the computer tells about itself now. Only Linux tells, in the files below `/proc` and `/sys`.
 
-mod kept;
 mod linux;
 mod resources;
+mod rings;
 
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use axum::extract::Path as InPath;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::task::spawn_blocking;
 use tokio::time::{MissedTickBehavior, interval};
 
-use self::kept::Kept;
 use self::linux::Files;
 use self::resources::{Resources, Told};
+use self::rings::{Rings, Sample, Span};
 use crate::log;
 
-/// The file with the last day, beside the others that the app keeps.
-pub const FILE: &str = "usage.json";
+/// The file with all of it, beside the others that the app keeps.
+pub const FILE: &str = "usage.dat";
 /// How often it is measured.
 const EVERY: Duration = Duration::from_mins(1);
-/// How many of those there are in a day. In memory they take about 50 kB.
-const IN_A_DAY: usize = 24 * 60;
-/// After so many the file is written again. That is every 15 minutes, to spare the memory card.
+/// After so many they are written to the file. That is every 15 minutes, to spare the memory card.
 const BETWEEN_WRITES: usize = 15;
 
 /// What was used in one minute: in percent of all cores together, on average, and in MB, at its end.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(from = "Row", into = "Row")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Used {
     app_busy: f32,
     all_busy: f32,
@@ -40,33 +37,6 @@ struct Used {
     all_memory: f32,
     /// In degrees Celsius, if the computer tells.
     temperature: Option<f32>,
-}
-
-/// In this order the page and the file have it. With names it would be three times as long.
-type Row = (f32, f32, f32, f32, Option<f32>);
-
-impl From<Row> for Used {
-    fn from((app_busy, all_busy, app_memory, all_memory, temperature): Row) -> Self {
-        Self {
-            app_busy,
-            all_busy,
-            app_memory,
-            all_memory,
-            temperature,
-        }
-    }
-}
-
-impl From<Used> for Row {
-    fn from(used: Used) -> Self {
-        (
-            used.app_busy,
-            used.all_busy,
-            used.app_memory,
-            used.all_memory,
-            used.temperature,
-        )
-    }
 }
 
 /// What does not change while the app runs.
@@ -85,11 +55,13 @@ struct Answer {
     cores: usize,
     memory: f32,
     with_helpers: bool,
-    /// The oldest first, each after how many seconds ago it was. `None` where the computer does not tell.
-    samples: Option<Vec<(u64, Used)>>,
+    /// The last minute, however far back the samples go.
+    now: Option<Sample>,
+    /// The oldest first. `None` where the computer does not tell.
+    samples: Option<Vec<Sample>>,
 }
 
-/// The last day. Clones share it.
+/// The last month. Clones share it.
 #[derive(Clone)]
 pub struct Usage {
     inner: Arc<Inner>,
@@ -101,12 +73,26 @@ struct Inner {
     resources: Resources,
     /// Where it is kept. `None` keeps it only until the program ends.
     file: Option<PathBuf>,
-    /// Held while the file is written, so that nothing older comes after something newer.
-    writing: Mutex<()>,
-    /// From before the app was started.
-    before: Kept,
-    begun: Instant,
-    samples: Mutex<VecDeque<(Instant, Used)>>,
+    /// Held while the file is written, so that nothing older comes after something newer. Whether all from before is in
+    /// the file, so that only what is new has to be written.
+    writing: Mutex<bool>,
+    history: Mutex<History>,
+}
+
+struct History {
+    rings: Rings,
+    /// What is not in the rings yet. Its time of day is only looked up then: a Raspberry Pi has to ask the network for
+    /// it, and begins with an old one.
+    waiting: Vec<(Instant, Used)>,
+}
+
+impl History {
+    fn waiting_at(&self, clock: u64) -> Vec<(u64, Used)> {
+        let waiting = self.waiting.iter();
+        waiting
+            .map(|(at, used)| (clock.saturating_sub(at.elapsed().as_secs()), *used))
+            .collect()
+    }
 }
 
 impl Usage {
@@ -125,16 +111,25 @@ impl Usage {
         let files = Files::below(root);
         let computer = files.computer();
         let file = (keeps && computer.is_some()).then(|| home.join(FILE));
-        let begun = Instant::now();
+        let before = file.as_deref().and_then(|file| {
+            // Nothing is lost that matters. It only begins anew.
+            Rings::load(file).unwrap_or_else(|problem| {
+                log::warn(format_args!(
+                    "How much of the computer was in use before is not known: {problem}"
+                ));
+                None
+            })
+        });
         let inner = Inner {
-            before: file.as_deref().map(Kept::load).unwrap_or_default(),
             computer,
-            resources: Resources::new(root, home, begun),
+            resources: Resources::new(root, home, Instant::now()),
             files,
             file,
-            writing: Mutex::default(),
-            begun,
-            samples: Mutex::default(),
+            writing: Mutex::new(before.is_some()),
+            history: Mutex::new(History {
+                rings: before.unwrap_or_default(),
+                waiting: vec![],
+            }),
         };
         Self {
             inner: Arc::new(inner),
@@ -154,7 +149,7 @@ impl Usage {
             };
             if let Some(last) = last.replace(now) {
                 let used = now.since(last);
-                self.inner.add(begun, used);
+                lock(&self.inner.history).waiting.push((begun, used));
                 unwritten += 1;
             }
             log::debug(format_args!(
@@ -169,60 +164,56 @@ impl Usage {
         }
     }
 
-    /// Write it to its file, if it has one. Also for just before the program ends.
+    /// Put what is new into its place, also in the file if there is one. Also for just before the program ends.
     pub fn write(&self) {
         let inner = &*self.inner;
+        let mut is_all_there = lock(&inner.writing);
+        let (changed, rings) = {
+            let mut history = lock(&inner.history);
+            let samples = history.waiting_at(clock());
+            // Nothing new would only wear the memory card.
+            if samples.is_empty() {
+                return;
+            }
+            history.waiting.clear();
+            (history.rings.add(&samples), history.rings.clone())
+        };
         let Some(file) = &inner.file else {
             return;
         };
-        let _writing = lock(&inner.writing);
-        let mine = inner.since_begun();
-        // Nothing new would only wear the memory card.
-        if mine.is_empty() {
-            return;
+        let mut kept = Err(std::io::ErrorKind::NotFound.into());
+        if *is_all_there {
+            kept = rings.keep_these(&changed, file);
         }
-        if let Err(error) = inner
-            .before
-            .keep_with(&mine, file, clock(), inner.begun.elapsed())
-        {
+        if let Err(error) = kept.or_else(|_| rings.keep_all(file)) {
+            *is_all_there = false;
             log::warn(format_args!(
                 "How much of the computer was in use could not be kept: {error}"
             ));
+        } else {
+            *is_all_there = true;
         }
     }
 
-    fn answer(&self) -> Answer {
+    fn answer(&self, span: Span) -> Answer {
         let inner = &*self.inner;
         let Some(computer) = inner.computer else {
             return Answer::default();
         };
-        let mut samples = inner.before.until(clock(), inner.begun.elapsed());
-        samples.extend(inner.since_begun());
+        let clock = clock();
+        let rings = {
+            let history = lock(&inner.history);
+            let mut rings = history.rings.clone();
+            rings.add(&history.waiting_at(clock));
+            rings
+        };
         Answer {
             cores: computer.cores,
             memory: tenths(computer.memory),
             with_helpers: computer.with_helpers,
-            samples: Some(samples),
+            now: rings.told(Span::Day, clock).pop(),
+            samples: Some(rings.told(span, clock)),
         }
-    }
-}
-
-impl Inner {
-    fn add(&self, at: Instant, used: Used) {
-        let mut samples = lock(&self.samples);
-        if samples.len() == IN_A_DAY {
-            samples.pop_front();
-        }
-        samples.push_back((at, used));
-    }
-
-    /// What was measured since the app was started, each after how many seconds ago that was. This does not need to
-    /// know the time of day, which a Raspberry Pi has to ask the network for.
-    fn since_begun(&self) -> Vec<(u64, Used)> {
-        let samples = lock(&self.samples);
-        let told = samples.iter();
-        told.map(|(at, used)| (at.elapsed().as_secs(), *used))
-            .collect()
     }
 }
 
@@ -244,12 +235,12 @@ fn tenths(value: f32) -> f32 {
 /// Says what was used, and what the whole computer has, for the page about it.
 pub fn router<S: Clone + Send + Sync + 'static>() -> Router<S> {
     Router::new()
-        .route("/usage", get(told))
+        .route("/usage/{span}", get(told))
         .route("/resources", get(resources))
 }
 
-async fn told(usage: Option<Extension<Usage>>) -> Json<Answer> {
-    Json(usage.map_or_else(Answer::default, |Extension(usage)| usage.answer()))
+async fn told(InPath(span): InPath<Span>, usage: Option<Extension<Usage>>) -> Json<Answer> {
+    Json(usage.map_or_else(Answer::default, |Extension(usage)| usage.answer(span)))
 }
 
 /// Everything about the computer now. `null` where it does not tell.
@@ -281,52 +272,114 @@ mod tests {
     fn a_computer_that_does_not_tell_has_no_samples() {
         let nowhere = std::env::temp_dir().join("firewalker-usage-nowhere");
         let usage = Usage::new(&nowhere, &nowhere, true);
-        assert!(usage.answer().samples.is_none());
+        assert!(usage.answer(Span::Day).samples.is_none());
         assert!(usage.inner.resources.look().is_none());
         usage.write();
         assert!(!nowhere.exists());
     }
 
+    fn measured(usage: &Usage, seconds_ago: u64, app_busy: f32) {
+        let at = Instant::now().checked_sub(Duration::from_secs(seconds_ago));
+        let mut history = lock(&usage.inner.history);
+        history.waiting.push((at.unwrap(), used(app_busy)));
+    }
+
+    fn busy(usage: &Usage, span: Span) -> Vec<f32> {
+        let samples = usage.answer(span).samples.unwrap().into_iter();
+        samples.map(|sample| sample.average.app_busy).collect()
+    }
+
     #[test]
-    fn only_the_last_day_is_there() {
-        let pretend = Pretend::new("day");
+    fn the_last_minute_is_there_at_once() {
+        let pretend = Pretend::new("now");
         let usage = Usage::new(&pretend.0, &pretend.0, false);
-        for number in 0..IN_A_DAY + 5 {
-            usage.inner.add(Instant::now(), used(number as f32));
+        assert_eq!(usage.answer(Span::Month).now, None);
+        measured(&usage, 100, 1.0);
+        measured(&usage, 0, 2.0);
+        for _ in 0..2 {
+            for span in [Span::Day, Span::Week, Span::Month] {
+                let now = usage.answer(span).now.unwrap();
+                assert_eq!((now.average, now.highest), (used(2.0), None));
+                assert!(now.ago < 5);
+            }
+            assert_eq!(busy(&usage, Span::Day), [1.0, 2.0]);
+            // And after it has got its place.
+            usage.write();
         }
-        let samples = usage.answer().samples.unwrap();
-        assert_eq!(samples.len(), IN_A_DAY);
-        assert_eq!(samples[0], (0, used(5.0)));
+        assert!(!pretend.0.join(FILE).exists());
     }
 
     #[test]
     fn it_goes_on_after_a_restart() {
         let pretend = Pretend::new("restart");
+        let file = pretend.0.join(FILE);
         let first = Usage::new(&pretend.0, &pretend.0, true);
         first.write();
-        assert!(!pretend.0.join(FILE).exists(), "there is nothing yet");
-        let a_while_ago = Instant::now()
-            .checked_sub(Duration::from_secs(100))
-            .unwrap();
-        first.inner.add(a_while_ago, used(1.0));
+        assert!(!file.exists(), "there is nothing yet");
+        measured(&first, 200, 1.0);
+        first.write();
+        measured(&first, 100, 2.0);
         first.write();
         let second = Usage::new(&pretend.0, &pretend.0, true);
-        second.inner.add(Instant::now(), used(2.0));
+        measured(&second, 0, 3.0);
+        second.write();
+        // Somebody takes the file away. Then all of it is written again.
+        std::fs::remove_file(&file).unwrap();
+        second.write();
+        assert!(!file.exists(), "there is nothing new");
+        measured(&second, 0, 4.0);
         second.write();
         let third = Usage::new(&pretend.0, &pretend.0, true);
-        let samples = third.answer().samples.unwrap();
-        let busy: Vec<_> = samples.iter().map(|(_, used)| used.app_busy).collect();
-        assert_eq!(busy, [1.0, 2.0]);
-        assert!((100..105).contains(&samples[0].0), "{samples:?}");
+        assert!(busy(&third, Span::Day).starts_with(&[1.0, 2.0]));
+        assert!(busy(&third, Span::Day).ends_with(&[4.0]));
         assert!(!pretend.0.join("usage.new").exists());
-        // Only for as long as it runs.
-        let other = Usage::new(&pretend.0, &pretend.0, false);
-        assert_eq!(other.answer().samples.unwrap(), []);
+        // A broken one is replaced.
+        std::fs::write(&file, "broken").unwrap();
+        let fourth = Usage::new(&pretend.0, &pretend.0, true);
+        assert_eq!(busy(&fourth, Span::Day), [0.0; 0]);
+        measured(&fourth, 0, 5.0);
+        fourth.write();
+        let fifth = Usage::new(&pretend.0, &pretend.0, true);
+        assert_eq!(busy(&fifth, Span::Day), [5.0]);
     }
 
+    /// The tests of the app draw the same file, so that both sides mean the same.
     #[test]
-    fn a_sample_is_a_short_line() {
-        let line = serde_json::to_string(&(60, used(1.0))).unwrap();
-        assert_eq!(line, "[60,[1.0,4.0,12.3,200.0,51.5]]");
+    fn the_answer_is_what_the_page_expects() {
+        let sample = |ago, highest| Sample {
+            ago,
+            average: used(1.0),
+            highest,
+        };
+        let cold = Sample {
+            average: Used {
+                temperature: None,
+                ..used(0.04)
+            },
+            ..sample(3000, None)
+        };
+        let answer = |samples| Answer {
+            cores: 4,
+            memory: 906.0,
+            with_helpers: true,
+            now: Some(sample(60, None)),
+            samples: Some(samples),
+        };
+        let told = std::collections::BTreeMap::from([
+            ("day", answer(vec![cold, sample(60, None)])),
+            (
+                "week",
+                answer(vec![
+                    sample(7200, Some(used(9.0))),
+                    sample(60, Some(used(2.0))),
+                ]),
+            ),
+        ]);
+        let told = serde_json::to_string(&told).unwrap();
+        let read = |text| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(
+            read(&told),
+            read(include_str!("../../tests/app/usage.json"))
+        );
     }
 }

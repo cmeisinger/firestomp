@@ -483,20 +483,24 @@ If the app no longer starts, this installs the same version again from the copy 
 
 <img src="manual/usage.jpg" alt="How much of the processor and the memory was in use" width="230">
 
-How hard the Raspberry Pi has to work, for the last hour or the last day. There is a line for the app and one for the
+How hard the Raspberry Pi has to work, for the last hour, day, week or month. There is a line for the app and one for the
 whole computer, with the value now and the highest one. Each line has a scale of its own, so look at the number at its
 top.
 
-- **Processor:** the average of each minute. 100% means that all cores were busy. A Raspberry Pi has four, so one busy core
-  is 25%. A Raspberry Pi 3 runs slower while a track plays, so the same work then takes a larger part of it.
+- **Processor:** the average of each minute, for a week that of each 10 minutes, and for a month that of each hour.
+  100% means that all cores were busy. A Raspberry Pi has four, so one busy core is 25%. A Raspberry Pi 3 runs
+  slower while a track plays, so the same work then takes a larger part of it.
 - **Memory:** what is in use, measured once a minute. If the line of the app only ever goes up, over many hours, please
   tell us.
 - The app includes the programs that it starts, such as the one that plays the tracks. If you started the app by hand and
   not as the service that the package installs, they are not counted, and the page says so.
 
-A gap in a line means that the app was not running then. The last day is kept in a file on the server, so it goes on after
-a restart. The file is only written every 15 minutes and when the app is stopped, to spare the memory card. After a power
-cut up to 15 minutes are missing.
+For a week or a month there is also a thin line, with the highest minute in each step, so that a short peak still
+shows. A gap in a line means that the app was not running then.
+
+All of it is kept in a file on the server, `usage.dat`, so it goes on after a restart. The file takes about 140 kB and
+never grows, because what is new takes the place of what is oldest. To spare the memory card, only the new values are
+written, every 15 minutes and when the app is stopped. After a power cut up to 15 minutes are missing.
 
 A Raspberry Pi has no clock that goes on while it is off. It asks the network for the time. Without a network it does not
 know how long it was off, so the gap can be too short, or some of the time before it may be missing.

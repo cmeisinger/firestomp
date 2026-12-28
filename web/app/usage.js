@@ -2,35 +2,43 @@
 
 /** In the order the server says them. */
 const USAGE = ["ago", "app_busy", "all_busy", "app_memory", "all_memory", "temperature"];
-/** Two samples further apart, in seconds, have a time between them in which the app was not running. */
-const GAP = 150;
+/** How far back the page can look: how long that is and how much time is in one sample, both in seconds. The server has
+ *  the last hour with the day. From a week on, the highest of each value comes after all of them. */
+const SPANS = {
+  hour: { from: "day", length: 3600, step: 60, long: "1 hour" },
+  day: { from: "day", length: 86_400, step: 60, long: "24 hours" },
+  week: { from: "week", length: 604_800, step: 600, long: "7 days", each: "10 minutes" },
+  month: { from: "month", length: 2_592_000, step: 3600, long: "30 days", each: "hour" },
+};
+/** Two samples more than so many steps apart have a time between them in which the app was not running. */
+const GAP = 2.5;
 const LOST_USAGE = "The server does not answer. Trying again…"; // what is there stays, and gets older
 const LOOK_AGAIN = 5; // how often to ask for everything else, in seconds
 const spans = [...$("spans").children];
 let usageTimer = 0;
-let usage = null; // the last answer of the server, and when it came
+let usage = null; // the last answer of the server, when it came, and which of the spans it is for
 let isUsageLost = false; // whether the server did not answer after that
 let resourcesTimer = 0;
 let showsAll = recall("all-resources") === "yes";
-let usageHours = 1; // how far back the page looks
+let span = "hour"; // the one that was chosen
 
 /** Ask what was used, now and again when the next minute has been measured. */
 async function openUsage() {
   clearTimeout(usageTimer);
-  const told = await ask("/usage");
-  if (pageNow() !== "usage") return;
+  const { from } = SPANS[span];
+  const told = await ask(`/usage/${from}`);
+  if (pageNow() !== "usage" || from !== SPANS[span].from) return;
   clearTimeout(usageTimer); // of another one that was quicker
-  if (told) usage = { ...told, came: Date.now() };
+  if (told) usage = { ...told, came: Date.now(), span };
   isUsageLost = !told;
   drawUsage();
   if (told && !told.samples) return; // it never will
-  const last = told?.samples.at(-1);
-  usageTimer = setTimeout(openUsage, last ? clamp(61 - last[0], 3, 61) * 1000 : 3000);
+  usageTimer = setTimeout(openUsage, told?.now ? clamp(61 - told.now[0], 3, 61) * 1000 : 3000);
 }
 
-/** Show the last answer, as far back as was chosen. */
+/** Show the last answer. Until there is one for what was chosen, that is the one before. */
 function drawUsage() {
-  for (const button of spans) button.ariaPressed = String(Number(button.dataset.hours) === usageHours);
+  for (const button of spans) button.ariaPressed = String(button.dataset.span === span);
   const isLinux = Boolean(usage?.samples);
   const isEmpty = !usage?.samples?.length;
   $("trends").hidden = $("temperature").hidden = isEmpty;
@@ -43,13 +51,17 @@ function drawUsage() {
       : isEmpty ? "The app has just started. This begins in a minute." : "");
   if (isEmpty) return;
   const { cores } = usage;
-  write("usage-cores", cores === 1 ? "The average of each minute. 100% means that it was busy all the time."
-    : `The average of each minute. 100% means that all ${cores} cores were busy, and one of them is `
+  const { each } = SPANS[usage.span];
+  const average = `The average of each ${each ?? "minute"}.`;
+  write("usage-cores", cores === 1 ? `${average} 100% means that it was busy all the time.`
+    : `${average} 100% means that all ${cores} cores were busy, and one of them is `
       + `${Math.round(100 / cores)}%.`);
   write("usage-memory", `How much of the ${inMegabytes(usage.memory)} was in use. Measured once a minute.`);
   write("usage-helpers", usage.with_helpers
     ? "The app includes the programs that it starts, such as the one that plays the tracks."
     : "The app is without the programs that it starts, such as the one that plays the tracks.");
+  $("usage-highest").hidden = !each;
+  write("usage-highest", each ? `The thin line is the highest minute in each ${each}.` : "");
   for (const trend of $("usage").querySelectorAll(".trend")) drawTrend(trend);
 }
 
@@ -57,29 +69,38 @@ function drawUsage() {
 function drawTrend(trend) {
   const { of } = trend.dataset;
   const place = USAGE.indexOf(of);
-  const seconds = usageHours * 3600;
+  const { length, step, long, each } = SPANS[usage.span];
   const since = (Date.now() - usage.came) / 1000; // since the answer
-  const known = usage.samples.filter((sample) => sample[place] !== null)
-    .map((sample) => [sample[0] + since, sample[place]]);
+  const known = usage.samples.filter((sample) => sample[place] !== null);
   trend.hidden = !known.length;
   if (!known.length) return;
-  const samples = known.filter(([ago]) => ago <= seconds);
+  const read = (at) => known.map((sample) => [sample[0] + since, sample[at]]).filter(([ago]) => ago <= length);
+  const samples = read(place);
+  const highs = each ? read(place + USAGE.length - 1) : [];
   const say = { busy: inPercent, memory: inMegabytes }[of.split("_")[1]] ?? inDegrees;
   const part = (kind) => trend.querySelector(`.trend-${kind}`);
-  const highest = Math.max(0, ...samples.map(([, value]) => value));
+  const highest = Math.max(0, ...(each ? highs : samples).map(([, value]) => value));
   // There is no more memory than that, so it also shows how much is left.
   const top = of === "all_memory" ? Math.max(usage.memory, highest) : roundUp(highest);
-  part("now").textContent = samples.length && samples.at(-1)[0] < GAP ? say(samples.at(-1)[1]) : "not known";
+  const { now } = usage;
+  part("now").textContent = now && now[0] + since < GAP * 60 && now[place] !== null ? say(now[place]) : "not known";
   part("highest").textContent = `Highest: ${say(highest)}`;
   part("top").textContent = say(top);
-  part("from").textContent = usageHours === 1 ? "1 hour ago" : `${usageHours} hours ago`;
-  const points = samples.map(([ago, value]) =>
-    `${Math.round(1000 - ago / seconds * 1000)} ${(100 - value / top * 100).toFixed(1)}`);
-  const isEnd = (i) => i === samples.length - 1 || samples[i][0] - samples[i + 1][0] > GAP;
+  part("from").textContent = `${long} ago`;
+  const [line, thin] = trend.querySelectorAll("path");
+  line.setAttribute("d", lineThrough(samples, length, step, top));
+  thin.setAttribute("d", lineThrough(highs, length, step, top));
+}
+
+/** What a path needs to go through these, 1000 wide and 100 high, with gaps where the app was not running. */
+function lineThrough(samples, length, step, top) {
+  const isEnd = (i) => i === samples.length - 1 || samples[i][0] - samples[i + 1][0] > GAP * step;
   const isStart = (i) => i === 0 || isEnd(i - 1);
-  // The last one of a piece twice, or a single one would not show.
-  trend.querySelector("path").setAttribute("d", points.map((point, i) =>
-    `${isStart(i) ? "M" : "L"}${point}${isEnd(i) ? `L${point}` : ""}`).join(""));
+  return samples.map(([ago, value], i) => {
+    const point = `${Math.round(1000 - ago / length * 1000)} ${(100 - value / top * 100).toFixed(1)}`;
+    // The last one of a piece twice, or a single one would not show.
+    return `${isStart(i) ? "M" : "L"}${point}${isEnd(i) ? `L${point}` : ""}`;
+  }).join("");
 }
 
 /** Ask for everything else, now and again while the page is open. */
@@ -145,8 +166,10 @@ function roundUp(value) {
 
 for (const button of spans) {
   button.onclick = () => {
-    usageHours = Number(button.dataset.hours);
+    span = button.dataset.span;
+    if (usage && SPANS[usage.span].from === SPANS[span].from) usage.span = span;
     drawUsage();
+    openUsage();
   };
 }
 
