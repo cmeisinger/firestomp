@@ -1,7 +1,7 @@
 # Photos
 
-These are photos of real gear by other people, from Wikimedia Commons. They are **not** covered by this project's
-license. Each one keeps the license it came with.
+These are photos of real gear by other people, from Wikimedia Commons and Flickr. They are **not** covered by this
+project's license. Each one keeps the license it came with.
 
 `photos.json` says for each: what it shows, its title, who made it, its license and where to read it, where it is from,
 what was changed here (such as "resized"), and when its page was last checked. The app shows the same under
@@ -10,9 +10,11 @@ Settings, Photo credits. A changed photo under CC BY-SA stays under that same li
 A photo is only added if:
 
 - its license is CC0, public domain, CC BY or CC BY-SA,
-- it is the uploader's own work, or from Flickr with a license that Commons has checked, or its owner gave permission and
-  Commons has confirmed that, with nothing that speaks against it,
-- it has no request for deletion, and shows the device itself and not somebody's artwork,
+- it is the uploader's own work, or from Flickr or Pixabay with a license that Commons has checked, or from Flickr with a
+  license that we saw on the photo's own page on the day in `checked`, or its owner gave permission and Commons has
+  confirmed that,
+- its account looks like the photographer's, and nothing speaks against it,
+- it has no request for deletion on Commons, if it is there, and shows the device itself and not somebody's artwork,
 - it has a complete line in `photos.json`.
 
 Gear without a photo gets a drawing: Line 6's from your own copy of HX Edit, or one of this project's in the practice set.
