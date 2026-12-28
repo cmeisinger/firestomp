@@ -108,7 +108,8 @@ one there, such as of the one it replaces, first puts those aside under `earlier
 too. So it does not matter if a new server is used before its restore. A star, note or track that was removed here only
 comes back if one of those earlier lists has it.
 
-To know beforehand that this would work, try it out:
+Restoring from a real S3 bucket has only been tried out as follows, which changes nothing. To know beforehand that it
+would work for you, do the same:
 
     firewalker --try-restore
 

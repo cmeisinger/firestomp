@@ -8,10 +8,9 @@ that is set up already, `getconf LONG_BIT` says which one it has: `64` or `32`.
 
 ## How it runs
 
-It uses the standard port, 80, so there is no number to type. It does not
-run as root: it has a user of its own, `firewalker-app`, which gets only the right to that port, to Line 6 pedals
-and, for the tuner and the tracks, to sound. It
-starts with the Pi, and again if it ever stops.
+Firewalker starts with the Pi, and again if it ever stops. It uses the standard port, 80, so there is no number to
+type. It does not run as root: it has a user of its own, `firewalker-app`, which gets only the right to that port, to
+Line 6 pedals and, for the tuner and the tracks, to sound.
 
 - **What it keeps** is in `/opt/firewalker`, and an update leaves it alone. To move from another computer,
   copy `backups/`, `favorites.json`, `notes.json`, `tracks/` and `tracks.json` there while it is stopped, as far as you
@@ -50,7 +49,7 @@ right. Opening Settings asks GitHub by itself whether there is a newer one, at m
   on again
 
 **By hand,** or to go back to an older one, do steps 3 and 4 of [the
-installation](../README.md#from-nothing-to-a-working-pedal) with the address of that file: each
+installation](../README.md#from-nothing-to-a-working-pedal) with the address of the file that you want: each
 [release](https://github.com/cmeisinger/firewalker/releases) has its own `firewalker-pi-64bit.tar.gz`. What is yours
 in `/opt/firewalker` stays, Line 6's files too. In 1.0.0 the file is called `firewalker-pi.tar.gz`, and it is for the
 64-bit system as well.

@@ -1,6 +1,6 @@
 # Names, notes and pictures of gear
 
-Where the app has them from, how to correct them, and how to put your own in their place.
+Where the app gets them, how to correct them, and how to put your own in their place.
 
 ## Names of amps and effects
 

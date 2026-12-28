@@ -87,6 +87,9 @@ back.
 If the pedal or the server is gone for more than a moment, the app goes back to the start page. If it is there again
 within a minute, the app returns to where you were by itself.
 
+After an update, the app loads itself again as soon as nothing is open or being moved, and goes back to the page it was
+on.
+
 **With a mouse** you can drag without waiting. **With a keyboard**, Tab goes from one thing to the next, the arrow
 keys turn a knob, Page Up and Page Down turn it faster, Home and End go to its ends, and Escape closes a question or
 drops what you are dragging where it was.
@@ -97,6 +100,8 @@ drops what you are dragging where it was.
 
 On a wide screen, such as a computer or an iPad on its side, the blocks are on the right. The tempo, and the buttons
 that this manual calls "at the end of the page", are then on the left, under the snapshots.
+
+<img src="screenshots/ipad.jpg" alt="The same preset on an iPad on its side" width="780">
 
 - **Another preset:** tap the arrows beside the name. Quick taps all count. Tap the name itself for the list of all
   presets.
@@ -307,6 +312,8 @@ name is in small print below.
 
 Microphones are listed too. To use one, open a cab on the Live page, and choose it under **Mic**.
 
+**Something is called wrong, or you have a better photo?** [Names, notes and pictures](gear.md) says how to use your own.
+
 ## Tracks
 
 <img src="screenshots/tracks.jpg" alt="A backing track that repeats a part, and the list of tracks" width="230">
@@ -333,7 +340,8 @@ it. The **…** beside a track renames or deletes it.
 may miss half of the song.
 
 **It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. The app makes the Pi run
-slower while a track plays, which helps a lot. Nothing is wrong with your pedal or the song.
+slower while a track plays, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the pedal
+can also take up to a quarter of a second longer to show in the app while a track plays.
 
 ## Tuner
 
@@ -376,8 +384,8 @@ will be replaced, copies that first, and checks each thing after writing it. So 
 back, from the copy that it made. IRs and favorite blocks that it put into free slots stay. **Leave the pedal alone
 until it is done.**
 
-If there has been no backup for days, the Live page says so. These backups are not HX Edit's kind: each program can
-only restore its own.
+If there has been no backup for days, or copying to S3 has failed for a day, the Live page says so. These backups are
+not HX Edit's kind: each program can only restore its own.
 
 ### Remote storage
 
@@ -388,12 +396,13 @@ the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
-3. The line at the top says how it goes. **Copy now** does not wait for the next time.
+3. The line at the top says how it goes. **Copy now** does not wait for the next time. The page also names files of the
+   Pi's setup that were left out, as there seems to be a password or a key in them.
 
-**Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi. It replaces nothing
-here, and changes nothing on the pedal. For that, open one of the backups afterwards. From a real bucket this was only
-tried out with `--try-restore`, which changes nothing. [Backups, S3 and files](backups.md#remote-storage) says how to
-do that yourself.
+**Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi, but not how the Pi was
+set up. It replaces nothing here, and changes nothing on the pedal. For that, open one of the backups afterwards. From a
+real bucket this was only tried out with `--try-restore`, which changes nothing. [Backups, S3 and
+files](backups.md#remote-storage) says how to do that yourself.
 
 ### Files
 
@@ -556,7 +565,7 @@ off. Networks with a page to sign in on, as in many hotels, do not work.
 **Offline** on the start page opens the app with placeholder presets, to look around or to learn it. Most things on
 the Live and Presets pages can be tried. Adding blocks, a second path, backups, tracks and the tuner need the pedal.
 Nothing reaches your pedal, and it is all forgotten when you leave Offline. Tap **Start page** at the bottom, or the
-flame, to leave.
+flame, to leave. The app has to be open already if the server is switched off: it cannot load without it.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
 `/etc/firewalker.conf` on the Raspberry Pi and start it again.
