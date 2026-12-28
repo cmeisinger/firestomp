@@ -15,12 +15,14 @@ use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot::Receiver;
+use tokio::task::JoinHandle;
 
 /// A server that has no files yet, in a folder of its own.
 struct Server {
     home: PathBuf,
     address: SocketAddr,
     came: Receiver<Came>,
+    serving: JoinHandle<()>,
 }
 
 impl Drop for Server {
@@ -43,11 +45,12 @@ impl Server {
         let page = web::setup(line6::router(desk), passcode);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        tokio::spawn(web::serve(listener, page, Limits::default()));
+        let serving = tokio::spawn(web::serve(listener, page, Limits::default()));
         Self {
             home,
             address,
             came,
+            serving,
         }
     }
 
@@ -213,4 +216,18 @@ async fn with_a_passcode_nobody_sends_anything_before_giving_it() {
         server.ask("GET /line6", &[phone, &cookie], &[]).await.0,
         200
     );
+}
+
+/// Browsers open some in advance. The first question on one would still get this page, whose script is gone by then.
+#[tokio::test]
+async fn connections_nobody_has_used_end_when_the_app_takes_over() {
+    let server = Server::start("early", false).await;
+    let mut early = TcpStream::connect(server.address).await.unwrap();
+    // This one is accepted after the first, so both are the page's.
+    assert_eq!(server.ask("GET /line6", &[], &[]).await.0, 200);
+    server.serving.abort();
+    let mut answer = vec![];
+    let read = tokio::time::timeout(Duration::from_secs(5), early.read_to_end(&mut answer)).await;
+    assert!(read.is_ok(), "it stays open");
+    assert!(answer.is_empty());
 }
