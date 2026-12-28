@@ -11,8 +11,9 @@ only to say what a model is based on.
 **Use it at your own risk.** It writes to your pedal, and a mistake in it can lose sounds or lock the pedal up until its
 power is pulled. Make a full backup with HX Edit first. There is no warranty of any kind.
 
-You need your own copy of Line 6's HX Edit, which is free of charge: without its files, only a pretend pedal works. They are not
-part of this project. [From nothing to a working pedal](#from-nothing-to-a-working-pedal) goes through all of it.
+You need your own copy of Line 6's HX Edit, which is free of charge: without its files, only a pretend pedal works. They
+are not part of this project. [From nothing to a working pedal](#from-nothing-to-a-working-pedal) goes through all of
+it.
 
 It is made for the 64-bit Raspberry Pi OS. Developers can also [build it](docs/building.md) for a PC or a Mac.
 
@@ -27,7 +28,7 @@ Much of the code was written with AI.
 <p>
 <img src="docs/screenshots/gear.jpg" alt="The list of amps and effects" width="190">
 <img src="docs/screenshots/details.jpg" alt="What the real gear is like, and what there is to set" width="190">
-<img src="docs/screenshots/system.jpg" alt="The Settings page, with backups, remote storage, files and settings" width="190">
+<img src="docs/screenshots/system.jpg" alt="Settings, with backups, remote storage and files" width="190">
 <img src="docs/screenshots/colors.jpg" alt="The color palettes" width="190">
 </p>
 <p>
@@ -51,7 +52,8 @@ have drawings where the app also has photos.
   room, or the two change places. Stars go along
 - Changes an amp or effect for another of its type, from its open card. Arrows there play one amp after another, and
   one Undo takes all of that back
-- Adds, moves (press, hold and drag, in the row or in the list) and removes blocks, and saves and renames the preset that is playing
+- Adds, moves (press, hold and drag, in the row or in the list) and removes blocks, and saves and renames the preset
+  that is playing
 - Undoes and redoes the last 50 changes to the preset that is playing, also those made on the pedal itself
 - Lists what was changed before it saves, such as “Gain 5.2 → 6.8”
 - Saves changes as a new preset in a slot that nobody uses, and leaves the old one as it was
@@ -91,19 +93,19 @@ have drawings where the app also has photos.
 - Shows your own names, notes and photos of gear in place of those it comes with
 - Shows the pedal's firmware version, and looks on Line 6's website for a newer one
 - Numbers presets as 01A to 32D or as 000 to 127, and uses the left side, the right side or both of a stereo IR
-- Has a page with a tuner for guitar and bass, from the low A of a bass tuned down. The server listens to the string over
-  USB, before any amp or effect, only while that page is open. It can mute the pedal meanwhile, by opening
-  the pedal's own tuner. If that is still open after the page is left, close it on the pedal. It needs a Raspberry Pi
-  with `alsa-utils`, which the installer adds. If it could not: `sudo apt install alsa-utils`
+- Has a page with a tuner for guitar and bass, from the low A of a bass tuned down. The server listens to the string
+  over USB, before any amp or effect, only while that page is open. It can mute the pedal meanwhile, by opening the
+  pedal's own tuner. If that is still open after the page is left, close it on the pedal. It needs a Raspberry Pi with
+  `alsa-utils`, which the installer adds. If it could not: `sudo apt install alsa-utils`
 - Plays backing tracks through the pedal, on the Tracks page, so that they come out of the amp together with the guitar.
   Three drum tracks to start with are in [backing-tracks](backing-tracks/): download them and add them on that page.
-  Songs are added from a phone or computer as MP3, M4A, FLAC, WAV, AIFF or Ogg, up to 200 MB and 15 minutes each and 5 GB
-  in all. A part of one can be repeated, and each has its own volume, which begins low, and
-  its own tempo, from 50 to 120%, at which its notes stay as high as they are. Both sides are mixed for an amp
-  with one speaker, unless **Tracks in stereo** is on under Settings. The server plays, so a track goes on when presets
-  change or the phone is locked. While one plays, news from the pedal takes up to a quarter of a second longer, and a
-  Raspberry Pi 3 runs slower, as it otherwise loses many more bits of the sound. It pauses when the tuner opens, as both
-  need the same way to the pedal. Like the tuner, this needs a Raspberry Pi with `alsa-utils`
+  Songs are added from a phone or computer as MP3, M4A, FLAC, WAV, AIFF or Ogg, up to 200 MB and 15 minutes each and 5
+  GB in all. A part of one can be repeated, and each has its own volume, which begins low, and its own tempo, from 50 to
+  120%, at which its notes stay as high as they are. Both sides are mixed for an amp with one speaker, unless **Tracks
+  in stereo** is on under Settings. The server plays, so a track goes on when presets change or the phone is locked.
+  While one plays, news from the pedal takes up to a quarter of a second longer, and a Raspberry Pi 3 runs slower, as it
+  otherwise loses many more bits of the sound. It pauses when the tuner opens, as both need the same way to the pedal.
+  Like the tuner, this needs a Raspberry Pi with `alsa-utils`
 - Works offline on placeholder presets, to look around without the pedal
 - Fits phones and iPads, upright or on their side, or sharing the screen
 
@@ -137,35 +139,37 @@ has to have been opened while the server was running.
 
 ## From nothing to a working pedal
 
-It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need the pedal, a USB cable, a Raspberry Pi that can run the
-**64-bit** Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your login
-there.
+It is made for an HX Stomp XL, and was tried with one on firmware 3.80. You need the pedal, a USB cable, a Raspberry Pi
+that can run the **64-bit** Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit. Below, the Pi is called
+`firewalker`, and `you` is your login there.
 
-1. **Install HX Edit** from Line 6's website on the PC or Mac, connect the pedal, and make a backup there. Then close it: only
-   one program can use the pedal.
+1. **Install HX Edit** from Line 6's website on the PC or Mac, connect the pedal, and make a backup there. Then close
+   it: only one program can use the pedal.
 2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit**. There, set the name of the
    Pi, your login, the Wi-Fi at home **with its country**, and SSH. Put the card into the Pi and switch it on.
-3. **Get Firewalker onto the Pi.** Open a terminal on the PC or Mac. The first line takes you to the Pi, and the others are for there:
+3. **Get Firewalker onto the Pi.** Open a terminal on the PC or Mac. The first line takes you to the Pi, and the others
+   are for there:
 
        ssh you@firewalker.local
        curl -fLO https://github.com/cmeisinger/firestomp/releases/latest/download/firewalker-pi-64bit.tar.gz
        sha256sum firewalker-pi-64bit.tar.gz
 
-   The last one shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of the
-   [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
+   The last one shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of
+   the [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
 
-   `64bit` in the name is the system that it is for. There is no package for the 32-bit Raspberry Pi OS. On a Pi that is set up already,
-   `getconf LONG_BIT` says which one it has: `64` or `32`.
+   `64bit` in the name is the system that it is for. There is no package for the 32-bit Raspberry Pi OS. On a Pi that is
+   set up already, `getconf LONG_BIT` says which one it has: `64` or `32`.
 4. **Install it,** still there:
 
        tar -xf firewalker-pi-64bit.tar.gz
        sudo sh firewalker/install.sh
 
-5. **Copy Line 6's files.** Open `http://firewalker.local` in a browser on the PC or Mac that has HX Edit. The page there asks
-   for HX Edit's folder and copies what it needs, once. [These files are Line 6's](#line-6s-files): keep them to yourself. Without
-   HX Edit, the same page has a pretend pedal to look around with.
-6. **Plug the pedal into the Pi,** and open `http://firewalker.local` on a phone in the same network. Make a **Full system
-   backup** in the app first, under Settings, then Backups. Then change something in a preset that you do not need.
+5. **Copy Line 6's files.** Open `http://firewalker.local` in a browser on the PC or Mac that has HX Edit. The page
+   there asks for HX Edit's folder and copies what it needs, once. [These files are Line 6's](#line-6s-files): keep them
+   to yourself. Without HX Edit, the same page has a pretend pedal to look around with.
+6. **Plug the pedal into the Pi,** and open `http://firewalker.local` on a phone in the same network. Make a **Full
+   system backup** in the app first, under Settings, then Backups. Then change something in a preset that you do not
+   need.
 
 [The manual](docs/manual.md) goes on from here.
 
@@ -184,10 +188,11 @@ starts with the Pi, and again if it ever stops.
 - **What it keeps** is in `/opt/firewalker`, and an update leaves it alone. To move from another computer,
   copy `backups/`, `favorites.json`, `notes.json`, `tracks/` and `tracks.json` there while it is stopped, as far as you
   have them. Then run `install.sh` again, which gives them to its user and starts it.
-- **How it runs** is in `/etc/firewalker.conf`. It lets in every device on the network, without a passcode,
-  unless `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file for a
-  new one. `--view-only` there lets everybody look at the pedal without being able to change it. What the server keeps can
-  still be changed: favorites, notes, remote storage and the Pi's Wi-Fi. After a change: `sudo systemctl restart firewalker`.
+- **How it runs** is in `/etc/firewalker.conf`. It lets in every device on the network, without a passcode, unless
+  `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file for
+  a new one. `--view-only` there lets everybody look at the pedal without being able to change it. What the server keeps
+  can still be changed: favorites, notes, remote storage and the Pi's Wi-Fi. After a change:
+  `sudo systemctl restart firewalker`.
 - **Who can reach it.** The connection is not encrypted, so use it on a network you trust. Other websites cannot
   reach it, even from a browser on the same network, and it serves no files but its own.
   No one device can take all of its connections.
@@ -196,30 +201,32 @@ starts with the Pi, and again if it ever stops.
   `sudo sh firewalker/install.sh pedal.example.com` the first time, or `--name pedal.example.com` in that file.
   All other public names are refused, so that a hostile website cannot reach the pedal through one.
 - **What it says** is shown by `journalctl -u firewalker`.
-- **To start sooner**, `install.sh` leaves out what the app does not need, from the next start on:
-  cloud-init, once it has set up a new Pi, and with HTTPS the wait for a network. If something else on that Pi needs them, undo it with
+- **To start sooner**, `install.sh` leaves out what the app does not need, from the next start on: cloud-init, once it
+  has set up a new Pi, and with HTTPS the wait for a network. If something else on that Pi needs them, undo it with
   `sudo rm /etc/cloud/cloud-init.disabled` and `sudo systemctl enable NetworkManager-wait-online`. The next update
   leaves them out again.
 
 ### Updates from the app
 
-From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Raspberry Pi, and checks the installed files.
-[The manual](docs/manual.md#updates) says what it does and what it cannot know. The app may not change its own program: it only
-leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for itself. It installs nothing but the
-newest release of this project, never an older one, and only if the SHA-256 is right. Opening Settings asks GitHub by itself whether
-there is a newer one, at most once an hour.
+From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Raspberry Pi, and checks the installed
+files. [The manual](docs/manual.md#updates) says what it does and what it cannot know. The app may not change its own
+program: it only leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for
+itself. It installs nothing but the newest release of this project, never an older one, and only if the SHA-256 is
+right. Opening Settings asks GitHub by itself whether there is a newer one, at most once an hour.
 
 - **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
 - **What it did** is shown by `journalctl -u firewalker-update`.
-- **To switch it off**: `sudo systemctl disable --now firewalker-update.path`. Installing a version by hand switches it on again
+- **To switch it off**: `sudo systemctl disable --now firewalker-update.path`. Installing a version by hand switches it
+  on again
 
 ### A new Pi, or another one
 
 All that makes a Pi what it is, in this order. Each step can be done again, and shows nothing secret:
 
 1. The system and the package, as in steps 2 and 3 above. Unpack it with `tar -xf firewalker-pi-64bit.tar.gz`.
-2. `sudo sh firewalker/install.sh pedal.example.com` installs the app, what the tuner, the tracks and the Wi-Fi need, and starts it.
-   At the end it says what is not set up yet. Leave the name out if you have none. Then copy Line 6's files as in step 5.
+2. `sudo sh firewalker/install.sh pedal.example.com` installs the app, what the tuner, the tracks and the Wi-Fi need,
+   and starts it. At the end it says what is not set up yet. Leave the name out if you have none. Then copy Line 6's
+   files as in step 5.
 3. `sudo sh firewalker/https.sh pedal.example.com`, for HTTPS. The name has to lead to the address of this Pi.
 4. `sudo sh firewalker/wifi.sh setup`, for a Wi-Fi of its own.
 5. In the app, under Settings, then Remote storage, type the key again and restore from S3, if you use it.
@@ -269,7 +276,8 @@ Do not make it reachable from the internet, not even with HTTPS: it is made for 
 
 ### A Wi-Fi of its own
 
-For playing where there is no Wi-Fi, the Pi can have its own. Set it up once, at home. It asks for a name and a password:
+For playing where there is no Wi-Fi, the Pi can have its own. Set it up once, at home. It asks for a name and a
+password:
 
     sudo sh firewalker/wifi.sh setup
 
@@ -278,10 +286,10 @@ Wi-Fi. The app has the same address there as at home if it has a name of its own
 phone will say that this network has no internet: stay on it.
 Switched on again, the Pi looks for the network at home first.
 
-While it is on, the Pi can also join a network nearby for the internet. The app can then be opened from
-both, and shows its address on the other one. Everybody there can use it unless it has a passcode, but reaches nothing else
-on the Pi. The Pi forgets that network and its password when it leaves it or is switched off. Networks
-with a page to sign in on do not work.
+While it is on, the Pi can also join a network nearby for the internet. The app can then be opened from both, and shows
+its address on the other one. Everybody there can use it unless it has a passcode, but reaches nothing else on the Pi.
+The Pi forgets that network and its password when it leaves it or is switched off. Networks with a page to sign in on do
+not work.
 
 The app itself may not change the network. It leaves a wish in `/run/firewalker`, and `wifi.sh` carries it out.
 
@@ -289,8 +297,8 @@ The app itself may not change the network. It leaves a wish in `/run/firewalker`
 
 ### Log levels
 
-`--log-level` in `/etc/firewalker.conf` sets how much the server prints, or `FIREWALKER_LOG` in the environment. If both are
-there, the option counts. Each level also has what those above it have:
+`--log-level` in `/etc/firewalker.conf` sets how much the server prints, or `FIREWALKER_LOG` in the environment. If both
+are there, the option counts. Each level also has what those above it have:
 
 | Level | What it adds |
 |---|---|
@@ -333,33 +341,34 @@ backup, each version only once. **Hear it** plays one as a change that is not sa
 changes that were playing join the list first. **Put back** saves it, and first copies what is there. The list goes by
 the slot, so after a move it can have another preset's versions. It shows the name of each.
 
-**Keep at most** on the Backups page says how many backups there may be. As long as it says **All of them**, only automatic ones are
-ever deleted, after about a month, and nothing on S3. With a number, the oldest go, of whatever kind, whenever there are more:
+**Keep at most** on the Backups page says how many backups there may be. As long as it says **All of them**, only
+automatic ones are ever deleted, after about a month, and nothing on S3. With a number, the oldest go, of whatever kind,
+whenever there are more:
 
-- The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the one made
-  last, and the one that was last restored from.
-- If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here, and
-  otherwise only the newest of all.
-- S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder that is lost
-  does not empty the bucket. The server only counts and deletes what it copied there itself or restored from there, as
-  `remote-storage.json` says. Anything else that an earlier server left stays until you delete it. Two servers in one folder of S3
-  could delete each other's backups after a restore, so give each a folder of its own.
-- Everybody who can open the app can choose that number. **Turn on versioning for the bucket** before you do: it keeps what was
-  deleted as an old version, until the bucket's own rules remove that.
-- The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a name of
-  your own, even if you only add a word to it.
-- Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the next new
-  backup.
+- The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the
+  one made last, and the one that was last restored from.
+- If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here,
+  and otherwise only the newest of all.
+- S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder
+  that is lost does not empty the bucket. The server only counts and deletes what it copied there itself or restored
+  from there, as `remote-storage.json` says. Anything else that an earlier server left stays until you delete it. Two
+  servers in one folder of S3 could delete each other's backups after a restore, so give each a folder of its own.
+- Everybody who can open the app can choose that number. **Turn on versioning for the bucket** before you do: it keeps
+  what was deleted as an old version, until the bucket's own rules remove that.
+- The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a
+  name of your own, even if you only add a word to it.
+- Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the
+  next new backup.
 
 ### Remote storage
 
 Settings > Remote storage keeps a copy in S3 of everything the server has: the backups, with all presets, settings,
 impulse responses and favorite blocks of the pedal, the starred presets, the notes, the backing tracks, and how a
-Raspberry Pi is set up. The server makes a full backup of the pedal by itself once a day. It sends
-what is new every minute or so, by itself, and nothing waits for it. It deletes nothing
-there, except old backups if **Keep at most** has a number. The passcode is not copied. While it is on, the server also reads the pedal's
-impulse responses after connecting and after each change to them. If they are not as in the newest
-copy, it makes a new one, which is in the list under Settings > Backups like any other. To set it up:
+Raspberry Pi is set up. The server makes a full backup of the pedal by itself once a day. It sends what is new every
+minute or so, by itself, and nothing waits for it. It deletes nothing there, except old backups if **Keep at most** has
+a number. The passcode is not copied. While it is on, the server also reads the pedal's impulse responses after
+connecting and after each change to them. If they are not as in the newest copy, it makes a new one, which is in the
+list under Settings > Backups like any other. To set it up:
 
 1. Make a bucket, and leave its public access blocked.
 2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it
@@ -409,8 +418,8 @@ folder on the SD card, as `/tmp` can be in memory:
 
     sudo -u firewalker-app env TMPDIR=/var/tmp /opt/firewalker/firewalker --try-restore
 
-It needs as much free space as everything on S3 takes, without the tracks. Ctrl+C stops it and removes the folder too. If
-`AWS_ENDPOINT_URL` or Amazon's own variables are set for the server, set them for this as well.
+It needs as much free space as everything on S3 takes, without the tracks. Ctrl+C stops it and removes the folder too.
+If `AWS_ENDPOINT_URL` or Amazon's own variables are set for the server, set them for this as well.
 
 ### Files
 
@@ -433,25 +442,28 @@ again. The tempo, and where the volume knob stands, are not treated as settings.
 
 ### Line 6's files
 
-A real pedal needs `line6-data/`, because it describes its blocks by number, and these files say what the numbers mean. As long as they
-are not there, the server shows a page that asks for them in place of the app.
+A real pedal needs `line6-data/`, because it describes its blocks by number, and these files say what the numbers mean.
+As long as they are not there, the server shows a page that asks for them in place of the app.
 
-Open that page on the PC or Mac that has HX Edit, say yes to using the files only for yourself, and choose HX Edit's folder:
+Open that page on the PC or Mac that has HX Edit, say yes to using the files only for yourself, and choose HX Edit's
+folder:
 
 - On Windows it is `C:\Program Files (x86)\Line6\HX Edit\res`.
-- On a Mac it is inside the program: in Finder, Applications, Line6, hold Control and click HX Edit, Show Package Contents, Contents.
-  Copy the folder Resources from there to the desktop, and choose the copy.
+- On a Mac it is inside the program: in Finder, Applications, Line6, hold Control and click HX Edit, Show Package
+  Contents, Contents. Copy the folder Resources from there to the desktop, and choose the copy.
 
-The browser sends only the lists of models and controls and their pictures (`HX_ModelCatalog.json`, `HelixControls.json`, `Helix.sym`,
-`*.models` and `icons_models/*.png`, about 18 MB) to the server, and nothing to the internet. The server uses them only once all have
-arrived and can be read, and then takes no others. Everybody in your network can open that page while it is there, so copy them soon.
+The browser sends only the lists of models and controls and their pictures (`HX_ModelCatalog.json`,
+`HelixControls.json`, `Helix.sym`, `*.models` and `icons_models/*.png`, about 18 MB) to the server, and nothing to the
+internet. The server uses them only once all have arrived and can be read, and then takes no others. Everybody in your
+network can open that page while it is there, so copy them soon.
 
 **After an update to HX Edit** they have to be copied again. Only somebody who can log in to the Pi can start that:
 
     sudo rm -r /opt/firewalker/line6-data
     sudo systemctl restart firewalker
 
-Then the page is back. Until the files are copied, only the pretend pedal works. Your presets, backups and favorites are not touched.
+Then the page is back. Until the files are copied, only the pretend pedal works. Your presets, backups and favorites are
+not touched.
 
 With a `line6-data` folder on another computer, `scp -r line6-data you@firewalker.local:firewalker/` and then
 `sudo sh firewalker/install.sh` on the Pi do the same.
@@ -476,13 +488,13 @@ model, and says which ones have no real name. It never changes a name that is th
 On a Raspberry Pi, an update replaces this file and `gear-notes.json`. For names and notes that are to stay, use
 [`my-gear`](#your-own-names-notes-and-photos).
 
-The names were first gathered from [helixhelp.com](https://helixhelp.com/models) and Line 6's list. They are the plain names of
-makers and models here. A mistake in one is ours: please tell us.
+The names were first gathered from [helixhelp.com](https://helixhelp.com/models) and Line 6's list. They are the plain
+names of makers and models here. A mistake in one is ours: please tell us.
 
-`option-notes.json` describes what each control does, for the Gear page. `"Drive"` is for
-every control of that name. To say something else for one type or one model, put it in front,
-by its Helix name: `"Delay: Speed"` or `"Freq Shift: Speed"`. The tests of `tests/models.rs` say which are missing. To ask
-for all models, let `GEAR_FOLDER` name your own `line6-data` folder.
+`option-notes.json` describes what each control does, for the Gear page. `"Drive"` is for every control of that name. To
+say something else for one type or one model, put it in front, by its Helix name: `"Delay: Speed"` or
+`"Freq Shift: Speed"`. The tests of `tests/models.rs` say which are missing. To ask for all models, let `GEAR_FOLDER`
+name your own `line6-data` folder.
 
 `gear-notes.json` says what the gear is like, in our own words. Gear that is not in the file is shown without a
 description. In your own, in `my-gear`, an entry may also have `users`, a list of names, and `videos`, a list of
@@ -499,28 +511,29 @@ remembers its own choice.
 
 ### Your own names, notes and photos
 
-A folder `my-gear` beside `line6-data` has what you want another way than it comes. An update leaves it alone, and the check of
-the installed files does not look at it. All of it is optional, and it has the same form as the files above:
+A folder `my-gear` beside `line6-data` has what you want another way than it comes. An update leaves it alone, and the
+check of the installed files does not look at it. All of it is optional, and it has the same form as the files above:
 
 - `my-gear/real-names.json` and `my-gear/gear-notes.json`: only the entries that are to be different
 - `my-gear/photos/photos.json`, with the pictures beside it
 - `my-gear/stripes.svg`, `stripes-yellow.svg` and `stripes-white.svg`, for the striped colors
 
-Use your own photos, or ones whose license allows it. Everybody in your network can see them. Do not send us other people's
-photos.
+Use your own photos, or ones whose license allows it. Everybody in your network can see them. Do not send us other
+people's photos.
 
-On a Raspberry Pi, put the folder beside `install.sh` and run that again. What does not make sense there is left out, and the log
-says so.
+On a Raspberry Pi, put the folder beside `install.sh` and run that again. What does not make sense there is left out,
+and the log says so.
 
 ### Photos and drawings
 
 `photos/` has pictures that the app shows in place of Line 6's drawings, and for microphones, which Line 6 did not draw.
 Nearly all gear without a photo has a drawing from `drawings/`. To change one, or to add one, change its line in
-`drawings/drawings.json` and run `node tools/draw-gear.mjs`. They show the kind of device, its color and its knobs, and never
-a name, a logo or a maker's painting.
+`drawings/drawings.json` and run `node tools/draw-gear.mjs`. They show the kind of device, its color and its knobs, and
+never a name, a logo or a maker's painting.
 
-`photos/photos.json` says what each one shows, who made it, where it is from, its license, and what was changed. The app lists them
-under "Photo credits". Each photo keeps its own license, which is not this project's: see [photos/README.md](photos/README.md).
+`photos/photos.json` says what each one shows, who made it, where it is from, its license, and what was changed. The app
+lists them under "Photo credits". Each photo keeps its own license, which is not this project's: see
+[photos/README.md](photos/README.md).
 
 ## How it fits together
 
@@ -601,13 +614,13 @@ The `hx-usb` crate (MIT) is not on crates.io, so `Cargo.toml` names a fixed comm
 
 ## License
 
-The code, the texts and the drawings made for this project are under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) says what
-that does not cover: photos, which keep their own licenses, Line 6's files, which are not here, and the names of others.
-[THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) has the libraries that are in the program.
+The code, the texts and the drawings made for this project are under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE)
+says what that does not cover: photos, which keep their own licenses, Line 6's files, which are not here, and the names
+of others. [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) has the libraries that are in the program.
 
-Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group. All other names of products and makers belong to their
-owners too. They are used only to say what a model is based on, and nobody they belong to has anything to do with this project.
-Raspberry Pi is a trademark of Raspberry Pi Ltd. This project is not connected with them.
+Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group. All other names of products and makers belong
+to their owners too. They are used only to say what a model is based on, and nobody they belong to has anything to do
+with this project. Raspberry Pi is a trademark of Raspberry Pi Ltd. This project is not connected with them.
 
 [docs/building.md](docs/building.md) says how to build it, [CONTRIBUTING.md](CONTRIBUTING.md) how to take part, and
 [SECURITY.md](SECURITY.md) how to tell about a hole.

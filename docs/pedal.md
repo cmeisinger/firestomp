@@ -17,14 +17,14 @@ It holds somebody's own sounds, and it is easy to lose them.
 
 ## Where this comes from
 
-- **From watching a real HX Stomp XL** with firmware 3.80 over USB: what it answers, what it announces and how long it takes.
-  Most of the list below.
-- **From [tonepush](https://github.com/crmne/tonepush)** (MIT): the libraries that speak with the pedal, and recordings of HX Edit with
-  an HX Stomp.
-- **From HX Edit's own program:** the numbers, names and choices of the pedal's settings, in `src/settings.rs`. They were read
-  from the program itself. The numbers hold fitting values on a real XL.
-- **From the files that HX Edit installs:** which models and controls there are, and what the numbers mean. None of these files
-  are here. The program reads each user's own copy.
+- **From watching a real HX Stomp XL** with firmware 3.80 over USB: what it answers, what it announces and how long it
+  takes. Most of the list below.
+- **From [tonepush](https://github.com/crmne/tonepush)** (MIT): the libraries that speak with the pedal, and recordings
+  of HX Edit with an HX Stomp.
+- **From HX Edit's own program:** the numbers, names and choices of the pedal's settings, in `src/settings.rs`. They
+  were read from the program itself. The numbers hold fitting values on a real XL.
+- **From the files that HX Edit installs:** which models and controls there are, and what the numbers mean. None of
+  these files are here. The program reads each user's own copy.
 
 If you add something, say honestly where it is from.
 
@@ -58,9 +58,9 @@ If you add something, say honestly where it is from.
 - A split and a join each hold the slot they come before. A preset with one path has 0 or 1 and 9 there.
   Blocks on the second path are always between the two, in all 20 presets of a real XL that have
   any. Those presets also have a mark (20, 18) in both, which is off in all others.
-- A column holds one block, on either path. In the same 20 presets no column has two. An earlier version of the app once put
-  two amps in one column: the pedal kept both when read over USB, but its screen showed only the one on
-  the second path. Whether the other one was heard is not known. Now `arrange` gives each its own column.
+- A column holds one block, on either path. In the same 20 presets no column has two. An earlier version of the app once
+  put two amps in one column: the pedal kept both when read over USB, but its screen showed only the one on the second
+  path. Whether the other one was heard is not known. Now `arrange` gives each its own column.
 - A preset with 8 blocks on two paths was put together from a file (`src/pedal/building.rs`) and kept as asked,
   split and join included, two in one column. Then the pedal did not answer when asked for the names, and
   the import was reported as stopped. The names are on the control channel, which had been quiet for the seconds that
@@ -82,24 +82,24 @@ If you add something, say honestly where it is from.
   saving and loading. What a foot, a pedal or a MIDI cable then does was not tried.
 - While it loads a preset it speaks of a block (49) before it says that it is done (4), and does not always say that
   it began (8). That is no edit.
-- A preset showed unsaved changes several times on a real XL though nothing was different. Which announcement did that was not
-  recorded. So `src/edits.rs` compares what plays with the preset as it was loaded and as it is stored, and takes back an
-  edit that nothing shows, after a second look 0.4 s later. The log then says "Nothing is unsaved". What the app itself
-  changed stays an edit.
-- Undo writes the whole preset back as it was, as moving a block does. Turning one control without a pause of a second is one change. A/B
-  writes the whole preset too. All of it was tried on a real XL, and worked. The version with the changes is then only in
-  the server, which puts it back when it stops.
-- Over USB it is also a sound card: 8 channels each way, 48 kHz, 32 bits. It sends nothing until it is sent something, so
-  silence goes to it while the tuner listens. Channels 1 and 2 are its own sound, 5 and 6 the guitar as it comes in, and the
-  others were empty.
+- A preset showed unsaved changes several times on a real XL though nothing was different. Which announcement did that
+  was not recorded. So `src/edits.rs` compares what plays with the preset as it was loaded and as it is stored, and
+  takes back an edit that nothing shows, after a second look 0.4 s later. The log then says "Nothing is unsaved". What
+  the app itself changed stays an edit.
+- Undo writes the whole preset back as it was, as moving a block does. Turning one control without a pause of a second
+  is one change. A/B writes the whole preset too. All of it was tried on a real XL, and worked. The version with the
+  changes is then only in the server, which puts it back when it stops.
+- Over USB it is also a sound card: 8 channels each way, 48 kHz, 32 bits. It sends nothing until it is sent something,
+  so silence goes to it while the tuner listens. Channels 1 and 2 are its own sound, 5 and 6 the guitar as it comes in,
+  and the others were empty.
 - What a computer sends on the first two channels comes out with the guitar: chords and tones sent with
   `aplay` were heard through the amp. Only one program can send, so a track and the tuner take turns (`src/card.rs`).
-- MIDI controller 68 on channel 1 opens its tuner, and also closes it. It only switches: the value says nothing. With the
-  tuner open, channels 1 and 2 are silent (below -170 dB, else the noise is at about -90), and 5 and 6 go on. A loud
-  strum can crackle when it is cut off. Once its tuner stayed open when told to close about a second after it opened, so the
-  server listens for the sound to come back.
-- While its tuner is used, an XL announces event 22 without the last value, several times in a row. That is unreadable, but
-  nothing is wrong. Counting it as a fault once cost the connection each time the tuner opened.
+- MIDI controller 68 on channel 1 opens its tuner, and also closes it. It only switches: the value says nothing. With
+  the tuner open, channels 1 and 2 are silent (below -170 dB, else the noise is at about -90), and 5 and 6 go on. A loud
+  strum can crackle when it is cut off. Once its tuner stayed open when told to close about a second after it opened, so
+  the server listens for the sound to come back.
+- While its tuner is used, an XL announces event 22 without the last value, several times in a row. That is unreadable,
+  but nothing is wrong. Counting it as a fault once cost the connection each time the tuner opened.
 
 ## Not tried on a real pedal
 

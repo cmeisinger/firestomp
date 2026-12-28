@@ -18,6 +18,8 @@ const MOST_ENTRIES: f64 = 5000.0;
 /// Going through all models and symbols for each entry of the catalog is quick with these many. HX Edit 3.82 has 681
 /// models, 833 symbols and 983 entries.
 const MOST_MODELS: usize = 3000;
+/// The same for the kinds of gear.
+const MOST_CATEGORIES: usize = 100;
 /// The same for the controls of one of them. The most there are is 43.
 const MOST_CONTROLS: usize = 200;
 /// The same for a list to choose from. The longest there is has 202 entries.
@@ -174,7 +176,8 @@ impl Unusable {
         match self {
             Self::Theirs(_) => "Some of them are damaged. Copy them again from HX Edit.".into(),
             Self::Ours(problem) => format!(
-                "One of Firewalker's own files cannot be read, so copying does not help: {problem}"
+                "One of Firewalker's own files cannot be read, so copying does not help. \
+                 Install Firewalker again. {problem}"
             ),
         }
     }
@@ -719,6 +722,9 @@ fn check(catalog: &Catalog) -> Result<(), String> {
         .chain(catalog.models().map(|model| model.params.len()));
     if controls.any(|count| count > MOST_CONTROLS) {
         return Err("A model has more controls than any of Line 6's.".into());
+    }
+    if catalog.categories().len() > MOST_CATEGORIES {
+        return Err("There are more categories than HX Edit has.".into());
     }
     // The list of all gear repeats these for each model.
     for category in catalog.categories() {

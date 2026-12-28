@@ -106,6 +106,7 @@ What a program can check is checked: `cargo fmt`, `cargo clippy` with the lints 
   happen rather than for an amount of time.
 - A bug that is fixed gets a test that fails without the fix.
 - Always the pretend pedal. What is for a real one is `tests/pedal.rs`, which is ignored unless it is asked for, and
-  `tests/real`, which needs the yes of whoever owns the pedal, and a code. A new feature that writes to the pedal gets a check there.
-- Made-up presets, backups and names only. Nothing of Line 6's: what tests need of that kind is in `sample-data/`, which was
-  made for this project.
+  `tests/real`, which needs the yes of whoever owns the pedal, and a code. A new feature that writes to the pedal gets a
+  check there.
+- Made-up presets, backups and names only. Nothing of Line 6's: what tests need of that kind is in `sample-data/`, which
+  was made for this project.

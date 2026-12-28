@@ -29,9 +29,9 @@ const WISH: &str = "/run/firewalker/update";
 /// How long an answer is good for. GitHub answers only so often in an hour.
 const FRESH: Duration = Duration::from_hours(1);
 /// The same if somebody tapped to look now. Often enough for them, and not too often for GitHub.
-const ASKED: Duration = Duration::from_mins(1);
+const ASKED: Duration = Duration::from_mins(5);
 /// The same for a failure, so that trying again soon makes sense.
-const FAILED: Duration = Duration::from_secs(10);
+const FAILED: Duration = Duration::from_mins(1);
 /// More of what is new than anybody reads on a phone.
 const LONGEST_NOTES: usize = 6000;
 /// The helper gives up by then, in seconds.
@@ -307,7 +307,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn a_tap_asks_again_after_a_minute_and_the_page_after_an_hour() {
+    async fn a_tap_asks_again_after_five_minutes_and_the_page_after_an_hour() {
         let engine = Engine::start(Box::new(crate::sim::SimulatedPedal::new()));
         let nowhere = Places {
             helper: "nowhere".into(),
@@ -329,7 +329,7 @@ mod tests {
         let version = async |good, failed| releases.look(good, failed).await.unwrap().version;
         assert_eq!(version(ASKED, FAILED).await, "99.0.1");
         assert_eq!(version(ASKED, FAILED).await, "99.0.1", "just now");
-        later(2).await;
+        later(6).await;
         assert_eq!(version(FRESH, FRESH).await, "99.0.1", "nobody tapped");
         assert!(releases.ask(Wish::Look).await.is_ok());
         assert_eq!(version(FRESH, FRESH).await, "99.0.2");
