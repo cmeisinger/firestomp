@@ -21,6 +21,11 @@ if [ "$(id -u)" -ne 0 ]; then
     echo "Run it with sudo: sudo sh $0" >&2
     exit 1
 fi
+if [ ! -f "$here/firewalker" ] || [ ! -x "$here/firewalker" ]; then
+    echo "The program firewalker is not beside this script, or lacks the right to run, as after unpacking on Windows." >&2
+    echo "Unpack the package on the Pi with tar, and run install.sh from there. Nothing was changed." >&2
+    exit 1
+fi
 if ! "$here/firewalker" --help >/dev/null 2>&1; then
     echo "This package is for the 64-bit Raspberry Pi OS, and this is another system. Nothing was changed." >&2
     exit 1

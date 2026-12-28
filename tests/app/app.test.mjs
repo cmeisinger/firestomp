@@ -111,7 +111,8 @@ test("Line 6's files are copied from a folder, and then the app opens", async ()
     chosen[at] = { name: "amp.models", file: new File(["nonsense"], "amp.models") };
   });
   await page.tap("#go");
-  await page.until("it is refused", () => $("state").textContent.startsWith("The files could not be read"));
+  await page.until("it is refused", () => $("state").textContent.startsWith("The files are not used."));
+  assert.match(await page.text("#state"), /Copy them again from HX Edit\.$/);
   assert.equal(existsSync(join(server.folder, "line6-data")), false);
   assert.equal(await page.shown("#progress"), false);
 
@@ -140,6 +141,34 @@ test("Line 6's files are copied from a folder, and then the app opens", async ()
   assert.equal(existsSync(join(server.folder, "line6-data.partial")), false);
   await page.tap("#proceed");
   await page.until("the gear", () => models.length > 0 && !$("tab-gear").hidden);
+  await rm(folder, { recursive: true, force: true });
+});
+
+test("whoever loads the page again while it copies can begin again at once", async () => {
+  const folder = await pretendHxEdit();
+  await askForFiles();
+  const begin = async () => {
+    await page.until("it can be done here", () => !$("copy").hidden);
+    await page.give("#folder", folder);
+    await saysFound("Found ");
+    await page.tap("#agreed");
+    await page.tap("#go");
+  };
+  await page.before(() => {
+    const ask = window.fetch;
+    // The first copy does not get beyond its second file.
+    window.fetch = (path, options) => {
+      const isHeld = /^\/line6\/\d+\/1$/.test(path) && !sessionStorage.getItem("held");
+      if (isHeld) sessionStorage.setItem("held", "yes");
+      return isHeld ? new Promise(() => {}) : ask(path, options);
+    };
+  });
+  await page.load(server.address);
+  await begin();
+  await page.until("it copies", () => $("progress").value > 0);
+  await page.load(server.address);
+  await begin();
+  await appOpens();
   await rm(folder, { recursive: true, force: true });
 });
 

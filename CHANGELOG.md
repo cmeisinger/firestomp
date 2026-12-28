@@ -2,6 +2,15 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- If Line 6's files are damaged, the page for them says so in plain words and what to do. It also refuses half a picture,
+  and whoever loads the page again while it copies can begin again at once
+- After the Raspberry Pi's clock was ahead for a while, updates and the check of the files no longer say "just now"
+  until that time has come
+- `install.sh` and `https.sh` say so if the program beside them is missing or lacks the right to run
+- Files that would make every start take minutes are refused
+
 ## 1.2.0 – 2026-12-28
 
 - A page under Settings shows how much of the processor and the memory the app and the whole computer used, for the last

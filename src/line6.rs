@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::to_bytes;
 use axum::extract::{self, Request, State};
@@ -21,6 +21,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tokio::sync::oneshot;
 
+use crate::log;
 use crate::models::Models;
 use crate::web::is_own_page;
 
@@ -112,7 +113,10 @@ impl Desk {
             folder,
             problem,
             copying: None,
-            last: 0,
+            // Not from 0: a page that is still open from before a restart must not have the number of another copy.
+            last: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
             tell: Some(tell),
         };
         (Self(Arc::new(Mutex::new(inner))), answer)
@@ -182,8 +186,10 @@ impl Inner {
         if bytes.len() as u64 != *size {
             return Err(format!("{name} did not arrive in full."));
         }
-        if name.starts_with(PICTURES) && !bytes.starts_with(PNG) {
-            return Err(format!("{name} is not a picture."));
+        if name.starts_with(PICTURES) && !is_whole_picture(bytes) {
+            return Err(format!(
+                "The picture {name} is damaged. Install HX Edit again, and copy the files from there."
+            ));
         }
         fs::write(partial.join(name), bytes).map_err(|error| cannot_write(&error))?;
         copying.arrived.insert(number);
@@ -277,10 +283,29 @@ fn is_needed(name: &str) -> bool {
     }
 }
 
+/// Whether a PNG goes on until its end mark. It is made of pieces, each with its length first, then its kind, its
+/// contents and four more bytes.
+fn is_whole_picture(bytes: &[u8]) -> bool {
+    let mut rest = bytes.strip_prefix(PNG);
+    while let Some((length, more)) = rest.and_then(<[u8]>::split_first_chunk) {
+        let length = u32::from_be_bytes(*length) as usize;
+        let after = more.get(4..).and_then(|more| more.get(length..)?.get(4..));
+        if more.starts_with(b"IEND") {
+            return after.is_some();
+        }
+        rest = after;
+    }
+    false
+}
+
 /// Read all of it, as the app will.
 fn check_whole(folder: &Path) -> Result<(), String> {
-    let models = Models::load(folder)
-        .map_err(|error| format!("The files could not be read, so they are not used. {error}"))?;
+    let models = Models::load(folder).map_err(|error| {
+        log::warn(format_args!(
+            "The files that were copied are no use: {error}"
+        ));
+        format!("The files are not used. {}", error.in_words())
+    })?;
     if models.list().is_empty() {
         return Err("There are no amps and effects in these files, so they are not used.".into());
     }
@@ -545,6 +570,29 @@ mod tests {
         assert!(problem.contains("already"), "and then no more: {problem}");
     }
 
+    /// Why the app would not read these, which only the log says.
+    fn reason(home: &Home, files: &[(String, Vec<u8>)]) -> String {
+        let folder = home.0.join("looked-at");
+        fs::create_dir_all(folder.join(PICTURES)).unwrap();
+        for (name, bytes) in files {
+            fs::write(folder.join(name), bytes).unwrap();
+        }
+        Models::load(&folder).err().unwrap().to_string()
+    }
+
+    #[test]
+    fn a_picture_is_taken_only_if_its_end_is_there() {
+        let pictures = sample().into_iter().filter(|f| f.0.starts_with(PICTURES));
+        for (name, bytes) in pictures {
+            assert!(is_whole_picture(&bytes), "{name}");
+            for short in [0, 8, 20, bytes.len() / 2, bytes.len() - 1] {
+                assert!(!is_whole_picture(&bytes[..short]), "{short} of {name}");
+            }
+        }
+        let endless = [PNG, &[255, 255, 255, 255], b"IDATxxxx"].concat();
+        assert!(!is_whole_picture(&endless));
+    }
+
     #[test]
     fn half_a_copy_never_looks_whole() {
         let home = Home::new("half");
@@ -606,7 +654,13 @@ mod tests {
             ("amp.models", b"[1"),
             ("icons_models/amp.png", b"<svg>"),
         ] {
-            assert!(send(&desk, &with(name, bytes)).is_err(), "{name}");
+            let problem = send(&desk, &with(name, bytes)).unwrap_err();
+            // In plain words, and what to do about it.
+            assert!(
+                problem.contains("damaged") && problem.contains("HX Edit"),
+                "{problem}"
+            );
+            assert!(!problem.contains("pars") && !problem.contains("partial"));
             // As if somebody else tries, much later.
             desk.0.lock().unwrap().copying = None;
         }
@@ -639,7 +693,8 @@ mod tests {
         ] {
             let image = format!("\"image\": \"{place}\"");
             let files = with("HX_ModelCatalog.json", "\"image\": \"drive.png\"", &image);
-            let problem = send(&desk, &files).unwrap_err();
+            assert!(send(&desk, &files).is_err(), "{place}");
+            let problem = reason(&home, &files);
             assert!(problem.contains("not a file name"), "{place}: {problem}");
             desk.0.lock().unwrap().copying = None;
         }
@@ -653,7 +708,7 @@ mod tests {
                 "\"min\": -3000000,",
                 "too much",
             ),
-            ("Helix.sym", "\"MidFreq\"", &many, "too much"),
+            ("Helix.sym", "\"MidFreq\"", &many, "more controls"),
             (
                 "amp.models",
                 "\"Mid Freq\"",
@@ -684,11 +739,55 @@ mod tests {
             ("HelixControls.json", "%.1f", "%.70000f", "too long"),
             ("HelixControls.json", "%.1f", "\\u00259999999d", "too long"),
         ] {
-            let problem = send(&desk, &with(name, old, new)).unwrap_err();
+            let files = with(name, old, new);
+            assert!(send(&desk, &files).is_err(), "{name} {old}");
+            let problem = reason(&home, &files);
             assert!(problem.contains(wanted), "{name} {old}: {problem}");
             desk.0.lock().unwrap().copying = None;
         }
         assert!(!home.files().exists());
+    }
+
+    #[test]
+    fn files_that_would_make_every_start_slow_are_refused() {
+        let home = Home::new("slow");
+        let with = |name: &str, change: &dyn Fn(&mut serde_json::Value)| {
+            let mut files = sample();
+            let bytes = &mut files.iter_mut().find(|f| f.0 == name).unwrap().1;
+            let mut all = serde_json::from_slice(bytes).unwrap();
+            change(&mut all);
+            *bytes = all.to_string().into();
+            reason(&home, &files)
+        };
+        let fill = |list: &mut serde_json::Value, count: usize| {
+            let list = list.as_array_mut().unwrap();
+            let one = list[0].clone();
+            list.resize(count, one);
+        };
+        let symbols = with("Helix.sym", &|all| fill(all, 3001));
+        assert!(symbols.contains("more models"), "{symbols}");
+        let entries = with("HX_ModelCatalog.json", &|all| {
+            let shelves = &mut all["categories"][1]["subcategories"];
+            fill(&mut shelves[0]["models"], 3001);
+        });
+        assert!(entries.contains("more models"), "{entries}");
+        let models = with("amp.models", &|all| {
+            fill(all, 3001);
+            for (number, model) in all.as_array_mut().unwrap().iter_mut().enumerate() {
+                model["symbolicID"] = format!("{number}").into();
+            }
+        });
+        assert!(models.contains("more models"), "{models}");
+        let controls = with("Helix.sym", &|all| {
+            all[0]["parameters"] = vec!["Drive"; 201].into();
+        });
+        assert!(controls.contains("more controls"), "{controls}");
+        let controls = with("amp.models", &|all| fill(&mut all[0]["params"], 201));
+        assert!(controls.contains("more controls"), "{controls}");
+        let list = with("HelixControls.json", &|all| {
+            all["mic"]["display"] = vec!["57 Dynamic"; 1001].into();
+        });
+        assert!(list.contains("too long"), "{list}");
     }
 
     #[test]

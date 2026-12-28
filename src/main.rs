@@ -14,7 +14,7 @@ use firewalker::favorites::Favorites;
 use firewalker::firmware::Newest;
 use firewalker::line6::{self, Came, Desk};
 use firewalker::log::{self, Level};
-use firewalker::models::Models;
+use firewalker::models::{Models, Unusable};
 use firewalker::passcode::Passcode;
 use firewalker::pedal::Pedal;
 use firewalker::releases::Releases;
@@ -267,9 +267,11 @@ async fn find_models(
             Ok(Some(models)) => return Ok(Some(models)),
             Ok(None) if options.simulate && options.practice_set => return Ok(None),
             Ok(None) => None,
-            Err(problem) => {
-                log::error(format_args!("{problem}"));
-                Some(problem)
+            Err(error) => {
+                log::error(format_args!(
+                    "Could not use the files about the gear: {error}"
+                ));
+                Some(error.in_words())
             }
         };
         if options.simulate && options.practice_set {
@@ -413,18 +415,14 @@ fn gear_folder(program: &Path, simulate: bool, practice_set: bool) -> Option<Pat
 
 /// The real names and everything else that is known about the gear. `None` if there is no folder with it. An error says
 /// what is wrong with the one there is.
-fn real_models(simulate: bool, practice_set: bool) -> Result<Option<Arc<Models>>, String> {
+fn real_models(simulate: bool, practice_set: bool) -> Result<Option<Arc<Models>>, Unusable> {
     let program = std::env::current_exe().map_err(|error| error.to_string())?;
     let Some(folder) = gear_folder(&program, simulate, practice_set) else {
         return Ok(None);
     };
-    match Models::load(&folder) {
-        Ok(models) => {
-            log::info(format_args!("Using real names from {}", folder.display()));
-            Ok(Some(Arc::new(models)))
-        }
-        Err(error) => Err(format!("Could not use {}: {error}", folder.display())),
-    }
+    let models = Models::load(&folder)?;
+    log::info(format_args!("Using real names from {}", folder.display()));
+    Ok(Some(Arc::new(models)))
 }
 
 /// What was asked for on the command line.

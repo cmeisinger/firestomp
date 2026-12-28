@@ -992,84 +992,116 @@ mod tests {
         }
     }
 
+    /// A pedal that says when it is let go of, and on which somebody can choose another preset by hand.
+    struct Held {
+        pedal: SimulatedPedal,
+        released: Arc<AtomicBool>,
+        is_pressed: Arc<AtomicBool>,
+    }
+    impl Drop for Held {
+        fn drop(&mut self) {
+            self.released.store(true, Ordering::Relaxed);
+        }
+    }
+    impl Device for Held {
+        fn presets(&self) -> Vec<PresetEntry> {
+            self.pedal.presets()
+        }
+        fn inside(&self) -> Vec<Option<Vec<Gear>>> {
+            self.pedal.inside()
+        }
+        fn state(&self) -> State {
+            self.pedal.state()
+        }
+        fn select_preset(&mut self, index: usize) -> Result<()> {
+            self.pedal.select_preset(index)
+        }
+        fn select_snapshot(&mut self, index: usize) -> Result<()> {
+            self.pedal.select_snapshot(index)
+        }
+        fn set_enabled(&mut self, block: u32, enabled: bool) -> Result<()> {
+            self.pedal.set_enabled(block, enabled)
+        }
+        fn set_param(&mut self, block: u32, param: u32, value: f32) -> Result<()> {
+            self.pedal.set_param(block, param, value)
+        }
+        fn set_tempo(&mut self, bpm: f32) -> Result<()> {
+            self.pedal.set_tempo(bpm)
+        }
+        fn add_block(&mut self, spot: u32, model: u32, cab: Option<u32>) -> Result<()> {
+            self.pedal.add_block(spot, model, cab)
+        }
+        fn change_block(&mut self, block: u32, model: u32, cab: Option<u32>) -> Result<()> {
+            self.pedal.change_block(block, model, cab)
+        }
+        fn remove_block(&mut self, block: u32) -> Result<()> {
+            self.pedal.remove_block(block)
+        }
+        fn move_block(&mut self, block: u32, to: u32) -> Result<()> {
+            self.pedal.move_block(block, to)
+        }
+        fn set_paths(&mut self, paths: &Paths) -> Result<()> {
+            self.pedal.set_paths(paths)
+        }
+        fn save(&mut self) -> Result<()> {
+            self.pedal.save()
+        }
+        fn rename(&mut self, name: &str) -> Result<()> {
+            self.pedal.rename(name)
+        }
+        fn rename_snapshot(&mut self, index: usize, name: &str) -> Result<()> {
+            self.pedal.rename_snapshot(index, name)
+        }
+        fn copy_snapshot(&mut self, from: usize, to: usize) -> Result<()> {
+            self.pedal.copy_snapshot(from, to)
+        }
+        fn delete_preset(&mut self, index: usize, name: &str) -> Result<()> {
+            self.pedal.delete_preset(index, name)
+        }
+        fn move_preset(&mut self, going: Move, name: &str) -> Result<()> {
+            self.pedal.move_preset(going, name)
+        }
+        fn set_connected(&mut self, connected: bool) -> Result<()> {
+            self.pedal.set_connected(connected)
+        }
+        fn poll(&mut self) -> Result<bool> {
+            if self.is_pressed.swap(false, Ordering::Relaxed) {
+                self.pedal.select_preset(1)?;
+                return Ok(true);
+            }
+            self.pedal.poll()
+        }
+    }
+
     #[test]
     fn stopping_lets_go_of_the_pedal() {
-        struct Held(SimulatedPedal, Arc<AtomicBool>);
-        impl Drop for Held {
-            fn drop(&mut self) {
-                self.1.store(true, Ordering::Relaxed);
-            }
-        }
-        impl Device for Held {
-            fn presets(&self) -> Vec<PresetEntry> {
-                self.0.presets()
-            }
-            fn inside(&self) -> Vec<Option<Vec<Gear>>> {
-                self.0.inside()
-            }
-            fn state(&self) -> State {
-                self.0.state()
-            }
-            fn select_preset(&mut self, index: usize) -> Result<()> {
-                self.0.select_preset(index)
-            }
-            fn select_snapshot(&mut self, index: usize) -> Result<()> {
-                self.0.select_snapshot(index)
-            }
-            fn set_enabled(&mut self, block: u32, enabled: bool) -> Result<()> {
-                self.0.set_enabled(block, enabled)
-            }
-            fn set_param(&mut self, block: u32, param: u32, value: f32) -> Result<()> {
-                self.0.set_param(block, param, value)
-            }
-            fn set_tempo(&mut self, bpm: f32) -> Result<()> {
-                self.0.set_tempo(bpm)
-            }
-            fn add_block(&mut self, spot: u32, model: u32, cab: Option<u32>) -> Result<()> {
-                self.0.add_block(spot, model, cab)
-            }
-            fn change_block(&mut self, block: u32, model: u32, cab: Option<u32>) -> Result<()> {
-                self.0.change_block(block, model, cab)
-            }
-            fn remove_block(&mut self, block: u32) -> Result<()> {
-                self.0.remove_block(block)
-            }
-            fn move_block(&mut self, block: u32, to: u32) -> Result<()> {
-                self.0.move_block(block, to)
-            }
-            fn set_paths(&mut self, paths: &Paths) -> Result<()> {
-                self.0.set_paths(paths)
-            }
-            fn save(&mut self) -> Result<()> {
-                self.0.save()
-            }
-            fn rename(&mut self, name: &str) -> Result<()> {
-                self.0.rename(name)
-            }
-            fn rename_snapshot(&mut self, index: usize, name: &str) -> Result<()> {
-                self.0.rename_snapshot(index, name)
-            }
-            fn copy_snapshot(&mut self, from: usize, to: usize) -> Result<()> {
-                self.0.copy_snapshot(from, to)
-            }
-            fn delete_preset(&mut self, index: usize, name: &str) -> Result<()> {
-                self.0.delete_preset(index, name)
-            }
-            fn move_preset(&mut self, going: Move, name: &str) -> Result<()> {
-                self.0.move_preset(going, name)
-            }
-            fn set_connected(&mut self, connected: bool) -> Result<()> {
-                self.0.set_connected(connected)
-            }
-            fn poll(&mut self) -> Result<bool> {
-                self.0.poll()
-            }
-        }
         let released = Arc::new(AtomicBool::new(false));
-        let engine = Engine::start(Box::new(Held(SimulatedPedal::new(), released.clone())));
+        let engine = Engine::start(Box::new(Held {
+            pedal: SimulatedPedal::new(),
+            released: released.clone(),
+            is_pressed: Arc::default(),
+        }));
         let _a_phone = engine.clone();
         engine.stop();
         assert!(released.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn phones_hear_what_was_done_on_the_pedal_although_nobody_asked_for_anything() {
+        let is_pressed = Arc::new(AtomicBool::new(false));
+        let engine = Engine::start(Box::new(Held {
+            pedal: SimulatedPedal::new(),
+            released: Arc::default(),
+            is_pressed: is_pressed.clone(),
+        }));
+        assert_eq!(engine.told()["preset"], 0);
+        is_pressed.store(true, Ordering::Relaxed);
+        let begun = std::time::Instant::now();
+        while engine.told()["preset"] != 1 {
+            assert!(begun.elapsed().as_secs() < 5, "nobody was told");
+            std::thread::sleep(POLL);
+        }
+        engine.stop();
     }
 
     #[test]

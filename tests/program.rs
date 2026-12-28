@@ -159,6 +159,16 @@ fn without_line_6_files_it_asks_for_them_and_then_becomes_the_app() {
         "firewalker"
     });
     std::fs::copy(env!("CARGO_BIN_EXE_firewalker"), &copy).unwrap();
+    // The files that are there are damaged.
+    let files = home.join("line6-data");
+    std::fs::create_dir_all(&files).unwrap();
+    for file in std::fs::read_dir("sample-data").unwrap() {
+        let file = file.unwrap();
+        if file.path().is_file() {
+            std::fs::copy(file.path(), files.join(file.file_name())).unwrap();
+        }
+    }
+    std::fs::write(files.join("amp.models"), "[{").unwrap();
     let mut child = Command::new(&copy)
         .args(["--simulate", "--no-practice-set", "--listen", ANY_PORT])
         .stdin(Stdio::null())
@@ -173,6 +183,9 @@ fn without_line_6_files_it_asks_for_them_and_then_becomes_the_app() {
     let address = address_in(&ready);
     let page = answer(&address, "GET /").unwrap();
     assert!(page.contains("One thing is missing"));
+    let status = answer(&address, "GET /line6").unwrap();
+    assert!(status.contains("Copy them again from HX Edit."), "{status}");
+    assert!(!status.contains("amp.models"), "{status}");
     let chosen = answer(&address, "POST /line6/pretend").unwrap();
     assert!(chosen.starts_with("HTTP/1.1 204"), "{chosen}");
     let ready = lines.find(|l| l.starts_with("Ready at")).unwrap();
@@ -180,6 +193,9 @@ fn without_line_6_files_it_asks_for_them_and_then_becomes_the_app() {
     assert_eq!(address_in(&ready), address);
     let page = answer(&address, "GET /").unwrap();
     assert!(page.contains("<title>Firewalker</title>"));
+    // Whoever still has the page from before gets the app.
+    let script = answer(&address, "GET /setup.js").unwrap();
+    assert!(script.contains("no-store") && script.contains("location.reload()"));
     drop(running);
     // Windows can hold on to the program for a moment.
     for _ in 0..50 {

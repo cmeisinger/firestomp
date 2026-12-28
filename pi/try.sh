@@ -45,6 +45,12 @@ sudo useradd --create-home firewalker
 if sh "$work/firewalker/install.sh" 2>/dev/null; then fail "it installs without sudo"; fi
 if sudo sh "$work/firewalker/install.sh" "http://a" 2>/dev/null; then fail "it takes an address for a name"; fi
 
+# A program that lacks the right to run is not taken for one for another system.
+chmod -x "$work/firewalker/firewalker"
+if sudo sh "$work/firewalker/install.sh" 2>"$work/said"; then fail "it installs a program that may not run"; fi
+grep -q "lacks the right to run" "$work/said" || fail "it does not say that the program may not run"
+chmod +x "$work/firewalker/firewalker"
+
 # Without Line 6's files it runs, and asks for them in the browser.
 sudo sh "$work/firewalker/install.sh" pedal.example.com >"$work/said" || fail "it does not install without line6-data"
 grep -q "the PC or Mac that has HX Edit" "$work/said" || fail "it does not say how to add line6-data"
@@ -207,6 +213,10 @@ sudo openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -
     -keyout "$kept/privkey.pem" -out "$kept/fullchain.pem" 2>/dev/null
 # GitHub's computers have a program of their own at 127.0.0.2:443, so nginx cannot have all of 443 there.
 set_up() { sudo env HTTPS_AT="127.0.0.1:443 $address:443" sh "$work/firewalker/https.sh" "$name"; }
+# Beside the folder that was unpacked, and not in it.
+cp "$work/firewalker/https.sh" "$work/https.sh"
+if echo n | sudo sh "$work/https.sh" "$name" >/dev/null 2>"$work/said"; then fail "HTTPS begins without the program"; fi
+grep -q "not beside this script" "$work/said" || fail "it blames the name if the program is not there"
 if echo n | sudo sh "$work/firewalker/https.sh" "$name" >/dev/null; then fail "HTTPS does not wait for a yes"; fi
 echo y | set_up 2>"$work/said" || { cat "$work/said" >&2; fail "HTTPS was not set up"; }
 grep -q "will not renew itself" "$work/said" || fail "it does not say that a certificate runs out"
