@@ -805,6 +805,9 @@
   <dialog id="discard" class="ask" aria-labelledby="discard-title">
     <h2 id="discard-title">Save your changes first?</h2>
     <p id="discard-text"></p>
+    <button id="show-changes" aria-expanded="false" aria-controls="discard-changes">Show what changed</button>
+    <ul id="discard-changes" class="changes" aria-label="What changed" hidden></ul>
+    <p id="discard-note" role="status" hidden></p>
     <div class="stack">
       <button id="save-first" class="go">Save, then load</button>
       <button id="lose" class="danger">Load without saving</button>

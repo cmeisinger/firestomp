@@ -32,6 +32,7 @@ function draw() {
   if (state.epoch !== renamingEpoch) $("rename").close();
   // The answer would be about somebody else's edits, or about none.
   if (state.epoch !== wantedEpoch || !state.edited) $("discard").close();
+  if ($("discard").open) drawDiscard();
   if (state.epoch !== removingEpoch) $("remove").close();
   if (deletingEpoch !== null && state.epoch !== deletingEpoch) $("delete").close();
   $("open-versions").hidden = !state.backups;

@@ -108,7 +108,8 @@ that this manual calls "at the end of the page", are then on the left, under the
 What you do on the pedal itself shows in the app right away.
 
 **If you have changed something** and go to another preset, the app asks first: **Save, then load**, **Load without
-saving**, or **Stay here**. It cannot ask if you change presets on the pedal itself: your changes are then lost, as
+saving**, or **Stay here**. **Show what changed** lists every difference from the saved version, such as "Gain 5.0 →
+6.2". The app cannot ask if you change presets on the pedal itself: your changes are then lost, as
 they are without the app.
 
 ## Live: changing a sound
