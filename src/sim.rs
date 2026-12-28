@@ -13,9 +13,9 @@ use crate::assignments::{
     Assignment, Controller, End, Footswitch, NO_TRAVEL, NOTHING_ON_IT, Travel, WITH_ITS_AMP,
 };
 use crate::device::{
-    Block, Category, Device, Fork, Gear, Move, NOT_A_COPY, NOT_EDITED, NOT_PATHS, NOT_THAT_COPY,
-    NOT_THAT_ONE, NOT_THERE, NOTHING_SAVED, PanelAction, Param, Paths, PresetEntry, RELEASED,
-    Result, Saved, Spot, State, arrange, gaps, in_use, is_unnamed, new_name, preset_name,
+    Block, Category, Device, Elsewhere, Fork, Gear, Move, NOT_A_COPY, NOT_EDITED, NOT_PATHS,
+    NOT_THAT_COPY, NOT_THAT_ONE, NOT_THERE, NOTHING_SAVED, PanelAction, Param, Paths, PresetEntry,
+    RELEASED, Result, Saved, Spot, State, arrange, gaps, in_use, is_unnamed, new_name, preset_name,
     slot_label, snapshot_name, with_cab,
 };
 use crate::models::Models;
@@ -161,6 +161,41 @@ impl Preset {
             || one.footswitches != other.footswitches
             || one.snapshot_names() != other.snapshot_names()
             || heard(&one) != heard(&other)
+    }
+
+    /// What is different from the `saved` version in the snapshots that do not play now.
+    fn elsewhere(&self, saved: &Self) -> Vec<Elsewhere> {
+        let models = |preset: &Self| -> Vec<_> {
+            preset
+                .blocks
+                .iter()
+                .map(|b| (b.id, b.model.clone()))
+                .collect()
+        };
+        if models(self) != models(saved) {
+            return vec![];
+        }
+        let differences = (0..SNAPSHOTS).filter_map(|snapshot| {
+            let (now, then) = (&self.snapshots[snapshot], &saved.snapshots[snapshot]);
+            if snapshot == self.snapshot || !(now.has_played && then.has_played) {
+                return None;
+            }
+            let pairs = self
+                .blocks
+                .iter()
+                .zip(now.enabled.iter().zip(&then.enabled));
+            let switched: Vec<_> = pairs
+                .filter(|(block, (on, was))| block.part_of.is_none() && on != was)
+                .map(|(block, (&on, _))| (block.id, on))
+                .collect();
+            let has_more = snapshot != saved.snapshot && now.controls != then.controls;
+            (!switched.is_empty() || has_more).then_some(Elsewhere {
+                snapshot,
+                switched,
+                has_more,
+            })
+        });
+        differences.collect()
     }
 
     /// The blocks, switched on and off as in this snapshot.
@@ -996,6 +1031,11 @@ impl Device for SimulatedPedal {
 
     fn after_change(&mut self, worked: bool) {
         self.history.end(worked);
+        // What was changed back is no change. A slot that nothing was saved in has nothing to compare with.
+        let stored = &self.stored[self.preset];
+        if self.edited && stored.is_saved && self.aside.is_none() {
+            self.edited = self.buffer.differs(stored);
+        }
     }
 
     fn step(&mut self, way: Way) -> Result<()> {
@@ -1044,6 +1084,7 @@ impl Device for SimulatedPedal {
             fork: stored.fork(),
             assignments: stored.assignments.clone(),
             footswitches: stored.used_footswitches(),
+            elsewhere: self.buffer.elsewhere(stored),
         })
     }
 

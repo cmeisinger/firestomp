@@ -194,6 +194,126 @@ fn each_change_reaches_the_pedal() {
     assert!(!state.blocks[0].enabled && state.blocks[1].enabled);
 }
 
+/// Nobody is asked to save a preset that is as it was saved.
+#[test]
+fn what_the_app_changed_back_is_not_unsaved() {
+    let mut rig = Rig::new("changed-back");
+    rig.pedal.set_enabled(1, false).unwrap();
+    assert!(rig.settle().edited);
+    rig.pedal.set_enabled(1, true).unwrap();
+    assert!(rig.pedal.state().edited, "until it was read again");
+    rig.until("switched back", |s| !s.edited);
+
+    let tempo = rig.pedal.state().tempo;
+    rig.pedal.set_tempo(tempo + 9.0).unwrap();
+    rig.pedal.set_tempo(tempo).unwrap();
+    rig.until("the old tempo", |s| !s.edited);
+    rig.pedal.set_tempo(tempo + 9.0).unwrap();
+    assert!(rig.settle_long().edited, "a real change stays");
+}
+
+/// What was changed in one snapshot is listed in the others too.
+#[test]
+fn changes_in_other_snapshots_are_told() {
+    let mut rig = Rig::new("elsewhere");
+    for snapshot in [1, 2, 0] {
+        rig.pedal.select_snapshot(snapshot).unwrap();
+        rig.until("it plays", |s| s.snapshot == snapshot);
+    }
+    rig.pedal.save().unwrap();
+    rig.settle();
+    assert_eq!(rig.pedal.saved().unwrap().elsewhere, []);
+    rig.pedal.select_snapshot(2).unwrap();
+    let on = rig.until("it plays", |s| s.snapshot == 2).blocks[0].enabled;
+    rig.pedal.set_enabled(1, !on).unwrap();
+    rig.pedal.select_snapshot(0).unwrap();
+    rig.until("the first plays", |s| s.snapshot == 0);
+    assert!(rig.settle().edited);
+    let elsewhere = rig.pedal.saved().unwrap().elsewhere;
+    assert_eq!(elsewhere.len(), 1);
+    assert_eq!(
+        (elsewhere[0].snapshot, &elsewhere[0].switched[..]),
+        (2, &[(1, !on)][..])
+    );
+
+    // It stays unsaved, though the snapshot that plays is as it was saved.
+    assert!(rig.settle_long().edited);
+    rig.pedal.compare(true).unwrap();
+    rig.settle();
+    rig.pedal.compare(false).unwrap();
+    assert!(rig.settle_long().edited, "after hearing the saved version");
+    rig.pedal.before_change(None);
+    rig.pedal.set_tempo(90.0).unwrap();
+    rig.pedal.after_change(true);
+    rig.settle();
+    rig.pedal.step(Way::Back).unwrap();
+    assert!(rig.settle_long().edited, "after an undo");
+}
+
+/// The app had the preset loaded itself. That the pedal is done may never have been heard then.
+#[test]
+fn changes_are_followed_after_the_app_loaded_a_preset() {
+    let mut rig = Rig::new("followed-after-loading");
+    rig.pedal.select_preset(1).unwrap();
+    assert!(!rig.settle_long().edited);
+    let on = rig.pedal.state().blocks[0].enabled;
+    rig.pedal.set_enabled(1, !on).unwrap();
+    assert!(rig.settle_long().edited);
+    rig.pedal.set_enabled(1, on).unwrap();
+    rig.until("switched back", |s| !s.edited);
+
+    // On the pedal itself.
+    rig.xl().turn(1, false, 0, Value::F32(0.33));
+    rig.xl().announce(30);
+    rig.until("turned", |s| s.edited);
+    assert!(rig.settle_long().edited);
+}
+
+/// One that never played counts as played from then on, so it is never like the stored copy again.
+#[test]
+fn what_is_changed_back_in_a_new_snapshot_is_not_unsaved() {
+    let mut rig = Rig::new("back-in-a-new-snapshot");
+    rig.pedal.select_snapshot(1).unwrap();
+    let on = rig.settle_long().blocks[0].enabled;
+    rig.pedal.set_enabled(1, !on).unwrap();
+    assert!(rig.settle_long().edited);
+    rig.pedal.set_enabled(1, on).unwrap();
+    rig.until("switched back", |s| !s.edited);
+    rig.pedal.select_snapshot(0).unwrap();
+    assert!(!rig.settle_long().edited);
+}
+
+/// What is taken back is only the knob, and not what was changed in another snapshot before.
+#[test]
+fn undoing_a_knob_of_the_pedal_keeps_changes_elsewhere() {
+    for has_compared in [false, true] {
+        let mut rig = Rig::new(&format!("elsewhere-{has_compared}"));
+        for snapshot in [1, 0] {
+            rig.pedal.select_snapshot(snapshot).unwrap();
+            rig.settle();
+        }
+        rig.pedal.save().unwrap();
+        rig.settle();
+        rig.pedal.select_snapshot(1).unwrap();
+        let on = rig.settle().blocks[0].enabled;
+        change(&mut rig, None, |p| p.set_enabled(1, !on));
+        rig.settle();
+        rig.pedal.select_snapshot(0).unwrap();
+        rig.settle();
+        if has_compared {
+            rig.pedal.compare(true).unwrap();
+            rig.settle();
+            rig.pedal.compare(false).unwrap();
+            rig.settle();
+        }
+        rig.xl().turn(1, false, 0, Value::F32(0.33));
+        rig.xl().announce(30);
+        rig.settle_long();
+        rig.pedal.step(Way::Back).unwrap();
+        assert!(rig.settle_long().edited, "compared: {has_compared}");
+    }
+}
+
 #[test]
 fn a_tempo_change_alone_is_unsaved_at_once() {
     let mut rig = Rig::new("tempo");

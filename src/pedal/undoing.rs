@@ -14,8 +14,8 @@ use super::link::Link;
 use super::values::Knob;
 use super::{Pedal, RESTORING, Result};
 use crate::assignments::Assignment;
-use crate::device::{NOT_EDITED, NOTHING_SAVED, Saved, with_cab};
-use crate::edits::{active_snapshot, is_same, recalled};
+use crate::device::{Elsewhere, NOT_EDITED, NOTHING_SAVED, Saved, with_cab};
+use crate::edits::{active_snapshot, elsewhere, is_same, recalled};
 use crate::undo::{NOTHING_THERE, Turning, Way};
 
 /// The preset as it was at one time.
@@ -149,6 +149,28 @@ impl Pedal {
                 block.enabled = switch.flatten().unwrap_or(block.enabled);
             }
         }
+        let differences = self
+            .loaded
+            .as_ref()
+            .map_or_else(Vec::new, |loaded| elsewhere(loaded, &stored));
+        let id_at = |place: usize| {
+            let mut blocks = self.state.blocks.iter().filter(|b| b.part_of.is_none());
+            blocks
+                .find(|b| Knob::new(b.id, 0).slot == place)
+                .map(|b| b.id)
+        };
+        let elsewhere = differences
+            .into_iter()
+            .map(|found| Elsewhere {
+                snapshot: found.snapshot,
+                has_more: found.has_more,
+                switched: found
+                    .switched
+                    .into_iter()
+                    .filter_map(|(place, on)| Some((id_at(place)?, on)))
+                    .collect(),
+            })
+            .collect();
         Ok(Saved {
             tempo: stored.tempo().unwrap_or(120.0),
             snapshot,
@@ -157,6 +179,7 @@ impl Pedal {
             fork: fork_of(&stored),
             assignments: in_words(&stored, &self.models),
             footswitches: footswitches_of(&stored),
+            elsewhere,
         })
     }
 
@@ -172,7 +195,7 @@ impl Pedal {
         self.edits.start(&done.now, done.stored.as_ref());
         if !saved {
             // The changes may be in another snapshot only.
-            self.edits.made();
+            self.edits.unsaved();
         }
         self.state.edited = self.edits.edited();
         Ok(())
@@ -206,7 +229,7 @@ impl Pedal {
         self.edits.start(&done.now, done.stored.as_ref());
         // It may differ in another snapshot only.
         if done.stored.is_none_or(|stored| !is_same(wanted, &stored)) {
-            self.edits.made();
+            self.edits.unsaved();
         }
         self.state.edited = self.edits.edited();
         Ok(was)
@@ -271,7 +294,7 @@ impl Pedal {
         self.history.went(way, was);
         self.edits.start(&done.now, done.stored.as_ref());
         if wanted.unsaved {
-            self.edits.made();
+            self.edits.unsaved();
         }
         self.state.edited = self.edits.edited();
         Ok(())

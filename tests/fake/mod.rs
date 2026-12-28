@@ -1089,6 +1089,12 @@ impl Rig {
         }
     }
 
+    /// Long enough to find out that nothing is unsaved, if that is so.
+    pub fn settle_long(&mut self) -> State {
+        let end = Instant::now() + Duration::from_millis(2000);
+        self.until("time passes", |_| Instant::now() > end)
+    }
+
     /// Long enough for anything on its way to arrive.
     pub fn settle(&mut self) -> State {
         let end = Instant::now() + Duration::from_millis(700);
