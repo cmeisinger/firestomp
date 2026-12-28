@@ -23,7 +23,8 @@ pub struct Edits {
     /// Something announced since the last look accounts for a difference.
     explained: bool,
     last: Option<Heard>,
-    /// The app changed something itself, so it takes more looks to believe that nothing is different.
+    /// The app changed something itself, or it was unsaved from the start. So it takes more looks to believe that
+    /// nothing is different.
     by_app: bool,
     /// The preset when it had no unsaved changes, as it was playing. Only if nothing else can have
     /// changed just then.
@@ -31,7 +32,13 @@ pub struct Edits {
     stored: Stored,
     /// How many times in a row it was found to be like one of these two.
     alike: u8,
+    /// How many looks there were since the app had a preset loaded, until the pedal says that it is done.
+    loading: Option<u8>,
 }
+
+/// How many looks after the app had a preset loaded it is done, even if the pedal did not say so: that can get lost
+/// while the connection waits for the preset.
+const LOOKS_FOR_LOADING: u8 = 2;
 
 /// How many looks in a row have to find nothing different after what the pedal announced, and after a
 /// change by the app. The pedal can describe the old value for a moment after that one.
@@ -62,7 +69,8 @@ impl Edits {
 
     /// Whether this is known to be something else than what is saved.
     pub fn is_unsaved(&self, preset: &Preset) -> bool {
-        self.clean.as_ref().is_some_and(|c| *c != heard(preset))
+        let clean = self.clean.as_ref();
+        clean.map_or(self.by_app, |clean| *clean != heard(preset))
     }
 
     /// Start on a preset that is already loaded, given its stored copy.
@@ -71,6 +79,7 @@ impl Edits {
         let now = heard(loaded);
         *self = Self {
             edited,
+            by_app: edited,
             clean: (!edited).then(|| now.clone()),
             last: Some(now),
             stored: Stored::Read(stored.map(heard)),
@@ -84,6 +93,7 @@ impl Edits {
         self.forget();
         self.switching = true;
         self.explained = true;
+        self.loading = Some(0);
     }
 
     /// The app saved the preset.
@@ -126,6 +136,7 @@ impl Edits {
             LOADED | SNAPSHOT_CHANGED => {
                 self.switching = false;
                 self.explained = true;
+                self.loading = None;
             }
             SAVED => {
                 self.forget();
@@ -143,6 +154,13 @@ impl Edits {
     /// nobody has recorded yet. True if it was edited since the last look.
     pub fn look(&mut self, loaded: &Preset, another_preset: bool) -> bool {
         let now = heard(loaded);
+        self.loading = self.loading.map(|looks| looks + 1);
+        if self.loading == Some(LOOKS_FOR_LOADING) {
+            self.loading = None;
+            self.switching = false;
+        }
+        // Another snapshot plays, whether that was announced or not.
+        self.explained |= self.last.as_ref().is_some_and(|last| last.1 != now.1);
         let mut changed = false;
         if another_preset {
             // Its announcement may still be on the way.
@@ -172,8 +190,12 @@ impl Edits {
     }
 
     /// There is nothing unsaved after all, if nothing is different: a knob may have been turned back, or the pedal
-    /// spoke of a block while it was still loading. True if that needs another look.
+    /// spoke of a block while it was still loading. True if that needs another look, or if it takes one to know how
+    /// the preset is without changes.
     pub fn doubt(&mut self) -> bool {
+        if self.loading.is_some() || (!self.edited && !self.switching && self.clean.is_none()) {
+            return true;
+        }
         if !self.edited || self.switching {
             return false;
         }

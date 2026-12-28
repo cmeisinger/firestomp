@@ -7,6 +7,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - The project is now called Firewalker on GitHub too. Links with its earlier name still lead there
 - If you change something and then change it back, the app no longer asks you to save. Before, it only noticed this
   for changes made on the pedal itself
+- Two cases are corrected in which the app could show nothing unsaved although there was: a knob turned on the pedal after
+  the app had loaded the preset, and Undo after such a knob while another snapshot had changes
 - The list of what you changed also names what is different in the other snapshots
 - A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
 
