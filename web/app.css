@@ -2684,6 +2684,22 @@ body:has(.offline-bar:not([hidden])) .afloat {
   min-height: 48px;
 }
 
+/* On a small screen the list needs the room more than what it is about. */
+@media (max-height: 600px) {
+  #discard:has(#show-changes[aria-expanded="true"]) #discard-text {
+    display: none;
+  }
+
+  #discard:has(#show-changes[aria-expanded="true"]) h2 {
+    margin-bottom: 12px;
+  }
+
+  #discard > .changes {
+    max-height: 50dvh;
+    min-height: 96px;
+  }
+}
+
 #show-changes {
   margin-bottom: 12px;
 }

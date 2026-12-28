@@ -3,6 +3,7 @@
 let wanted = null; // what to do if the edits may go
 let wantedEpoch = null; // the preset load whose edits those are
 let comparedIn = null; // the snapshot in which it is listed what those are, if it is
+let listings = 0; // how often that list was asked for or closed, as an answer only counts for the last time
 let removingEpoch = null; // the one with the block that is asked about
 let toShow = null; // the preset tapped in the list, until the pedal has loaded it
 let steps = null; // where taps on Next and Previous lead, until the pedal is there
@@ -65,6 +66,7 @@ $("next").onclick = () => stepPreset(1);
 /** Close the list of what is not saved. */
 function hideChanges() {
   comparedIn = null;
+  listings += 1;
   $("discard-changes").hidden = $("discard-note").hidden = true;
   $("show-changes").textContent = "Show what changed";
   $("show-changes").setAttribute("aria-expanded", "false");
@@ -83,10 +85,11 @@ $("show-changes").onclick = async () => {
     return;
   }
   const { snapshot } = state;
-  $("show-changes").disabled = true;
+  listings += 1;
+  const listing = listings;
   const saved = await readSaved();
-  $("show-changes").disabled = false;
-  if (!$("discard").open || state.comparing || state.snapshot !== snapshot) return; // something else happened meanwhile
+  // The question can be about something else by now, or closed.
+  if (listing !== listings || !$("discard").open || state.comparing || state.snapshot !== snapshot) return;
   savedVersion = saved ?? null;
   listedChanges = "";
   comparedIn = snapshot;
@@ -97,7 +100,6 @@ $("show-changes").onclick = async () => {
   $("discard-changes").style.height = `${$("discard-changes").offsetHeight}px`;
   $("show-changes").textContent = "Hide what changed";
   $("show-changes").setAttribute("aria-expanded", "true");
-  $("show-changes").focus();
 };
 
 $("keep").onclick = () => $("discard").close();

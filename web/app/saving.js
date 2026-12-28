@@ -142,7 +142,8 @@ $("open-save").onclick = async () => {
     say("The connection was lost. Nothing was saved.");
     return;
   }
-  if (epoch !== state.epoch || !state.edited || pageNow() !== "sound") return; // something else happened meanwhile
+  // Something else happened meanwhile, such as the question about going to another preset.
+  if (epoch !== state.epoch || !state.edited || pageNow() !== "sound" || $("discard").open) return;
   const preset = presets[state.preset];
   savingEpoch = epoch;
   savingIn = state.snapshot;

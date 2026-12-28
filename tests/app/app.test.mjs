@@ -1613,10 +1613,34 @@ test("what would be lost is listed when going to another preset", async () => {
   assert.equal((await shown())[0], false);
 
   // The answer comes too late, or not at all.
-  await page.run(() => { window.reallyAsk = ask; ask = async () => { $("discard").close(); }; });
+  await page.run(() => {
+    window.reallyAsk = ask;
+    window.answers = [];
+    ask = () => new Promise((resolve) => { window.answers.push(resolve); });
+  });
+  const answer = () => page.run(async () => {
+    window.answers.shift()(await window.reallyAsk("/saved"));
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    return !$("discard-changes").hidden;
+  });
   await page.tap("#show-changes");
-  await page.until("looked", () => !$("show-changes").disabled);
-  assert.equal((await shown())[0], false);
+  await page.tap("#keep");
+  assert.equal(await answer(), false, "the question is closed");
+  await page.tap("#next");
+  await page.tap("#show-changes");
+  await page.tap("#keep");
+  await page.tap("#next");
+  assert.equal(await answer(), false, "it was for the question before");
+  await page.tap("#show-changes");
+  await page.run(() => $("lose").focus());
+  assert.equal(await answer(), true);
+  assert.equal(await page.run(() => document.activeElement.id), "lose");
+  await page.tap("#keep");
+  // Only one of the two questions is asked.
+  await page.run(() => { $("open-save").click(); $("next").click(); });
+  await answer();
+  assert.deepEqual(await page.run(() => [$("save").open, $("discard").open]), [false, true]);
+  await page.tap("#keep");
   await page.run(() => { ask = async () => undefined; });
   await page.tap("#next");
   await page.tap("#show-changes");
