@@ -26,7 +26,7 @@ It holds somebody's own sounds, and it is easy to lose them.
 - **From the files that HX Edit installs:** which models and controls there are, and what the numbers mean. None of these files
   are here. The program reads each user's own copy.
 
-What you add, add with where it is from, as it was.
+If you add something, say honestly where it is from.
 
 ## What it does
 
@@ -63,7 +63,8 @@ What you add, add with where it is from, as it was.
   the second path. Whether the other one was heard is not known. Now `arrange` gives each its own column.
 - A preset with 8 blocks on two paths was put together from a file (`src/pedal/building.rs`) and kept as asked,
   split and join included, two in one column. Then the pedal did not answer when asked for the names, and
-  the import was reported as stopped. The names are on the control channel, which had been quiet for the seconds that putting it together took.
+  the import was reported as stopped. The names are on the control channel, which had been quiet for the seconds that
+  putting it together took.
 - Twice an XL with 3.80 sent a message that was empty or ended too early. Why is not known. The
   length before it still says where the next one begins, so the app steps over it, reads everything again and logs it
   (`src/pedal/unreadable.rs`). Look in the log for "unreadable" to find out more.
@@ -83,7 +84,8 @@ What you add, add with where it is from, as it was.
   it began (8). That is no edit.
 - A preset showed unsaved changes several times on a real XL though nothing was different. Which announcement did that was not
   recorded. So `src/edits.rs` compares what plays with the preset as it was loaded and as it is stored, and takes back an
-  edit that nothing shows, after a second look 0.4 s later. The log then says "Nothing is unsaved". What the app itself changed stays an edit.
+  edit that nothing shows, after a second look 0.4 s later. The log then says "Nothing is unsaved". What the app itself
+  changed stays an edit.
 - Undo writes the whole preset back as it was, as moving a block does. Turning one control without a pause of a second is one change. A/B
   writes the whole preset too. All of it was tried on a real XL, and worked. The version with the changes is then only in
   the server, which puts it back when it stops.

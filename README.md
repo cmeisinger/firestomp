@@ -5,7 +5,8 @@ that the pedal is plugged into:
 
     HX Stomp XL --USB-- Raspberry Pi (this server) --Wi-Fi-- browser
 
-Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners and are used only to say what a model is based on.
+Not made, endorsed or supported by Line 6 or Yamaha Guitar Group. Names of products belong to their owners and are used
+only to say what a model is based on.
 
 **Use it at your own risk.** It writes to your pedal, and a mistake in it can lose sounds or lock the pedal up until its
 power is pulled. Make a full backup with HX Edit first. There is no warranty of any kind.
@@ -63,7 +64,7 @@ have drawings where the app also has photos.
 - Shows where the mic of a cab stands on the speaker, and lets it be dragged there. The older cabs do not have this
 - Copies a preset, as it was last saved, to a slot that nobody uses
 - Adds a block at the end or right at the start, and says so when all 8 are in use
-- Compares them with the saved version: **A/B** plays one, then the other, in the same snapshot
+- Compares your changes with the saved version: **A/B** plays one, then the other, in the same snapshot
 - Splits a preset into two signal paths side by side, with a choice of what goes on the second
   one, where they split and where they join again
 - Puts blocks on footswitches and MIDI, and has expression pedals, footswitches, MIDI or snapshots move their
@@ -76,7 +77,7 @@ have drawings where the app also has photos.
 - Has three looks for the Live page, chosen under Settings, then Look: cards, a pedalboard with knobs and
   footswitches, and a stage with large snapshots, presets and a tempo to tap
 - Has fifteen color palettes, three of them striped, chosen under Settings, then Look, and remembered on each phone
-- Backs up and restores the presets, or the whole pedal
+- Backs up and restores the presets, or the whole pedal, and keeps as many backups as you choose
 - Copies everything the server keeps to S3 in the background: backups of the whole pedal, favorites, notes, backing
   tracks and how the Pi is set up. Brings all but the last of these back from there
 - Says so on the Live page when backups, or the copies on S3, have stopped
@@ -85,22 +86,24 @@ have drawings where the app also has photos.
 - Has the device settings of HX Edit under Settings: what Tap, FS7, FS8 and the EXP/FS jack do
 - Adds impulse responses (IRs) from `.wav` files, and renames, replaces and deletes them, after keeping a copy
 - Shows how much of the processor and the memory the app and the whole computer used, for up to a month, on Linux
+- Installs a newer version of itself on a Raspberry Pi, and checks whether its files are as they were installed
+- Gives the Raspberry Pi a Wi-Fi of its own, for playing where there is none
+- Shows your own names, notes and photos of gear in place of those it comes with
 - Shows the pedal's firmware version, and looks on Line 6's website for a newer one
 - Numbers presets as 01A to 32D or as 000 to 127, and uses the left side, the right side or both of a stereo IR
 - Has a page with a tuner for guitar and bass, from the low A of a bass tuned down. The server listens to the string over
-  USB, before any amp or effect, only while that page is open. It can mute the pedal meanwhile. It needs a Raspberry Pi
-  with `alsa-utils` (`sudo apt install alsa-utils`). It mutes by opening the pedal's own tuner. If that is still open
-  after the page is left, close it on the pedal
+  USB, before any amp or effect, only while that page is open. It can mute the pedal meanwhile, by opening
+  the pedal's own tuner. If that is still open after the page is left, close it on the pedal. It needs a Raspberry Pi
+  with `alsa-utils`, which the installer adds. If it could not: `sudo apt install alsa-utils`
 - Plays backing tracks through the pedal, on the Tracks page, so that they come out of the amp together with the guitar.
   Three drum tracks to start with are in [backing-tracks](backing-tracks/): download them and add them on that page.
   Songs are added from a phone or computer as MP3, M4A, FLAC, WAV, AIFF or Ogg, up to 200 MB and 15 minutes each and 5 GB
   in all. A part of one can be repeated, and each has its own volume, which begins low, and
   its own tempo, from 50 to 120%, at which its notes stay as high as they are. Both sides are mixed for an amp
   with one speaker, unless **Tracks in stereo** is on under Settings. The server plays, so a track goes on when presets
-  change or the phone is locked. While one plays,
-  news from the pedal takes up to a quarter of a second longer, and a Raspberry Pi 3 runs slower, as it otherwise loses many more
-  bits of the sound. It pauses when the tuner opens, as both need the same way to the pedal. Like the tuner, this needs a Raspberry Pi with
-  `alsa-utils`
+  change or the phone is locked. While one plays, news from the pedal takes up to a quarter of a second longer, and a
+  Raspberry Pi 3 runs slower, as it otherwise loses many more bits of the sound. It pauses when the tuner opens, as both
+  need the same way to the pedal. Like the tuner, this needs a Raspberry Pi with `alsa-utils`
 - Works offline on placeholder presets, to look around without the pedal
 - Fits phones and iPads, upright or on their side, or sharing the screen
 
@@ -114,9 +117,9 @@ S3 bucket has only been tried out with `--try-restore`, which changes nothing.
 After an update of the server, the app loads itself again, once nothing is open or being moved,
 and goes back to the page it was on.
 
-The start page says how long the Raspberry Pi has been on. It waits for the pedal, and the app goes back to it when the pedal or the
-server is lost for more than a moment. The flame beside the tabs goes there too, to switch
-between the pedal and Offline at any time. Both open on the Live page. If the connection is
+The start page says which version this is, and how long the Raspberry Pi has been on. It waits for the pedal, and the
+app goes back to it when the pedal or the server is lost for more than a moment. The flame beside the tabs goes there
+too, to switch between the pedal and Offline at any time. Both open on the Live page. If the connection is
 back within a minute, the app returns to where it was by itself. Changes made offline last until Offline is left,
 and never reach the pedal. Blocks cannot be added there, and there are no backups. The page
 has to have been opened while the server was running.
@@ -140,8 +143,8 @@ there.
 
 1. **Install HX Edit** from Line 6's website on the PC or Mac, connect the pedal, and make a backup there. Then close it: only
    one program can use the pedal.
-2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit**. There, set the name of the Pi, your login, the Wi-Fi at home **with
-   its country**, and SSH. Put the card into the Pi and switch it on.
+2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit**. There, set the name of the
+   Pi, your login, the Wi-Fi at home **with its country**, and SSH. Put the card into the Pi and switch it on.
 3. **Get Firewalker onto the Pi.** Open a terminal on the PC or Mac. The first line takes you to the Pi, and the others are for there:
 
        ssh you@firewalker.local
@@ -166,9 +169,10 @@ there.
 
 [The manual](docs/manual.md) goes on from here.
 
-**Another version:** each [release](../../releases) has its own `firewalker-pi-64bit.tar.gz`. To go back to an older one, or on to a newer one,
-do steps 3 and 4 with the address of that file. What is yours in `/opt/firewalker` stays, Line 6's files too. In 1.0.0 the file
-is called `firewalker-pi.tar.gz`, and it is for the 64-bit system as well.
+**Another version:** from 1.1.0 on, the app can [update itself](#updates-from-the-app). By hand, or to go back to an
+older one, do steps 3 and 4 with the address of that file: each [release](../../releases) has its own
+`firewalker-pi-64bit.tar.gz`. What is yours in `/opt/firewalker` stays, Line 6's files too. In 1.0.0 the file is called
+`firewalker-pi.tar.gz`, and it is for the 64-bit system as well.
 
 ## On the Raspberry Pi
 
@@ -178,8 +182,8 @@ and, for the tuner and the tracks, to sound. It
 starts with the Pi, and again if it ever stops.
 
 - **What it keeps** is in `/opt/firewalker`, and an update leaves it alone. To move from another computer,
-  copy `backups/`, `favorites.json` and `notes.json` there while it is stopped, and give them to its user with
-  `cd /opt/firewalker && sudo chown -R firewalker-app: backups favorites.json notes.json`.
+  copy `backups/`, `favorites.json`, `notes.json`, `tracks/` and `tracks.json` there while it is stopped, as far as you
+  have them. Then run `install.sh` again, which gives them to its user and starts it.
 - **How it runs** is in `/etc/firewalker.conf`. It lets in every device on the network, without a passcode,
   unless `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file for a
   new one. `--view-only` there lets everybody look at the pedal without being able to change it. What the server keeps can
@@ -213,7 +217,7 @@ there is a newer one, at most once an hour.
 
 All that makes a Pi what it is, in this order. Each step can be done again, and shows nothing secret:
 
-1. The system and the package, as in steps 2 and 3 above.
+1. The system and the package, as in steps 2 and 3 above. Unpack it with `tar -xf firewalker-pi-64bit.tar.gz`.
 2. `sudo sh firewalker/install.sh pedal.example.com` installs the app, what the tuner, the tracks and the Wi-Fi need, and starts it.
    At the end it says what is not set up yet. Leave the name out if you have none. Then copy Line 6's files as in step 5.
 3. `sudo sh firewalker/https.sh pedal.example.com`, for HTTPS. The name has to lead to the address of this Pi.
@@ -258,9 +262,10 @@ for this, with these rights, and with your own zone's ID and name:
 
 The name then leads to HTTPS. The Pi's address and its `.local` name go on working without it, also when the
 internet is gone. The app then no longer has the right to use low ports. To do without nginx again, take
-`--listen 127.0.0.1:8088` out of `/etc/firewalker.conf`, switch nginx off and run `install.sh`. Every certificate is in public lists, so the name can be found there, but not the app.
+`--listen 127.0.0.1:8088` out of `/etc/firewalker.conf`, switch nginx off and run `install.sh`. Every certificate is in
+public lists, so the name can be found there, but not the app.
 
-Do not make it reachable from the internet, also not with HTTPS: it is made for the devices in your own network.
+Do not make it reachable from the internet, not even with HTTPS: it is made for the devices in your own network.
 
 ### A Wi-Fi of its own
 
@@ -269,7 +274,8 @@ For playing where there is no Wi-Fi, the Pi can have its own. Set it up once, at
     sudo sh firewalker/wifi.sh setup
 
 It starts by itself about a minute after the Pi finds no network that it knows, and can be chosen under Settings, then
-Wi-Fi. The app has the same address there as at home if it has a name of its own, and always `http://10.73.71.1`. The phone will say that this network has no internet: stay on it.
+Wi-Fi. The app has the same address there as at home if it has a name of its own, and always `http://10.73.71.1`. The
+phone will say that this network has no internet: stay on it.
 Switched on again, the Pi looks for the network at home first.
 
 While it is on, the Pi can also join a network nearby for the internet. The app can then be opened from
@@ -341,7 +347,7 @@ ever deleted, after about a month, and nothing on S3. With a number, the oldest 
 - Everybody who can open the app can choose that number. **Turn on versioning for the bucket** before you do: it keeps what was
   deleted as an old version, until the bucket's own rules remove that.
 - The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a name of
-  your own, also if you only add a word to it.
+  your own, even if you only add a word to it.
 - Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the next new
   backup.
 
@@ -421,8 +427,9 @@ then copies everything it is about to replace to a folder of its own, which show
 list, so what it replaced can be put back. Only then does it write, one thing at a time, and only
 what differs. It reads each one back and stops at the first that is not as it should be,
 except that settings the pedal does not take are counted and skipped. Preset slots that
-were empty in the backup are emptied. Impulse responses and favorite blocks added since then stay, and those that a restore put into free slots stay if you put the rest back. If the preset that is playing is replaced, it is loaded again. The tempo, and
-where the volume knob stands, are not treated as settings.
+were empty in the backup are emptied. Impulse responses and favorite blocks added since then stay, and those that a
+restore put into free slots stay if you put the rest back. If the preset that is playing is replaced, it is loaded
+again. The tempo, and where the volume knob stands, are not treated as settings.
 
 ### Line 6's files
 
@@ -450,8 +457,9 @@ With a `line6-data` folder on another computer, `scp -r line6-data you@firewalke
 `sudo sh firewalker/install.sh` on the Pi do the same.
 
 **These files belong to Line 6.** They are not in this project, and its license does not cover them. We
-cannot give you permission to copy them. HX Edit's own license applies: read it first (`license.txt` in HX Edit's folder on Windows). Do not pass them on, do not put them into a repository, and do not
-send them with a report of a problem. Git ignores the folder, and the package for the Pi never has them.
+cannot give you permission to copy them. HX Edit's own license applies: read it first (`license.txt` in HX Edit's folder
+on Windows). Do not pass them on, do not put them into a repository, and do not send them with a report of a problem.
+Git ignores the folder, and the package for the Pi never has them.
 
 ### Names of amps and effects
 
@@ -465,6 +473,9 @@ model has a photo, change the name in `photos/photos.json` as well, and if it ha
 `drawings/drawings.json`. [A script](docs/building.md#line-6s-files-with-a-script) adds an empty line for each new
 model, and says which ones have no real name. It never changes a name that is there.
 
+On a Raspberry Pi, an update replaces this file and `gear-notes.json`. For names and notes that are to stay, use
+[`my-gear`](#your-own-names-notes-and-photos).
+
 The names were first gathered from [helixhelp.com](https://helixhelp.com/models) and Line 6's list. They are the plain names of
 makers and models here. A mistake in one is ours: please tell us.
 
@@ -473,8 +484,9 @@ every control of that name. To say something else for one type or one model, put
 by its Helix name: `"Delay: Speed"` or `"Freq Shift: Speed"`. The tests of `tests/models.rs` say which are missing. To ask
 for all models, let `GEAR_FOLDER` name your own `line6-data` folder.
 
-`gear-notes.json` says what the gear is like, in our own words. Gear that is not in the file is shown without a description. In your own copy, an entry may also have `users`, a list of
-names, and `videos`, a list of YouTube's ids. The app then shows both.
+`gear-notes.json` says what the gear is like, in our own words. Gear that is not in the file is shown without a
+description. In your own, in `my-gear`, an entry may also have `users`, a list of names, and `videos`, a list of
+YouTube's ids. The app then shows both.
 
 Microphones are in both files as well, by the names that a cab's Mic menu has for them.
 
@@ -503,7 +515,7 @@ says so.
 ### Photos and drawings
 
 `photos/` has pictures that the app shows in place of Line 6's drawings, and for microphones, which Line 6 did not draw.
-Gear without a photo has a drawing from `drawings/`. To change one, or to add one, change its line in
+Nearly all gear without a photo has a drawing from `drawings/`. To change one, or to add one, change its line in
 `drawings/drawings.json` and run `node tools/draw-gear.mjs`. They show the kind of device, its color and its knobs, and never
 a name, a logo or a maker's painting.
 
@@ -514,11 +526,12 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 
 | File | Job |
 |---|---|
+| `src/main.rs` | Starts the server, with the options that it was given |
 | `src/device.rs` | What the app needs from a pedal: the `Device` trait and its data |
 | `src/xl.rs` | What is so on an HX Stomp XL and may be otherwise on another HX pedal |
 | `src/sim.rs` | A pretend HX Stomp XL |
 | `src/pedal/` | The real pedal, over USB: `link.rs` has every request it is sent |
-| `build.rs` | Puts the commit it was built from on the start page |
+| `build.rs` | Puts the app's script together from `web/app/`, and the version and commit it was built from on the start page |
 | `src/backup.rs` | Copies of what is on the pedal, as files, and reading them back |
 | `src/files.rs` | Presets and setlists as HX Edit's files: writing and reading them |
 | `src/exchange.rs` | Sends those files to the phone, and takes them from it |
@@ -531,9 +544,15 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/s3.rs` | Puts files in S3, lists, fetches and removes them, with the program `curl` |
 | `src/favorites.rs` | Starred presets, kept in `favorites.json` |
 | `src/notes.rs` | Notes about presets, kept in `notes.json` |
+| `src/tracks/` | Backing tracks: takes in songs, keeps them, and plays them through the pedal at any tempo |
+| `src/tuner.rs`, `src/pitch.rs`, `src/mute.rs` | The tuner: listens to the string, finds its note, and mutes the pedal |
+| `src/card.rs` | The pedal as a sound card, and whether the tuner or a track has it |
+| `src/calm.rs` | Slows a Raspberry Pi 3 down while a track plays, so that less of the sound is lost |
+| `src/wifi.rs` | Shows which Wi-Fi the Raspberry Pi is on, and asks `pi/wifi.sh` for another |
 | `src/log.rs` | What the server prints, and how much of it |
 | `src/passcode.rs` | The passcode that lets phones in |
 | `src/undo.rs` | Remembers the changes to the preset that is playing, to undo and redo them |
+| `src/assignments.rs` | What footswitches, expression pedals, MIDI and snapshots do in a preset |
 | `src/edits.rs` | Works out whether the loaded preset has unsaved changes |
 | `src/unsaved.rs` | The file with unsaved changes, for after the pedal was switched off |
 | `src/line6.rs` | Takes in Line 6's files from the browser of the computer with HX Edit, while there are none |
@@ -542,11 +561,14 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/web.rs` | Serves `web/` and the live WebSocket at `/live` |
 | `src/usage/` | Measures the processor and the memory once a minute, keeps the last day, week and month in `usage.dat`, which never grows, and tells everything else about the computer |
 | `src/connections.rs` | Limits what any one device can take up of the server |
+| `src/ready.rs` | Answers that stay the same, made ready once for all phones |
 | `docs/` | How to [build it](docs/building.md) and [work on it](docs/developing.md), how the [code](docs/style-code.md) is written, how the [app](docs/style-app.md) looks and talks, and what is known about the [pedal](docs/pedal.md) |
 | `sample-data/` | A small practice set of amps and effects, for `--simulate` and the tests |
 | `backing-tracks/` | Three drum tracks to play along with |
+| `photos/` | Photos of gear by others, each with its own license |
 | `drawings/` | This project's own drawings of gear without a photo |
-| `tools/` | Scripts for Line 6's files, those drawings, the practice set, the drum tracks, the licenses of the libraries, and screenshots |
+| `tools/` | Scripts for Line 6's files, those drawings, the practice set, the drum tracks, the licenses of the libraries, the checksums of the package, and screenshots |
+| `tests/` | The tests. [developing.md](docs/developing.md#tests) says what each is for |
 | `pi/` | What installs it on a Raspberry Pi |
 | `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server. `web/app/` has a file for each page, and `setup.html` asks for Line 6's files |
 
@@ -570,7 +592,6 @@ Choices made with the real pedal in mind:
 - A rename lasts at once, but leaves unsaved edits unsaved. It is only for the preset
   that is playing.
 - Tempo is set through the pedal's own setting, not by writing the preset back.
-
 - It never sends more at once than the pedal says it can take. Overrunning an HX Stomp's limit locks it up
   until its power is pulled. The pedal states the limit in every reply: a real XL
   on firmware 3.80 said 512 bytes, as an HX Stomp does. Going over it on purpose has not
@@ -588,4 +609,5 @@ Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group. All o
 owners too. They are used only to say what a model is based on, and nobody they belong to has anything to do with this project.
 Raspberry Pi is a trademark of Raspberry Pi Ltd. This project is not connected with them.
 
-[docs/building.md](docs/building.md) says how to build it, [CONTRIBUTING.md](CONTRIBUTING.md) how to take part, and [SECURITY.md](SECURITY.md) how to tell about a hole.
+[docs/building.md](docs/building.md) says how to build it, [CONTRIBUTING.md](CONTRIBUTING.md) how to take part, and
+[SECURITY.md](SECURITY.md) how to tell about a hole.

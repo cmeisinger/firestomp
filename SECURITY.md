@@ -18,4 +18,5 @@ internet.**
 - `--view-only` protects the pedal. What the server keeps can still be changed, such as favorites, notes and tracks.
 
 Holes are, for example: another website reaches the server through somebody's browser, a device gets in without the passcode, a
-file or a message makes the server write where it should not or stop, or a key can be read or gets into a copy.
+file or a message makes the server write where it should not or stop, an update installs something that is not a release
+of this project, or a key can be read or gets into a copy.

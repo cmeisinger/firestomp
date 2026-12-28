@@ -30,9 +30,10 @@ that you give to it go to `line6-data/` in this folder.
 
 ## With a real pedal, on a PC or a Mac
 
-Raspberry Pi OS (64-bit) is the system this app is made for. Tracks, the tuner and Wi-Fi only work there. The rest also works on a PC or a Mac.
+Raspberry Pi OS (64-bit) is the system this app is made for. Tracks, the tuner, Wi-Fi and updates from the app only work
+there, and the page for processor and memory only on Linux. The rest also works on a PC or a Mac.
 
-1. Plug the pedal in, and close HX Edit: only one program can use the pedal. Make a backup there before.
+1. Plug the pedal in, and close HX Edit: only one program can use the pedal. Make a backup there first.
 2. Start it. To begin with, look only:
 
        cargo run --release -- --view-only
@@ -59,8 +60,9 @@ nothing.
 ## Line 6's files with a script
 
 The page in the browser is enough to use the app. `python tools/get-line6-data.py` (`python3` on a Mac) copies the same files, and
-also adds an empty line to `real-names.json` for each new model, and says which ones have no real name. It is for whoever looks after those names. If HX
-Edit is not in its usual place, add the path to its `res` folder. Never put these files into the repository.
+also adds an empty line to `real-names.json` for each new model, and says which ones have no real name. It is for
+whoever looks after those names. If HX Edit is not in its usual place, add the path to its `res` folder. Never put these
+files into the repository.
 
 ## For a Raspberry Pi
 
@@ -71,12 +73,14 @@ On Linux, or on Windows with WSL:
         cargo build --release --locked --target aarch64-unknown-linux-musl
     sh pi/pack.sh target/aarch64-unknown-linux-musl/release/firewalker
 
-That makes `firewalker-pi-64bit.tar.gz`, the same package as in a release. With musl it needs nothing from the system, so it runs on any
-version of the 64-bit Raspberry Pi OS. `pi/pack.sh` leaves Line 6's files out, even if you have them.
+That makes `firewalker-pi-64bit.tar.gz`, the same package as in a release, and `SHA256SUMS-64bit`, the checksums of what
+is in it. With musl it needs nothing from the system, so it runs on any version of the 64-bit Raspberry Pi OS.
+`pi/pack.sh` leaves Line 6's files out, even if you have them.
 
 ## How GitHub does it
 
 `.github/workflows/tests.yml` does the same for every pull request and every change of `main`. The job `pi` builds the package,
-then `pi/try.sh` installs it on a Linux computer without a pedal: from an empty one on, with made-up files in place of Line 6's, with an update and
-with HTTPS. It also looks that nothing of Line 6's is in the package, and that the licenses are. GitHub keeps each package for 30
-days, with the run that built it. A release has the one of its own commit.
+then `pi/try.sh` installs it on a Linux computer without a pedal: from an empty one on, with made-up files in place of
+Line 6's, with an update and with HTTPS. It also checks that nothing of Line 6's is in the package, and that the
+licenses are. GitHub keeps each package for 30 days, with the run that built it. A release has the one of its own
+commit.
