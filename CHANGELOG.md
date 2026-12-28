@@ -5,6 +5,14 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 ## Unreleased
 
 - The temperature of the computer is in °F
+- **Check for updates** asks GitHub again when you tap it, at most once a minute. Before, the answer could be an hour old
+- Updates: the button to install is above the words about the new version, there is always a link to GitHub, damaged files
+  can also be repaired with a newer version, and it says so if the Pi does not begin to install
+- **Save your changes first?** says on its buttons which preset comes next, and fits on a phone on its side
+- The page of a piece of gear says so if its photo shows a close relative
+- Keeping more backups than before no longer asks whether to delete some
+- Processor and memory: what was measured before can also be seen in the first minute after a long break
+- The Line 6 Catalyst has a drawing of its own
 
 ## 1.2.0 – 2026-12-28
 

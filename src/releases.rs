@@ -28,6 +28,8 @@ const WISH: &str = "/run/firewalker/update";
 
 /// How long an answer is good for. GitHub answers only so often in an hour.
 const FRESH: Duration = Duration::from_hours(1);
+/// The same if somebody tapped to look now. Often enough for them, and not too often for GitHub.
+const ASKED: Duration = Duration::from_mins(1);
 /// The same for a failure, so that trying again soon makes sense.
 const FAILED: Duration = Duration::from_secs(10);
 /// More of what is new than anybody reads on a phone.
@@ -116,18 +118,14 @@ impl Releases {
         }
     }
 
-    /// The newest release. However many phones ask, GitHub is asked once. `is_asked` if somebody waits for it.
-    async fn look(&self, is_asked: bool) -> Result<Release, String> {
+    /// The newest release. However many phones ask, GitHub is asked once. What is known already is good for so long,
+    /// and a failure for `failed`.
+    async fn look(&self, good: Duration, failed: Duration) -> Result<Release, String> {
         let mut known = self.known.lock().await;
-        if let Some((when, answer)) = &*known {
-            let good_for = if answer.is_err() && is_asked {
-                FAILED
-            } else {
-                FRESH
-            };
-            if when.elapsed() < good_for {
-                return answer.clone();
-            }
+        if let Some((when, answer)) = &*known
+            && when.elapsed() < if answer.is_ok() { good } else { failed }
+        {
+            return answer.clone();
         }
         let fetch = self.fetch.clone();
         let answer = tokio::task::spawn_blocking(move || fetch()).await;
@@ -171,7 +169,7 @@ impl Releases {
     /// Do what a phone wants, or have it done. Installing takes a minute or two, and phones are cut off by it.
     async fn ask(&self, wish: Wish) -> Result<(), String> {
         let words = match wish {
-            Wish::Look => return self.look(true).await.map(|_| ()),
+            Wish::Look => return self.look(ASKED, FAILED).await.map(|_| ()),
             _ if !self.places.helper.exists() => {
                 return Err(
                     "This only works on a Raspberry Pi with the ready-made package.".into(),
@@ -182,7 +180,7 @@ impl Releases {
                 return Err("This server only lets you look.".into());
             }
             Wish::Install { version } => {
-                if self.look(true).await?.version != version {
+                if self.look(FRESH, FAILED).await?.version != version {
                     return Err("There is a newer version by now. Look again.".into());
                 }
                 let backups = &self.engine.told()["backups"];
@@ -274,7 +272,7 @@ async fn status(releases: Option<Extension<Releases>>) -> Response {
     if releases.looks_by_itself {
         let to_look = releases.clone();
         // The next time somebody asks, it is known.
-        tokio::spawn(async move { to_look.look(false).await });
+        tokio::spawn(async move { to_look.look(FRESH, FRESH).await });
     }
     Json(releases.status()).into_response()
 }
@@ -302,6 +300,37 @@ async fn change(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_tap_asks_again_after_a_minute_and_the_page_after_an_hour() {
+        let engine = Engine::start(Box::new(crate::sim::SimulatedPedal::new()));
+        let nowhere = Places {
+            helper: "nowhere".into(),
+            told: "nowhere".into(),
+            wish: "nowhere".into(),
+        };
+        let asked = Arc::new(std::sync::atomic::AtomicU32::new(1));
+        let count = asked.clone();
+        let releases = Releases::from(engine, nowhere, move || {
+            let number = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(format!(r#"{{"tag_name": "v99.0.{number}"}}"#))
+        });
+        let known = releases.known.clone();
+        let later = async |minutes| {
+            let mut known = known.lock().await;
+            let time = &mut known.as_mut().unwrap().0;
+            *time = time.checked_sub(Duration::from_mins(minutes)).unwrap();
+        };
+        let version = async |good, failed| releases.look(good, failed).await.unwrap().version;
+        assert_eq!(version(ASKED, FAILED).await, "99.0.1");
+        assert_eq!(version(ASKED, FAILED).await, "99.0.1", "just now");
+        later(2).await;
+        assert_eq!(version(FRESH, FRESH).await, "99.0.1", "nobody tapped");
+        assert!(releases.ask(Wish::Look).await.is_ok());
+        assert_eq!(version(FRESH, FRESH).await, "99.0.2");
+        later(61).await;
+        assert_eq!(version(FRESH, FRESH).await, "99.0.3");
+    }
 
     #[test]
     fn a_release_is_compared_by_its_numbers() {

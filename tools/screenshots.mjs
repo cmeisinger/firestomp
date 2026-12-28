@@ -12,7 +12,7 @@ const built = process.env.FIREWALKER
   ?? resolve("target", "debug", process.platform === "win32" ? "firewalker.exe" : "firewalker");
 process.env.FIREWALKER = join(place, basename(built));
 await copyFile(built, process.env.FIREWALKER);
-for (const name of ["sample-data", "real-names.json", "option-notes.json", "gear-notes.json"]) {
+for (const name of ["drawings", "sample-data", "real-names.json", "option-notes.json", "gear-notes.json"]) {
   await cp(name, join(place, name), { recursive: true });
 }
 const { startBrowser, startServer } = await import("../tests/app/browser.mjs");

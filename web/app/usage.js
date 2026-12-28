@@ -40,15 +40,19 @@ async function openUsage() {
 function drawUsage() {
   for (const button of spans) button.ariaPressed = String(button.dataset.span === span);
   const isLinux = Boolean(usage?.samples);
-  const isEmpty = !usage?.samples?.length;
-  $("trends").hidden = $("temperature").hidden = isEmpty;
+  const { length, long } = SPANS[usage?.span ?? span];
+  // An hour comes with its day, which can have more.
+  const isEmpty = !usage?.samples?.some(([ago]) => ago <= length);
+  $("trends").hidden = !isLinux;
+  $("trend-list").hidden = $("temperature").hidden = isEmpty;
   $("all-resources").hidden = !isLinux;
   $("all-resources").ariaChecked = String(showsAll);
   write("all-resources-state", showsAll ? "On" : "Off");
   $("resources").hidden = !isLinux || !showsAll;
   write("usage-status", isUsageLost ? LOST_USAGE
     : !isLinux ? "This only works when the server is a Raspberry Pi or another computer with Linux."
-      : isEmpty ? "The app has just started. This begins in a minute." : "");
+      : isEmpty ? `Nothing was measured in the last ${long.replace(/^1 /, "")}. The app has just started, and this`
+        + " begins in a minute." : "");
   if (isEmpty) return;
   const { cores } = usage;
   const { each } = SPANS[usage.span];

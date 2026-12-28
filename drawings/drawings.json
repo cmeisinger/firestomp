@@ -68,6 +68,7 @@
 {"file": "jordan-boss-tone.svg", "gear": ["Jordan Boss Tone"], "draw": {"kind": "pedal", "color": "#2b2c2f", "rows": [[2, 30]], "cap": "#d9dbde", "width": 112, "height": 140, "stomps": 0, "radius": 12}},
 {"file": "korg-a3.svg", "gear": ["Korg A3"], "draw": {"kind": "rack", "count": 1, "display": "#5ee08a", "buttons": 14}},
 {"file": "korg-x-911.svg", "gear": ["Korg X-911"], "draw": {"kind": "rack", "color": "#2c2e33", "units": 3.2, "count": 8, "rows": 3}},
+{"file": "line-6-catalyst.svg", "gear": ["Line 6 Catalyst"], "draw": {"kind": "combo", "color": "#1c1c1e", "panel": "#2f3135", "count": 10, "cap": "#d9dbde", "cloth": ["#4a4c50", "#37393c"], "speakers": 1, "width": 260}},
 {"file": "maestro-boomerang.svg", "gear": ["Maestro Boomerang"], "draw": {"kind": "wah", "color": "#8d9094", "tread": "#2a2a2c"}},
 {"file": "maestro-brassmaster.svg", "gear": ["Maestro Bass Brassmaster"], "draw": {"kind": "pedal", "color": "#8b8f93", "rows": [3], "width": 214, "height": 196, "light": null, "toggles": 2, "radius": 19}},
 {"file": "maestro-fuzz-tone.svg", "gear": ["Maestro Fuzz Tone"], "draw": {"kind": "pedal", "color": "#5a3b28", "rows": [[2, 40]], "width": 136, "height": 220, "light": null, "radius": 14}},

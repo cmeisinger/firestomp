@@ -130,7 +130,8 @@ async function keepMost(most) {
 async function chooseMost() {
   const most = Number($("most-backups").value) || null;
   $("most-backups").value = mostKept ?? ""; // until somebody said yes
-  if (!most) return keepMost(null);
+  // Keeping more than now never deletes anything.
+  if (!most || (mostKept && most >= mostKept)) return keepMost(most);
   const [count, remote] = await Promise.all([ask(`/most-backups/${most}`), ask("/remote")]);
   if (!count) return say("The server did not answer. Try again.");
   const { going, until } = count;

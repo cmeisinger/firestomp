@@ -1,8 +1,9 @@
 //! Everything that Linux tells about the computer now, for whoever wants to see more than the trends. It is only read
 //! when somebody looks. What the computer does not tell is left out.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -18,6 +19,8 @@ const COUNTING: Duration = Duration::from_millis(500);
 const FRESH: Duration = Duration::from_secs(2);
 /// How much room there is does not change quickly, and it takes another program to say it.
 const ROOM_FRESH: Duration = Duration::from_mins(1);
+/// How long to wait for that program. With a broken memory card it may never answer.
+const PATIENCE: Duration = Duration::from_secs(3);
 /// What Linux counts reading and writing in, in bytes, whatever the disk has.
 const SECTOR: u64 = 512;
 
@@ -91,6 +94,8 @@ pub(super) struct Resources {
     begun: Instant,
     last: Mutex<Option<(Instant, Option<Told>)>>,
     room: Mutex<Option<(Instant, Option<Room>)>>,
+    /// The one that was asked for the room and did not even stop when told to.
+    stuck: Mutex<Option<Child>>,
 }
 
 impl Resources {
@@ -102,6 +107,7 @@ impl Resources {
             begun,
             last: Mutex::default(),
             room: Mutex::default(),
+            stuck: Mutex::default(),
         }
     }
 
@@ -231,17 +237,46 @@ impl Resources {
         {
             return room;
         }
-        let output = Command::new("df")
-            .args(["-kP", "--"])
-            .arg(&self.home)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output();
-        let told = output.ok().filter(|output| output.status.success());
-        let room = told.and_then(|output| room_in(&String::from_utf8_lossy(&output.stdout)));
+        let mut asking = Command::new("df");
+        asking.args(["-kP", "--"]).arg(&self.home);
+        let told = answer_of(&mut asking, PATIENCE, &mut lock(&self.stuck));
+        let room = told.and_then(|told| room_in(&told));
         *last = Some((Instant::now(), room));
         room
     }
+}
+
+/// What a program says, if it is done in time. It has to be short. One that cannot be stopped is left in `stuck`, and
+/// until it is gone there is no other one.
+fn answer_of(
+    asking: &mut Command,
+    patience: Duration,
+    stuck: &mut Option<Child>,
+) -> Option<String> {
+    if let Some(last) = stuck
+        && matches!(last.try_wait(), Ok(None))
+    {
+        return None;
+    }
+    *stuck = None;
+    asking.stdin(Stdio::null()).stderr(Stdio::null());
+    let mut child = asking.stdout(Stdio::piped()).spawn().ok()?;
+    let begun = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let mut told = String::new();
+                child.stdout.take()?.read_to_string(&mut told).ok()?;
+                return status.success().then_some(told);
+            }
+            Ok(None) if begun.elapsed() < patience => sleep(Duration::from_millis(10)),
+            _ => break,
+        }
+    }
+    // Waiting for its end could take as long as waiting for its answer.
+    _ = child.kill();
+    *stuck = Some(child);
+    None
 }
 
 fn percent(first: (u64, u64), second: (u64, u64)) -> f32 {
@@ -413,5 +448,31 @@ mod tests {
             assert!(told.room.is_some_and(|room| room.used > 0));
             assert!(told.up.is_some());
         }
+    }
+
+    /// Stands for `df` with a memory card that no longer answers.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_never_answers_is_given_up() {
+        let mut stuck = None;
+        let patience = Duration::from_millis(300);
+        let mut quick = Command::new("echo");
+        let told = answer_of(quick.arg("room"), Duration::from_secs(10), &mut stuck);
+        assert_eq!(told.as_deref(), Some("room\n"));
+        let begun = Instant::now();
+        let mut slow = Command::new("sleep");
+        assert_eq!(answer_of(slow.arg("30"), patience, &mut stuck), None);
+        assert!(begun.elapsed() < Duration::from_secs(10));
+        assert!(!stuck.as_mut().unwrap().wait().unwrap().success());
+
+        // One that is still there gets no company.
+        stuck = Some(slow.spawn().unwrap());
+        assert_eq!(answer_of(&mut quick, patience, &mut stuck), None);
+        let mut last = stuck.take().unwrap();
+        last.kill().unwrap();
+        last.wait().unwrap();
+        stuck = Some(last);
+        assert!(answer_of(&mut quick, Duration::from_secs(10), &mut stuck).is_some());
+        assert!(stuck.is_none());
     }
 }
