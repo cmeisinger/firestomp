@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lets the Pi start sooner, by leaving out what Firewalker does not need. install.sh and https.sh run this.
-# What it changes counts from the next start. README.md says how to undo it.
+# What it changes counts from the next start. docs/raspberry-pi.md says how to undo it.
 set -eu
 
 # nginx waits until there is a network, which takes a minute where there is none. It does not have to, as it answers
