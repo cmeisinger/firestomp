@@ -478,6 +478,24 @@ If the app no longer starts, this installs the same version again from the copy 
 
     sudo sh /usr/local/lib/firewalker/package/install.sh
 
+### Processor and memory
+
+<img src="manual/usage.jpg" alt="How much of the processor and the memory was in use" width="230">
+
+How hard the Raspberry Pi has to work, for the last hour or the last day. There is a line for the app and one for the
+whole computer, with the value now and the highest one. Each line has a scale of its own, so look at the number at its
+top.
+
+- **Processor:** the average of each minute. 100% means that all cores were busy. A Raspberry Pi has four, so one busy core
+  is 25%. A Raspberry Pi 3 runs slower while a track plays, so the same work then takes a larger part of it.
+- **Memory:** what is in use, measured once a minute. If the line of the app only ever goes up, over many hours, please
+  tell us.
+- The app includes the programs that it starts, such as the one that plays the tracks. If you started the app by hand and
+  not as the service that the package installs, they are not counted, and the page says so.
+
+Nothing of it is kept on the memory card. It begins anew each time the app starts, and the first values come after a
+minute. The server has to run on Linux.
+
 ### Photo credits
 
 Who took each photo in the app, and under which license.

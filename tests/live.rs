@@ -441,6 +441,10 @@ async fn the_app_is_served_whole() {
         uptime.is_some(),
         std::path::Path::new("/proc/uptime").exists()
     );
+    // Without anything that measures, as here, or where the computer does not tell.
+    let (_, usage) = fetch(address, "/usage").await;
+    let usage: Value = serde_json::from_slice(&usage).unwrap();
+    assert_eq!(usage["samples"], Value::Null);
 }
 
 #[tokio::test]

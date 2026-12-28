@@ -110,6 +110,7 @@ sudo sh "$work/firewalker/install.sh"
 rm -r "$work/firewalker/line6-data"
 sudo touch /opt/firewalker/line6-data/mine
 
+page /usage | grep -q '"with_helpers":true,"samples":\[' || fail "it does not tell what it uses"
 command -v arecord >/dev/null || fail "without what the tuner needs"
 shows "$app" || fail "no app on port 80"
 page /models | grep -q "Klon Centaur" || fail "no real names"

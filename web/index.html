@@ -277,6 +277,11 @@
           <span id="update-summary" class="what">Newer versions of this app, and a check of its files.</span></span>
         <span aria-hidden="true">›</span>
       </a>
+      <a id="open-usage" class="option-row" href="#usage">
+        <span>Processor and memory
+          <span class="what">How much of them the app and the whole computer use, for up to a day.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
       <button id="open-credits" class="quiet" aria-haspopup="dialog" hidden>Photo credits</button>
       <p class="build">Not made, endorsed or supported by Line 6 or Yamaha Guitar Group.</p>
     </section>
@@ -470,6 +475,64 @@
           <li>Open <b id="own-address"></b>. If that does not work, open <b>http://10.73.71.1</b>.</li>
         </ol>
         <p>Back home, switch the Pi off and on. It looks for your home network first.</p>
+      </div>
+    </section>
+
+    <section id="usage" class="page system" aria-labelledby="usage-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <h1 id="usage-title">Processor and memory</h1>
+      <p id="usage-status" role="status"></p>
+      <div id="trends" hidden>
+        <div id="spans" class="which" role="group" aria-label="How far back">
+          <button type="button" data-hours="1">Last hour</button>
+          <button type="button" data-hours="24">Last day</button>
+        </div>
+        <h2>Processor</h2>
+        <p id="usage-cores"></p>
+        <figure class="trend" data-of="app_busy">
+          <figcaption>App: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+          <div class="plot" aria-hidden="true">
+            <span class="trend-top"></span>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <span class="trend-zero">0</span>
+            <span class="trend-from"></span>
+            <span class="trend-to">Now</span>
+          </div>
+        </figure>
+        <figure class="trend" data-of="all_busy">
+          <figcaption>Whole computer: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+          <div class="plot" aria-hidden="true">
+            <span class="trend-top"></span>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <span class="trend-zero">0</span>
+            <span class="trend-from"></span>
+            <span class="trend-to">Now</span>
+          </div>
+        </figure>
+        <h2>Memory</h2>
+        <p id="usage-memory"></p>
+        <figure class="trend" data-of="app_memory">
+          <figcaption>App: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+          <div class="plot" aria-hidden="true">
+            <span class="trend-top"></span>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <span class="trend-zero">0</span>
+            <span class="trend-from"></span>
+            <span class="trend-to">Now</span>
+          </div>
+        </figure>
+        <figure class="trend" data-of="all_memory">
+          <figcaption>Whole computer: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+          <div class="plot" aria-hidden="true">
+            <span class="trend-top"></span>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <span class="trend-zero">0</span>
+            <span class="trend-from"></span>
+            <span class="trend-to">Now</span>
+          </div>
+        </figure>
+        <p id="usage-helpers"></p>
+        <p>This is not kept on the memory card, so it begins anew each time the app starts.</p>
       </div>
     </section>
 
