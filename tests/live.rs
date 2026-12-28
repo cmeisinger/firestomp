@@ -958,7 +958,7 @@ async fn answered_with(limits: Limits) -> SocketAddr {
 
 #[tokio::test]
 async fn phones_that_come_through_nginx_need_the_passcode_too() {
-    let address = answered().await;
+    let address = answered_with(Limits::default()).await;
     let status = async |from: &str| {
         let answer = asked_with(address, "GET /models", from, b"").await;
         answer.split(' ').nth(1).unwrap().to_owned()
