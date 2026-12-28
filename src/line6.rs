@@ -643,6 +643,7 @@ mod tests {
             assert!(problem.contains("not a file name"), "{place}: {problem}");
             desk.0.lock().unwrap().copying = None;
         }
+        let long = format!("\"name\": \"{}\"", "x".repeat(201));
         let many = format!("\"{}\"", vec!["MidFreq"; 3000].join("\", \""));
         for (name, old, new, wanted) in [
             ("amp.models", "\"max\": 2,", "\"max\": 3000000,", "too much"),
@@ -660,6 +661,26 @@ mod tests {
                 "too long",
             ),
             ("HelixControls.json", "%.1f", "%20000000d", "too long"),
+            ("HelixControls.json", "%.1f", "%999d", "too long"),
+            ("HelixControls.json", "%.1f", "%+.999f", "too long"),
+            (
+                "HX_ModelCatalog.json",
+                "\"name\": \"Distortion\"",
+                &long,
+                "too long",
+            ),
+            (
+                "HX_ModelCatalog.json",
+                "\"name\": \"Mono\"",
+                &long,
+                "too long",
+            ),
+            (
+                "distortion.models",
+                "\"name\": \"Minotaur\"",
+                &long,
+                "too long",
+            ),
             ("HelixControls.json", "%.1f", "%.70000f", "too long"),
             ("HelixControls.json", "%.1f", "\\u00259999999d", "too long"),
         ] {

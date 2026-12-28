@@ -16,8 +16,8 @@ use crate::my_gear::MyGear;
 const MOST_ENTRIES: f64 = 5000.0;
 /// Longer than any name, entry of a list or way to write a number, in letters.
 const LONGEST_TEXT: usize = 200;
-/// `%+.1f` and `%03d` have three signs and digits before their letter.
-const LONGEST_FORMAT: usize = 4;
+/// A number in `%+.1f` or `%03d` says how many letters it takes. Two digits are enough for that.
+const MOST_DIGITS: usize = 2;
 
 /// Everything known about Line 6's models, and the gear behind them.
 pub struct Models {
@@ -642,12 +642,21 @@ fn is_plain(name: &str) -> bool {
 
 /// The files can come from anybody in the network, so what they say is not trusted.
 fn check(catalog: &Catalog) -> Result<(), String> {
+    // The list of all gear repeats these for each model.
+    for category in catalog.categories() {
+        let shelves = category.subcategories.iter().map(|shelf| &shelf.name);
+        let mut names = shelves.chain([&category.name, &category.short_name]);
+        if names.any(|name| name.len() > LONGEST_TEXT) {
+            return Err("The name of a category is too long.".into());
+        }
+    }
     for model in catalog.models() {
         if model.image.as_deref().is_some_and(|name| !is_plain(name)) {
             return Err(format!("The picture of {} is not a file name.", model.id));
         }
         let params = catalog.ordered_params(model);
-        if params.iter().any(|p| p.name.len() > LONGEST_TEXT) {
+        let mut names = params.iter().map(|p| &p.name).chain([&model.name]);
+        if names.any(|name| name.len() > LONGEST_TEXT) {
             return Err(format!("A name in {} is too long.", model.id));
         }
         let entries: f64 = params.iter().map(|p| entries(p)).sum();
@@ -672,10 +681,12 @@ fn entries(p: &hx_catalog::Param) -> f64 {
 fn check_texts(controls: &Value) -> Result<(), String> {
     match controls {
         Value::String(text) => {
-            let is_sign = |c: char| c.is_ascii_digit() || matches!(c, '+' | '.');
-            let mut formats = text.split('%').skip(1);
-            let is_endless =
-                formats.any(|f| f.chars().take_while(|&c| is_sign(c)).count() > LONGEST_FORMAT);
+            let is_endless = text.split('%').skip(1).any(|format| {
+                let format = format.trim_start_matches('+');
+                let end = format.find(|c: char| !c.is_ascii_digit() && c != '.');
+                let mut numbers = format[..end.unwrap_or(format.len())].split('.');
+                numbers.any(|digits| digits.len() > MOST_DIGITS)
+            });
             if is_endless || text.len() > LONGEST_TEXT {
                 return Err("A way to write a number is too long.".into());
             }
