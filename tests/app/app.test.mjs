@@ -2164,10 +2164,9 @@ test("the app loads itself again after an update, and is where it was", async ()
   await page.size(393, 400);
   await visit("system");
   await page.run(() => scrollTo(0, 60));
-  // What it does last is forgotten when it loads itself again, so stop that once and look.
-  const kept = await page.run(() => {
+  // What it does last is forgotten when it loads itself again, so refuse that once and look.
+  const kept = await page.stay(() => {
     refresh();
-    window.stop();
     return takePlace();
   });
   assert.deepEqual([kept.page, kept.scrolled], ["system", 60]);
@@ -2216,19 +2215,20 @@ test("after an update that took longer, the app waits for the pedal and then goe
   await visit("presets");
   await page.tell({ problem: "Plug the pedal in." });
   assert.equal(await page.shown("#start"), true);
-  const kept = await page.run(() => {
+  const kept = await page.stay(() => {
     refresh();
-    window.stop();
-    const first = takePlace();
-    // Private browsing can refuse to keep anything.
+    return takePlace();
+  });
+  assert.equal(kept.page, "presets");
+  // Private browsing can refuse to keep anything.
+  const refused = await page.stay(() => {
     const { setItem } = Storage.prototype;
     Storage.prototype.setItem = () => { throw new Error("no"); };
     refresh();
-    window.stop();
     Storage.prototype.setItem = setItem;
-    return [first.page, takePlace()];
+    return takePlace();
   });
-  assert.deepEqual(kept, ["presets", null]);
+  assert.equal(refused, null);
   await page.keepCoverage();
   await update();
   await page.until("loaded again", isReloaded);

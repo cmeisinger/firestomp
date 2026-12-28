@@ -195,6 +195,10 @@ class Page {
       this.mistakes.push(`${params.entry.text} ${params.entry.url ?? ""}`);
     }
     if (method === "Page.loadEventFired") this.loaded = true;
+    if (method === "Fetch.requestPaused") {
+      this.ask("Fetch.failRequest", { requestId: params.requestId, errorReason: "Aborted" })
+        .then(() => { this.stayed = true; });
+    }
   }
 
   async prepare() {
@@ -364,6 +368,17 @@ class Page {
 
   asked() {
     return this.run(() => window.asked.splice(0));
+  }
+
+  /** Do something that loads the page again, but refuse that, so the page stays. `window.stop` can be too late for it,
+   *  and with the page goes what is known about the parts that ran. */
+  async stay(work) {
+    this.stayed = false;
+    await this.ask("Fetch.enable", { patterns: [{ resourceType: "Document" }] });
+    const result = await this.run(work);
+    await until("it is refused", () => this.stayed);
+    await this.ask("Fetch.disable");
+    return result;
   }
 
   async keepCoverage() {
