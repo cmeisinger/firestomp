@@ -2,6 +2,11 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- After Line 6's files are copied, or the pretend pedal is chosen, the page always changes to the app. Now and then a
+  browser got the old page once more, which did nothing until it was loaded again
+
 ## 1.1.0 – 2026-12-27
 
 - Updates from the app: on a Raspberry Pi, Settings says when there is a newer version, and installs it. If it does

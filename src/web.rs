@@ -2,6 +2,7 @@
 
 use std::borrow::Borrow;
 use std::net::{IpAddr, SocketAddr};
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,7 +19,7 @@ use hyper_util::server::conn::auto::Builder;
 use hyper_util::service::TowerToHyperService;
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::backup::{self, Library};
 use crate::connections::{Limits, Seats, Watched};
@@ -397,7 +398,8 @@ struct Shared {
     files: Files,
 }
 
-/// Answer whoever connects, for as long as the program runs.
+/// Answer whoever connects, until this is dropped. What was asked by then still gets its answer, and connections that
+/// wait for a question end, so that the next one goes to whoever listens after this.
 ///
 /// `axum::serve` waits forever for a request to be finished, or for an answer to
 /// be taken, so anyone could hold on to connections until there are none left for
@@ -405,6 +407,7 @@ struct Shared {
 pub async fn serve(listener: impl Borrow<TcpListener>, app: Router, limits: Limits) {
     let listener = listener.borrow();
     let seats = Seats::new(limits);
+    let (_serving, dropped) = watch::channel(());
     loop {
         let Ok((socket, address)) = listener.accept().await else {
             // Such as having too many open. Some may be gone in a moment.
@@ -418,6 +421,7 @@ pub async fn serve(listener: impl Borrow<TcpListener>, app: Router, limits: Limi
         // Small messages, that are of no use late.
         let _ = socket.set_nodelay(true);
         let app = app.clone();
+        let mut dropped = dropped.clone();
         tokio::spawn(async move {
             let mut server = Builder::new(TokioExecutor::new()).http1_only();
             server
@@ -427,10 +431,13 @@ pub async fn serve(listener: impl Borrow<TcpListener>, app: Router, limits: Limi
                 .max_buf_size(MOST_BUFFERED);
             let app = TowerToHyperService::new(app.layer(Extension(ConnectInfo(address))));
             let socket = Watched::new(socket, limits.quiet, seat);
+            let mut talk = pin!(server.serve_connection_with_upgrades(TokioIo::new(socket), app));
             // An error here is the phone's doing, and it knows.
-            let _ = server
-                .serve_connection_with_upgrades(TokioIo::new(socket), app)
-                .await;
+            tokio::select! {
+                _ = talk.as_mut() => return,
+                _ = dropped.changed() => talk.as_mut().graceful_shutdown(),
+            }
+            let _ = talk.await;
         });
     }
 }
@@ -795,14 +802,14 @@ struct Wish {
 }
 
 /// Wait for news from something that is not always there.
-async fn next(news: &mut Option<tokio::sync::watch::Receiver<Arc<str>>>) -> Option<String> {
+async fn next(news: &mut Option<watch::Receiver<Arc<str>>>) -> Option<String> {
     let news = news.as_mut()?;
     news.changed().await.ok()?;
     Some(latest(news))
 }
 
 /// The newest message, marked as seen.
-fn latest(channel: &mut tokio::sync::watch::Receiver<Arc<str>>) -> String {
+fn latest(channel: &mut watch::Receiver<Arc<str>>) -> String {
     channel.borrow_and_update().to_string()
 }
 
