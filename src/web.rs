@@ -541,10 +541,10 @@ async fn picture(models: Option<Arc<Models>>, name: String, asked: HeaderMap) ->
     let Some(path) = models.and_then(|m| m.picture_path(&name)) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let kind = if path.extension().is_some_and(|e| e == "jpg") {
-        "image/jpeg"
-    } else {
-        "image/png"
+    let kind = match path.extension().and_then(|kind| kind.to_str()) {
+        Some("jpg") => "image/jpeg",
+        Some("svg") => "image/svg+xml",
+        _ => "image/png",
     };
     match tokio::fs::read(path).await {
         Ok(bytes) => {

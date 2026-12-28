@@ -553,6 +553,39 @@ fn every_photo_is_used() {
     }
 }
 
+#[test]
+fn all_real_gear_has_a_photo_or_a_drawing() {
+    let top = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let gear_in = |list: &str| -> Vec<String> {
+        let list = std::fs::read(top.join(list)).unwrap();
+        let list: Vec<serde_json::Value> = serde_json::from_slice(&list).unwrap();
+        let gear = list.iter().flat_map(|one| one["gear"].as_array().unwrap());
+        gear.map(|name| name.as_str().unwrap().to_owned()).collect()
+    };
+    let mut shown = gear_in("photos/photos.json");
+    shown.extend(gear_in("drawings/drawings.json"));
+    let names: Vec<serde_json::Value> =
+        serde_json::from_slice(&std::fs::read(top.join("real-names.json")).unwrap()).unwrap();
+    let is_real = |name: &&str| {
+        let own = ["Line 6 ", "Benadrian ", "Ben Adrian "];
+        !name.is_empty() && !own.iter().any(|maker| name.starts_with(maker))
+    };
+    let real: HashSet<_> = names
+        .iter()
+        .filter_map(|named| named["real"].as_str())
+        .filter(is_real)
+        .collect();
+    let once: HashSet<_> = shown.iter().map(String::as_str).collect();
+    assert_eq!(once.len(), shown.len(), "one picture for each");
+    let without: Vec<_> = real.difference(&once).collect();
+    assert!(without.is_empty(), "no picture: {without:?}");
+    let models = models();
+    let drawn = models.list().iter().filter_map(|m| m.picture.as_deref());
+    let mut drawn = drawn.filter(|file| file.to_ascii_lowercase().ends_with(".svg"));
+    let path = models.picture_path(drawn.next().unwrap()).unwrap();
+    assert!(path.is_file() && path.parent().unwrap().ends_with("drawings"));
+}
+
 /// The app can show everything as Line 6 does, so its name and picture have to be
 /// here for every model, also where a photo is normally shown.
 #[test]

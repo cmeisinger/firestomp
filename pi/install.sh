@@ -97,7 +97,7 @@ install -d -o "$user" -g "$user" -m 750 "$home"
 # The program and its own files are put there again below, and belong to root.
 chown -R "$user:" "$home"
 install -T -m 755 "$new/firewalker" "$home/firewalker"
-for part in sample-data photos real-names.json option-notes.json gear-notes.json \
+for part in sample-data photos drawings real-names.json option-notes.json gear-notes.json \
     LICENSE NOTICE THIRD-PARTY-LICENSES; do
     rm -rf "${home:?}/$part"
     cp -r "$new/$part" "$home/$part"

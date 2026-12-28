@@ -299,7 +299,8 @@ Everything the pedal has, by type, subtype or name. Tap one for:
 - **Available options:** every knob with what it does, and where it starts.
 
 **Real gear** and **Line 6 names** change how things are called in the whole app: "Klon Centaur", or "Minotaur" as on
-the pedal. With Line 6's names there are Line 6's drawings instead of photos, and no descriptions. If the pedal's
+the pedal. With Line 6's names there are Line 6's drawings instead of the photos and drawings of the real gear, and no
+descriptions. If the pedal's
 screen says something else than the app, this is why. With the real names, the pedal's own name is in small print
 below.
 

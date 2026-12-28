@@ -3395,13 +3395,17 @@ test("gear shows its options, each described", async () => {
   assert.equal(await page.shown("#details"), false);
 });
 
-test("every microphone has a picture, a drawn one if there is no photo", async () => {
+test("every microphone has a picture, always the same one with Line 6's names", async () => {
   await enter("#gear");
   await page.choose("#gear-type", "Microphone");
   const pictures = await page.run(() => [...document.querySelectorAll(".gear > button")]
     .map((tile) => tile.querySelector(".picture")?.getAttribute("src")));
   assert.ok(pictures.every(Boolean), JSON.stringify(pictures));
-  assert.ok(pictures.includes("/microphone.svg") && pictures.some((src) => src.startsWith("/pictures/")));
+  assert.ok(pictures.every((src) => src.startsWith("/pictures/")));
+  await page.tap("#names-line6"); // who drew no microphones
+  assert.ok(await count('.gear img[src="/microphone.svg"]'));
+  assert.equal(await count('.gear img:not([src="/microphone.svg"])'), 0);
+  await page.tap("#names-real");
 });
 
 test("microphones are listed by the cabs that have them", async () => {
@@ -3629,7 +3633,7 @@ test("everything can go by Line 6's own names and pictures", async () => {
   assert.ok(names.some((n) => n.includes("Red Squeeze")) && !names.some((n) => n.includes("MXR")), "no real names");
   assert.ok(!names.some((n) => n.includes("Helix:")));
   assert.ok(names.some((n) => n.includes("Matching cab: 2x12 Blue Bell")));
-  assert.ok((await drawings()).every((src) => /\.(png|svg)$/.test(src)), "no photos");
+  assert.ok((await drawings()).every((src) => /\.png$|\/microphone\.svg$/.test(src)), "only Line 6's");
   const [first] = await page.run(
     () => [...document.querySelectorAll(".gear")].map(
       (group) => [...group.querySelectorAll("button > div:first-of-type")].map((n) => n.textContent),

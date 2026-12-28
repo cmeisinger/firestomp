@@ -18,8 +18,8 @@ Other libraries
 THIRD-PARTY-LICENSES names every library that is in the program, with its license. Those of Symphonia are under the
 Mozilla Public License 2.0, and that file says where their source code is.
 
-The drum tracks in backing-tracks/ and the pictures in sample-data/ were computed by scripts in tools/, and are part of
-this project.
+The drum tracks in backing-tracks/ and the pictures in sample-data/ and drawings/ were computed by scripts in
+tools/, and are part of this project. The license gives no right to the names, logos or designs of the makers.
 
 What the Apache License does not cover
 

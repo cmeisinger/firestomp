@@ -15,6 +15,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - Photos for 47 more amps, cabs, effects and microphones, such as the Roland JC-120, the Vox AC-30, the Fender Deluxe
   Reverb and the Boss SD-1. Photo credits, in Settings, says who took them, and where one shows a
   close relative instead
+- Everything else that is based on real gear has a drawing of its own, in its typical color and with its knobs
 
 ## 1.1.0 – 2026-12-27
 

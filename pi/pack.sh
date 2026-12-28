@@ -21,7 +21,8 @@ fi
 mkdir "$work/firewalker"
 install -m 755 "$program" "$work/firewalker/firewalker"
 cd "$top"
-cp -r sample-data photos real-names.json option-notes.json gear-notes.json LICENSE NOTICE THIRD-PARTY-LICENSES \
+cp -r sample-data photos drawings real-names.json option-notes.json gear-notes.json \
+    LICENSE NOTICE THIRD-PARTY-LICENSES \
     pi/install.sh pi/https.sh pi/ports.sh pi/quick.sh pi/firewalker.service \
     pi/wifi.sh pi/firewalker-wifi.service pi/70-firewalker.rules \
     pi/update.py pi/firewalker-update.service pi/firewalker-update.path "$work/firewalker/"
