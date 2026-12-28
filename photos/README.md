@@ -10,7 +10,8 @@ Settings, Look, Photo credits. A changed photo under CC BY-SA stays under that s
 A photo is only added if:
 
 - its license is CC0, public domain, CC BY or CC BY-SA,
-- it is the uploader's own work, or from Flickr with a license that Commons has checked, with nothing that speaks against it,
+- it is the uploader's own work, or from Flickr with a license that Commons has checked, or its owner gave permission and
+  Commons has confirmed that, with nothing that speaks against it,
 - it has no request for deletion, and shows the device itself and not somebody's artwork,
 - it has a complete line in `photos.json`.
 

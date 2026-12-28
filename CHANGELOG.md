@@ -8,6 +8,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - The three striped palettes have new stripes, which cross at odd angles
 - After Line 6's files are copied, or the pretend pedal is chosen, the page always changes to the app. Now and then a
   browser got the old page once more, which did nothing until it was loaded again
+- Photos for 25 more amps, cabs, effects and microphones, such as the Roland JC-120, the Vox AC-30, the Fender Super
+  Reverb and the Boss SD-1. Photo credits, under Settings, Look, says who took them
 
 ## 1.1.0 – 2026-12-27
 
