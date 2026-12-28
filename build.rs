@@ -27,8 +27,8 @@ fn main() {
     fs::write(Path::new(&folder).join("app.js"), script()).expect("the script can be written");
 }
 
-/// All of the app's script as one file, so that a phone has only one to fetch. It begins with the
-/// version from `Cargo.toml`.
+/// All of the app's script as one file, so that a phone has only one to fetch. It ends with
+/// the version from `Cargo.toml` for the start page.
 fn script() -> String {
     let folder = Path::new(SCRIPT);
     let read = |name: &str| {
@@ -49,5 +49,5 @@ fn script() -> String {
     );
     let version = env::var("CARGO_PKG_VERSION").expect("cargo gives the version");
     let parts: String = names.iter().map(|name| read(name)).collect();
-    format!("const VERSION = \"{version}\"; // of this page, from build.rs\n{parts}")
+    format!("{parts}write(\"version\", \"{version}\");\n")
 }
