@@ -20,7 +20,7 @@ import tarfile
 import time
 from pathlib import Path, PurePosixPath
 
-PROJECT = "cmeisinger/firestomp"
+PROJECT = "cmeisinger/firewalker"
 # By its number, which stays the same if the project gets another name. The downloads are then somewhere else,
 # and GitHub says where.
 NEWEST = "https://api.github.com/repositories/1514092640/releases/latest"
