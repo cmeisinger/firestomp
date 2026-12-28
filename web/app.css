@@ -2667,18 +2667,25 @@ body:has(.offline-bar:not([hidden])) .afloat {
 }
 
 /* A long list gives way, so that the buttons stay on the screen */
-#save[open] {
+#save[open],
+#discard[open] {
   display: flex;
   flex-direction: column;
 }
 
-#save > * {
+#save > *,
+#discard > * {
   flex: none;
 }
 
-#save > .changes {
+#save > .changes,
+#discard > .changes {
   flex: 0 1 auto;
   min-height: 48px;
+}
+
+#show-changes {
+  margin-bottom: 12px;
 }
 
 .changes li {

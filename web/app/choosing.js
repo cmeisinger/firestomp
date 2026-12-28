@@ -2,6 +2,7 @@
 
 let wanted = null; // what to do if the edits may go
 let wantedEpoch = null; // the preset load whose edits those are
+let comparedIn = null; // the snapshot in which it is listed what those are, if it is
 let removingEpoch = null; // the one with the block that is asked about
 let toShow = null; // the preset tapped in the list, until the pedal has loaded it
 let steps = null; // where taps on Next and Previous lead, until the pedal is there
@@ -19,7 +20,9 @@ function load(index, look = false) {
     const { label, name } = presets[index];
     $("discard-text").textContent = `“${presets[state.preset].name}” has changes that are not saved. `
       + `Loading ${asOnPedal(label)} ${name} loses them.`;
-    $("save-first").disabled = state.comparing; // only the version that is playing can be saved
+    // Only the version that is playing can be saved, or compared.
+    $("save-first").disabled = $("show-changes").hidden = state.comparing;
+    hideChanges();
     $("discard").showModal();
     return false;
   }
@@ -58,6 +61,44 @@ function goOnStepping() {
 
 $("previous").onclick = () => stepPreset(-1);
 $("next").onclick = () => stepPreset(1);
+
+/** Close the list of what is not saved. */
+function hideChanges() {
+  comparedIn = null;
+  $("discard-changes").hidden = $("discard-note").hidden = true;
+  $("show-changes").textContent = "Show what changed";
+  $("show-changes").setAttribute("aria-expanded", "false");
+}
+
+/** Keep that list up to date, as somebody can still turn a knob. It is only about the snapshot it was opened in. */
+function drawDiscard() {
+  if (comparedIn === null) return;
+  if (state.comparing || state.snapshot !== comparedIn) hideChanges();
+  else drawChanges("discard");
+}
+
+$("show-changes").onclick = async () => {
+  if (comparedIn !== null) {
+    hideChanges();
+    return;
+  }
+  const { snapshot } = state;
+  $("show-changes").disabled = true;
+  const saved = await readSaved();
+  $("show-changes").disabled = false;
+  if (!$("discard").open || state.comparing || state.snapshot !== snapshot) return; // something else happened meanwhile
+  savedVersion = saved ?? null;
+  listedChanges = "";
+  comparedIn = snapshot;
+  drawChanges("discard");
+  $("discard-changes").style.height = "";
+  $("discard-changes").hidden = $("discard-note").hidden = false;
+  // From here on it keeps its height and scrolls, so that no news moves the buttons under a finger.
+  $("discard-changes").style.height = `${$("discard-changes").offsetHeight}px`;
+  $("show-changes").textContent = "Hide what changed";
+  $("show-changes").setAttribute("aria-expanded", "true");
+  $("show-changes").focus();
+};
 
 $("keep").onclick = () => $("discard").close();
 $("lose").onclick = () => {
