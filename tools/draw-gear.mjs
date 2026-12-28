@@ -215,7 +215,8 @@ const KINDS = {
       + lamp(294, middle);
   },
 
-  /** `head`: `slim` as a pencil, `round` to hold in a hand, `flat` to speak into from the side, or for a `drum`. */
+  /** `head`: `slim` as a pencil, `round` to hold in a hand, `flat` to speak into from the side, for a `drum`,
+   *  or a `short` cylinder, for one as well. */
   microphone({ color, head, mesh: wire = "#8b8e92", ring = color }) {
     const net = mesh(wire);
     const gloss = fade("#ffffff44", "#00000055", true);
@@ -234,6 +235,11 @@ const KINDS = {
         + `<path d="M62 146q0 64 70 64h66q70 0 70-64z" fill="${lit(color, 0.25)}"/>`
         + `<path d="M62 134q0-78 103-78t103 78z" fill="${net}"/><path d="M62 134q0-78 103-78t103 78z" fill="${gloss}"/>`
         + rect(56, 130, 218, 18, 8, lit(ring, 0.3));
+    }
+    if (head === "short") {
+      return rect(145, 226, 40, 36, 5, litAcross("#55575b")) + rect(107, 82, 116, 152, 12, litAcross(color))
+        + `<path d="M109 76q0-38 56-38t56 38z" fill="${net}"/><path d="M109 76q0-38 56-38t56 38z" fill="${gloss}"/>`
+        + rect(103, 72, 124, 16, 5, lit(ring, 0.3)) + rect(107, 206, 116, 4, 0, shade(color, -0.4));
     }
     return rect(146, 220, 38, 44, 5, litAcross("#55575b"))
       + `<path d="M126 158h78l-14 64h-50z" fill="${litAcross(color)}"/>` + rect(118, 40, 94, 110, 22, net)

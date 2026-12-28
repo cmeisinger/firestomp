@@ -16,7 +16,7 @@
 {"file": "anderton-wah-anti-wah.svg", "gear": ["Craig Anderton Wah/Anti-Wah"], "draw": {"kind": "pedal", "color": "#b4b8bc", "rows": [3], "width": 180, "height": 180, "toggles": 1, "radius": 19}},
 {"file": "arion-sch-z.svg", "gear": ["Arion SCH-Z (modified)"], "draw": {"kind": "pedal", "color": "#5d6166", "rows": [3], "cap": "#d9dbde", "width": 136, "radius": 14}},
 {"file": "ashly-clx-52.svg", "gear": ["Ashly CLX-52"], "draw": {"kind": "rack", "count": 6, "rows": 2, "units": 1.2}},
-{"file": "audix-d6.svg", "gear": ["Audix D6"], "draw": {"kind": "microphone", "head": "drum", "color": "#1f2023", "mesh": "#5a5d62", "ring": "#8f9296"}},
+{"file": "audix-d6.svg", "gear": ["Audix D6"], "draw": {"kind": "microphone", "head": "short", "color": "#1f2023", "mesh": "#5a5d62", "ring": "#8f9296"}},
 {"file": "battering-ram.svg", "gear": ["Wounded Paw Battering Ram"], "draw": {"kind": "pedal", "color": "#9a5b2c", "rows": [4, 4], "cap": "#d9dbde", "width": 214, "height": 214, "stomps": 2, "radius": 13}},
 {"file": "beyerdynamic-m-160.svg", "gear": ["Beyerdynamic M 160"], "draw": {"kind": "microphone", "head": "round", "color": "#26272a", "mesh": "#55585d", "ring": "#c3c6ca"}},
 {"file": "beyerdynamic-m-88.svg", "gear": ["Beyerdynamic M 88 TG"], "draw": {"kind": "microphone", "head": "round", "color": "#3b3a38", "mesh": "#77736b", "ring": "#55524c"}},
