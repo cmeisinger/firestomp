@@ -39,8 +39,8 @@ there, and the page for processor and memory only on Linux. The rest also works 
 
        cargo run --release -- --view-only
 
-3. Open http://127.0.0.1:8088. The first time, it asks for [Line 6's files](../README.md#line-6s-files) and copies them
-   from your HX Edit.
+3. Open http://127.0.0.1:8088. The first time, it asks for [Line 6's files](raspberry-pi.md#line-6s-files) and copies
+   them from your HX Edit.
 4. Once it shows your presets, stop it with Ctrl+C, so that it lets go of the pedal properly, and start it without
    `--view-only`. Make a **Full system backup** in the app first.
 

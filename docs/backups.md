@@ -1,0 +1,132 @@
+# Backups, S3 and files
+
+What the app copies, where it goes, and how it comes back. [The manual](manual.md#backups) says how to use it.
+
+## Backups
+
+**Settings**, then **Backups**, lists every backup, makes new ones, and puts them back. Each is a new
+dated folder in `backups/`:
+
+- **Back up presets** copies all 128, byte for byte as the pedal stores them, then reads
+  them all again to check the copies.
+- **Full system backup** adds the global settings, the impulse responses (as `.wav` files)
+  and the favorite blocks. That is what HX Edit's own backup holds, except for your own
+  defaults for new blocks, which the app cannot read. The files are not HX Edit's kind,
+  so each program can only restore its own.
+- **Automatic** ones are the same as full ones. The server makes one each day, once nobody has
+  touched the pedal for a minute in the first 10 minutes after it is switched on, or for half an hour later on. It
+  takes about 20 seconds, and stops at once if somebody uses the pedal. It keeps it only if something is
+  different from the last full one, and removes it after about a month.
+
+Each time you save from the app, the version being replaced is copied to
+`backups/before saving/` first. If that fails, nothing is saved. Saving on the
+pedal itself keeps no copy.
+
+Changes that are not saved are written to `backups/.unsaved.json` a few seconds after the last one. If the pedal is
+switched off, the Live page offers them the next time, whatever preset it starts with. They only come back on top of
+the preset they were made to: if that is another one meanwhile, they go with its earlier versions. **Leave them** does
+the same. Saving them, or loading another preset, removes the file. It is not copied to S3.
+
+**Earlier versions…** on the Live page lists how the preset in that slot once was, from these copies and from every
+backup, each version only once. **Hear it** plays one as a change that is not saved, so Undo takes it back. Unsaved
+changes that were playing join the list first. **Put back** saves it, and first copies what is there. The list goes by
+the slot, so after a move it can have another preset's versions. It shows the name of each.
+
+**Keep at most** on the Backups page says how many backups there may be. As long as it says **All of them**, only
+automatic ones are ever deleted, after about a month, and nothing on S3. With a number, the oldest go, of whatever kind,
+whenever there are more:
+
+- The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the
+  one made last, and the one that was last restored from.
+- If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here,
+  and otherwise only the newest of all.
+- S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder
+  that is lost does not empty the bucket. The server only counts and deletes what it copied there itself or restored
+  from there, as `remote-storage.json` says. Anything else that an earlier server left stays until you delete it. Two
+  servers in one folder of S3 could delete each other's backups after a restore, so give each a folder of its own.
+- Everybody who can open the app can choose that number. **Turn on versioning for the bucket** before you do: it keeps
+  what was deleted as an old version, until the bucket's own rules remove that.
+- The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a
+  name of your own, even if you only add a word to it.
+- Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the
+  next new backup.
+
+## Restoring
+
+Restoring puts back one preset, one part of a full backup, or all of it. It first compares,
+then copies everything it is about to replace to a folder of its own, which shows up in the
+list, so what it replaced can be put back. Only then does it write, one thing at a time, and only
+what differs. It reads each one back and stops at the first that is not as it should be,
+except that settings the pedal does not take are counted and skipped. Preset slots that
+were empty in the backup are emptied. Impulse responses and favorite blocks added since then stay, and those that a
+restore put into free slots stay if you put the rest back. If the preset that is playing is replaced, it is loaded
+again. The tempo, and where the volume knob stands, are not treated as settings.
+
+## Remote storage
+
+Settings > Remote storage keeps a copy in S3 of everything the server has: the backups, with all presets, settings,
+impulse responses and favorite blocks of the pedal, the starred presets, the notes, the backing tracks, and how a
+Raspberry Pi is set up. The server makes a full backup of the pedal by itself once a day. It sends what is new every
+minute or so, by itself, and nothing waits for it. It deletes nothing there, except old backups if **Keep at most** has
+a number. The passcode is not copied. While it is on, the server also reads the pedal's impulse responses after
+connecting and after each change to them. If they are not as in the newest copy, it makes a new one, which is in the
+list under Settings > Backups like any other. To set it up:
+
+1. Make a bucket, and leave its public access blocked.
+2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it
+   also needs `s3:GetObject`, and `s3:ListBucket` on the bucket itself. Without those, the server cannot
+   see the lists of an earlier one either, and replaces them. To keep only so many backups there, it needs
+   `s3:DeleteObject`. Without it, copying goes on, and the Backups page says that the old ones stay.
+3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
+   ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
+   the secret, and neither is copied to S3. The connection to the server is not encrypted, so type
+   it on a network you trust.
+4. Fill in the bucket's ARN, such as `arn:aws:s3:::my-pedal`, and its region, and switch it on. The
+   ARN is in Amazon's console, under the bucket's Properties. Just the bucket's name works as well.
+
+On a Raspberry Pi, how it is set up goes into `system/`: `/etc/firewalker.conf`, and the
+files that the installer wrote for nginx, systemd, the USB port and the Wi-Fi. Keys, passwords and certificates stay
+out, and so does a file that somebody wrote a password or a secret into. **Restore from S3** leaves these files alone,
+as nobody with access to the bucket should be able to change how the Pi works. On a new Pi, run the installer, which
+makes them again, and compare them with the copies.
+
+If no key was typed, the server looks where Amazon's own tools do: in `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`, and then under `[default]` in `.aws/credentials` in your home folder.
+
+For storage that is not Amazon's but works like it, set `AWS_ENDPOINT_URL` to its `https://`
+address before starting the server. The choices, and what was copied, are in
+`remote-storage.json`.
+
+**Restore from S3**, on the same page, brings everything back to the running server, such as after
+moving it to another computer. It fetches the backups and backing tracks that are missing here, and adds the starred
+presets and notes to those here. It replaces and deletes nothing here, and changes nothing on the pedal. For
+that, open one of the backups under Settings > Backups. A file counts only once it has arrived whole, and names that
+would lead elsewhere are skipped.
+
+The lists of stars, notes and tracks change, so the newest replaces the one on S3. A server that finds lists of another
+one there, such as of the one it replaces, first puts those aside under `earlier/`, and **Restore from S3** looks there
+too. So it does not matter if a new server is used before its restore. A star, note or track that was removed here only
+comes back if one of those earlier lists has it.
+
+To know beforehand that this would work, try it out:
+
+    firewalker --try-restore
+
+It does the same into a new temporary folder, reads every file, compares it with the one here if there still is one,
+says what came back and what is missing or different, removes the folder, and stops. It leaves out the backing tracks,
+as they are large, and only says how many were copied. It only reads from S3, changes
+nothing here, and needs no pedal, so the server can go on running. On a Pi, run it as the app's own user, with the
+folder on the SD card, as `/tmp` can be in memory:
+
+    sudo -u firewalker-app env TMPDIR=/var/tmp /opt/firewalker/firewalker --try-restore
+
+It needs as much free space as everything on S3 takes, without the tracks. Ctrl+C stops it and removes the folder too.
+If `AWS_ENDPOINT_URL` or Amazon's own variables are set for the server, set them for this as well.
+
+## Files
+
+**Settings**, then **Files**, saves a preset (`.hlx`) or the whole setlist (`.hls`) in HX Edit's format.
+Each preset in it also has the pedal's own copy, so **Import** puts it back exactly as it was. A file
+made by HX Edit has no such copy. Its presets are put together block by block, with their settings and
+the tempo, but without snapshots, footswitches and other assignments. The app says so before
+anything is written. Whatever an import replaces is first copied to `backups/`.

@@ -382,9 +382,9 @@ only restore its own.
 ### Remote storage
 
 Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background:
-backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is
-deleted there, except old backups if you chose how many to keep. [The README](../README.md#remote-storage) says how to
-make the bucket and its key.
+backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is deleted there,
+except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says how to make
+the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
@@ -392,8 +392,8 @@ make the bucket and its key.
 
 **Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi. It replaces nothing
 here, and changes nothing on the pedal. For that, open one of the backups afterwards. From a real bucket this was only
-tried out with `--try-restore`, which changes nothing. [The README](../README.md#remote-storage) says how to do that
-yourself.
+tried out with `--try-restore`, which changes nothing. [Backups, S3 and files](backups.md#remote-storage) says how to
+do that yourself.
 
 ### Files
 
@@ -533,8 +533,8 @@ Who took each photo in the app, and under which license.
 
 <img src="manual/wifi.jpg" alt="The Wi-Fi page" width="230">
 
-A Raspberry Pi can have a Wi-Fi of its own for places without one. Set it up once, at home: [the
-README](../README.md#a-wi-fi-of-its-own) says how. You choose its name and password there.
+A Raspberry Pi can have a Wi-Fi of its own for places without one. Set it up once, at home: [On the Raspberry
+Pi](raspberry-pi.md#a-wi-fi-of-its-own) says how. You choose its name and password there.
 
 **At the other place**
 
@@ -584,8 +584,8 @@ what the amps, effects and knobs are called.
 If the copying is interrupted, begin again: half a copy is never used. **Use the pretend pedal** on the same page is for
 looking around without HX Edit. The page is back after the Raspberry Pi was switched off and on.
 
-After an update of HX Edit, copy its files again, or new amps and effects have no name in the app. [The
-README](../README.md#line-6s-files) has the two commands for that.
+After an update of HX Edit, copy its files again, or new amps and effects have no name in the app. [On the Raspberry
+Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 
 ## How do I…?
 
