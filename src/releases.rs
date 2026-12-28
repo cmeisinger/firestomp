@@ -168,6 +168,13 @@ impl Releases {
         serde_json::from_str(&text).unwrap_or_default()
     }
 
+    /// Whether the helper wrote this a moment ago. A Raspberry Pi's clock can be wrong until the network corrects it,
+    /// so a time that is still far ahead is not a moment ago either.
+    fn is_just_done(&self, name: &str) -> bool {
+        let at = self.told(name)["at"].as_u64().unwrap_or_default();
+        now().abs_diff(at) < PAUSE
+    }
+
     /// Do what a phone wants, or have it done. Installing takes a minute or two, and phones are cut off by it.
     async fn ask(&self, wish: Wish) -> Result<(), String> {
         let words = match wish {
@@ -195,13 +202,11 @@ impl Releases {
         if self.status()["work"]["state"] == "working" {
             return Err("An update is being installed.".into());
         }
-        let checked = self.told("check")["at"].as_u64().unwrap_or_default();
-        if words == "check" && now().saturating_sub(checked) < PAUSE {
+        if words == "check" && self.is_just_done("check") {
             return Err("The files were checked just now.".into());
         }
         // Too many wishes in a row, and systemd would no longer look for one.
-        let finished = self.told("status")["at"].as_u64().unwrap_or_default();
-        if now().saturating_sub(finished) < PAUSE {
+        if self.is_just_done("status") {
             return Err("The last update has only just ended. Try again in a moment.".into());
         }
         // One must not take the place of another. If nobody took it for long, it is worth another try.

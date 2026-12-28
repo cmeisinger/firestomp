@@ -2049,6 +2049,16 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
     let failed = json!({"state": "failed", "words": "It did not start.", "at": now}).to_string();
     std::fs::write(folder.join("status"), failed).unwrap();
     assert!(wish("", install("99.0.0")).await.contains("only just"));
+    // The clock was ahead when it wrote these, and is right again.
+    let ahead = json!({"state": "done", "version": "99.0.0", "at": now + 7200}).to_string();
+    for name in ["status", "check"] {
+        std::fs::write(folder.join(name), &ahead).unwrap();
+    }
+    for wanted in [json!({"to": "check"}), install("99.0.0")] {
+        let answer = wish("", wanted).await;
+        assert!(answer.contains(" 204"), "{answer}");
+        std::fs::remove_file(&places.wish).unwrap();
+    }
     std::fs::write(folder.join("status"), work(now - 7200)).unwrap();
     assert_eq!(status().await["work"]["state"], "failed");
     assert!(wish("", install("99.0.0")).await.contains(" 204"));

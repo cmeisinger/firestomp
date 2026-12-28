@@ -182,6 +182,18 @@ pub fn router(
             "/manifest.webmanifest",
             asset!("application/manifest+json", "manifest.webmanifest"),
         )
+        // Whoever got the page for Line 6's files just before the app took over asks for its script here. Nobody may
+        // keep this one: that page can come back, and would then load itself again without end.
+        .route(
+            "/setup.js",
+            get(async || {
+                let kind = [
+                    (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+                    (header::CACHE_CONTROL, "no-store"),
+                ];
+                (kind, "location.reload();\n")
+            }),
+        )
         .route("/logo.svg", asset!("image/svg+xml", "logo.svg"))
         .route("/microphone.svg", asset!("image/svg+xml", "microphone.svg"))
         .route(

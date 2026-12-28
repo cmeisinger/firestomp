@@ -105,6 +105,13 @@ fn sample() -> Vec<(String, Vec<u8>)> {
     found
 }
 
+/// The number of the copy that this answer begins.
+fn number(answer: &str) -> u64 {
+    let body = answer.lines().last().unwrap();
+    let body: serde_json::Value = serde_json::from_str(body).unwrap();
+    body["id"].as_u64().unwrap()
+}
+
 fn list(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let files: Vec<_> = files
         .iter()
@@ -132,21 +139,18 @@ async fn a_browser_sends_the_files_and_the_app_can_begin() {
     let files = sample();
     let (status, answer) = server.post("/line6", &list(&files)).await;
     assert_eq!(status, 200, "{answer}");
-    assert!(answer.ends_with(r#"{"id":1}"#), "{answer}");
+    let id = number(&answer);
     for (number, (name, bytes)) in files.iter().enumerate() {
         assert!(!server.home.join(line6::FOLDER).exists());
-        let (status, answer) = server.post(&format!("/line6/1/{number}"), bytes).await;
+        let (status, answer) = server.post(&format!("/line6/{id}/{number}"), bytes).await;
         assert_eq!(status, 204, "{name}: {answer}");
     }
     assert!(server.came.try_recv().is_err());
-    assert_eq!(server.post("/line6/1/done", &[]).await.0, 204);
+    let done = format!("/line6/{id}/done");
+    assert_eq!(server.post(&done, &[]).await.0, 204);
     assert_eq!((&mut server.came).await, Ok(Came::Files));
     assert!(server.home.join(line6::FOLDER).join("Helix.sym").exists());
-    assert_eq!(
-        server.post("/line6/1/done", &[]).await.0,
-        204,
-        "asked again"
-    );
+    assert_eq!(server.post(&done, &[]).await.0, 204, "asked again");
     assert_eq!(server.post("/line6", &list(&files)).await.0, 422, "no more");
 }
 
@@ -183,10 +187,11 @@ async fn nonsense_and_too_much_are_refused() {
     let endless = vec![b' '; 600 * 1024];
     assert!([0, 400].contains(&server.post("/line6", &endless).await.0));
     assert_eq!(server.post("/line6/1/0", b"x").await.0, 422, "never begun");
-    server.post("/line6", &list(&sample())).await;
+    let id = number(&server.post("/line6", &list(&sample())).await.1);
+    let first = format!("/line6/{id}/0");
     let huge = vec![0; 5 * 1024 * 1024];
-    assert!([0, 413].contains(&server.post("/line6/1/0", &huge).await.0));
-    assert_eq!(server.post("/line6/1/0", b"x").await.0, 422, "another size");
+    assert!([0, 413].contains(&server.post(&first, &huge).await.0));
+    assert_eq!(server.post(&first, b"x").await.0, 422, "another size");
     for path in ["/line6/1/-1", "/line6/1/..%2f..%2fx", "/line6/x/0"] {
         assert_eq!(server.post(path, b"x").await.0, 400, "{path}");
     }

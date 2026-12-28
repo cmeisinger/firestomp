@@ -11,7 +11,19 @@ const LOST = "The server did not answer. Try again.";
 
 let chosen = []; // the files to copy, each with its name in HX Edit's folder
 let isCopying = false;
-let last = null; // the number of the copy begun here before, which a new one takes the place of
+/** The number of the copy begun here before, also before this page was loaded again. A new one takes its place. */
+let last = recall();
+
+/** Not every browser lets a page keep something. Then it has to wait until the server gives up on the other copy. */
+function recall() {
+  try { return JSON.parse(sessionStorage.getItem("copy")); } catch { return null; }
+}
+
+/** Also for when this page is loaded again. */
+function remember(number) {
+  last = number;
+  try { sessionStorage.setItem("copy", JSON.stringify(number)); } catch { /* see above */ }
+}
 
 const wait = (time) => new Promise((done) => { setTimeout(done, time); });
 const make = (tag, properties) => Object.assign(document.createElement(tag), properties);
@@ -115,7 +127,7 @@ async function copy() {
   $("state").textContent = "Copying… Leave this page open.";
   const files = chosen.map(({ name, file }) => ({ name, size: file.size }));
   const wanted = { agreed: $("agreed").checked, instead_of: last, files };
-  last = (await (await send("/line6", JSON.stringify(wanted))).json()).id;
+  remember((await (await send("/line6", JSON.stringify(wanted))).json()).id);
   for (const [number, { file }] of chosen.entries()) {
     await send(`/line6/${last}/${number}`, file);
     $("progress").value = (number + 1) / chosen.length;
