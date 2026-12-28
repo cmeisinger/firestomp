@@ -39,7 +39,7 @@ function drawUpdates({ version, build: commit, newest, can_install: canInstall, 
     write("update-status", `Installing version ${going}. That takes a minute or two. The app comes back by itself.`);
   } else if (notBegun) {
     write("update-status", `The Pi did not begin to install version ${notBegun}. Updates from the app may be switched`
-      + " off there. Installing it by hand switches them on again.");
+      + " off on the Pi. Installing a version by hand switches them on again.");
   } else if (work?.words) write("update-status", work.words);
   else if (isNews) write("update-status", "");
   else if (work?.state === "done" && work.version === version) {
@@ -59,7 +59,9 @@ function drawUpdates({ version, build: commit, newest, can_install: canInstall, 
     write("offer-page", `Read about version ${newest.version} on GitHub`);
   }
   $("installation").hidden = !canCheck;
-  drawCheck(check, canInstall && !isWorking ? newest?.version : null, version);
+  // One built between releases can be newer than the newest release, which then is no repair for it.
+  const isRepair = canInstall && !isWorking && (isNews || newest?.version === version);
+  drawCheck(check, isRepair ? newest.version : null, version);
 }
 
 /** What is new, without the signs that make headings and links on GitHub. */

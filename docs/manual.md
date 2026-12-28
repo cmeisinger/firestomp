@@ -107,8 +107,8 @@ that this manual calls "at the end of the page", are then on the left, under the
 
 What you do on the pedal itself shows in the app right away.
 
-**If you have changed something** and go to another preset, the app asks first whether to save them, to load without
-saving, or to stay. The buttons say which preset comes next. **Show what changed** lists every difference from the saved version, such as "Gain 5.0 →
+**If you have changed something** and go to another preset, the app asks first: save your changes and then load it,
+load it without saving, or stay. The buttons say which slot comes next. **Show what changed** lists every difference from the saved version, such as "Gain 5.0 →
 6.2". The app cannot ask if you change presets on the pedal itself: your changes are then lost, as
 they are without the app.
 
@@ -469,8 +469,8 @@ tracks stay. Save what you changed on the pedal before.
 On other computers this page only leads to the release on GitHub.
 
 **Check the files** compares every file of the app with the SHA-256 checksum it came with, and the list of checksums with
-the one published on GitHub. If something is damaged, a button there installs the same version again, or a
-newer one if there is one. The check does not look at
+the one published on GitHub. If something is damaged, a button on this page installs the same version again,
+or a newer one if there is one. The check does not look at
 your settings, Line 6's files, `my-gear` or the rest of the system. It finds accidents, such as a bad memory card. It
 cannot rule out that somebody took over the Pi, as this page could then be wrong too. More certain is the same check on the Pi
 itself:

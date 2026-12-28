@@ -3727,7 +3727,7 @@ test("gear says when its photo shows a close relative", async () => {
   const notes = await page.run(() => {
     const [relative, itself] = [photos.find(({ shows }) => shows), photos.find(({ shows }) => !shows)];
     return [relative, itself].map(({ file }) => relativeNote({ picture: file }).map((note) => note.textContent))
-      .concat(`The photo shows ${relative.shows}.`);
+      .concat(`Photo: ${relative.shows}.`);
   });
   assert.deepEqual(notes, [[notes[2]], [], notes[2]]);
   await page.run(() => {
@@ -3735,7 +3735,7 @@ test("gear says when its photo shows a close relative", async () => {
     photos = [{ file: model.picture, shows: "a later one" }]; // eslint-disable-line no-global-assign
     showDetails(model);
   });
-  assert.equal(await page.text("#details-body .note"), "The photo shows a later one.");
+  assert.equal(await page.text("#details-body .note"), "Photo: a later one.");
 });
 
 test("every photo is credited", async () => {
@@ -7299,6 +7299,9 @@ test("the installed files are checked, and repaired from the same version", asyn
   await page.tap("#repair");
   assert.equal(await page.text("#confirm-update-title"), "Install version 1.2.0?");
   await page.tap("#no-update");
+  await pretendUpdates({ ...UP_TO_DATE, newest: { ...newest, version: "1.0.0", is_newer: false },
+    check: { ...fine, missing } });
+  assert.equal(await page.shown("#repair"), false, "an older one repairs nothing");
   await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, version: null } });
   assert.match(await page.text("#check-status"), /no list of what was installed/);
   await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, unknown: ["mine.conf"], rights: ["wifi.sh"] } });

@@ -132,10 +132,10 @@ async function showDetails(m) {
   else options.replaceChildren(...details.options.map(optionRow));
 }
 
-/** What the photo shows, if it is not quite this one but a close relative. */
+/** What the photo shows, if that is not quite this one, such as a close relative. */
 function relativeNote(m) {
   const shown = photos.find(({ file, shows }) => shows && file === imageOf(m));
-  return shown ? [element("p", { className: "note", textContent: `The photo shows ${shown.shows}.` })] : [];
+  return shown ? [element("p", { className: "note", textContent: `Photo: ${shown.shows}.` })] : [];
 }
 
 /** Which slots have it, and how many are not known yet. */

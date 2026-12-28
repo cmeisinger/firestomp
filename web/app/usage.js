@@ -51,8 +51,8 @@ function drawUsage() {
   $("resources").hidden = !isLinux || !showsAll;
   write("usage-status", isUsageLost ? LOST_USAGE
     : !isLinux ? "This only works when the server is a Raspberry Pi or another computer with Linux."
-      : isEmpty ? `Nothing was measured in the last ${long.replace(/^1 /, "")}. The app has just started, and this`
-        + " begins in a minute." : "");
+      : isEmpty ? `Nothing was measured in the last ${long.replace(/^1 /, "")}. The app has just started. The first`
+        + " values come in a minute." : "");
   if (isEmpty) return;
   const { cores } = usage;
   const { each } = SPANS[usage.span];
