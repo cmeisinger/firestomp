@@ -115,10 +115,14 @@ page /resources >"$work/said" || fail "it does not answer about the computer"
 for one in '"cores":\[[0-9]' '"room":{"used":[1-9]' '"disk":{"in":' '"network":{"in":' '"up":[1-9]'; do
     grep -q "$one" "$work/said" || { cat "$work/said" >&2; fail "it does not tell all about the computer: $one"; }
 done
-# What it used before a restart. It is measured after one minute, and written when the app is stopped.
+# What it used before a restart. It is measured after one minute, and written when the app is stopped. There may be
+# a file already, if the app ran that long before one of the restarts above. That would prove nothing.
 kept=/opt/firewalker/usage.json
-sudo test ! -e "$kept" || fail "something is written before there is anything"
+sudo systemctl stop firewalker
+sudo rm -f "$kept"
+sudo systemctl start firewalker
 sleep 65
+sudo test ! -e "$kept" || fail "it is written more often than it has to be"
 sudo systemctl restart firewalker
 sudo grep -q '^{"version":1,"samples":\[\[1[0-9]*,\[' "$kept" || fail "what it used is not kept when it is stopped"
 [ "$(sudo stat --format %U "$kept")" = firewalker-app ] || fail "what it used belongs to somebody else"
