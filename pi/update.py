@@ -21,7 +21,9 @@ import time
 from pathlib import Path, PurePosixPath
 
 PROJECT = "cmeisinger/firestomp"
-NEWEST = f"https://api.github.com/repos/{PROJECT}/releases/latest"
+# By its number, which stays the same if the project gets another name. The downloads are then somewhere else,
+# and GitHub says where.
+NEWEST = "https://api.github.com/repositories/1514092640/releases/latest"
 RELEASED = f"https://github.com/{PROJECT}/releases/download"
 PACKAGE = "firewalker-pi-64bit.tar.gz"
 SUMS = "SHA256SUMS"
