@@ -4,6 +4,8 @@
 """
 
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -39,6 +41,12 @@ class Style(unittest.TestCase):
                 if "\t" in line or line != line.rstrip():
                     wrong.append(f"{path}:{number} has a tab, or spaces at its end")
         self.none(wrong)
+
+    @unittest.skipUnless(shutil.which("node"), "needs Node")
+    def test_the_drawings_are_what_their_list_says(self):
+        checked = subprocess.run([shutil.which("node"), ROOT / "tools" / "draw-gear.mjs", "--check"],
+                                 capture_output=True, text=True, check=False)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
 
     def test_nothing_secret_gets_into_git(self):
         ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").split()

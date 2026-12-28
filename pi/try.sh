@@ -165,7 +165,9 @@ sudo sh "$work/firewalker/install.sh"
 [ "$(sudo stat --format %U /opt/firewalker/backups/mine)" = firewalker-app ] \
     || fail "the update did not hand over a backup"
 [ "$(sudo stat --format %U /opt/firewalker/firewalker)" = root ] || fail "the app could replace its own program"
-[ "$(sudo stat --format %U /opt/firewalker/photos/photos.json)" = root ] || fail "the app could change its own files"
+for one in photos/photos.json drawings/drawings.json; do
+    [ "$(sudo stat --format %U "/opt/firewalker/$one")" = root ] || fail "the app could change its own files"
+done
 if sudo -u firewalker ls /opt/firewalker >/dev/null 2>&1; then fail "the login can look at what the app keeps"; fi
 grep -q 'GROUP="firewalker-app"' /etc/udev/rules.d/70-firewalker.rules || fail "the app may not use the pedal"
 grep -q '^# mine' /etc/firewalker.conf || fail "the update replaced the settings"

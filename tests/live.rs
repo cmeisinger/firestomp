@@ -477,11 +477,18 @@ async fn amps_and_effects_are_served_if_there_are_any() {
         .as_str()
         .unwrap()
         .to_string();
-    let icon = list.as_array().unwrap().iter().find_map(|m| {
-        let picture = m["picture"].as_str()?;
-        picture.ends_with(".png").then(|| picture.to_string())
-    });
-    for (file, kind) in [(photo, "image/jpeg"), (icon.unwrap(), "image/png")] {
+    let picture = |ending: &str| {
+        let mut pictures = list.as_array().unwrap().iter();
+        pictures.find_map(|m| {
+            let picture = m["picture"].as_str()?;
+            picture.ends_with(ending).then(|| picture.to_string())
+        })
+    };
+    for (file, kind) in [
+        (photo, "image/jpeg"),
+        (picture(".png").unwrap(), "image/png"),
+        (picture(".svg").unwrap(), "image/svg+xml"),
+    ] {
         let path = format!("/pictures/{}", file.replace(' ', "%20"));
         let (head, body) = fetch(address, &path).await;
         assert!(

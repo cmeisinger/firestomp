@@ -34,6 +34,7 @@ pub struct Models {
     cabs: HashMap<String, String>,
     list: Vec<Listed>,
     photos: Vec<Photo>,
+    drawn: Vec<Drawn>,
     mine: MyGear,
 }
 
@@ -53,6 +54,14 @@ pub struct Photo {
     pub changes: String,
     /// What it shows, if that is not quite the same thing.
     pub shows: Option<String>,
+}
+
+/// One of this project's own drawings, for gear without a photo.
+#[derive(Debug, Clone, Deserialize)]
+struct Drawn {
+    file: String,
+    /// What it stands for, named as in `real-names.json`.
+    gear: Vec<String>,
 }
 
 /// The type that microphones go by in the list. They are no blocks of their own.
@@ -147,7 +156,10 @@ impl Models {
             notes: read_json(&dir.with_file_name("option-notes.json"))?,
             about,
             list: vec![],
-            photos: mine.with_photos(read_photos(&dir.with_file_name("photos"))?),
+            photos: mine.with_photos(read_if_there(
+                &dir.with_file_name("photos").join("photos.json"),
+            )?),
+            drawn: read_if_there(&dir.with_file_name("drawings").join("drawings.json"))?,
             mine,
             cabs: read_cabs(&dir.join("amp.models"))?,
         };
@@ -175,8 +187,7 @@ impl Models {
         self.mine.art(name)
     }
 
-    /// File name of a model's picture: a photo of the real thing if there is
-    /// one, or else Line 6's drawing.
+    /// File name of a model's picture: a photo of the real thing if there is one, or a drawing of it, or else Line 6's.
     pub fn picture(&self, id: &str) -> Option<&str> {
         let gear = self.gear.get(id);
         let photo = self
@@ -186,7 +197,9 @@ impl Models {
         if let Some(photo) = photo {
             return Some(&photo.file);
         }
-        self.drawing(id)
+        let drawn = self.drawn.iter();
+        let drawn = drawn.filter(|d| gear.is_some_and(|gear| d.gear.contains(gear)));
+        drawn.map(|d| d.file.as_str()).next().or(self.drawing(id))
     }
 
     /// File name of Line 6's own picture of a model.
@@ -202,6 +215,9 @@ impl Models {
         }
         if self.photos.iter().any(|p| p.file == name) {
             return Some(self.dir.with_file_name("photos").join(name));
+        }
+        if self.drawn.iter().any(|d| d.file == name) {
+            return Some(self.dir.with_file_name("drawings").join(name));
         }
         let is_drawing = is_plain(name) && {
             let mut models = self.catalog.models();
@@ -698,13 +714,12 @@ fn check_texts(controls: &Value) -> Result<(), String> {
     }
 }
 
-/// The photos are optional.
-fn read_photos(folder: &Path) -> Result<Vec<Photo>, String> {
-    let path = folder.join("photos.json");
-    if !path.exists() {
+/// The lists of photos and drawings are optional.
+fn read_if_there<T: DeserializeOwned>(list: &Path) -> Result<Vec<T>, String> {
+    if !list.exists() {
         return Ok(vec![]);
     }
-    read_json(&path)
+    read_json(list)
 }
 
 /// The largest round step that still gives a slider about a hundred places.

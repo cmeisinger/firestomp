@@ -502,6 +502,10 @@ says so.
 ### Photos and drawings
 
 `photos/` has pictures that the app shows in place of Line 6's drawings, and for microphones, which Line 6 did not draw.
+Gear without a photo has a drawing from `drawings/`. To change one, or to add one, change its line in
+`drawings/drawings.json` and run `node tools/draw-gear.mjs`. They show the kind of device, its color and its knobs, and never
+a name, a logo or a maker's painting.
+
 `photos/photos.json` says what each one shows, who made it, where it is from, its license, and what was changed. The app lists them
 under "Photo credits". Each photo keeps its own license, which is not this project's: see [photos/README.md](photos/README.md).
 
@@ -540,7 +544,8 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `docs/` | How to [build it](docs/building.md) and [work on it](docs/developing.md), how the [code](docs/style-code.md) is written, how the [app](docs/style-app.md) looks and talks, and what is known about the [pedal](docs/pedal.md) |
 | `sample-data/` | A small practice set of amps and effects, for `--simulate` and the tests |
 | `backing-tracks/` | Three drum tracks to play along with |
-| `tools/` | Scripts for Line 6's files, the practice set, the drum tracks, the licenses of the libraries, and screenshots |
+| `drawings/` | This project's own drawings of gear without a photo |
+| `tools/` | Scripts for Line 6's files, those drawings, the practice set, the drum tracks, the licenses of the libraries, and screenshots |
 | `pi/` | What installs it on a Raspberry Pi |
 | `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server. `web/app/` has a file for each page, and `setup.html` asks for Line 6's files |
 
