@@ -94,8 +94,9 @@ async function shootManual() {
       const plays = (i > 14 && i < 20) || (i > 38 && i < 43);
       const wave = Math.sin(i * 1.7) + Math.sin(i * 0.6);
       return [(60 - i) * 60 - 30, (plays ? 9 : 1.5) + wave / 4, (plays ? 14 : 4) + wave,
-        (plays ? 27 : 15) + i / 60, (plays ? 214 : 198) + wave * 2];
-    });
+        (plays ? 27 : 15) + i / 60, (plays ? 214 : 198) + wave * 2,
+        (plays ? 54 : 47) + wave / 2];
+    }).filter((_, i) => i < 24 || i > 31); // it was switched off for a while
     window.fetch = (path, options) => (path === "/usage"
       ? Promise.resolve(Response.json({ cores: 4, memory: 906, with_helpers: true, samples }))
       : ask(path, options));

@@ -10,6 +10,8 @@
 /favorites.new
 /notes.json
 /notes.new
+/usage.json
+/usage.new
 /s3-keys.json
 /s3-keys.new
 /remote-storage.json

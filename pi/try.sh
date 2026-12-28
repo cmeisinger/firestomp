@@ -111,6 +111,19 @@ rm -r "$work/firewalker/line6-data"
 sudo touch /opt/firewalker/line6-data/mine
 
 page /usage | grep -q '"with_helpers":true,"samples":\[' || fail "it does not tell what it uses"
+page /resources >"$work/said" || fail "it does not answer about the computer"
+for one in '"cores":\[[0-9]' '"room":{"used":[1-9]' '"disk":{"in":' '"network":{"in":' '"up":[1-9]'; do
+    grep -q "$one" "$work/said" || { cat "$work/said" >&2; fail "it does not tell all about the computer: $one"; }
+done
+# What it used before a restart. It is measured after one minute, and written when the app is stopped.
+kept=/opt/firewalker/usage.json
+sudo test ! -e "$kept" || fail "something is written before there is anything"
+sleep 65
+sudo systemctl restart firewalker
+sudo grep -q '^{"version":1,"samples":\[\[1[0-9]*,\[' "$kept" || fail "what it used is not kept when it is stopped"
+[ "$(sudo stat --format %U "$kept")" = firewalker-app ] || fail "what it used belongs to somebody else"
+shows "$app" || fail "no app after a restart"
+page /usage | grep -q '"samples":\[\[[0-9]' || fail "what it used before a restart is gone"
 command -v arecord >/dev/null || fail "without what the tuner needs"
 shows "$app" || fail "no app on port 80"
 page /models | grep -q "Klon Centaur" || fail "no real names"
@@ -157,6 +170,7 @@ if sudo -u firewalker ls /opt/firewalker >/dev/null 2>&1; then fail "the login c
 grep -q 'GROUP="firewalker-app"' /etc/udev/rules.d/70-firewalker.rules || fail "the app may not use the pedal"
 grep -q '^# mine' /etc/firewalker.conf || fail "the update replaced the settings"
 [ "$(sudo cat /opt/firewalker/backups/mine)" = kept ] || fail "the update lost a backup"
+page /usage | grep -q '"samples":\[\[[0-9]' || fail "the update lost what the app used"
 sudo test -e /opt/firewalker/line6-data/mine || fail "the update lost line6-data"
 [ "$(sudo stat --format %U /opt/firewalker/line6-data/mine)" = root ] || fail "the app could change line6-data"
 # A link in its place does not open what it leads to.

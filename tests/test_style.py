@@ -42,7 +42,8 @@ class Style(unittest.TestCase):
 
     def test_nothing_secret_gets_into_git(self):
         ignored = (ROOT / ".gitignore").read_text(encoding="utf-8").split()
-        kept = ["passcode.txt", "favorites.json", "remote-storage.json", "s3-keys.json", "s3-keys.new", "backups"]
+        kept = ["passcode.txt", "favorites.json", "usage.json", "remote-storage.json", "s3-keys.json", "s3-keys.new",
+                "backups"]
         wrong = [f".gitignore should have /{name}" for name in kept if f"/{name}" not in ignored]
         # What Amazon's access key IDs look like.
         key = re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b")

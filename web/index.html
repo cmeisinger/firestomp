@@ -532,7 +532,68 @@
           </div>
         </figure>
         <p id="usage-helpers"></p>
-        <p>This is not kept on the memory card, so it begins anew each time the app starts.</p>
+        <p>A gap in a line means that the app was not running then.</p>
+      </div>
+      <button id="all-resources" class="option-row" type="button" role="switch" hidden>
+        <span>Everything about the computer <span class="what">Also each core, the temperature, the memory card and the
+          network.</span></span>
+        <span id="all-resources-state" class="on-off" aria-hidden="true"></span>
+      </button>
+      <div id="resources" hidden>
+        <p id="resources-status" role="status"></p>
+        <figure id="temperature" class="trend" data-of="temperature" hidden>
+          <figcaption>Temperature: <b class="trend-now"></b> <span class="trend-highest"></span></figcaption>
+          <div class="plot" aria-hidden="true">
+            <span class="trend-top"></span>
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path/></svg>
+            <span class="trend-zero">0</span>
+            <span class="trend-from"></span>
+            <span class="trend-to">Now</span>
+          </div>
+        </figure>
+        <div id="facts">
+          <div class="facts">
+            <h2>Processor now</h2>
+            <dl>
+              <div data-fact="cores"><dt>Each core</dt><dd></dd></div>
+              <div data-fact="clock"><dt>Speed</dt><dd></dd></div>
+              <div data-fact="limit"><dt>Limit now</dt><dd></dd></div>
+              <div data-fact="power"><dt>Power supply</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Memory now</h2>
+            <dl>
+              <div data-fact="used"><dt>In use</dt><dd></dd></div>
+              <div data-fact="spare"><dt>Kept in case it is needed again</dt><dd></dd></div>
+              <div data-fact="free"><dt>Free</dt><dd></dd></div>
+              <div data-fact="swap"><dt>Swap in use</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Memory card</h2>
+            <dl>
+              <div data-fact="taken"><dt>In use</dt><dd></dd></div>
+              <div data-fact="left"><dt>Free</dt><dd></dd></div>
+              <div data-fact="read"><dt>Read</dt><dd></dd></div>
+              <div data-fact="written"><dt>Written</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Network</h2>
+            <dl>
+              <div data-fact="received"><dt>Came in</dt><dd></dd></div>
+              <div data-fact="sent"><dt>Went out</dt><dd></dd></div>
+            </dl>
+          </div>
+          <div class="facts">
+            <h2>Running for</h2>
+            <dl>
+              <div data-fact="up"><dt>Computer</dt><dd></dd></div>
+              <div data-fact="app"><dt>App</dt><dd></dd></div>
+            </dl>
+          </div>
+        </div>
       </div>
     </section>
 

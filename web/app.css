@@ -2873,11 +2873,14 @@ body:has(.offline-bar:not([hidden])) .afloat {
 
 /* ---------- Processor and memory ---------- */
 /* It stays there for whoever has it read out, but takes no room. */
-#usage-status:empty {
+#usage-status:empty,
+#resources-status:empty {
   position: absolute;
 }
 
-#trends {
+#trends,
+#resources,
+#facts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
@@ -2892,7 +2895,8 @@ body:has(.offline-bar:not([hidden])) .afloat {
 }
 
 @media (min-width: 660px) {
-  #trends {
+  #trends,
+  #facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -2901,7 +2905,8 @@ body:has(.offline-bar:not([hidden])) .afloat {
   }
 }
 
-.trend {
+.trend,
+.facts {
   margin: 0;
   padding: 12px 16px;
   border-radius: 16px;
@@ -2917,6 +2922,31 @@ body:has(.offline-bar:not([hidden])) .afloat {
 .trend-highest {
   margin-left: auto;
   color: var(--muted);
+}
+
+.facts h2 {
+  margin: 0 0 4px;
+}
+
+.facts dl {
+  margin: 0;
+}
+
+.facts dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 4px 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+/* On the right, also if it is so long that it gets a line of its own. */
+.facts dd {
+  margin: 0 0 0 auto;
+  text-align: right;
 }
 
 .plot {

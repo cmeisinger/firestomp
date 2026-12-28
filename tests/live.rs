@@ -445,6 +445,8 @@ async fn the_app_is_served_whole() {
     let (_, usage) = fetch(address, "/usage").await;
     let usage: Value = serde_json::from_slice(&usage).unwrap();
     assert_eq!(usage["samples"], Value::Null);
+    let (_, resources) = fetch(address, "/resources").await;
+    assert_eq!(resources, b"null");
 }
 
 #[tokio::test]

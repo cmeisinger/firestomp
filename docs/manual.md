@@ -493,8 +493,28 @@ top.
 - The app includes the programs that it starts, such as the one that plays the tracks. If you started the app by hand and
   not as the service that the package installs, they are not counted, and the page says so.
 
-Nothing of it is kept on the memory card. It begins anew each time the app starts, and the first values come after a
-minute. The server has to run on Linux.
+A gap in a line means that the app was not running then. The last day is kept in a file on the server, so it goes on after
+a restart. The file is only written every 15 minutes and when the app is stopped, to spare the memory card. After a power
+cut up to 15 minutes are missing.
+
+A Raspberry Pi has no clock that goes on while it is off. It asks the network for the time. Without a network it does not
+know how long it was off, so the gap can be too short, or some of the time before it may be missing.
+
+**Everything about the computer** adds what else the server knows, as it is now:
+
+- **Temperature**, also as a line. A Raspberry Pi slows down by itself from about 80 °C.
+- **Processor:** how busy each core is, and how fast they run. A Raspberry Pi 3 is kept to a lower speed while a track plays.
+  "Too little" at the power supply means that it needs a stronger one, or a better cable.
+- **Memory:** what is kept in case it is needed again makes room as soon as something else needs it. Swap is what did not
+  fit in the memory.
+- **Memory card:** how much room there is, and what is read and written.
+- **Network:** what came in and went out. "In all" is since the computer was started.
+- How long the computer and the app have been running.
+
+What your computer does not tell is left out. The switch is off at first, and each phone remembers its own.
+
+The server has to run on Linux, and the first values come after a minute. None of this is in the backups or in the remote
+storage.
 
 ### Photo credits
 
