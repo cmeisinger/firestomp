@@ -4,7 +4,7 @@
 #     sudo sh firewalker/https.sh pedal.example.com
 #
 # The name has to be in Amazon Route 53. Let's Encrypt cannot reach a Pi at home, so it looks for proof
-# in the name's DNS, which the Pi puts there with an AWS key. README.md says which rights that key needs.
+# in the name's DNS, which the Pi puts there with an AWS key. docs/raspberry-pi.md says which rights that key needs.
 #
 # nginx then answers phones, and the app only answers nginx. The Pi's address and its .local name go on
 # working without HTTPS, as they are also there without the internet.

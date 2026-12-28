@@ -1,8 +1,9 @@
 # Working on it
 
-[README.md](../README.md) says what the app does and how to run it, and has a list of what each file is for.
-[CONTRIBUTING.md](../CONTRIBUTING.md) says what cannot go in. How code is written is in [style-code.md](style-code.md),
-how the app looks and talks in [style-app.md](style-app.md), and what is known about the pedal in [pedal.md](pedal.md).
+[README.md](../README.md) says what the app does and how to install it. [How it fits together](#how-it-fits-together)
+lists what each file is for. [CONTRIBUTING.md](../CONTRIBUTING.md) says what cannot go in. How code is written is in
+[style-code.md](style-code.md), how the app looks and talks in [style-app.md](style-app.md), and what is known about
+the pedal in [pedal.md](pedal.md).
 
 [building.md](building.md) says what you need, and how to build and start it with a pretend pedal. Neither a pedal nor
 HX Edit is needed for any of this. If you have a `line6-data/` of your own, `--simulate` uses that one. Tests never need
@@ -134,3 +135,91 @@ since the last one.
 
 Before each: nothing of Line 6's is in the repository or in the file for the Pi, every photo has its license written
 down, and `THIRD-PARTY-LICENSES` is up to date.
+
+## Technologies
+
+| Part | Made with |
+|---|---|
+| Server | [Rust](https://www.rust-lang.org), with [axum](https://github.com/tokio-rs/axum) and [Tokio](https://tokio.rs) |
+| USB | `hx-usb`, `hx-proto` and `hx-catalog` from [tonepush](https://github.com/crmne/tonepush) |
+| App | HTML, CSS and JavaScript, with no framework and no build step |
+| Between them | JSON over a WebSocket |
+| Tests | `cargo test`, Node's test runner driving Chrome or Edge, and Python's `unittest` |
+| Checks on every pull request | GitHub Actions |
+
+## How it fits together
+
+| File | Job |
+|---|---|
+| `src/main.rs` | Starts the server, with the options that it was given |
+| `src/device.rs` | What the app needs from a pedal: the `Device` trait and its data |
+| `src/xl.rs` | What is so on an HX Stomp XL and may be otherwise on another HX pedal |
+| `src/sim.rs` | A pretend HX Stomp XL |
+| `src/pedal/` | The real pedal, over USB: `link.rs` has every request it is sent |
+| `build.rs` | Puts the app's script together from `web/app/`, and the version and commit it was built from on the start page |
+| `src/backup.rs` | Copies of what is on the pedal, as files, and reading them back |
+| `src/files.rs` | Presets and setlists as HX Edit's files: writing and reading them |
+| `src/exchange.rs` | Sends those files to the phone, and takes them from it |
+| `src/releases.rs` | Looks for a newer version of the app, and asks `pi/update.py` to install it or to check the files |
+| `src/my_gear.rs` | Your own names, notes and photos |
+| `src/firmware.rs` | Looks up the newest firmware on Line 6's website, with the program `curl` |
+| `src/responses.rs` | Turns a sound file into what the pedal keeps as an impulse response |
+| `src/settings.rs` | The pedal's own settings that the app shows, with their numbers and choices |
+| `src/remote/` | Copies backups, impulse responses and favorites to S3, brings or tries bringing them back, keeps the key |
+| `src/s3.rs` | Puts files in S3, lists, fetches and removes them, with the program `curl` |
+| `src/favorites.rs` | Starred presets, kept in `favorites.json` |
+| `src/notes.rs` | Notes about presets, kept in `notes.json` |
+| `src/tracks/` | Backing tracks: takes in songs, keeps them, and plays them through the pedal at any tempo |
+| `src/tuner.rs`, `src/pitch.rs`, `src/mute.rs` | The tuner: listens to the string, finds its note, and mutes the pedal |
+| `src/card.rs` | The pedal as a sound card, and whether the tuner or a track has it |
+| `src/calm.rs` | Slows a Raspberry Pi 3 down while a track plays, so that less of the sound is lost |
+| `src/wifi.rs` | Shows which Wi-Fi the Raspberry Pi is on, and asks `pi/wifi.sh` for another |
+| `src/log.rs` | What the server prints, and how much of it |
+| `src/passcode.rs` | The passcode that lets phones in |
+| `src/undo.rs` | Remembers the changes to the preset that is playing, to undo and redo them |
+| `src/assignments.rs` | What footswitches, expression pedals, MIDI and snapshots do in a preset |
+| `src/edits.rs` | Works out whether the loaded preset has unsaved changes |
+| `src/unsaved.rs` | The file with unsaved changes, for after the pedal was switched off |
+| `src/line6.rs` | Takes in Line 6's files from the browser of the computer with HX Edit, while there are none |
+| `src/models.rs` | Real names, controls, units and pictures, read from `line6-data/` |
+| `src/engine.rs` | Owns the pedal on one thread, queues commands, publishes the latest state |
+| `src/web.rs` | Serves `web/` and the live WebSocket at `/live` |
+| `src/usage/` | Measures the processor and the memory once a minute, keeps the last day, week and month in `usage.dat`, which never grows, and tells everything else about the computer |
+| `src/connections.rs` | Limits what any one device can take up of the server |
+| `src/ready.rs` | Answers that stay the same, made ready once for all phones |
+| `docs/` | How to [build it](building.md) and work on it, how the [code](style-code.md) is written, how the [app](style-app.md) looks and talks, and what is known about the [pedal](pedal.md) |
+| `sample-data/` | A small practice set of amps and effects, for `--simulate` and the tests |
+| `backing-tracks/` | Three drum tracks to play along with |
+| `photos/` | Photos of gear by others, each with its own license |
+| `drawings/` | This project's own drawings of gear without a photo |
+| `tools/` | Scripts for Line 6's files, those drawings, the practice set, the drum tracks, the licenses of the libraries, the checksums of the package, and screenshots |
+| `tests/` | The tests. [Tests](#tests) says what each is for |
+| `pi/` | What installs it on a Raspberry Pi |
+| `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server. `web/app/` has a file for each page, and `setup.html` asks for Line 6's files |
+
+Choices made with the real pedal in mind:
+
+- One thread owns the pedal, because it serves one session at a time.
+- A moving knob sends many values. Ones already out of date are skipped, so the
+  pedal is not flooded.
+- Every edit names the preset load it was made for. If the preset has changed
+  since, the edit is refused.
+- Values out of range are refused, not adjusted.
+- Switching presets with unsaved changes is refused unless the person agreed.
+- A save only goes to the slot the preset came from. It is read back and compared
+  with what was playing.
+- A block that was added or removed is read back, and so are the others. The pedal
+  can say yes to a request and do nothing.
+- The pedal has no request to move a block. The whole preset is sent back with the block
+  in its new place, along with its footswitches and snapshots, and read again to check.
+- It has none to move a preset either. Every slot from the old place to the new one is written again, the same
+  way as a restore: all are copied to `backups/` first, and each is read back.
+- A rename lasts at once, but leaves unsaved edits unsaved. It is only for the preset
+  that is playing.
+- Tempo is set through the pedal's own setting, not by writing the preset back.
+- It never sends more at once than the pedal says it can take. Overrunning an HX Stomp's limit locks it up
+  until its power is pulled. The pedal states the limit in every reply: a real XL
+  on firmware 3.80 said 512 bytes, as an HX Stomp does. Going over it on purpose has not
+  been tried.
+
+The `hx-usb` crate (MIT) is not on crates.io, so `Cargo.toml` names a fixed commit.

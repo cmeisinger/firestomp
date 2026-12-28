@@ -14,7 +14,7 @@ async function openWifi() {
     return write("wifi-status", "The server does not answer. Trying again…");
   }
   if (!wifi.own) {
-    return write("wifi-status", "This only works on a Raspberry Pi that has its own Wi-Fi. The README says how.");
+    return write("wifi-status", "This only works on a Raspberry Pi that has its own Wi-Fi. The manual says how.");
   }
   wifiTimer = setTimeout(openWifi, 3000); // the Pi needs some seconds for what it was asked
   if (wifi.busy) {

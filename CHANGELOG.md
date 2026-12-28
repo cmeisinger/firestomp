@@ -5,6 +5,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 ## Not released yet
 
 - The project is now called Firewalker on GitHub too. Links with its earlier name still lead there
+- A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
 
 ## 1.2.2 – 2026-12-28
 

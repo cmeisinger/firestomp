@@ -4608,7 +4608,7 @@ test("a server that cannot change its Wi-Fi says so", async () => {
     return [$("wifi-status").textContent, $("networks").hidden];
   }, answer, status);
   const none = { now: null, home: null, own: null, no_home: false, near: [] };
-  assert.deepEqual(await says(none), ["This only works on a Raspberry Pi that has its own Wi-Fi. The README says how.",
+  assert.deepEqual(await says(none), ["This only works on a Raspberry Pi that has its own Wi-Fi. The manual says how.",
     true]);
   assert.deepEqual(await says(null, 500), ["The server does not answer. Trying again…", true]);
   assert.deepEqual(await says({ ...none, own: "Mine" }), ["The Pi is not on a Wi-Fi network now.", false]);

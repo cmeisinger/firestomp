@@ -15,7 +15,7 @@ use super::sound::RATE;
 const NO_PEDAL: &str =
     "The server cannot play through the pedal. Is it switched on, and plugged into a Raspberry Pi?";
 const NO_PROGRAM: &str =
-    "The server needs alsa-utils to play tracks. The README says how to add it.";
+    "The server needs alsa-utils to play tracks. Install Firewalker again to add it.";
 const NO_SOUND: &str = "The pedal took no more sound, so the track stopped. Try again.";
 
 /// Somewhere to send sound to, a piece at a time.

@@ -33,7 +33,7 @@ const NO_PEDAL: &str =
     "The server cannot hear the pedal. Is it switched on, and plugged into a Raspberry Pi?";
 const NO_SOUND: &str = "The sound of the pedal stopped. Trying again.";
 const NO_PROGRAM: &str =
-    "The server needs alsa-utils to hear the pedal. The README says how to add it.";
+    "The server needs alsa-utils to hear the pedal. Install Firewalker again to add it.";
 
 /// What a phone with an open tuner is told.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
