@@ -5,17 +5,22 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 ## 1.1.0 – 2026-12-27
 
 - Updates from the app: on a Raspberry Pi, Settings says when there is a newer version, and installs it. If it does
-  not start, the one before comes back ([#7](https://github.com/cmeisinger/firestomp/pull/7))
-- Check the installed files against their SHA-256 checksums, from Settings or on the Pi
+  not start, the one before comes back. 1.0.0 cannot do that yet: install this version by hand once, as the README
+  says ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+- Opening Settings asks GitHub for the newest version, at most once an hour
+  ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+- On a Raspberry Pi, the app can no longer write to its own program
+  ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+- Check the installed files on a Raspberry Pi against their SHA-256 checksums, from Settings or by hand
   ([#7](https://github.com/cmeisinger/firestomp/pull/7))
 - Choose how many backups to keep, under Settings, Backups. The oldest go for new ones, on S3 too. The newest full one
   always stays. For S3 the key needs one more right, `s3:DeleteObject`
   ([#9](https://github.com/cmeisinger/firestomp/pull/9))
-- A folder `my-gear` for names, notes and photos of your own, which updates leave alone
+- A folder `my-gear` for names, notes, photos and stripes of your own, which updates leave alone
   ([#7](https://github.com/cmeisinger/firestomp/pull/7))
 - A manual for everybody who uses the app: docs/manual.md ([#4](https://github.com/cmeisinger/firestomp/pull/4))
 - Raspberry Pi OS (64-bit) is the system this app is made for. Installing it takes no more than the package of a
-  release: no Rust, no Python and no Git ([#8](https://github.com/cmeisinger/firestomp/pull/8))
+  release: no Rust and no Git, and no Python on the PC or Mac ([#8](https://github.com/cmeisinger/firestomp/pull/8))
 - The package is called `firewalker-pi-64bit.tar.gz`, so that its name says which system it is for. There is none for
   the 32-bit Raspberry Pi OS ([#7](https://github.com/cmeisinger/firestomp/pull/7))
 - Line 6's files are copied in the browser of the PC or Mac that has HX Edit. Without them the server shows a page
