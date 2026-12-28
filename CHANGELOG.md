@@ -2,12 +2,16 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## Not released yet
+
+- The project is now called Firewalker on GitHub too, no longer Firestomp. The old links still lead there
+
 ## 1.2.2 – 2026-12-28
 
 - Updates from the app keep working if this project gets another name on GitHub. Versions before this one can then no
-  longer look for updates, so install this one before that ([#32](https://github.com/cmeisinger/firestomp/pull/32))
+  longer look for updates, so install this one before that ([#32](https://github.com/cmeisinger/firewalker/pull/32))
 - The manual says when old backups are deleted without a question
-  ([#31](https://github.com/cmeisinger/firestomp/pull/31))
+  ([#31](https://github.com/cmeisinger/firewalker/pull/31))
 
 ## 1.2.1 – 2026-12-28
 
@@ -35,61 +39,61 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - The Line 6 Catalyst has a drawing of its own
 - Many corrections in the README, the manual and the other documents
 
-([#28](https://github.com/cmeisinger/firestomp/pull/28), [#29](https://github.com/cmeisinger/firestomp/pull/29),
-[#30](https://github.com/cmeisinger/firestomp/pull/30))
+([#28](https://github.com/cmeisinger/firewalker/pull/28), [#29](https://github.com/cmeisinger/firewalker/pull/29),
+[#30](https://github.com/cmeisinger/firewalker/pull/30))
 
 ## 1.2.0 – 2026-12-28
 
 - A page under Settings shows how much of the processor and the memory the app and the whole computer used, for the last
   hour, day, week or month, also over restarts. **Everything about the computer** there adds each core, the temperature,
   the memory card, the network and more. Only on a Raspberry Pi or another computer with Linux
-  ([#18](https://github.com/cmeisinger/firestomp/pull/18),
-  [#20](https://github.com/cmeisinger/firestomp/pull/20),
-  [#26](https://github.com/cmeisinger/firestomp/pull/26))
+  ([#18](https://github.com/cmeisinger/firewalker/pull/18),
+  [#20](https://github.com/cmeisinger/firewalker/pull/20),
+  [#26](https://github.com/cmeisinger/firewalker/pull/26))
 - The start page shows the version of the app, beside its build
-  ([#14](https://github.com/cmeisinger/firestomp/pull/14))
+  ([#14](https://github.com/cmeisinger/firewalker/pull/14))
 - The three striped palettes have new stripes, which cross at odd angles
-  ([#15](https://github.com/cmeisinger/firestomp/pull/15))
+  ([#15](https://github.com/cmeisinger/firewalker/pull/15))
 - After Line 6's files are copied, or the pretend pedal is chosen, the page always changes to the app. Now and then a
   browser got the old page once more, which did nothing until it was loaded again
-  ([#13](https://github.com/cmeisinger/firestomp/pull/13))
+  ([#13](https://github.com/cmeisinger/firewalker/pull/13))
 - "Save your changes first?" can show what changed, as the question before saving does
-  ([#16](https://github.com/cmeisinger/firestomp/pull/16))
+  ([#16](https://github.com/cmeisinger/firewalker/pull/16))
 - Photos for 65 more amps, cabs, effects and microphones, such as the Roland JC-120, the Vox AC-30, the Fender Deluxe
   Reverb and the Boss SD-1. Photo credits, in Settings, says who took them, and where one shows a
-  close relative instead ([#17](https://github.com/cmeisinger/firestomp/pull/17),
-  [#19](https://github.com/cmeisinger/firestomp/pull/19),
-  [#21](https://github.com/cmeisinger/firestomp/pull/21))
+  close relative instead ([#17](https://github.com/cmeisinger/firewalker/pull/17),
+  [#19](https://github.com/cmeisinger/firewalker/pull/19),
+  [#21](https://github.com/cmeisinger/firewalker/pull/21))
 - Nearly everything else that is based on real gear has a drawing of its own, in its typical color and with its knobs
-  ([#22](https://github.com/cmeisinger/firestomp/pull/22),
-  [#25](https://github.com/cmeisinger/firestomp/pull/25))
+  ([#22](https://github.com/cmeisinger/firewalker/pull/22),
+  [#25](https://github.com/cmeisinger/firewalker/pull/25))
 
 ## 1.1.0 – 2026-12-27
 
 - Updates from the app: on a Raspberry Pi, Settings says when there is a newer version, and installs it. If it does
   not start, the one before comes back. 1.0.0 cannot do that yet: install this version by hand once, as the README
-  says ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+  says ([#7](https://github.com/cmeisinger/firewalker/pull/7))
 - Opening Settings asks GitHub for the newest version, at most once an hour
-  ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+  ([#7](https://github.com/cmeisinger/firewalker/pull/7))
 - On a Raspberry Pi, the app can no longer write to its own program
-  ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+  ([#7](https://github.com/cmeisinger/firewalker/pull/7))
 - Check the installed files on a Raspberry Pi against their SHA-256 checksums, from Settings or by hand
-  ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+  ([#7](https://github.com/cmeisinger/firewalker/pull/7))
 - Choose how many backups to keep, under Settings, Backups. The oldest go for new ones, on S3 too. The newest full one
   always stays. For S3 the key needs one more right, `s3:DeleteObject`
-  ([#9](https://github.com/cmeisinger/firestomp/pull/9))
+  ([#9](https://github.com/cmeisinger/firewalker/pull/9))
 - A folder `my-gear` for names, notes, photos and stripes of your own, which updates leave alone
-  ([#7](https://github.com/cmeisinger/firestomp/pull/7))
-- A manual for everybody who uses the app: docs/manual.md ([#4](https://github.com/cmeisinger/firestomp/pull/4))
+  ([#7](https://github.com/cmeisinger/firewalker/pull/7))
+- A manual for everybody who uses the app: docs/manual.md ([#4](https://github.com/cmeisinger/firewalker/pull/4))
 - Raspberry Pi OS (64-bit) is the system this app is made for. Installing it takes no more than the package of a
-  release: no Rust and no Git, and no Python on the PC or Mac ([#8](https://github.com/cmeisinger/firestomp/pull/8))
+  release: no Rust and no Git, and no Python on the PC or Mac ([#8](https://github.com/cmeisinger/firewalker/pull/8))
 - The package is called `firewalker-pi-64bit.tar.gz`, so that its name says which system it is for. There is none for
-  the 32-bit Raspberry Pi OS ([#7](https://github.com/cmeisinger/firestomp/pull/7))
+  the 32-bit Raspberry Pi OS ([#7](https://github.com/cmeisinger/firewalker/pull/7))
 - Line 6's files are copied in the browser of the PC or Mac that has HX Edit. Without them the server shows a page
   that asks for them, where it did not run before. The same page has a pretend pedal to look around with
-  ([#8](https://github.com/cmeisinger/firestomp/pull/8))
+  ([#8](https://github.com/cmeisinger/firewalker/pull/8))
 - How to build it, also for a PC or a Mac, is in docs/building.md
-  ([#8](https://github.com/cmeisinger/firestomp/pull/8))
+  ([#8](https://github.com/cmeisinger/firewalker/pull/8))
 
 ## 1.0.0 – 2026-12-27
 

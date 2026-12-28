@@ -248,7 +248,7 @@ fn read(answer: &str, ours: &str) -> Option<Release> {
     Some(Release {
         version: version.into(),
         notes: notes.chars().take(LONGEST_NOTES).collect(),
-        page: format!("https://github.com/cmeisinger/firestomp/releases/tag/{tag}"),
+        page: format!("https://github.com/cmeisinger/firewalker/releases/tag/{tag}"),
         is_newer,
     })
 }
@@ -350,7 +350,7 @@ mod tests {
         let release = newest("v1.10.0").unwrap();
         assert!(release.is_newer && release.notes == "New");
         assert!(
-            release.page.ends_with("/firestomp/releases/tag/v1.10.0"),
+            release.page.ends_with("/firewalker/releases/tag/v1.10.0"),
             "{}",
             release.page
         );

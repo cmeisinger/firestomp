@@ -12,10 +12,10 @@ the code, or to run it on a PC or a Mac. How to take part is in [developing.md](
 - For the tests also Node 22 or later, [Python](https://www.python.org/downloads/) 3.10 or later, and Chrome or Edge.
 - `curl`, for remote storage and the firmware check. It comes with Windows, macOS and Raspberry Pi OS.
 
-Then get the project. The app is called Firewalker, and its repository Firestomp:
+Then get the project:
 
-    git clone https://github.com/cmeisinger/firestomp.git
-    cd firestomp
+    git clone https://github.com/cmeisinger/firewalker.git
+    cd firewalker
 
 ## With a pretend pedal
 

@@ -152,7 +152,7 @@ that can run the **64-bit** Raspberry Pi OS (Lite is enough), and a PC or a Mac 
    are for there:
 
        ssh you@firewalker.local
-       curl -fLO https://github.com/cmeisinger/firestomp/releases/latest/download/firewalker-pi-64bit.tar.gz
+       curl -fLO https://github.com/cmeisinger/firewalker/releases/latest/download/firewalker-pi-64bit.tar.gz
        sha256sum firewalker-pi-64bit.tar.gz
 
    The last one shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of
