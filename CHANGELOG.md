@@ -19,7 +19,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   ([#13](https://github.com/cmeisinger/firestomp/pull/13))
 - "Save your changes first?" can show what changed, as the question before saving does
   ([#16](https://github.com/cmeisinger/firestomp/pull/16))
-- Photos for 47 more amps, cabs, effects and microphones, such as the Roland JC-120, the Vox AC-30, the Fender Deluxe
+- Photos for 65 more amps, cabs, effects and microphones, such as the Roland JC-120, the Vox AC-30, the Fender Deluxe
   Reverb and the Boss SD-1. Photo credits, in Settings, says who took them, and where one shows a
   close relative instead ([#17](https://github.com/cmeisinger/firestomp/pull/17),
   [#19](https://github.com/cmeisinger/firestomp/pull/19),
