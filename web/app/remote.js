@@ -93,13 +93,31 @@ $("copy-now").onclick = () => tellRemote("/remote/copy");
 $("restore-remote").onclick = () => tellRemote("/remote/restore");
 $("remote-form").onsubmit = async (event) => {
   event.preventDefault();
-  $("save-remote").disabled = true;
   const [bucket, region, folder] = ["bucket", "region", "folder"].map((part) => $(`remote-${part}`).value);
-  const enabled = $("remote-enabled").value === "yes";
-  const isSaved = await tellRemote("/remote", JSON.stringify({ enabled, bucket, region, folder }));
-  if (isSaved) say("Saved.", true);
+  const wanted = { enabled: $("remote-enabled").value === "yes", bucket, region, folder };
+  $("save-remote").disabled = true;
+  const [now, kept] = wanted.enabled ? await Promise.all([ask("/remote"), ask("/most-backups")]) : [];
   $("save-remote").disabled = false;
+  if (wanted.enabled && !(now && kept)) return say("The server did not answer. Try again.");
+  const isSamePlace = now?.enabled && now.bucket === bucket.replace("arn:aws:s3:::", "") && now.folder === folder;
+  if (!kept?.most || isSamePlace) return saveRemote(wanted);
+  // Copies from earlier can be there, and nobody can bring them back.
+  $("fewer-copies-text").textContent = `Under Backups you chose to keep at most ${kept.most}. If there are more in this`
+    + " folder on S3, the oldest are deleted there soon after you save. This cannot be undone.";
+  $("confirm-copies").onclick = () => {
+    $("fewer-copies").close();
+    saveRemote(wanted);
+  };
+  $("fewer-copies").showModal();
 };
+$("cancel-copies").onclick = () => $("fewer-copies").close();
+
+/** Tell the server where to copy to, and whether. */
+async function saveRemote(wanted) {
+  $("save-remote").disabled = true;
+  if (await tellRemote("/remote", JSON.stringify(wanted))) say("Saved.", true);
+  $("save-remote").disabled = false;
+}
 
 $("keys-form").onsubmit = async (event) => {
   event.preventDefault();

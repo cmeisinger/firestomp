@@ -36,7 +36,7 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// HX Edit 3.8 has about 450 of them with 18 MB together, and the largest has 0.6 MB.
 const MOST_FILES: usize = 2000;
 const MOST_BYTES: u64 = 64 * 1024 * 1024;
-/// What nginx in front lets through is a little more.
+/// The largest that HX Edit has is about half of it. nginx in front lets more through.
 const LARGEST_FILE: u64 = 1024 * 1024;
 const LONGEST_NAME: usize = 100;
 /// The list of them, in bytes.

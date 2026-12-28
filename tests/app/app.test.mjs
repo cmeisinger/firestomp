@@ -2539,8 +2539,8 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
     Object.assign(window, { most: null, going: 7, chosen: [], onS3: false, mayNot: false });
     window.fetch = async (path, options) => {
       if (window.isAway) throw new TypeError("no answer");
+      if (path === window.lost) throw new TypeError("no answer");
       if (path === "/remote") return Response.json({ enabled: window.onS3, may_not_delete: window.mayNot });
-      if (path === "/most-backups/5" && window.isCountAway) throw new TypeError("no answer");
       if (path.startsWith("/most-backups/")) {
         return Response.json({ going: window.going, until: window.going ? "2026-12-12T23:30:00" : null });
       }
@@ -2614,9 +2614,14 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await isKept("");
   assert.equal(await page.run(() => $("fewer-backups").open), false);
 
-  await page.run(() => { window.isCountAway = true; });
-  await choose("5");
-  await page.until("words", () => /did not answer/.test(document.body.textContent));
+  const answers = await page.run(() => window.chosen.length);
+  for (const lost of ["/most-backups/5", "/remote"]) {
+    await page.run((path) => { window.lost = path; $("message").textContent = ""; }, lost);
+    await choose("5");
+    await page.until("words", () => /did not answer/.test($("message").textContent));
+  }
+  assert.equal(await page.run(() => window.chosen.length), answers, "nothing goes if one answer is lost");
+  await page.run(() => { window.lost = null; });
   await page.run(() => { window.refuses = true; });
   await choose("");
   await page.until("why", () => /The disk is full/.test(document.body.textContent));
@@ -4436,11 +4441,43 @@ test("remote storage is set up, and says how it goes", async () => {
     ["yes", "arn:aws:s3:::mine", "eu-west-1"],
   );
 
+  // With a limit for backups, older copies in another place are asked about before they can go.
+  await page.run(() => {
+    const before = window.fetch;
+    window.fetch = async (address, options) => {
+      if (address !== "/most-backups") return before(address, options);
+      if (window.isLimitAway) throw new TypeError("no answer");
+      return Response.json({ most: 5 });
+    };
+  });
+  const saved = () => page.run(() => sent.filter(([address]) => address === "/remote").length);
+  const save = async () => {
+    await page.tap("#save-remote");
+    await page.until("it knows", () => !$("save-remote").disabled);
+  };
+  const count = await saved();
+  await save();
+  assert.equal(await saved(), count + 1, "nothing to ask in the same place");
+  await page.run(() => { remote.enabled = false; });
+  await save();
+  assert.match(await page.text("#fewer-copies-text"), /at most 5\. .* cannot be undone/);
+  await page.tap("#cancel-copies");
+  await page.run(() => { window.isLimitAway = true; });
+  await save();
+  assert.equal(await page.run(() => $("fewer-copies").open), false);
+  await page.run(() => { window.isLimitAway = false; });
+  assert.equal(await saved(), count + 1, "not without a yes");
+  await save();
+  await page.tap("#confirm-copies");
+  await page.until("it is saved", (wanted) => sent.filter(([address]) => address === "/remote").length === wanted,
+    count + 2);
+
   // Typing is not undone by looking, and a refusal is shown.
   await page.type("#remote-bucket", "other");
   await says({});
   assert.equal(await page.run(() => $("remote-bucket").value), "other");
   await page.run(() => { window.refuse = "No such name."; });
+  await page.choose("#remote-enabled", "no");
   await page.tap("#save-remote");
   await page.until("the reason", () => document.body.textContent.includes("No such name."));
   await visit("system");
@@ -7349,6 +7386,10 @@ test("the installed files are checked, and repaired from the same version", asyn
   await pretendUpdates({ ...UP_TO_DATE, newest: { ...newest, version: "1.0.0", is_newer: false },
     check: { ...fine, missing } });
   assert.equal(await page.shown("#repair"), false, "an older one repairs nothing");
+  await pretendUpdates({ ...UP_TO_DATE, work: { state: "done", version: "1.1.0", at: fine.at + 1 },
+    check: { ...fine, missing } });
+  assert.equal(await page.text("#check-status"), "Not checked since version 1.1.0 was installed.");
+  assert.deepEqual([await page.shown("#repair"), (await texts("#check-list li")).length], [false, 0]);
   await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, version: null } });
   assert.match(await page.text("#check-status"), /no list of what was installed/);
   await pretendUpdates({ ...UP_TO_DATE, check: { ...fine, unknown: ["mine.conf"], rights: ["wifi.sh"] } });

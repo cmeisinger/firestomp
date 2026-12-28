@@ -9,10 +9,12 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   old
 - Updates: **Install** is above the words about the new version, and the link to GitHub is there also when you have the
   newest one. If the check finds damaged files while there is a newer version, you can install that one to repair them.
-  If the Pi does not begin to install, the page says so
+  If the Pi does not begin to install, the page says so. After an installation, what an earlier check found is gone
 - **Save your changes first?** says on its buttons which preset comes next, and fits on a phone on its side
 - The page of a piece of gear says what its photo shows if that is not quite the same, such as a reissue
-- If you choose to keep more backups than before, the app no longer asks whether to delete some
+- **Keep at most**, under Backups: if an answer of the server got lost, old copies on S3 could be deleted without a
+  question. Now nothing is changed then. The app also asks before you switch copying to S3 on while there is a limit, as
+  older copies there can go. It no longer asks if you choose to keep more than before
 - Processor and memory: after the Raspberry Pi was off for a day or more, what was measured before is there at once, not
   only after a minute
 - If Line 6's files are damaged, the page for them says so in plain words, and what to do. It also refuses a picture

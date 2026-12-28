@@ -61,7 +61,13 @@ function drawUpdates({ version, build: commit, newest, can_install: canInstall, 
   $("installation").hidden = !canCheck;
   // One built between releases can be newer than the newest release, which then is no repair for it.
   const isRepair = canInstall && !isWorking && (isNews || newest?.version === version);
-  drawCheck(check, isRepair ? newest.version : null, version);
+  // What was found before the last installation says nothing about these files.
+  const isOld = work?.state === "done" && work.at > check?.at;
+  drawCheck(isOld ? null : check, isRepair ? newest.version : null, version);
+  if (isOld && !isChecking) {
+    write("check-status", `Not checked since version ${work.version} was installed.`);
+    $("check-list").replaceChildren();
+  }
 }
 
 /** What is new, without the signs that make headings and links on GitHub. */
@@ -119,6 +125,7 @@ function askToInstall(version, now) {
       notBegun = null;
       write("update-status", `Installing version ${version}…`);
       $("update-offer").hidden = true;
+      $("repair").hidden = true;
     }
   };
   $("confirm-update").showModal();
