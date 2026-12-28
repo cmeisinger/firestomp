@@ -514,6 +514,18 @@ pub struct Saved {
     pub fork: Option<Fork>,
     pub assignments: Vec<Assignment>,
     pub footswitches: Vec<Footswitch>,
+    /// What is different in the snapshots that do not play now.
+    pub elsewhere: Vec<Elsewhere>,
+}
+
+/// What is different from the saved version in a snapshot that does not play now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Elsewhere {
+    pub snapshot: usize,
+    /// The blocks that are now switched otherwise there, by their ids, and whether they are on.
+    pub switched: Vec<(u32, bool)>,
+    /// Something else is different too, such as a knob that the snapshot moves.
+    pub has_more: bool,
 }
 
 /// How backing up and restoring are going.

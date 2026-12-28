@@ -63,6 +63,25 @@ function describe({ tempo, fork, snapshots, assignments, footswitches, blocks },
   };
 }
 
+/** Whether the pretend preset that is playing is not as it is stored. */
+const isChangedOffline = () =>
+  JSON.stringify(offline.playing) !== JSON.stringify(offline.stored[offline.preset]);
+
+/** The saved version offline, with what is different in the snapshots that do not play now. */
+function savedOffline() {
+  const { playing, stored, preset, snapshot } = offline;
+  const saved = stored[preset];
+  const ids = (blocks) => blocks.map((b) => `${b.id} ${b.name}`).join();
+  const isAlike = ids(playing.blocks) === ids(saved.blocks);
+  const elsewhere = playing.snapshots.flatMap(({ enabled }, index) => {
+    if (index === snapshot || !isAlike) return [];
+    const switched = playing.blocks.flatMap(({ id, part_of: owner }, i) =>
+      (owner === null && enabled[i] !== saved.snapshots[index].enabled[i] ? [[id, enabled[i]]] : []));
+    return switched.length ? [{ snapshot: index, switched, has_more: false }] : [];
+  });
+  return { ...describe(saved, snapshot), elsewhere };
+}
+
 /** The pretend pedal, as the server would describe it. */
 function offlineState() {
   const { playing, preset, snapshot, edited, epoch } = offline;
@@ -221,8 +240,8 @@ function stepOffline(from, to) {
   const { playing, snapshot } = from.pop();
   to.push({ playing: offline.playing, snapshot: offline.snapshot });
   playing.name = offline.playing.name;
-  const edited = JSON.stringify(playing) !== JSON.stringify(offline.stored[offline.preset]);
-  Object.assign(offline, { playing, snapshot, edited, epoch: offline.epoch - 1, turned: null });
+  Object.assign(offline, { playing, snapshot, epoch: offline.epoch - 1, turned: null });
+  offline.edited = isChangedOffline();
 }
 
 /** Do what the pedal would, to the copy. Nothing here reaches the server. */
@@ -233,6 +252,8 @@ function pretend(command) {
   }
   keepOffline(command);
   PRETEND[command.type](command);
+  // What was changed back is no change.
+  if (!NO_CHANGE.includes(command.type)) offline.edited &&= isChangedOffline();
   show(offlineState());
 }
 

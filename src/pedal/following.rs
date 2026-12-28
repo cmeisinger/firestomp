@@ -88,7 +88,7 @@ impl Pedal {
                     self.read_at.get_or_insert(Instant::now() + READ_BACK);
                 } else if was_edited && !self.edits.edited() {
                     log::info(format_args!(
-                        "Nothing is unsaved, though the pedal announced a change."
+                        "Nothing is unsaved: everything is as it was saved."
                     ));
                 }
             }

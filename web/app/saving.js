@@ -30,6 +30,15 @@ function blockChanges(old, block, isMovedBySnapshot) {
   return [...block.enabled === old.enabled ? [] : [block.enabled ? "on" : "off"], ...params];
 }
 
+/** What is different in a snapshot that does not play now. */
+function changesElsewhere({ snapshot, switched, has_more: hasMore }) {
+  const blocks = switched.flatMap(([id, isOn]) => {
+    const block = state.blocks.find((b) => b.id === id);
+    return block ? [`${title(block)} ${isOn ? "on" : "off"}`] : [];
+  });
+  return [`In snapshot ${snapshot + 1}`, [...blocks, ...hasMore ? ["its own settings"] : []].join(", ")];
+}
+
 /** What is different from the saved version: of what, and how. */
 function changesSince(saved) {
   const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -65,6 +74,7 @@ function changesSince(saved) {
       ? [] : [["Footswitches and pedals", "do something else"]],
     ...state.snapshots.flatMap((name, i) =>
       (name === saved.snapshots[i] ? [] : [[`Snapshot ${i + 1}`, `${saved.snapshots[i]} → ${name}`]])),
+    ...saved.elsewhere.filter(({ snapshot }) => snapshot !== state.snapshot).map(changesElsewhere),
   ];
 }
 
@@ -73,8 +83,7 @@ function comparedInWords(count) {
   const isRecalled = savedVersion.snapshot !== state.snapshot
     && state.assignments.some(({ controller }) => controller.kind === "snapshots");
   if (isRecalled) return "Knobs that snapshots change are not compared here, but they are saved too.";
-  const others = state.snapshots.length > 1 ? "Changes that only other snapshots have are not listed." : "";
-  return count ? others : `Nothing is different in this snapshot. ${others}`;
+  return count ? "" : "No difference was found that can be shown here. It may be one that you cannot hear.";
 }
 
 /** How long to wait for the saved version, in milliseconds, before asking without it. */
@@ -85,7 +94,7 @@ let listedChanges = ""; // what is on screen of that
 
 /** The saved version, or `undefined` if it cannot be read in time. */
 function readSaved() {
-  if (offline) return describe(offline.stored[offline.preset], offline.snapshot);
+  if (offline) return savedOffline();
   return Promise.race([ask("/saved"), new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK); })]);
 }
 

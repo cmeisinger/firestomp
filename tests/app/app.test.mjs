@@ -1613,7 +1613,7 @@ test("what was changed is listed before saving", async () => {
   assert.ok(second.startsWith(`${name}: off, `), second);
   assert.match(second, /, .+ \S+ → \S+/);
   assert.deepEqual(more, []);
-  assert.match(await page.text("#save-note"), /only other snapshots/);
+  assert.equal(await page.text("#save-note"), "");
   await page.tap("#confirm-save");
   await page.until("saved", () => !state.edited);
 });
@@ -1631,7 +1631,7 @@ test("what would be lost is listed when going to another preset", async () => {
   const [, label, expanded, [tempo, ...others]] = await shown();
   assert.deepEqual([label, expanded, others], ["Hide what changed", "true", []]);
   assert.match(tempo, /^Tempo[\d.]+ → 133$/);
-  assert.match(await page.text("#discard-note"), /only other snapshots/);
+  assert.equal(await page.text("#discard-note"), "");
   // Somebody still turns something, on the pedal or on another phone.
   await page.tell({ tempo: 144 });
   assert.match((await shown())[3][0], /→ 144$/);
@@ -1763,6 +1763,59 @@ test("every kind of change is told apart", async () => {
   assert.deepEqual(kinds.joined, ["Blocks: now on one path"]);
 });
 
+/** Change something in the third snapshot and go back to the first. Then change it back. */
+const changeElsewhere = async () => {
+  const play = async (index) => {
+    await page.tap(`#snapshots button:nth-child(${index + 1})`);
+    await page.until("it plays", (wanted) => state.snapshot === wanted, index);
+  };
+  const isOn = () => page.run(() => state.blocks[0].enabled);
+  const turn = async () => {
+    const before = await isOn();
+    await page.tap(`${card(0)} .switch`);
+    await page.until("switched", (was) => state.blocks[0].enabled !== was, before);
+  };
+  await play(2);
+  const name = await page.run(() => title(state.blocks[0]));
+  await turn();
+  const now = await isOn();
+  await play(0);
+  assert.equal(await page.shown("#open-save"), true);
+  await page.tap("#open-save");
+  await lookedUp();
+  assert.deepEqual(await listed(), [`In snapshot 3: ${name} ${now ? "on" : "off"}`]);
+  assert.equal(await page.text("#save-note"), "");
+  await page.tap("#cancel-save");
+  await play(2);
+  await turn();
+  await page.until("nothing is unsaved", () => !state.edited);
+  assert.equal(await page.shown("#open-save"), false);
+};
+
+test("what is different in another snapshot is listed, and nothing once it is changed back", async () => {
+  await enter();
+  // One that never played takes over from the one before, and would then be new.
+  for (const index of [2, 0]) {
+    await page.run((wanted) => edit({ type: "select_snapshot", index: wanted }), index);
+    await page.until("it plays", (wanted) => state.snapshot === wanted, index);
+  }
+  await changeElsewhere();
+  // A knob that only this snapshot moves has no name here, and a block may be gone by now.
+  const [name, said] = await page.run(() => {
+    const [{ id }] = state.blocks;
+    return [title(state.blocks[0]),
+      changesElsewhere({ snapshot: 1, switched: [[99, true], [id, true]], has_more: true })];
+  });
+  assert.deepEqual(said, ["In snapshot 2", `${name} on, its own settings`]);
+});
+
+test("changes in another snapshot are listed offline too", async () => {
+  await page.open(server.address);
+  await page.until("the placeholder", () => !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  await changeElsewhere();
+});
+
 test("the list keeps up while the question is open, and nothing moves", async () => {
   await enter();
   await page.run(() => edit({ type: "set_tempo", bpm: 133 }));
@@ -1839,11 +1892,11 @@ test("saving works when the changes cannot be listed", async () => {
   assert.match(await page.text("#save-note"), /You can still save/);
   await page.tap("#cancel-save");
 
-  // Only something in another snapshot is different.
+  // What is different is nothing that the app knows.
   await page.tap("#open-save");
-  await page.run(() => window.answerSaved(new Response(JSON.stringify(state))));
+  await page.run(() => window.answerSaved(new Response(JSON.stringify({ ...state, elsewhere: [] }))));
   await lookedUp();
-  assert.match(await page.text("#save-note"), /^Nothing is different in this snapshot\. Changes that only/);
+  assert.match(await page.text("#save-note"), /^No difference was found that can be shown here\./);
   await page.tap("#cancel-save");
 
   // Another preset was loaded meanwhile.
@@ -1859,7 +1912,7 @@ test("a long list of changes leaves the buttons in sight", async () => {
     const ask = window.fetch;
     window.fetch = async (path, options) => {
       if (path !== "/saved") return ask(path, options);
-      const saved = structuredClone(state);
+      const saved = { ...structuredClone(state), elsewhere: [] };
       for (const param of saved.blocks.flatMap((block) => block.params)) {
         param.value = param.value === param.max ? param.min : param.max;
       }
