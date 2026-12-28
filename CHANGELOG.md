@@ -24,7 +24,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   close relative instead ([#17](https://github.com/cmeisinger/firestomp/pull/17),
   [#19](https://github.com/cmeisinger/firestomp/pull/19),
   [#21](https://github.com/cmeisinger/firestomp/pull/21))
-- Everything else that is based on real gear has a drawing of its own, in its typical color and with its knobs
+- Nearly everything else that is based on real gear has a drawing of its own, in its typical color and with its knobs
   ([#22](https://github.com/cmeisinger/firestomp/pull/22),
   [#25](https://github.com/cmeisinger/firestomp/pull/25))
 
