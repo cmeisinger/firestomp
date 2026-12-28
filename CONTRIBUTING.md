@@ -5,9 +5,9 @@ it, [docs/developing.md](docs/developing.md) how to test, and [docs/pedal.md](do
 
 ## What cannot go in
 
-- **No files from Line 6.** Nothing from HX Edit, its drawings, its lists, a firmware or a manual, in no part of a pull request,
-  not even for a moment: what was pushed once stays in the history. `line6-data/` is ignored by git for that reason.
-  Tests use the practice set in `sample-data/`.
+- **No files from Line 6.** Nothing from HX Edit, its drawings, its lists, a firmware or a manual, in any part of a pull
+  request, not even for a moment: what was pushed once stays in the history. `line6-data/` is ignored by git for that
+  reason. Tests use the practice set in `sample-data/`.
 - **No photos without a license.** A photo has to be your own, or under a license that lets anybody use and change it,
   also to earn money, such as CC BY or CC BY-SA. A maker's product photo is neither. [photos/README.md](photos/README.md) says what
   to write down about each.
@@ -15,7 +15,7 @@ it, [docs/developing.md](docs/developing.md) how to test, and [docs/pedal.md](do
   name of the maker and the model.
 - **Nothing of anybody's own:** no backups, presets of others, serial numbers, passwords, keys, addresses or names of networks.
 
-If you learned something from another program or from what goes over USB, say in the pull request how, as it was.
+If you learned something from another program or from what goes over USB, say honestly in the pull request how.
 
 ## A change
 

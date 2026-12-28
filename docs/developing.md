@@ -34,7 +34,7 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 
 | Command | What it tests |
 |---|---|
-| `cargo test --lib` | Commands, backups, files, favorites, impulse responses, the passcode, S3 and unsaved changes |
+| `cargo test --lib` | Commands, backups, files, favorites, impulse responses, the passcode, S3, unsaved changes, tracks, the tuner, updates, Wi-Fi, and the processor and memory |
 | `cargo test --test live` | The server as phones use it: live updates, sign-in, limits, and refusing other sites |
 | `cargo test --test usb` | The USB side, against a pretend XL that answers with the pedal's own messages |
 | `cargo test --test models` | Names, pictures and control descriptions of the practice set, or of all models with your own files |
@@ -42,7 +42,7 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 | `cargo test --test program` | Starting and stopping the program |
 | `cargo test --test remote` | Copying to S3 and restoring from it, against a pretend one |
 | `node tests/app/run.mjs` | The app, used in several copies of Chrome or Edge at once, on ten screen sizes |
-| `python -m unittest discover tests` | The script for Line 6's files, the [style of the code](style-code.md), and that no secret gets into git |
+| `python -m unittest discover tests` | The scripts for Line 6's files, for updates and for Wi-Fi, the links in the documents, the [style of the code](style-code.md), and that no secret gets into git |
 
 None of them needs a pedal or Line 6's files. They use `sample-data/`.
 
@@ -119,7 +119,8 @@ the maker and the model, and leave it empty when in doubt.
 ## Releases
 
 A release is a tag such as `v1.0.0` on a commit of `main` whose checks have passed, with that run's `firewalker-pi-64bit.tar.gz` and
-`SHA256SUMS-64bit`, and a few plain words on what is new.
+`SHA256SUMS-64bit`, and a few plain words on what is new. The app looks for both files by these names, so they have to
+be there when it is published.
 
 Numbers follow [semantic versioning](https://semver.org): the first goes up when something that people have stops working as it did
 (kept files, the settings of the server, its addresses), the second for something new, the third for repairs. The version in `Cargo.toml`

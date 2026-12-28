@@ -77,7 +77,7 @@ The tabs at the bottom lead to everything:
 | **Gear** | All amps, effects and microphones, what they are, and which of your presets have them |
 | **Tracks** | Songs to play along with |
 | **Tuner** | A tuner for guitar and bass |
-| **Settings** | Backups, copies on S3, files, the pedal's own settings, looks and Wi-Fi |
+| **Settings** | Backups, copies on S3, files, the pedal's own settings, looks, Wi-Fi and updates |
 
 **The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry Pi how
 long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it back.
@@ -123,7 +123,7 @@ is, so you do not have to hit the exact spot. Other things have buttons or a men
 
 On an amp's card there is also:
 
-- **5 more knobs**, with what few people turn: Sag, Hum, Ripple and Bias. How many there are depends on the amp.
+- **5 more knobs**, with what few people turn, such as Sag, Hum, Ripple and Bias. How many there are depends on the amp.
 - **About this amp**, with what the real one is, what it is like, and what each knob does.
 
 ### The microphone in front of a cab
@@ -300,9 +300,8 @@ Everything the pedal has, by type, subtype or name. Tap one for:
 
 **Real gear** and **Line 6 names** change how things are called in the whole app: "Klon Centaur", or "Minotaur" as on
 the pedal. With Line 6's names there are Line 6's drawings instead of the photos and drawings of the real gear, and no
-descriptions. If the pedal's
-screen says something else than the app, this is why. With the real names, the pedal's own name is in small print
-below.
+descriptions. If the pedal's screen says something other than the app, this is why. With the real names, the pedal's own
+name is in small print below.
 
 Microphones are listed too. To use one, open a cab on the Live page, and choose it under **Mic**.
 
@@ -366,7 +365,8 @@ Backups are kept on the server.
   it. It keeps it only if something is new, and for about a month.
 - **"Replaced or deleted"** in the list is what the app copied before it overwrote or deleted something.
 - **Keep at most** is how many there may be. With a number, the oldest ones are deleted for new ones, on S3 too if you copy
-  there. The newest full one always stays, but others that you made yourself go like the rest. The app asks before it deletes any for this the first time, and not after that.
+  there. The newest full one always stays, but others that you made yourself go like the rest. The app asks before it
+  deletes any the first time, and not after that.
   **Earlier versions** of a preset that were only in a deleted backup are gone with it.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
@@ -381,7 +381,8 @@ only restore its own.
 
 Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background:
 backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is
-deleted there, except old backups if you chose how many to keep. [The README](../README.md#remote-storage) says how to make the bucket and its key.
+deleted there, except old backups if you chose how many to keep. [The README](../README.md#remote-storage) says how to
+make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
@@ -555,7 +556,7 @@ Nothing reaches your pedal, and it is all forgotten when you leave Offline. Tap 
 flame, to leave.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
-`/etc/firewalker.conf` on the Raspberry Pi.
+`/etc/firewalker.conf` on the Raspberry Pi and start it again.
 
 ## Using HX Edit as well
 
