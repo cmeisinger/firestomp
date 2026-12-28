@@ -1,6 +1,6 @@
 // `node tests/app/run.mjs` runs these, in several browsers at once.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -243,6 +243,8 @@ test("the start page waits for the server", async () => {
   assert.equal(await page.run(() => $("proceed").disabled), true);
   const build = await page.until("the build is shown", () => $("build").textContent.replace("…", ""));
   assert.match(build, /^([0-9a-f]{7,}|unknown)$/);
+  const [, version] = readFileSync("Cargo.toml", "utf8").match(/^version = "(.+)"$/m);
+  assert.equal(await page.text("#start .build"), `Version ${version}, build ${build}`);
   assert.ok(await page.run(() => document.querySelector("#start img").naturalWidth), "the logo loads");
 });
 

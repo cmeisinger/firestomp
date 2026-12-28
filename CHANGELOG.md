@@ -4,6 +4,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Unreleased
 
+- The start page shows the version of the app, beside its build
 - After Line 6's files are copied, or the pretend pedal is chosen, the page always changes to the app. Now and then a
   browser got the old page once more, which did nothing until it was loaded again
 

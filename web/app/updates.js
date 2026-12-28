@@ -1,5 +1,6 @@
 /* A new version of the app, the passcode, and news from the server and commands to it. */
 
+write("version", VERSION);
 let build = null; // what the server ran when this page was loaded
 let left = null; // where the app was when the connection was lost
 let refreshTimer = 0;

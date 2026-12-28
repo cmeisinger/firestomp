@@ -79,7 +79,7 @@ The tabs at the bottom lead to everything:
 | **Tuner** | A tuner for guitar and bass |
 | **Settings** | Backups, copies on S3, files, the pedal's own settings, looks and Wi-Fi |
 
-**The start page** says what the USB connection is doing, which build of the app this is, and on a Raspberry Pi how
+**The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry Pi how
 long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it back.
 
 If the pedal or the server is gone for more than a moment, the app goes back to the start page. If it is there again
