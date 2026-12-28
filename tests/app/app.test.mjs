@@ -573,6 +573,11 @@ test("a tap on a block in the row switches it off and on", async () => {
     [true, false, true, true, true, true, true],
     "only that one",
   );
+  // The switch on its card does the same, both ways.
+  await page.tap(`${card(0)} .switch`);
+  await page.until("off on the card", () => !state.blocks[0].enabled);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("on again", () => state.blocks[0].enabled);
 });
 
 test("the snapshots are in one row, with a number and the name that somebody gave them", async () => {
