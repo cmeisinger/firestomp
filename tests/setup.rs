@@ -229,5 +229,5 @@ async fn connections_nobody_has_used_end_when_the_app_takes_over() {
     let mut answer = vec![];
     let read = tokio::time::timeout(Duration::from_secs(5), early.read_to_end(&mut answer)).await;
     assert!(read.is_ok(), "it stays open");
-    assert!(answer.is_empty());
+    assert_eq!(answer, b"");
 }
