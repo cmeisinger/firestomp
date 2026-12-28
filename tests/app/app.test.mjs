@@ -1806,7 +1806,7 @@ test("what is different in another snapshot is listed, and nothing once it is ch
     return [title(state.blocks[0]),
       changesElsewhere({ snapshot: 1, switched: [[99, true], [id, true]], has_more: true })];
   });
-  assert.deepEqual(said, ["In snapshot 2", `${name} on, its own settings`]);
+  assert.deepEqual(said, ["In snapshot 2", `${name} on, some settings changed`]);
 });
 
 test("changes in another snapshot are listed offline too", async () => {

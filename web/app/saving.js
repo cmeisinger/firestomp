@@ -36,7 +36,8 @@ function changesElsewhere({ snapshot, switched, has_more: hasMore }) {
     const block = state.blocks.find((b) => b.id === id);
     return block ? [`${title(block)} ${isOn ? "on" : "off"}`] : [];
   });
-  return [`In snapshot ${snapshot + 1}`, [...blocks, ...hasMore ? ["its own settings"] : []].join(", ")];
+  const isUnnamed = hasMore || !blocks.length;
+  return [`In snapshot ${snapshot + 1}`, [...blocks, ...isUnnamed ? ["some settings changed"] : []].join(", ")];
 }
 
 /** What is different from the saved version: of what, and how. */
@@ -83,7 +84,8 @@ function comparedInWords(count) {
   const isRecalled = savedVersion.snapshot !== state.snapshot
     && state.assignments.some(({ controller }) => controller.kind === "snapshots");
   if (isRecalled) return "Knobs that snapshots change are not compared here, but they are saved too.";
-  return count ? "" : "No difference was found that can be shown here. It may be one that you cannot hear.";
+  if (count) return "";
+  return "No difference was found that can be shown here. There may still be one, such as in another snapshot.";
 }
 
 /** How long to wait for the saved version, in milliseconds, before asking without it. */

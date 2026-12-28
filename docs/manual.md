@@ -221,16 +221,17 @@ As soon as something is changed, a bar appears at the bottom: **Undo**, **A/B**,
 
 <img src="manual/save.jpg" alt="The question before saving, with a list of what was changed" width="230">
 
-**Save…** lists what is different, such as "Drive 5.0 → 7.0", also in the snapshots that are not playing. Then it has
-two ways:
+**Save…** lists what is different, such as "Drive 5.0 → 7.0", and what it can tell about the other snapshots. Then it
+has two ways:
 
 - **Save to 01A** replaces the preset in its slot. The old version is copied to the server first.
 - **Save as new…** asks for a name and a slot that nobody uses. The old preset stays as it was, and the new one plays.
 
 If you only want to know what you have changed, tap **Save…**, look, and tap **Cancel**.
 
-If you change everything back to how it was saved, there is nothing to save. **Save…** disappears after about two
-seconds, and the app does not ask when you go to another preset.
+If you change everything back to how it was saved, there is nothing to save. After a moment **Save…** disappears, and
+the app does not ask when you go to another preset. If you are in another snapshot than before, it can stay until you
+go back to that one.
 
 ### Earlier versions
 
