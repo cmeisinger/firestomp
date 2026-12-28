@@ -367,9 +367,9 @@ Backups are kept on the server.
   it. It keeps it only if something is new, and for about a month.
 - **"Replaced or deleted"** in the list is what the app copied before it overwrote or deleted something.
 - **Keep at most** is how many there may be. With a number, the oldest ones are deleted for new ones, on S3 too if you
-  copy there. The newest full one always stays, but others that you made yourself go like the rest. The app asks before
-  it deletes any the first time, and not after that. **Earlier versions** of a preset that were only in a deleted backup
-  are gone with it.
+  copy there. The newest full one always stays, but others that you made yourself go like the rest. If some have to go
+  at once, the app asks first. Later ones go without a question, also if there were fewer than your number when you
+  chose it. **Earlier versions** of a preset that were only in a deleted backup are gone with it.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
 will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put
