@@ -54,6 +54,7 @@ function showPage() {
   if (pageNow() === "usage") {
     write("usage-status", "");
     openUsage();
+    openResources();
   }
   if (pageNow() === "tracks") drawTracks();
   else if (!isAdding) write("tracks-status", "");

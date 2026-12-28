@@ -213,7 +213,8 @@ async fn main() -> ExitCode {
     // With the pretend pedal, only when somebody asks: tests should not go online.
     let releases = Releases::online(engine.clone(), !options.simulate, !options.view_only);
     let app = web::with_releases(app, releases);
-    let app = web::with_usage(app, Usage::of_this_computer());
+    let usage = Usage::of_this_computer(&home, !options.simulate);
+    let app = web::with_usage(app, usage.clone());
     let app = match options.name {
         Some(name) => web::also_known_as(app, name),
         None => app,
@@ -223,6 +224,7 @@ async fn main() -> ExitCode {
         () = web::serve(&listener, app, Limits::default()) => {}
         () = asked_to_stop() => {}
     }
+    usage.write();
     tracks.stop();
     tuner.stop();
     engine.stop();
