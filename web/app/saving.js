@@ -83,14 +83,20 @@ const LONGEST_LOOK = 1500;
 let savedVersion = null; // what the question compares with, or `null` if it could not be read
 let listedChanges = ""; // what is on screen of that
 
-/** List what saving would change, if the saved version is known. */
-function drawChanges() {
+/** The saved version, or `undefined` if it cannot be read in time. */
+function readSaved() {
+  if (offline) return describe(offline.stored[offline.preset], offline.snapshot);
+  return Promise.race([ask("/saved"), new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK); })]);
+}
+
+/** List what is not saved in a question, `save` or `discard`, if the saved version is known. */
+function drawChanges(question) {
   const changes = savedVersion ? changesSince(savedVersion) : [];
   if (JSON.stringify(changes) === listedChanges) return;
   listedChanges = JSON.stringify(changes);
-  $("save-changes").replaceChildren(...changes.map(([what, how]) => element("li", {},
+  $(`${question}-changes`).replaceChildren(...changes.map(([what, how]) => element("li", {},
     element("b", { textContent: what }), element("span", { textContent: how }))));
-  $("save-note").textContent = savedVersion ? comparedInWords(changes.length)
+  $(`${question}-note`).textContent = savedVersion ? comparedInWords(changes.length)
     : "What changed cannot be shown right now. You can still save.";
 }
 
@@ -115,7 +121,7 @@ function drawSave(preset) {
   if (state.snapshot !== savingIn) $("save").close();
   drawSaveAs();
   // Somebody can still turn a knob, on the pedal or on another phone.
-  if ($("save").open) drawChanges();
+  if ($("save").open) drawChanges("save");
   $("open-save").hidden = state.read_only || !state.edited || state.comparing;
   $("open-save").disabled = saving || looking;
   $("open-save").textContent = saving ? "Saving…" : "Save…"; // where to is asked next
@@ -130,14 +136,14 @@ function drawSave(preset) {
 $("open-save").onclick = async () => {
   const { epoch } = state;
   looking = $("open-save").disabled = true;
-  const saved = offline ? describe(offline.stored[offline.preset], offline.snapshot)
-    : await Promise.race([ask("/saved"), new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK); })]);
+  const saved = await readSaved();
   looking = $("open-save").disabled = false;
   if (!offline && !isConnected()) {
     say("The connection was lost. Nothing was saved.");
     return;
   }
-  if (epoch !== state.epoch || !state.edited || pageNow() !== "sound") return; // something else happened meanwhile
+  // Something else happened meanwhile, such as the question about going to another preset.
+  if (epoch !== state.epoch || !state.edited || pageNow() !== "sound" || $("discard").open) return;
   const preset = presets[state.preset];
   savingEpoch = epoch;
   savingIn = state.snapshot;
@@ -148,7 +154,7 @@ $("open-save").onclick = async () => {
   savedVersion = saved ?? null;
   listedChanges = "";
   $("save-changes").style.height = "";
-  drawChanges();
+  drawChanges("save");
   $("save").showModal();
   // From here on it keeps its height and scrolls, so that no news moves the buttons under a finger.
   $("save-changes").style.height = `${$("save-changes").offsetHeight}px`;

@@ -1580,6 +1580,81 @@ test("what was changed is listed before saving", async () => {
   await page.until("saved", () => !state.edited);
 });
 
+test("what would be lost is listed when going to another preset", async () => {
+  await enter();
+  const shown = () => page.run(() => [!$("discard-changes").hidden, $("show-changes").textContent,
+    $("show-changes").getAttribute("aria-expanded"), [...$("discard-changes").children].map((li) => li.textContent)]);
+  await page.run(() => edit({ type: "set_tempo", bpm: 133 }));
+  await page.until("changed", () => state.tempo === 133);
+  await page.tap("#next");
+  assert.deepEqual((await shown()).slice(0, 3), [false, "Show what changed", "false"]);
+  await page.tap("#show-changes");
+  await page.until("listed", () => !$("discard-changes").hidden);
+  const [, label, expanded, [tempo, ...others]] = await shown();
+  assert.deepEqual([label, expanded, others], ["Hide what changed", "true", []]);
+  assert.match(tempo, /^Tempo[\d.]+ → 133$/);
+  assert.match(await page.text("#discard-note"), /only other snapshots/);
+  // Somebody still turns something, on the pedal or on another phone.
+  await page.tell({ tempo: 144 });
+  assert.match((await shown())[3][0], /→ 144$/);
+  await page.tap("#show-changes");
+  assert.deepEqual((await shown()).slice(0, 3), [false, "Show what changed", "false"]);
+
+  // It is about one snapshot, and closed again when the question is asked anew.
+  await page.tap("#show-changes");
+  await page.until("listed again", () => !$("discard-changes").hidden);
+  await page.tell({ snapshot: 1 });
+  assert.equal((await shown())[0], false);
+  await page.tell({ snapshot: 0 });
+  await page.tap("#show-changes");
+  await page.until("and again", () => !$("discard-changes").hidden);
+  await page.tap("#keep");
+  await page.tap("#next");
+  assert.equal((await shown())[0], false);
+
+  // The answer comes too late, or not at all.
+  await page.run(() => {
+    window.reallyAsk = ask;
+    window.answers = [];
+    ask = () => new Promise((resolve) => { window.answers.push(resolve); });
+  });
+  const answer = () => page.run(async () => {
+    window.answers.shift()(await window.reallyAsk("/saved"));
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    return !$("discard-changes").hidden;
+  });
+  await page.tap("#show-changes");
+  await page.tap("#keep");
+  assert.equal(await answer(), false, "the question is closed");
+  await page.tap("#next");
+  await page.tap("#show-changes");
+  await page.tap("#keep");
+  await page.tap("#next");
+  assert.equal(await answer(), false, "it was for the question before");
+  await page.tap("#show-changes");
+  await page.run(() => $("lose").focus());
+  assert.equal(await answer(), true);
+  assert.equal(await page.run(() => document.activeElement.id), "lose");
+  await page.tap("#keep");
+  // Only one of the two questions is asked.
+  await page.run(() => { $("open-save").click(); $("next").click(); });
+  await answer();
+  assert.deepEqual(await page.run(() => [$("save").open, $("discard").open]), [false, true]);
+  await page.tap("#keep");
+  await page.run(() => { ask = async () => undefined; });
+  await page.tap("#next");
+  await page.tap("#show-changes");
+  await page.until("told", () => !$("discard-note").hidden);
+  assert.match(await page.text("#discard-note"), /cannot be shown right now/);
+  await page.run(() => { ask = window.reallyAsk; });
+  await page.tap("#keep");
+
+  // The saved version is what is playing, so there is nothing to compare it with.
+  await page.tell({ comparing: true });
+  await page.tap("#next");
+  assert.equal(await page.run(() => $("show-changes").hidden), true);
+});
+
 test("every kind of change is told apart", async () => {
   await enter();
   const kinds = await page.run(async () => {
