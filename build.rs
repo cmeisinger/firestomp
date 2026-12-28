@@ -1,4 +1,5 @@
-//! Notes which commit this was built from, for the start page, and puts the app's script together.
+//! Notes which commit this was built from, and puts the app's script together, with the version in it.
+//! The start page shows both.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -12,6 +13,7 @@ fn main() {
     // The log gets a line for every commit, switch and merge.
     println!("cargo:rerun-if-changed=.git/logs/HEAD");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=Cargo.toml");
     let commit = Command::new("git")
         .args(["rev-parse", "--short=7", "HEAD"])
         .output()
@@ -25,7 +27,8 @@ fn main() {
     fs::write(Path::new(&folder).join("app.js"), script()).expect("the script can be written");
 }
 
-/// All of the app's script as one file, so that a phone has only one to fetch.
+/// All of the app's script as one file, so that a phone has only one to fetch. It ends with
+/// the version from `Cargo.toml` for the start page.
 fn script() -> String {
     let folder = Path::new(SCRIPT);
     let read = |name: &str| {
@@ -44,5 +47,7 @@ fn script() -> String {
         names.len() == there.len() && names.iter().all(|name| there.contains(name)),
         "{SCRIPT}/order.txt has to name each file there once"
     );
-    names.iter().map(|name| read(name)).collect()
+    let version = env::var("CARGO_PKG_VERSION").expect("cargo gives the version");
+    let parts: String = names.iter().map(|name| read(name)).collect();
+    format!("{parts}write(\"version\", \"{version}\");\n")
 }
