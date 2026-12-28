@@ -7,9 +7,17 @@ use std::path::{Path, PathBuf};
 
 use hx_catalog::{Catalog, Kind};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 
 use crate::device::{Block, Category, Param};
 use crate::my_gear::MyGear;
+
+/// More than what can be set on any model of Line 6's: each control, and each entry of its lists.
+const MOST_ENTRIES: f64 = 5000.0;
+/// Longer than any name, entry of a list or way to write a number, in letters.
+const LONGEST_TEXT: usize = 200;
+/// A number in `%+.1f` or `%03d` says how many letters it takes. Two digits are enough for that.
+const MOST_DIGITS: usize = 2;
 
 /// Everything known about Line 6's models, and the gear behind them.
 pub struct Models {
@@ -125,6 +133,8 @@ impl Models {
     /// Read the folder, and the files kept by hand next to it.
     pub fn load(dir: &Path) -> Result<Self, String> {
         let catalog = Catalog::load_from(dir).map_err(|e| e.to_string())?;
+        check(&catalog)?;
+        check_texts(&read_json(&dir.join("HelixControls.json"))?)?;
         let mine = MyGear::load(dir.parent().unwrap_or(dir));
         let mut gear = read_names(&dir.with_file_name("real-names.json"))?;
         mine.rename(&mut gear);
@@ -193,10 +203,14 @@ impl Models {
         if self.photos.iter().any(|p| p.file == name) {
             return Some(self.dir.with_file_name("photos").join(name));
         }
-        self.catalog
-            .models()
-            .any(|m| m.image.as_deref() == Some(name))
-            .then(|| self.dir.join("icons_models").join(name))
+        let is_drawing = is_plain(name) && {
+            let mut models = self.catalog.models();
+            models.any(|m| m.image.as_deref() == Some(name))
+        };
+        let path = is_drawing.then(|| self.dir.join("icons_models").join(name))?;
+        // A link could lead anywhere.
+        let is_link = std::fs::symlink_metadata(&path).is_ok_and(|about| about.is_symlink());
+        (!is_link).then_some(path)
     }
 
     /// The real gear behind a model. `None` for Line 6's own designs, and for
@@ -619,6 +633,69 @@ fn read_cabs(path: &Path) -> Result<HashMap<String, String>, String> {
         .into_iter()
         .filter_map(|amp| Some((amp.id, amp.ircablink?)))
         .collect())
+}
+
+/// Whether it is the name of a file, and no way to another folder.
+fn is_plain(name: &str) -> bool {
+    !name.contains(['/', '\\', ':']) && !matches!(name, "" | "." | "..")
+}
+
+/// The files can come from anybody in the network, so what they say is not trusted.
+fn check(catalog: &Catalog) -> Result<(), String> {
+    // The list of all gear repeats these for each model.
+    for category in catalog.categories() {
+        let shelves = category.subcategories.iter().map(|shelf| &shelf.name);
+        let mut names = shelves.chain([&category.name, &category.short_name]);
+        if names.any(|name| name.len() > LONGEST_TEXT) {
+            return Err("The name of a category is too long.".into());
+        }
+    }
+    for model in catalog.models() {
+        if model.image.as_deref().is_some_and(|name| !is_plain(name)) {
+            return Err(format!("The picture of {} is not a file name.", model.id));
+        }
+        let params = catalog.ordered_params(model);
+        let mut names = params.iter().map(|p| &p.name).chain([&model.name]);
+        if names.any(|name| name.len() > LONGEST_TEXT) {
+            return Err(format!("A name in {} is too long.", model.id));
+        }
+        let entries: f64 = params.iter().map(|p| entries(p)).sum();
+        // Also if it is no number at all.
+        if entries.is_nan() || entries > MOST_ENTRIES {
+            return Err(format!("There is too much to set on {}.", model.id));
+        }
+    }
+    Ok(())
+}
+
+/// How much a control can take up: itself, and all that a list goes through from its lowest or from zero.
+fn entries(p: &hx_catalog::Param) -> f64 {
+    let (min, max) = (f64::from(p.min), f64::from(p.max));
+    match p.kind {
+        Kind::Enum | Kind::Switch => 1.0 + (max - min).max(max).max(0.0),
+        Kind::Continuous | Kind::Text => 1.0,
+    }
+}
+
+/// The same for how numbers are written. `%9999999d` would be a text of ten million letters.
+fn check_texts(controls: &Value) -> Result<(), String> {
+    match controls {
+        Value::String(text) => {
+            let is_endless = text.split('%').skip(1).any(|format| {
+                let format = format.trim_start_matches('+');
+                let end = format.find(|c: char| !c.is_ascii_digit() && c != '.');
+                let mut numbers = format[..end.unwrap_or(format.len())].split('.');
+                numbers.any(|digits| digits.len() > MOST_DIGITS)
+            });
+            if is_endless || text.len() > LONGEST_TEXT {
+                return Err("A way to write a number is too long.".into());
+            }
+            Ok(())
+        }
+        Value::Array(all) => all.iter().try_for_each(check_texts),
+        Value::Object(all) => all.values().try_for_each(check_texts),
+        _ => Ok(()),
+    }
 }
 
 /// The photos are optional.

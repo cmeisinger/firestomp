@@ -1,6 +1,6 @@
 //! Removes old backups from S3, once somebody chose how many to keep. It only counts and removes what this server
-//! copied there itself, by its own record, so that nothing else in the bucket can be touched. That a backup is gone
-//! here is no reason to remove it there, as a folder that is lost would then empty the bucket, too.
+//! copied there itself or restored from there, by its own record, so that nothing else in the bucket can be touched.
+//! That a backup is gone here is no reason to remove it there, as a lost folder would then empty the bucket, too.
 
 use std::collections::BTreeMap;
 use std::path::Path;

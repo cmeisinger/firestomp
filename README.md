@@ -334,8 +334,11 @@ ever deleted, after about a month, and nothing on S3. With a number, the oldest 
 - If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here, and
   otherwise only the newest of all.
 - S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder that is lost
-  does not empty the bucket. The server only counts and deletes what it copied there itself, as `remote-storage.json` says. What
-  an earlier server left, such as before a card broke, stays until you delete it. Give each server a folder of its own. A bucket with versioning keeps what was deleted as an old version, until its own rules remove that.
+  does not empty the bucket. The server only counts and deletes what it copied there itself or restored from there, as
+  `remote-storage.json` says. Anything else that an earlier server left stays until you delete it. Two servers in one folder of S3
+  could delete each other's backups after a restore, so give each a folder of its own.
+- Everybody who can open the app can choose that number. **Turn on versioning for the bucket** before you do: it keeps what was
+  deleted as an old version, until the bucket's own rules remove that.
 - The single copies in `backups/before saving/` are not counted and stay, and so does a backup if you give its folder a name of
   your own, also if you only add a word to it.
 - Nothing goes while something is being backed up or restored. After **Restore from S3** there can be more, until the next new

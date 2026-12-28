@@ -154,8 +154,8 @@ pub fn router(
             favorites,
             files: files.clone(),
         })
-        .merge(exchange::router(engine, models_to_read, files))
-        .merge(most_backups(keeping, remote.clone()))
+        .merge(exchange::router(engine.clone(), models_to_read, files))
+        .merge(most_backups(keeping, remote.clone(), engine))
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
         .merge(crate::releases::router())
@@ -215,7 +215,7 @@ struct MostBackups {
 }
 
 /// The page asks how many backups are kept, and how many would go with another number. Then it says which.
-fn most_backups(library: Option<Library>, remote: Remote) -> Router {
+fn most_backups(library: Option<Library>, remote: Remote, engine: Engine) -> Router {
     let (to_count, to_change) = (library.clone(), library.clone());
     let now = move || async move {
         let most = from_disk(move || library.map(|l| l.most())).await;
@@ -234,6 +234,10 @@ fn most_backups(library: Option<Library>, remote: Remote) -> Router {
     let change = move |headers: HeaderMap, Json(wanted): Json<MostBackups>| async move {
         if !is_own_page(&headers) {
             return StatusCode::FORBIDDEN.into_response();
+        }
+        if engine.told()["read_only"] == true {
+            let problem = serde_json::json!({ "problem": "This server only lets you look." });
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(problem)).into_response();
         }
         let done = from_disk(move || to_change.map(|l| l.keep_at_most(wanted.most))).await;
         match done {

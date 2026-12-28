@@ -606,6 +606,12 @@ async fn how_many_backups_to_keep_is_chosen_from_the_app_only() {
         3,
         "it is the pedal's thread that removes them"
     );
+    // Whoever may only look deletes nothing.
+    let to_look = SimulatedPedal::new().read_only(true);
+    let address = serve_with(to_look, None, Some(library.clone()), None).await;
+    let answer = asked_with(address, "POST /most-backups", json, br#"{"most":3}"#).await;
+    assert!(answer.contains(" 422") && answer.contains("only lets you look"));
+    assert_eq!(library.most(), Some(2));
     std::fs::remove_dir_all(&folder).unwrap();
     // A pretend pedal has no backups.
     let address = server().await;
@@ -2010,9 +2016,15 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
         wish: folder.join("wish"),
     };
     let engine = Engine::start(Box::new(SimulatedPedal::new()));
+    // The same pedal, except that something is being copied when the test says so.
+    let mut at_work = engine.clone();
+    let quiet = at_work.told();
+    assert!(quiet.get("backups").is_some(), "where the app finds it");
+    let (say, heard) = tokio::sync::watch::channel(Arc::<str>::from(quiet.to_string()));
+    at_work.state = heard;
     let looked = Arc::new(AtomicUsize::new(0));
     let count = looked.clone();
-    let releases = Releases::from(engine.clone(), places.clone(), move || {
+    let releases = Releases::from(at_work, places.clone(), move || {
         count.fetch_add(1, Ordering::Relaxed);
         Ok(json!({"tag_name": "v99.0.0", "body": "- Better"}).to_string())
     });
@@ -2050,6 +2062,14 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
     for wrong in ["1.0.0", "99.0.0\ncheck", "../99.0.0"] {
         assert!(wish("", install(wrong)).await.contains(" 422"), "{wrong}");
     }
+    for doing in ["running", "restoring"] {
+        let mut busy = quiet.clone();
+        busy["backups"] = json!({ doing: 40 });
+        say.send(busy.to_string().into()).unwrap();
+        let answer = wish("", install("99.0.0")).await;
+        assert!(answer.contains("being copied"), "{doing}: {answer}");
+    }
+    say.send(quiet.to_string().into()).unwrap();
     assert!(!places.wish.exists());
     assert!(wish("", install("99.0.0")).await.contains(" 204"));
     assert_eq!(
@@ -2082,6 +2102,9 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
             .await
             .contains("being installed")
     );
+    let failed = json!({"state": "failed", "words": "It did not start.", "at": now}).to_string();
+    std::fs::write(folder.join("status"), failed).unwrap();
+    assert!(wish("", install("99.0.0")).await.contains("only just"));
     std::fs::write(folder.join("status"), work(now - 7200)).unwrap();
     assert_eq!(status().await["work"]["state"], "failed");
     assert!(wish("", install("99.0.0")).await.contains(" 204"));
