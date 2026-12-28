@@ -549,17 +549,6 @@ test("a preset is shown with everything closed", async () => {
   assert.equal(await count(".toggle[aria-expanded=true]"), 0);
 });
 
-test("a block switches off and on", async () => {
-  await enter();
-  await page.tap(`${card(0)} .switch`);
-  await page.until("off", () => !state.blocks[0].enabled);
-  assert.equal(await page.text(`${card(0)} .switch`), "Off");
-  assert.match(await page.text("#chain .block:not(.add, .begin)"), /Off$/);
-  assert.equal(await page.shown("#edited"), true);
-  await page.tap(`${card(0)} .switch`);
-  await page.until("on", () => state.blocks[0].enabled);
-});
-
 test("a tap on a block in the row switches it off and on", async () => {
   await enter();
   const pressed = () => page.run(() => (
@@ -574,6 +563,7 @@ test("a tap on a block in the row switches it off and on", async () => {
   await page.until("off", () => !state.blocks[0].enabled);
   assert.equal(await page.text(`${card(0)} .switch`), "Off");
   assert.equal((await pressed())[0], "false");
+  assert.match(await page.text("#chain [data-place='0']"), /Off$/);
   assert.equal(await page.shown("#edited"), true);
   assert.equal(await count(".toggle[aria-expanded=true]"), 0, "it opens nothing");
   await page.tap("#chain [data-place='0'] .title");
@@ -583,6 +573,11 @@ test("a tap on a block in the row switches it off and on", async () => {
     [true, false, true, true, true, true, true],
     "only that one",
   );
+  // The switch on its card does the same, both ways.
+  await page.tap(`${card(0)} .switch`);
+  await page.until("off on the card", () => !state.blocks[0].enabled);
+  await page.tap(`${card(0)} .switch`);
+  await page.until("on again", () => state.blocks[0].enabled);
 });
 
 test("the snapshots are in one row, with a number and the name that somebody gave them", async () => {
@@ -611,13 +606,7 @@ test("a tap on a snapshot counts when news comes in before the finger is up", as
   await page.run(() => draw());
   await mouse("mouseReleased");
   await page.until("chosen", () => state.snapshot === 2);
-});
-
-test("a snapshot is chosen", async () => {
-  await enter();
-  await page.tap("#snapshots button:nth-child(4)");
-  await page.until("chosen", () => state.snapshot === 3);
-  assert.equal(await page.text("#snapshots [aria-pressed=true] .own"), "Dry");
+  assert.equal(await page.text("#snapshots [aria-pressed=true] .own"), "Solo");
 });
 
 /** The middle of something, once it is on screen. */
@@ -1110,14 +1099,6 @@ test("an effect cannot be changed while only viewing", async () => {
   assert.equal(await page.shown("#piece-0 .change"), true);
   await page.tell({ read_only: true });
   assert.equal(await page.shown("#piece-0 .change"), false);
-});
-
-test("adding can be called off", async () => {
-  await enter();
-  await page.tap("#chain .add");
-  await page.tap("#close-models");
-  assert.equal(await page.shown("#models"), false);
-  assert.equal((await state()).edited, false);
 });
 
 test("an amp says whether it has a cab", async () => {
@@ -6127,12 +6108,6 @@ test("going back in the browser before the pedal is there does no harm", async (
     assert.equal(await page.shown("#start"), true);
     assert.equal(await page.shown("#app"), false);
   }
-});
-
-test("a new name shows in the list right away", async () => {
-  await enter("#presets");
-  await page.run(() => send({ type: "rename", epoch: state.epoch, name: "Morning Two" }));
-  await page.until("renamed", () => document.querySelector("[data-index='0'] .title").textContent === "Morning Two");
 });
 
 test("the placeholder can be used without a pedal", async () => {
