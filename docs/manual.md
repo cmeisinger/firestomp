@@ -507,7 +507,7 @@ know how long it was off, so the gap can be too short, or some of the time befor
 
 **Everything about the computer** adds what else the server knows, as it is now:
 
-- **Temperature**, also as a line. A Raspberry Pi slows down by itself from about 80 °C.
+- **Temperature**, also as a line. A Raspberry Pi slows down by itself from about 176 °F (80 °C).
 - **Processor:** how busy each core is, and how fast they run. A Raspberry Pi 3 is kept to a lower speed while a track plays.
   "Too little" at the power supply means that it needs a stronger one, or a better cable.
 - **Memory:** what is kept in case it is needed again makes room as soon as something else needs it. Swap is what did not

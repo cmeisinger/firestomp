@@ -2,6 +2,10 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+- The temperature of the computer is in °F
+
 ## 1.2.0 – 2026-12-28
 
 - A page under Settings shows how much of the processor and the memory the app and the whole computer used, for the last

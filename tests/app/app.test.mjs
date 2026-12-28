@@ -4977,7 +4977,7 @@ test("a week and a month are averages, with the highest of each as a thin line",
   await page.tap("#open-usage");
   await page.until("the lines", () => $("trends").checkVisibility());
   assert.deepEqual((await trends())[0], ["App: 1% Highest: 1%", "1%", "1 hour ago", 2]);
-  assert.equal(await page.text("#temperature figcaption b"), "51.5 °C");
+  assert.equal(await page.text("#temperature figcaption b"), "125 °F");
   assert.equal(await page.shown("#usage-highest"), false);
   await page.tap("#spans [data-span='week']");
   await page.until("the week", () => document.querySelector(".trend-from").textContent === "7 days ago");
@@ -5060,8 +5060,11 @@ test("everything about the computer is there for whoever wants it", async () => 
   await page.tap("#all-resources");
   await page.until("everything", () => $("facts").textContent.includes("MHz"));
   assert.equal(await page.run(() => $("all-resources").ariaChecked), "true");
+  // 124.7 of 200 degrees is 38% from the top.
+  assert.equal(await page.text("#temperature .trend-top"), "200 °F");
+  assert.match(await page.run(() => document.querySelector("#temperature path").getAttribute("d")), /L1000 37\.6$/);
   const temperature = await page.text("#temperature figcaption");
-  assert.equal(temperature.replaceAll("\n", " "), "Temperature: 51.5 °C Highest: 61.2 °C");
+  assert.equal(temperature.replaceAll("\n", " "), "Temperature: 125 °F Highest: 142 °F");
   assert.deepEqual(await facts(), [
     `Each core${await page.run(() => inPercent(12.5))}, 3%, 0%, 100%`,
     "Speed600 MHz", "Limit now600 of 1,200 MHz", "Power supplyEnough",

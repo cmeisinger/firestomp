@@ -74,7 +74,8 @@ function drawTrend(trend) {
   const known = usage.samples.filter((sample) => sample[place] !== null);
   trend.hidden = !known.length;
   if (!known.length) return;
-  const read = (at) => known.map((sample) => [sample[0] + since, sample[at]]).filter(([ago]) => ago <= length);
+  const inUnit = of === "temperature" ? toFahrenheit : (value) => value;
+  const read = (at) => known.map((sample) => [sample[0] + since, inUnit(sample[at])]).filter(([ago]) => ago <= length);
   const samples = read(place);
   const highs = each ? read(place + USAGE.length - 1) : [];
   const say = { busy: inPercent, memory: inMegabytes }[of.split("_")[1]] ?? inDegrees;
@@ -83,7 +84,8 @@ function drawTrend(trend) {
   // There is no more memory than that, so it also shows how much is left.
   const top = of === "all_memory" ? Math.max(usage.memory, highest) : roundUp(highest);
   const { now } = usage;
-  part("now").textContent = now && now[0] + since < GAP * 60 && now[place] !== null ? say(now[place]) : "not known";
+  const isNow = now && now[0] + since < GAP * 60 && now[place] !== null;
+  part("now").textContent = isNow ? say(inUnit(now[place])) : "not known";
   part("highest").textContent = `Highest: ${say(highest)}`;
   part("top").textContent = say(top);
   part("from").textContent = `${long} ago`;
@@ -148,7 +150,9 @@ function drawResources({ cores, clock, lacks_power: lacksPower, memory, room, di
 const inPercent = (value) => `${value.toLocaleString([], { maximumFractionDigits: value < 10 ? 1 : 0 })}%`;
 const inMegabytes = (value) => `${value.toLocaleString([], { maximumFractionDigits: value < 100 ? 1 : 0 })} MB`;
 
-const inDegrees = (value) => `${value.toLocaleString([], { maximumFractionDigits: 1 })} °C`;
+const inDegrees = (value) => `${value.toLocaleString([], { maximumFractionDigits: 0 })} °F`;
+/** The server measures and keeps degrees Celsius, as Linux tells them. */
+const toFahrenheit = (celsius) => celsius * 1.8 + 32;
 
 /** As the memory, 1024 of one are the next. */
 function inBytes(value) {
