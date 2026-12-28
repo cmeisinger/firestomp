@@ -461,7 +461,8 @@ send them with a report of a problem. Git ignores the folder, and the package fo
 
 Change `real` to correct a name, then restart the server. Leave it empty if there is no
 real one; "Line 6 Original" counts as that too. The app then shows Line 6's name, from your own files. If the
-model has a photo, change the name in `photos/photos.json` as well. [A script](docs/building.md#line-6s-files-with-a-script) adds an empty line for each new
+model has a photo, change the name in `photos/photos.json` as well, and if it has a drawing of ours, in
+`drawings/drawings.json`. [A script](docs/building.md#line-6s-files-with-a-script) adds an empty line for each new
 model, and says which ones have no real name. It never changes a name that is there.
 
 The names were first gathered from [helixhelp.com](https://helixhelp.com/models) and Line 6's list. They are the plain names of
