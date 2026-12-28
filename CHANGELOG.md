@@ -5,7 +5,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 ## 1.2.2 – 2026-12-28
 
 - Updates from the app keep working if this project gets another name on GitHub. Versions before this one can then no
-  longer look for updates: install this one first ([#32](https://github.com/cmeisinger/firestomp/pull/32))
+  longer look for updates, so install this one before that ([#32](https://github.com/cmeisinger/firestomp/pull/32))
 - The manual says when old backups are deleted without a question
   ([#31](https://github.com/cmeisinger/firestomp/pull/31))
 
