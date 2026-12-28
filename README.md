@@ -84,6 +84,7 @@ have drawings where the app also has photos.
 - Exports a preset or the whole setlist as a file, and imports such files, also those from HX Edit
 - Has the device settings of HX Edit under Settings: what Tap, FS7, FS8 and the EXP/FS jack do
 - Adds impulse responses (IRs) from `.wav` files, and renames, replaces and deletes them, after keeping a copy
+- Shows how much of the processor and the memory the app and the whole computer used in the last day, on Linux
 - Shows the pedal's firmware version, and looks on Line 6's website for a newer one
 - Numbers presets as 01A to 32D or as 000 to 127, and uses the left side, the right side or both of a stereo IR
 - Has a page with a tuner for guitar and bass, from the low A of a bass tuned down. The server listens to the string over
@@ -534,6 +535,7 @@ under "Photo credits". Each photo keeps its own license, which is not this proje
 | `src/models.rs` | Real names, controls, units and pictures, read from `line6-data/` |
 | `src/engine.rs` | Owns the pedal on one thread, queues commands, publishes the latest state |
 | `src/web.rs` | Serves `web/` and the live WebSocket at `/live` |
+| `src/usage.rs` | Measures the processor and the memory once a minute, for the last day |
 | `src/connections.rs` | Limits what any one device can take up of the server |
 | `docs/` | How to [build it](docs/building.md) and [work on it](docs/developing.md), how the [code](docs/style-code.md) is written, how the [app](docs/style-app.md) looks and talks, and what is known about the [pedal](docs/pedal.md) |
 | `sample-data/` | A small practice set of amps and effects, for `--simulate` and the tests |

@@ -23,6 +23,7 @@ use firewalker::s3::Access;
 use firewalker::sim::SimulatedPedal;
 use firewalker::tracks::{Tracks, sound};
 use firewalker::tuner::Tuner;
+use firewalker::usage::Usage;
 use firewalker::web::{self, Name};
 use firewalker::wifi::Wifi;
 use tokio::net::TcpListener;
@@ -212,6 +213,7 @@ async fn main() -> ExitCode {
     // With the pretend pedal, only when somebody asks: tests should not go online.
     let releases = Releases::online(engine.clone(), !options.simulate, !options.view_only);
     let app = web::with_releases(app, releases);
+    let app = web::with_usage(app, Usage::of_this_computer());
     let app = match options.name {
         Some(name) => web::also_known_as(app, name),
         None => app,
