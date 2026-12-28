@@ -5,7 +5,7 @@ license. Each one keeps the license it came with.
 
 `photos.json` says for each: what it shows, its title, who made it, its license and where to read it, where it is from,
 what was changed here (such as "resized"), and when its page was last checked. The app shows the same under
-Settings, Look, Photo credits. A changed photo under CC BY-SA stays under that same license.
+Settings, Photo credits. A changed photo under CC BY-SA stays under that same license.
 
 A photo is only added if:
 
