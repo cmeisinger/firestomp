@@ -2,10 +2,9 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
-## 1.2.1 – 2026-12-28
+## Unreleased
 
-- The temperature of the computer, under Settings, Processor and memory, is in °F
-  ([#28](https://github.com/cmeisinger/firestomp/pull/28))
+- The temperature of the computer is in °F
 
 ## 1.2.0 – 2026-12-28
 
