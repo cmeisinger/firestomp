@@ -4,7 +4,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
-- The project is now called Firewalker on GitHub too, no longer Firestomp. The old links still lead there
+- The project is now called Firewalker on GitHub too. Links with its earlier name still lead there
 
 ## 1.2.2 – 2026-12-28
 

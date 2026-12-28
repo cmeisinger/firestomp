@@ -6452,8 +6452,11 @@ const changeSnapshots = async () => {
   const switches = () => page.run(() => state.blocks.map((b) => b.enabled));
   const first = await switches();
   await page.tap("#open-snapshot");
+  const { epoch } = await state();
   await page.tap("#snapshot-copies button:nth-child(1)");
   assert.equal(await page.text("#message"), "Copying to Chorus");
+  // Until the pedal has copied, a tap is meant for the preset as it was, and is refused. Offline it is there at once.
+  await page.until("copied", (before) => offline || state.epoch !== before, epoch);
   await page.tap("#snapshots button:nth-child(2)");
   await page.until("chosen", () => state.snapshot === 1);
   assert.deepEqual(await switches(), first);
