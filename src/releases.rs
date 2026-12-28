@@ -19,7 +19,8 @@ use tokio::sync::Mutex;
 use crate::engine::Engine;
 use crate::web::is_own_page;
 
-const NEWEST: &str = "https://api.github.com/repos/cmeisinger/firestomp/releases/latest";
+/// By the number of the project on GitHub, which stays the same if the project gets another name.
+const NEWEST: &str = "https://api.github.com/repositories/1514092640/releases/latest";
 /// What `pi/install.sh` puts there. Without it, this is no Pi or an older installation.
 const HELPER: &str = "/usr/local/lib/firewalker/update.py";
 /// Where `pi/update.py` writes what came of a wish, and where it looks for one.
@@ -255,7 +256,8 @@ fn read(answer: &str, ours: &str) -> Option<Release> {
 /// Ask GitHub with curl, which Windows and Raspberry Pi OS come with.
 fn download() -> Result<String, String> {
     let output = Command::new("curl")
-        .args(["-q", "--silent", "--fail", "--proto", "=https"])
+        .args(["-q", "--silent", "--fail", "--location"])
+        .args(["--proto", "=https", "--proto-redir", "=https"])
         .args(["--max-time", "20", "--max-filesize", "4000000", NEWEST])
         .output()
         .map_err(|_| "The server needs the program curl to look for a newer version.")?;

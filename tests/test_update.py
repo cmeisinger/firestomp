@@ -126,6 +126,12 @@ class Update(unittest.TestCase):
         told = self.pi.told / name
         return json.loads(told.read_text(encoding="utf8")) if told.exists() else None
 
+    def test_the_project_may_get_another_name(self):
+        app = (Path(__file__).resolve().parent.parent / "src" / "releases.rs").read_text(encoding="utf-8")
+        self.assertRegex(update.NEWEST, r"^https://api\.github\.com/repositories/\d+/releases/latest$")
+        self.assertIn(f'"{update.NEWEST}"', app, "the app and its helper ask at the same place")
+        self.assertIn('"--location"', app, "GitHub may say that it is somewhere else")
+
     def test_the_newest_release_is_installed(self):
         self.pi.publish("1.10.0", packed(package("1.10.0")))
         self.assertEqual(self.ask("update 1.10.0\n")["state"], "done")
