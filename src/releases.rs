@@ -260,7 +260,9 @@ fn download() -> Result<String, String> {
         .output()
         .map_err(|_| "The server needs the program curl to look for a newer version.")?;
     if !output.status.success() {
-        return Err("GitHub could not be reached. Is the server online?".into());
+        return Err(
+            "GitHub could not be reached. Is the server online? Try again in a minute.".into(),
+        );
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
