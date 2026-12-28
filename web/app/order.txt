@@ -24,6 +24,7 @@ installation
 tracks
 remote
 wifi
+usage
 pages
 presets
 gear

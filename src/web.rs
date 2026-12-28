@@ -37,6 +37,7 @@ use crate::settings::SHOWN;
 use crate::sim::Placeholder;
 use crate::tracks::{self, Order, Tracks};
 use crate::tuner::Tuner;
+use crate::usage::Usage;
 use crate::wifi::Wifi;
 
 /// How often the phone hears from us, so it can tell a quiet link from a dead one.
@@ -160,6 +161,7 @@ pub fn router(
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
         .merge(crate::releases::router())
+        .merge(crate::usage::router())
         .merge(tracks::router())
         .layer(middleware::from_fn_with_state(
             passcode.clone(),
@@ -334,6 +336,11 @@ pub fn with_wifi(app: Router, wifi: Wifi) -> Router {
 /// The same, for looking for newer versions of the app and checking this one.
 pub fn with_releases(app: Router, releases: Releases) -> Router {
     app.layer(Extension(releases))
+}
+
+/// The same, for showing how much of the computer is in use.
+pub fn with_usage(app: Router, usage: Usage) -> Router {
+    app.layer(Extension(usage))
 }
 
 /// The newest firmware, or why it is not known.

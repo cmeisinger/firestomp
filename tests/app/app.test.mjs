@@ -4838,6 +4838,104 @@ test("the start page says how long the system has been up, each time it is shown
   await page.until("the uptime again", () => !$("uptime").hidden && $("uptime").textContent.endsWith("for 1 minute"));
 });
 
+/** Let the server answer this when it is asked what was used. */
+const tellUsage = (told) => page.run((usage) => {
+  window.realFetch ??= window.fetch;
+  window.fetch = (path, options) => {
+    if (path !== "/usage") return window.realFetch(path, options);
+    return usage === "away" ? Promise.reject(new TypeError("away")) : Promise.resolve(Response.json(usage));
+  };
+}, told);
+/** What a page about usage says of each line, and how many points that has. */
+const trends = () => page.run(() => [...document.querySelectorAll(".trend")].map((trend) => [
+  ...[...trend.querySelectorAll("figcaption, .trend-top, .trend-from")].map((node) => node.textContent),
+  (trend.querySelector("path").getAttribute("d") ?? "").split("L").length - 1,
+]));
+
+test("a page shows how much of the processor and the memory was in use", async () => {
+  await enter();
+  await tellUsage({
+    cores: 4, memory: 905.6, with_helpers: true,
+    samples: [
+      [7200, 40.2, 61, 31.5, 402.2], [3500, 0, 6, 12, 180], [600, 3.4, 12.3, 14.2, 201], [30, 1.2, 9.9, 14, 199],
+    ],
+  });
+  await visit("system");
+  await page.tap("#open-usage");
+  await page.until("the lines", () => $("trends").checkVisibility());
+  assert.equal(await page.run(() => document.title), "Processor and memory – Firewalker");
+  assert.equal(await page.run(() => $("tab-system").ariaCurrent), "page");
+  assert.deepEqual(await trends(), [
+    ["App: 1.2% Highest: 3.4%", "5%", "1 hour ago", 3],
+    ["Whole computer: 9.9% Highest: 12%", "20%", "1 hour ago", 3],
+    ["App: 14 MB Highest: 14.2 MB", "20 MB", "1 hour ago", 3],
+    ["Whole computer: 199 MB Highest: 201 MB", "906 MB", "1 hour ago", 3],
+  ]);
+  // 3.4 of 5% is 32% from the top, and ten minutes ago a sixth from the right.
+  assert.match(await page.run(() => document.querySelector(".trend path").getAttribute("d")), /L833 32\.0L/);
+  assert.match(await page.text("#usage-cores"), /all 4 cores were busy, and one of them is 25%/);
+  assert.match(await page.text("#usage-memory"), /How much of the 906 MB was in use/);
+  assert.match(await page.text("#usage-helpers"), /includes/);
+  await page.tap("#spans [data-hours='24']");
+  assert.deepEqual((await trends())[0], ["App: 1.2% Highest: 40%", "50%", "24 hours ago", 4]);
+  assert.deepEqual(await page.run(() => spans.map((button) => button.ariaPressed)), ["false", "true"]);
+  await page.tap("#spans [data-hours='1']");
+});
+
+test("the page about the processor says why there is nothing to see", async () => {
+  await enter();
+  await tellUsage({ cores: 0, memory: 0, with_helpers: false, samples: null });
+  const says = (words) => page.until(words, (start) => $("usage-status").textContent.startsWith(start), words);
+  await visit("system");
+  await page.tap("#open-usage");
+  await says("This only works when the server is a Raspberry Pi");
+  assert.equal(await page.shown("#trends"), false);
+  // It goes on by itself after each of these.
+  await tellUsage("away");
+  await page.run(() => openUsage());
+  await says("The server does not answer.");
+  await tellUsage({ cores: 1, memory: 500, with_helpers: false, samples: [] });
+  await says("The app has just started.");
+  assert.equal(await page.shown("#trends"), false);
+  await tellUsage({ cores: 1, memory: 500, with_helpers: false, samples: [[1, 100, 100, 9, 100]] });
+  await page.until("the first minute", () => $("trends").checkVisibility());
+  assert.equal(await page.text("#usage-status"), "");
+  assert.equal((await trends())[0][0], "App: 100% Highest: 100%");
+  assert.match(await page.text("#usage-cores"), /busy all the time/);
+  assert.match(await page.text("#usage-helpers"), /without/);
+  // Nothing from the last hour.
+  await tellUsage({ cores: 1, memory: 500, with_helpers: false, samples: [[4000, 1, 1, 9, 100]] });
+  await page.run(() => openUsage());
+  await page.until("no value", () => document.querySelector(".trend-now").textContent === "not known");
+  // An answer that comes after the page was left is not drawn, and it does not ask again.
+  assert.equal(await page.run(async () => {
+    const asked = openUsage();
+    usage = null;
+    openPage("system");
+    await asked;
+    return usage;
+  }), null);
+});
+
+test("the page about the processor fits every screen", async () => {
+  await enter();
+  await tellUsage({
+    cores: 4, memory: 16_000, with_helpers: true,
+    samples: Array.from({ length: 1440 }, (_, i) => [(1440 - i) * 60 - 30, 100, 100, 1234.5, 15_999.9]),
+  });
+  await visit("system");
+  await page.tap("#open-usage");
+  await page.until("the lines", () => $("trends").checkVisibility());
+  await page.tap("#spans [data-hours='24']");
+  for (const [width, height] of [[320, 568], [393, 852], [852, 393], [820, 1180], [1180, 820]]) {
+    await page.size(width, height);
+    const wide = await page.run(() => [...document.querySelectorAll("#usage *")]
+      .filter((node) => node.getBoundingClientRect().right > innerWidth).length
+      + (document.documentElement.scrollWidth > innerWidth));
+    assert.equal(wide, 0, `${width}`);
+  }
+});
+
 test("losing the pedal goes back to the start page", async () => {
   await enter();
   await visit("presets");

@@ -1,7 +1,7 @@
 /* Which page is showing, and going from one to another. */
 
 const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "responses", "look", "colors",
-  "firmware", "updates", "wifi"];
+  "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
 const PAGES = ["sound", "presets", "gear", "tracks", "tuner", "system", ...UNDER_SYSTEM];
@@ -50,6 +50,10 @@ function showPage() {
   if (pageNow() === "wifi") {
     write("wifi-status", "");
     openWifi();
+  }
+  if (pageNow() === "usage") {
+    write("usage-status", "");
+    openUsage();
   }
   if (pageNow() === "tracks") drawTracks();
   else if (!isAdding) write("tracks-status", "");
