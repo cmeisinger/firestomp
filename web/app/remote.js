@@ -102,8 +102,8 @@ $("remote-form").onsubmit = async (event) => {
   const isSamePlace = now?.enabled && now.bucket === bucket.replace("arn:aws:s3:::", "") && now.folder === folder;
   if (!kept?.most || isSamePlace) return saveRemote(wanted);
   // Copies from earlier can be there, and nobody can bring them back.
-  $("fewer-copies-text").textContent = `Under Backups you chose to keep at most ${kept.most}. If there are more in this`
-    + " folder on S3, the oldest are deleted there soon after you save. This cannot be undone.";
+  $("fewer-copies-text").textContent = `Under Backups you chose to keep at most ${kept.most}. If this server`
+    + " has more copies in this folder on S3, the oldest are deleted there soon after you save. This cannot be undone.";
   $("confirm-copies").onclick = () => {
     $("fewer-copies").close();
     saveRemote(wanted);
