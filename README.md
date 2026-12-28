@@ -84,7 +84,7 @@ have drawings where the app also has photos.
 - Exports a preset or the whole setlist as a file, and imports such files, also those from HX Edit
 - Has the device settings of HX Edit under Settings: what Tap, FS7, FS8 and the EXP/FS jack do
 - Adds impulse responses (IRs) from `.wav` files, and renames, replaces and deletes them, after keeping a copy
-- Shows how much of the processor and the memory the app and the whole computer used in the last day, on Linux
+- Shows how much of the processor and the memory the app and the whole computer used, for up to a month, on Linux
 - Shows the pedal's firmware version, and looks on Line 6's website for a newer one
 - Numbers presets as 01A to 32D or as 000 to 127, and uses the left side, the right side or both of a stereo IR
 - Has a page with a tuner for guitar and bass, from the low A of a bass tuned down. The server listens to the string over
