@@ -13,8 +13,11 @@ A photo is only added if:
 - it is the uploader's own work, or from Flickr or Pixabay with a license that Commons has checked, or from Flickr with a
   license that we saw on the photo's own page on the day in `checked`, or its owner gave permission and Commons has
   confirmed that,
-- its account looks like the photographer's, and nothing speaks against it,
+- if it is straight from Flickr, its account looks like the photographer's, and nothing speaks against it,
 - it has no request for deletion on Commons, if it is there, and shows the device itself and not somebody's artwork,
 - it has a complete line in `photos.json`.
+
+A photo may stand in for a close relative by the same maker, if `shows` says what it is. Never for another maker's
+device, unless that maker took over the same product.
 
 Gear without a photo gets a drawing: Line 6's from your own copy of HX Edit, or one of this project's in the practice set.
