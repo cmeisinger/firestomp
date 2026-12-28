@@ -637,7 +637,7 @@ first and leave out what is private, and do not send Line 6's files along.
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.
 - **Not tried on a real pedal yet**, only on the pretend one: changing device settings and preset numbering, adding,
-  renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block that has a
-  footswitch or pedal assigned, and whether a block keeps its footswitch, and stays off, when it is changed for another.
-  Make a full backup before you use those.
+  renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block to the other path
+  while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
+  changed for another. Make a full backup before you use those.
 - **Firmware:** it was tried with 3.80.

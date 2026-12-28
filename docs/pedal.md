@@ -109,5 +109,5 @@ The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80. No
 - Installing, renaming and deleting impulse responses (`--also irs`)
 - Restoring settings, impulse responses and favorites
 - Importing a whole setlist (**Import all**)
-- Moving a block that has a footswitch or pedal assigned
+- Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
