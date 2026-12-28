@@ -113,9 +113,9 @@ It cannot install firmware. HX Edit does that.
 
 Some of it has only been tried with the pretend pedal, not a real one: changing device settings and preset numbering,
 adding, renaming and deleting impulse responses, restoring anything but presets, importing a whole setlist, moving a
-block to the other path while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and
-stays off, when it is changed for another. Restoring from a real S3 bucket has only been tried out with `--try-restore`,
-which changes nothing.
+block that has a footswitch or pedal assigned, and whether a block keeps its footswitch, and stays off, when it is
+changed for another. Restoring from a real S3 bucket has only been tried out with `--try-restore`, which changes
+nothing.
 
 After an update of the server, the app loads itself again, once nothing is open or being moved,
 and goes back to the page it was on.

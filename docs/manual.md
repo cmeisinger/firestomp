@@ -367,9 +367,9 @@ Backups are kept on the server.
   it. It keeps it only if something is new, and for about a month.
 - **"Replaced or deleted"** in the list is what the app copied before it overwrote or deleted something.
 - **Keep at most** is how many there may be. With a number, the oldest ones are deleted for new ones, on S3 too if you
-  copy there. The newest full one always stays, but others that you made yourself go like the rest. The app asks before
-  it deletes any the first time, and not after that. **Earlier versions** of a preset that were only in a deleted backup
-  are gone with it.
+  copy there. The newest full one always stays, but others that you made yourself go like the rest. If some have to go
+  at once, the app asks first. Later ones go without a question, also if there were fewer than your number when you
+  chose it. **Earlier versions** of a preset that were only in a deleted backup are gone with it.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
 will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put
@@ -637,7 +637,7 @@ first and leave out what is private, and do not send Line 6's files along.
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.
 - **Not tried on a real pedal yet**, only on the pretend one: changing device settings and preset numbering, adding,
-  renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block to the other path
-  while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
-  changed for another. Make a full backup before you use those.
+  renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block that has a
+  footswitch or pedal assigned, and whether a block keeps its footswitch, and stays off, when it is changed for another.
+  Make a full backup before you use those.
 - **Firmware:** it was tried with 3.80.
