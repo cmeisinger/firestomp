@@ -107,8 +107,8 @@ that this manual calls "at the end of the page", are then on the left, under the
 
 What you do on the pedal itself shows in the app right away.
 
-**If you have changed something** and go to another preset, the app asks first: **Save, then load**, **Load without
-saving**, or **Stay here**. **Show what changed** lists every difference from the saved version, such as "Gain 5.0 →
+**If you have changed something** and go to another preset, the app asks first whether to save them, to load without
+saving, or to stay. The buttons say which preset comes next. **Show what changed** lists every difference from the saved version, such as "Gain 5.0 →
 6.2". The app cannot ask if you change presets on the pedal itself: your changes are then lost, as
 they are without the app.
 
@@ -456,7 +456,7 @@ that goes wrong can leave the pedal unable to start, so HX Edit does that. The p
 ### Updates
 
 On a Raspberry Pi, the app can update itself. Settings says so when there is a newer version: opening Settings asks
-GitHub for the newest release, at most once an hour. Installing an update and **Check the files** ask GitHub too. It then sees
+GitHub for the newest release, at most once an hour. **Check for updates** asks again, at most once a minute. Installing an update and **Check the files** ask GitHub too. It then sees
 your internet address, as with any website. We send nothing else about you. **Install** shows what the update does
 and asks first. The app is then gone for a minute or two and comes back by itself. Your presets, settings, backups and
 tracks stay. Save what you changed on the pedal before.
@@ -469,7 +469,8 @@ tracks stay. Save what you changed on the pedal before.
 On other computers this page only leads to the release on GitHub.
 
 **Check the files** compares every file of the app with the SHA-256 checksum it came with, and the list of checksums with
-the one published on GitHub. If something is damaged, install the same version again from there. The check does not look at
+the one published on GitHub. If something is damaged, a button there installs the same version again, or a
+newer one if there is one. The check does not look at
 your settings, Line 6's files, `my-gear` or the rest of the system. It finds accidents, such as a bad memory card. It
 cannot rule out that somebody took over the Pi, as this page could then be wrong too. More certain is the same check on the Pi
 itself:

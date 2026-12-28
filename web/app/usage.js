@@ -40,7 +40,7 @@ async function openUsage() {
 function drawUsage() {
   for (const button of spans) button.ariaPressed = String(button.dataset.span === span);
   const isLinux = Boolean(usage?.samples);
-  const { length, long } = SPANS[usage?.span ?? span];
+  const { length, long } = SPANS[span];
   // An hour comes with its day, which can have more.
   const isEmpty = !usage?.samples?.some(([ago]) => ago <= length);
   $("trends").hidden = !isLinux;

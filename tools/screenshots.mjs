@@ -112,6 +112,7 @@ async function shootReal() {
   await page.run(() => {
     const ask = window.fetch;
     const answers = {
+      "/most-backups": { most: 10 },
       "/backups": [
         { id: "a", taken: 1766860000, replaced: false, full: true, presets: 41, slots: Array(128).fill("x"),
           settings: 180, responses: [1, 2, 3], favorites: [1] },

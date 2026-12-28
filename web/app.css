@@ -1613,6 +1613,11 @@ button.option-row {
   font-weight: 650;
 }
 
+#install-update {
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
 #join-password {
   margin: 0 0 8px;
 }
