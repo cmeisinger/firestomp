@@ -475,6 +475,14 @@ async fn from_disk<T: Send + 'static>(
     tokio::task::spawn_blocking(read).await.ok().flatten()
 }
 
+/// Do what may have to wait for the disk without holding up every other phone meanwhile.
+pub(crate) async fn in_the_back<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.unwrap_or_else(|_| Err("The server could not do that. Try again.".into()))
+}
+
 /// The cookie with a phone's key.
 const COOKIE: &str = "firewalker";
 
@@ -747,7 +755,7 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Track
             Some(message) = errors.recv() => error_json(&message),
             _ = tick.tick() => r#"{"type":"tick"}"#.into(),
             incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Text(text))) => match handle(&shared, tracks.as_ref(), &text, &errors_tx) {
+                Some(Ok(Message::Text(text))) => match handle(&shared, tracks.as_ref(), &text, &errors_tx).await {
                     Ok(()) => continue,
                     Err(message) => error_json(&message),
                 },
@@ -855,21 +863,28 @@ enum Ours {
     InstallResponses { files: Vec<Install> },
 }
 
-/// Pass a command on without waiting for it, so a fast-moving knob can queue up
-/// and be thinned out.
-fn handle(
+/// Pass a command for the pedal on without waiting for it, so a fast-moving knob can queue up
+/// and be thinned out. What is kept here is done when this returns, which can take the disk a moment.
+async fn handle(
     shared: &Shared,
     tracks: Option<&Tracks>,
     text: &str,
     errors: &mpsc::Sender<String>,
 ) -> Result<(), String> {
     if let (Some(tracks), Ok(order)) = (tracks, serde_json::from_str::<Order>(text)) {
-        return tracks.follow(order);
+        let tracks = tracks.clone();
+        return in_the_back(move || tracks.follow(order)).await;
     }
     let mut deleted = None;
     let answer = match serde_json::from_str(text) {
-        Ok(Ours::SetFavorite { index, starred }) => return shared.favorites.set(index, starred),
-        Ok(Ours::SetNote { index, note }) => return shared.favorites.notes.set(index, &note),
+        Ok(Ours::SetFavorite { index, starred }) => {
+            let favorites = shared.favorites.clone();
+            return in_the_back(move || favorites.set(index, starred)).await;
+        }
+        Ok(Ours::SetNote { index, note }) => {
+            let notes = shared.favorites.notes.clone();
+            return in_the_back(move || notes.set(index, &note)).await;
+        }
         Ok(Ours::Import(wanted)) => shared.files.import(&shared.engine, &wanted)?,
         Ok(Ours::InstallResponses { files }) => shared.files.install(&shared.engine, files)?,
         Err(_) => {
@@ -886,7 +901,7 @@ fn handle(
     tokio::spawn(async move {
         let outcome = match (answer.await, deleted) {
             // The note was about what is gone.
-            (Ok(Ok(())), Some(index)) => notes.set(index, ""),
+            (Ok(Ok(())), Some(index)) => in_the_back(move || notes.set(index, "")).await,
             (Ok(outcome), _) => outcome,
             (Err(_), _) => Ok(()),
         };

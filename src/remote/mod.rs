@@ -22,11 +22,11 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::favorites::{Favorites, NOTES};
-use crate::keeping::{keep, or_put_aside};
+use crate::keeping::{is_aside, keep, or_put_aside};
 use crate::log;
 use crate::s3::{self, Access, Bucket, Keys};
 use crate::tracks::{self, Tracks};
-use crate::web::is_own_page;
+use crate::web::{in_the_back, is_own_page};
 
 pub use keys::Typed;
 pub use trying::{Trial, try_restore};
@@ -235,9 +235,10 @@ impl Remote {
         }
         // A list that is no longer here, or not all of it, must not take the place of the whole one there.
         let is_shorter = |name: &str| {
-            let is_gone = home.as_ref().is_some_and(|home| !home.join(name).exists());
+            let is_aside = |home: &PathBuf| is_aside(&home.join(name));
+            let is_whole = |home: &PathBuf| !is_aside(home) && restoring::is_readable(home, name);
             let tracks = tracks.as_ref().filter(|_| name == tracks::LIST);
-            is_gone || tracks.is_some_and(Tracks::is_missing_some)
+            !home.as_ref().is_some_and(is_whole) || tracks.is_some_and(Tracks::is_missing_some)
         };
         let mut has_shorter = false;
         for name in restoring::LISTS.into_iter().filter(|name| is_shorter(name)) {
@@ -456,7 +457,11 @@ impl Inner {
             let mut now = self.now();
             let copied = &now.kept.copied;
             let new = found.into_iter();
-            let new = new.filter(|(n, v)| copied.get(n) != Some(v)).collect();
+            let new = new.filter(|(n, v)| copied.get(n) != Some(v));
+            // One that is damaged and could not be put aside would be of no use there.
+            let is_list = |name: &str| restoring::LISTS.contains(&name);
+            let new = new.filter(|(n, _)| !is_list(n) || restoring::is_readable(home, n));
+            let new = new.collect();
             let new = setup::hold(home, &self.system, new)
                 .map_err(|e| format!("This could not be stored on the server: {e}"))?;
             now.waiting = new.len();
@@ -638,7 +643,8 @@ async fn choose(
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match remote.choose(choice) {
+    let chosen = remote.clone();
+    match in_the_back(move || chosen.choose(choice)).await {
         Ok(()) => status(State(remote)).await,
         Err(problem) => refusal(&problem),
     }
@@ -659,7 +665,8 @@ async fn take_keys(
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match remote.take_keys(typed) {
+    let given = remote.clone();
+    match in_the_back(move || given.take_keys(typed)).await {
         Ok(()) => status(State(remote)).await,
         Err(problem) => refusal(&problem),
     }
@@ -669,7 +676,8 @@ async fn restore(State(remote): State<Remote>, headers: HeaderMap) -> Response {
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match remote.restore() {
+    let asked = remote.clone();
+    match in_the_back(move || asked.restore()).await {
         Ok(()) => status(State(remote)).await,
         Err(problem) => refusal(&problem),
     }
@@ -679,7 +687,8 @@ async fn copy_now(State(remote): State<Remote>, headers: HeaderMap) -> Response 
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    remote.copy_now();
+    let asked = remote.clone();
+    let _ = tokio::task::spawn_blocking(move || asked.copy_now()).await;
     status(State(remote)).await
 }
 

@@ -563,6 +563,81 @@ async fn a_damaged_list_does_not_replace_the_one_there() {
     assert!(list.contains("Blues in A"));
 }
 
+/// Start with the tracks too, as the program does.
+fn start_all(home: &Home, address: SocketAddr) -> Remote {
+    let access = move || Access {
+        keys: Some(Keys {
+            id: "AKID".into(),
+            secret: "the secret".into(),
+        }),
+        endpoint: Some(format!("http://{address}")),
+    };
+    let favorites = starred_in(&home.0);
+    Remote::start(
+        Some(home.0.clone()),
+        &home.0,
+        favorites,
+        Some(tracks_in(home)),
+        access,
+        || (),
+    )
+}
+
+fn tracks_in(home: &Home) -> Tracks {
+    Tracks::of_the_pedal(
+        home.0.clone(),
+        Turn::default(),
+        false,
+        None,
+        Calm::default(),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shorter_list_never_replaces_a_whole_one_there() {
+    let storage = Storage::default();
+    let address = storage.open().await;
+    let home = Home::new("twice");
+    let list = |second| {
+        let both = [track("00000000000000a1", "Blues"), track(second, "Rock")];
+        format!(r#"{{"tracks":[{}]}}"#, both.join(","))
+    };
+    home.put("favorites.json", "[3,9]", 60);
+    home.put("tracks.json", &list("00000000000000a2"), 60);
+    let remote = start_all(&home, address);
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(done(&remote).await.copied, 2);
+
+    // The power went. It goes again after the shorter list was written, and before anything else.
+    home.put("tracks.json", &list("../x"), 40);
+    drop(tracks_in(&home));
+    let short = fs::read_to_string(home.0.join("tracks.json")).unwrap();
+    assert!(!short.contains("Rock"));
+    home.put("tracks.json", &short, 30);
+    // This one can be read, but not be put aside.
+    home.put("favorites.json", "", 30);
+    #[cfg(windows)]
+    let held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut options = fs::OpenOptions::new();
+        let held = options.read(true).share_mode(1);
+        held.open(home.0.join("favorites.json")).unwrap()
+    };
+    let remote = start_all(&home, address);
+    remote.copy_now();
+    assert_eq!(done(&remote).await.problem, None);
+    {
+        let files = storage.files.lock().unwrap();
+        assert_eq!(files["/bucket/my%20pedal/favorites.json"], b"[3,9]");
+        let mut earlier = files.iter().filter(|(name, _)| name.contains("/earlier/"));
+        let (name, bytes) = earlier.next().unwrap();
+        assert!(name.ends_with("/tracks.json") && earlier.next().is_none());
+        assert!(String::from_utf8_lossy(bytes).contains("Rock"));
+    }
+    #[cfg(windows)]
+    drop(held);
+}
+
 fn typed(id: &str, secret: &str) -> Typed {
     serde_json::from_value(serde_json::json!({ "id": id, "secret": secret })).unwrap()
 }

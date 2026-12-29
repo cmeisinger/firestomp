@@ -12,6 +12,7 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 
 use crate::keeping::{or_put_aside, write_private};
+use crate::log;
 
 /// One guess at a time, however many phones are guessing. At eight digits that
 /// makes trying them all take years.
@@ -67,9 +68,8 @@ impl Passcode {
         if let Some(kept) = or_put_aside(file, Self::load(file)) {
             return Ok(kept);
         }
-        let explain = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
         let mut random = [0u8; 24];
-        getrandom::fill(&mut random).map_err(|e| explain(&e))?;
+        getrandom::fill(&mut random).map_err(|e| e.to_string())?;
         let (code, key) = random.split_at(8);
         let number = u64::from_le_bytes(code.try_into().expect("eight bytes"));
         let code = format!("{:08}", number % 100_000_000);
@@ -77,7 +77,10 @@ impl Passcode {
             "{:032x}",
             u128::from_le_bytes(key.try_into().expect("16 bytes"))
         );
-        write_private(file, format!("{code}\n{key}\n")).map_err(|e| explain(&e))?;
+        // Without it, there is another one after the next start. That is better than no app.
+        if let Err(error) = write_private(file, format!("{code}\n{key}\n")) {
+            log::error(format_args!("The passcode could not be kept: {error}"));
+        }
         Ok(Self::new(&code, &key))
     }
 
@@ -88,9 +91,13 @@ impl Passcode {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(format!("{}: {error}", file.display())),
         };
+        // Zeros in place of the text, as after losing power, are easy to guess.
+        let is_text = |line: &str| !line.chars().any(char::is_control);
         let mut lines = text.lines().map(str::trim);
         match (lines.next(), lines.next()) {
-            (Some(code), Some(key)) if code.len() >= 8 && key.len() >= 32 => {
+            (Some(code), Some(key))
+                if code.len() >= 8 && key.len() >= 32 && is_text(code) && is_text(key) =>
+            {
                 Ok(Some(Self::new(code, key)))
             }
             _ => Err(format!("{}: not a passcode file", file.display())),
@@ -161,6 +168,16 @@ mod tests {
         assert!(!again.opens(""));
         assert_eq!(other.code().len(), 8, "an empty file is no empty code");
         assert!(!other.opens(&first.key));
+
+        // Only zeros in place of the code, and then no place to keep another one.
+        std::fs::write(&file, format!("{}\n{}\n", "\0".repeat(8), first.key)).unwrap();
+        let other = Passcode::load_or_create(&file).unwrap();
+        assert!(!other.opens(&first.key) && other.code() != "\0".repeat(8));
+        std::fs::remove_file(&aside).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        let nowhere = file.join("passcode.txt");
+        let other = Passcode::load_or_create(&nowhere).unwrap();
+        assert_eq!(other.code().len(), 8);
     }
 
     #[tokio::test]

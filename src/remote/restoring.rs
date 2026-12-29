@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 use super::{AT_ONCE, Choice, Inner, version_of};
 use crate::backup::REPLACED;
 use crate::favorites::NOTES;
+use crate::keeping::read_kept;
 use crate::log;
 use crate::notes::ByPreset;
 use crate::s3::{Bucket, Found};
@@ -295,6 +296,19 @@ fn fetch_kept<T: DeserializeOwned>(
     }
     let read = fs::read(file).map_err(|e| e.to_string())?;
     Ok(serde_json::from_slice(&read).ok())
+}
+
+/// Whether one of the lists is here and makes sense.
+pub(super) fn is_readable(home: &Path, name: &str) -> bool {
+    fn reads<T: DeserializeOwned>(file: &Path) -> bool {
+        matches!(read_kept::<T>(file), Ok(Some(_)))
+    }
+    let file = home.join(name);
+    match name {
+        NOTES => reads::<ByPreset>(&file),
+        tracks::LIST => reads::<tracks::Kept>(&file),
+        _ => reads::<BTreeSet<u8>>(&file),
+    }
 }
 
 /// The name that something here has there.

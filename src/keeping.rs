@@ -110,13 +110,21 @@ fn make_room(aside: &Path) -> io::Result<()> {
     fs::rename(aside, free.expect("there is always another number"))
 }
 
-/// Remove what was put aside of a file with a secret, which nobody would look for there.
-pub(crate) fn forget_aside(file: &Path) -> io::Result<()> {
+/// Whether this file was put aside, and nobody has seen that yet.
+pub(crate) fn is_aside(file: &Path) -> bool {
+    aside(file).exists()
+}
+
+/// Remove what was put aside of a file with a secret, which nobody would look for there. If that fails, the new one
+/// can be kept all the same.
+pub(crate) fn forget_aside(file: &Path) {
     let aside = aside(file);
-    remove(&aside)?;
-    earlier(&aside)
-        .take_while(|name| name.exists())
-        .try_for_each(|name| remove(&name))
+    let others = earlier(&aside).take_while(|name| name.exists());
+    for name in std::iter::once(aside.clone()).chain(others) {
+        if let Err(error) = remove(&name) {
+            log::warn(format_args!("{} is still there: {error}", name.display()));
+        }
+    }
 }
 
 /// The server's own folder, for telling the phones which files were put aside there.
@@ -130,7 +138,7 @@ pub struct Home {
 impl Home {
     /// The files that were put aside, by the names they had, until somebody has seen that.
     pub fn damaged(&self) -> Vec<&'static str> {
-        let is_aside = |name: &&str| aside(&self.folder.join(name)).exists();
+        let is_aside = |name: &&str| is_aside(&self.folder.join(name));
         TOLD.into_iter().filter(is_aside).collect()
     }
 
@@ -243,7 +251,7 @@ mod tests {
         assert_eq!(folder.names(), [&all[..], &["favorites.json"]].concat());
 
         put_aside(&file);
-        forget_aside(&file).unwrap();
+        forget_aside(&file);
         assert_eq!(folder.names(), [""; 0]);
     }
 }

@@ -74,14 +74,15 @@ pub(super) fn load(home: &Path) -> Result<Option<Keys>, String> {
 /// Keep this key instead of the last one, or none. A damaged one that was put aside goes too.
 pub(super) fn store(home: &Path, keys: Option<&Keys>) -> Result<(), String> {
     let file = home.join(FILE);
-    let stored = forget_aside(&file).and_then(|()| match keys {
+    forget_aside(&file);
+    let stored = match keys {
         Some(Keys { id, secret }) => {
             let (id, secret) = (id.clone(), secret.clone());
             let text = serde_json::to_string(&Typed { id, secret }).expect("plain values");
             write_private(&file, text)
         }
         None => remove(&file),
-    });
+    };
     stored.map_err(|e| format!("This could not be stored on the server: {e}"))
 }
 
@@ -151,6 +152,12 @@ mod tests {
         assert!(home.join("s3-keys.damaged").exists());
         store(&home, None).unwrap();
         assert_eq!(fs::read_dir(&home).unwrap().count(), 0);
+        // A folder in its place is in nobody's way.
+        fs::create_dir(home.join(FILE)).unwrap();
+        assert!(load_or_none(&home).is_none());
+        let (id, secret) = ("AKID".into(), "the-third".into());
+        store(&home, Some(&Keys { id, secret })).unwrap();
+        assert!(load(&home).unwrap().is_some());
         fs::remove_dir_all(&home).unwrap();
     }
 }
