@@ -305,6 +305,8 @@ Choose one under **Settings**, then **Look**. Each phone or tablet remembers its
 <img src="screenshots/details.jpg" alt="What the real gear is like, and what there is to set" width="230">
 </p>
 
+The photos of gear in the pictures of this manual are by [these people](photo-credits.md).
+
 Everything the pedal has, by type, subtype or name. Tap one for:
 
 - **what it is based on**, and what the real one is like,

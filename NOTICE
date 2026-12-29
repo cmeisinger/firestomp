@@ -24,7 +24,8 @@ tools/, and are part of this project. The license gives no right to the names, l
 What the Apache License does not cover
 
 - Photos. Each keeps its own license. photos/photos.json has the title, author, source and license of each, when that was
-  checked, and what was changed. A changed photo that came under CC BY-SA stays under CC BY-SA. See photos/README.md.
+  checked, and what was changed. A changed photo that came under CC BY-SA stays under CC BY-SA. See photos/README.md. docs/photo-credits.md
+  has those that can be seen in the screenshots.
 - Files from Line 6's HX Edit. They are not part of this project. Whoever uses it copies them from their own HX Edit
   into line6-data/, for their own use, and may not pass them on.
 - The names and trademarks of others.

@@ -111,7 +111,7 @@ every time.
 
 - Look at it at 320, 393, 820 and 1180 wide, in a dark palette and in a light one. `node tools/screenshots.mjs` takes
   the pictures of the README again, and shows how to take others. Take them with the sample set, never with Line 6's
-  drawings.
+  drawings. It also writes who took the photos in them to `docs/photo-credits.md`.
 - Try it with the longest names, with an empty list, and while only viewing.
 - Use it by touch and by keyboard alone. Everything that can be tapped is at least 44 px high.
 - Read the words aloud. If they sound like a computer, write them again.
