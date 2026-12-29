@@ -11,6 +11,11 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   the app had loaded, and after you undid that while another snapshot still had changes. Both were only seen with the
   pretend pedal
 - The list of what you changed also names what is different in the other snapshots
+- A damaged file no longer keeps Firewalker from starting. After a power cut, one empty or damaged file was enough for
+  that, such as the one with the favorites, the notes, the list of tracks, the choices for S3 or the passcode. Now the
+  app puts it aside and starts without it, and the Live page says what is missing and what to do. If you copy to S3,
+  **Restore from S3** still finds the favorites, notes and tracks from before. A power cut can now hardly damage these
+  files
 - A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
 
 ## 1.2.2 – 2026-12-28

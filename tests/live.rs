@@ -10,6 +10,7 @@ use firewalker::connections::Limits;
 use firewalker::device::{Device, Gear, Move, Paths, PresetEntry, Result, State};
 use firewalker::files::Incoming;
 use firewalker::firmware::Newest;
+use firewalker::keeping::Home;
 use firewalker::releases::{Places, Releases};
 use firewalker::remote::Remote;
 use firewalker::s3::Access;
@@ -63,7 +64,7 @@ async fn serve_with(
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(pedal)),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         models,
         library,
         no_website(),
@@ -265,7 +266,7 @@ async fn the_servers_own_public_name_works_and_no_other() {
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(SimulatedPedal::new())),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         None,
         None,
         no_website(),
@@ -958,7 +959,7 @@ async fn answered_with(limits: Limits) -> SocketAddr {
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(SimulatedPedal::new())),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         None,
         None,
         no_website(),
@@ -1296,7 +1297,7 @@ async fn presets_go_out_and_come_in_as_files() {
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(Filed(SimulatedPedal::new(), told.clone()))),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         Some(models),
         None,
         no_website(),
@@ -1564,12 +1565,11 @@ fn no_storage() -> Remote {
     Remote::start(
         None,
         "/".as_ref(),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         None,
         Access::default,
         || (),
     )
-    .unwrap()
 }
 
 #[tokio::test]
@@ -1643,7 +1643,7 @@ async fn new_firmware_is_looked_up_once_for_everyone() {
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(SimulatedPedal::new())),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         None,
         None,
         newest,
@@ -1918,7 +1918,7 @@ async fn the_wifi_is_changed_from_the_app_and_not_from_other_websites() {
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(SimulatedPedal::new())),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         None,
         None,
         no_website(),
@@ -1951,6 +1951,50 @@ async fn the_wifi_is_changed_from_the_app_and_not_from_other_websites() {
 }
 
 #[tokio::test]
+async fn phones_hear_of_damaged_files_until_one_says_that_it_was_seen() {
+    let folder = std::env::temp_dir().join(format!("firewalker-damaged-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let stars = folder.join("favorites.json");
+    std::fs::write(&stars, "").unwrap();
+    let app = web::router(
+        Engine::start(Box::new(SimulatedPedal::new())),
+        Favorites::load(Some(stars)),
+        None,
+        None,
+        no_website(),
+        no_storage(),
+        None,
+    );
+    let serve = async |may_change| {
+        let home = Home {
+            folder: folder.clone(),
+            may_change,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let app = web::with_home(app.clone(), home);
+        tokio::spawn(web::serve(listener, app, Limits::default()));
+        address
+    };
+    let told = async |address| -> Value {
+        serde_json::from_slice(&fetch(address, "/damaged").await.1).unwrap()
+    };
+    let seen = async |address, more| {
+        let answer = asked_with(address, "POST /damaged", more, b"").await;
+        answer.split(' ').nth(1).unwrap().to_owned()
+    };
+    let (only_looks, address) = (serve(false).await, serve(true).await);
+    assert_eq!(told(address).await, json!(["favorites.json"]));
+    assert_eq!(seen(only_looks, "").await, "403");
+    let foreign = "Origin: http://evil.example\r\n";
+    assert_eq!(seen(address, foreign).await, "403");
+    assert_eq!(told(address).await, json!(["favorites.json"]));
+    assert_eq!(seen(address, "").await, "204");
+    assert_eq!(told(address).await, json!([]));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
 async fn an_update_is_only_wished_for_and_not_by_other_websites() {
     let folder = std::env::temp_dir().join(format!("firewalker-update-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -1974,7 +2018,7 @@ async fn an_update_is_only_wished_for_and_not_by_other_websites() {
     });
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let stars = Favorites::load(None).unwrap();
+    let stars = Favorites::load(None);
     let app = web::router(engine, stars, None, None, no_website(), no_storage(), None);
     let app = web::with_releases(app, releases);
     tokio::spawn(web::serve(listener, app, Limits::default()));
@@ -2071,7 +2115,7 @@ async fn open_tuner() -> String {
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(SimulatedPedal::new())),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         None,
         None,
         no_website(),
@@ -2158,7 +2202,7 @@ async fn a_song_is_sent_in_pieces_and_played() {
     let address = listener.local_addr().unwrap();
     let app = web::router(
         Engine::start(Box::new(SimulatedPedal::new())),
-        Favorites::load(None).unwrap(),
+        Favorites::load(None),
         None,
         None,
         no_website(),

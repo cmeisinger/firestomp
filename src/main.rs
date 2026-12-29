@@ -12,6 +12,7 @@ use firewalker::device::Device;
 use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
 use firewalker::firmware::Newest;
+use firewalker::keeping::Home;
 use firewalker::line6::{self, Came, Desk};
 use firewalker::log::{self, Level};
 use firewalker::models::{Models, Unusable};
@@ -140,13 +141,7 @@ async fn main() -> ExitCode {
     };
     // A pretend pedal has other presets, so its stars are not worth keeping.
     let file = (!options.simulate).then(|| home.join("favorites.json"));
-    let favorites = match Favorites::load(file) {
-        Ok(favorites) => favorites,
-        Err(error) => {
-            eprintln!("Could not read the favorites. Fix or delete the file. {error}");
-            return ExitCode::FAILURE;
-        }
-    };
+    let favorites = Favorites::load(file);
     let stars = favorites.clone();
     let engine = Engine::start_with(pedal, move |going| {
         if let Err(problem) = stars.follow(going) {
@@ -162,36 +157,28 @@ async fn main() -> ExitCode {
     };
     let reader = std::env::current_exe().ok();
     let tracks = if options.simulate {
-        Tracks::pretend(tuner.turn(), !options.view_only, reader)
+        match Tracks::pretend(tuner.turn(), !options.view_only, reader) {
+            Ok(tracks) => tracks,
+            Err(error) => {
+                eprintln!("The backing tracks have no place to be kept. {error}");
+                engine.stop();
+                return ExitCode::FAILURE;
+            }
+        }
     } else {
         Tracks::of_the_pedal(home.clone(), tuner.turn(), !options.view_only, reader, calm)
-    };
-    let tracks = match tracks {
-        Ok(tracks) => tracks,
-        Err(error) => {
-            eprintln!("Could not read the backing tracks. Fix or delete the file. {error}");
-            engine.stop();
-            return ExitCode::FAILURE;
-        }
     };
     let to_copy = (!options.simulate).then(|| home.clone());
     let on_pedal = engine.clone();
     let keep = move || on_pedal.keep_responses();
-    let remote = match Remote::start(
+    let remote = Remote::start(
         to_copy,
         Path::new("/"),
         favorites.clone(),
         Some(tracks.clone()),
         Access::of_this_computer,
         keep,
-    ) {
-        Ok(remote) => remote,
-        Err(error) => {
-            eprintln!("Could not read the remote storage. Fix or delete the file. {error}");
-            engine.stop();
-            return ExitCode::FAILURE;
-        }
-    };
+    );
     let library = (!options.simulate).then_some(library);
     let app = web::router(
         engine.clone(),
@@ -210,6 +197,15 @@ async fn main() -> ExitCode {
         Wifi::of_the_pi()
     };
     let app = web::with_wifi(app, wifi);
+    let app = if options.simulate {
+        app
+    } else {
+        let kept_in = Home {
+            folder: home.clone(),
+            may_change: !options.view_only,
+        };
+        web::with_home(app, kept_in)
+    };
     // With the pretend pedal, only when somebody asks: tests should not go online.
     let releases = Releases::online(engine.clone(), !options.simulate, !options.view_only);
     let app = web::with_releases(app, releases);

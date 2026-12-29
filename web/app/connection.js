@@ -66,6 +66,7 @@ function connect() {
   socket.onopen = () => {
     checkBuild();
     showUptime();
+    askForDamage();
   };
   socket.onmessage = (event) => {
     lastHeard = Date.now();

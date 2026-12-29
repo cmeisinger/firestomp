@@ -7,12 +7,10 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::passcode::write_private;
+use crate::keeping::{forget_aside, or_put_aside, remove, write_private};
 use crate::s3::Keys;
 
 const FILE: &str = "s3-keys.json";
-/// Where it is written first, so that losing power leaves no half a file.
-const NEW: &str = "s3-keys.new";
 
 /// The key as it is typed and kept. It has no `Debug`, so that it cannot end up in
 /// what the server prints. Both parts are empty to do without one.
@@ -56,7 +54,12 @@ fn is_amazon_id(text: &str) -> bool {
     text.len() == 20 && (text.starts_with("AKIA") || text.starts_with("ASIA"))
 }
 
-/// Read the key that was typed before, if there is one.
+/// The key that was typed before, if there is one that can be read.
+pub(super) fn load_or_none(home: &Path) -> Option<Keys> {
+    or_put_aside(&home.join(FILE), load(home))
+}
+
+/// Read it. What is wrong is said without repeating any of it.
 pub(super) fn load(home: &Path) -> Result<Option<Keys>, String> {
     match fs::read(home.join(FILE)) {
         Ok(bytes) => serde_json::from_slice(&bytes)
@@ -68,21 +71,18 @@ pub(super) fn load(home: &Path) -> Result<Option<Keys>, String> {
     }
 }
 
-/// Keep this key instead of the last one, or none.
+/// Keep this key instead of the last one, or none. A damaged one that was put aside goes too.
 pub(super) fn store(home: &Path, keys: Option<&Keys>) -> Result<(), String> {
-    let gone = |file: &Path| match fs::remove_file(file) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
-        _ => Ok(()),
-    };
-    let (file, new) = (home.join(FILE), home.join(NEW));
-    let stored = gone(&new).and_then(|()| match keys {
+    let file = home.join(FILE);
+    forget_aside(&file);
+    let stored = match keys {
         Some(Keys { id, secret }) => {
             let (id, secret) = (id.clone(), secret.clone());
             let text = serde_json::to_string(&Typed { id, secret }).expect("plain values");
-            write_private(&new, &text).and_then(|()| fs::rename(&new, &file))
+            write_private(&file, text)
         }
-        None => gone(&file),
-    });
+        None => remove(&file),
+    };
     stored.map_err(|e| format!("This could not be stored on the server: {e}"))
 }
 
@@ -148,6 +148,16 @@ mod tests {
         fs::write(home.join(FILE), "secret nonsense").unwrap();
         let problem = load(&home).err().unwrap();
         assert!(problem.contains(FILE) && !problem.contains("secret"));
+        assert!(load_or_none(&home).is_none());
+        assert!(home.join("s3-keys.damaged").exists());
+        store(&home, None).unwrap();
+        assert_eq!(fs::read_dir(&home).unwrap().count(), 0);
+        // A folder in its place is in nobody's way.
+        fs::create_dir(home.join(FILE)).unwrap();
+        assert!(load_or_none(&home).is_none());
+        let (id, secret) = ("AKID".into(), "the-third".into());
+        store(&home, Some(&Keys { id, secret })).unwrap();
+        assert!(load(&home).unwrap().is_some());
         fs::remove_dir_all(&home).unwrap();
     }
 }

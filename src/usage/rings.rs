@@ -190,15 +190,14 @@ impl Rings {
         samples
     }
 
-    /// Write all of it. It is swapped in whole, so that losing power cannot leave half of it.
+    /// Write all of it.
     pub(super) fn keep_all(&self, file: &Path) -> std::io::Result<()> {
-        let new = file.with_extension("new");
         let mut bytes = Vec::with_capacity(SIZE);
         bytes.extend(MARK);
         for row in &self.0 {
             bytes.extend(Row::to_bytes(row.as_ref()));
         }
-        std::fs::write(&new, bytes).and_then(|()| std::fs::rename(&new, file))
+        crate::keeping::write(file, bytes)
     }
 
     /// Write only these places. Losing power can spoil them, but not the others.

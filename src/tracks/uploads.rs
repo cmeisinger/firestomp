@@ -12,7 +12,7 @@ use axum::routing::post;
 use axum::{Extension, Json, Router};
 use serde::Deserialize;
 
-use crate::web::is_own_page;
+use crate::web::{in_the_back, is_own_page};
 
 use super::{Piece, Tracks, lock, sound};
 
@@ -150,14 +150,6 @@ async fn finish(tracks: Tracks, id: String, file: PathBuf) {
         Ok(()) => inner.tell_list(),
         Err(problem) => lock(&inner.shelf).refuse(&id, &problem),
     }
-}
-
-/// Do what takes a while without holding up every phone.
-async fn in_the_back<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    let done = tokio::task::spawn_blocking(work).await;
-    done.unwrap_or_else(|_| Err(BROKEN.into()))
 }
 
 #[cfg(test)]

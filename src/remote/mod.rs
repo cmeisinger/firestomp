@@ -22,10 +22,11 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::favorites::{Favorites, NOTES};
+use crate::keeping::{is_aside, keep, or_put_aside};
 use crate::log;
 use crate::s3::{self, Access, Bucket, Keys};
 use crate::tracks::{self, Tracks};
-use crate::web::is_own_page;
+use crate::web::{in_the_back, is_own_page};
 
 pub use keys::Typed;
 pub use trying::{Trial, try_restore};
@@ -226,11 +227,24 @@ impl Remote {
         tracks: Option<Tracks>,
         access: impl Fn() -> Access + Send + Sync + 'static,
         keep: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Self, String> {
-        let (kept, typed) = match &home {
-            Some(home) => (Kept::load(home)?, keys::load(home)?),
-            None => (Kept::default(), None),
+    ) -> Self {
+        let (mut kept, mut typed) = (Kept::default(), None);
+        if let Some(home) = &home {
+            kept = or_put_aside(&home.join(FILE), Kept::load(home));
+            typed = keys::load_or_none(home);
+        }
+        // A list that is no longer here, or not all of it, must not take the place of the whole one there.
+        let is_shorter = |name: &str| {
+            let is_aside = |home: &PathBuf| is_aside(&home.join(name));
+            let is_whole = |home: &PathBuf| !is_aside(home) && restoring::is_readable(home, name);
+            let tracks = tracks.as_ref().filter(|_| name == tracks::LIST);
+            !home.as_ref().is_some_and(is_whole) || tracks.is_some_and(Tracks::is_missing_some)
         };
+        let mut has_shorter = false;
+        for name in restoring::LISTS.into_iter().filter(|name| is_shorter(name)) {
+            let was_there = kept.copied.remove(name).is_some();
+            has_shorter |= kept.replaceable.remove(name) || was_there;
+        }
         let remote = Self {
             inner: Arc::new(Inner {
                 home,
@@ -247,11 +261,14 @@ impl Remote {
                 wake: Condvar::new(),
             }),
         };
+        if has_shorter && let Err(problem) = remote.inner.store(&remote.inner.now().kept) {
+            log::error(format_args!("{problem}"));
+        }
         if remote.inner.home.is_some() {
             let inner = remote.inner.clone();
             std::thread::spawn(move || inner.work());
         }
-        Ok(remote)
+        remote
     }
 
     /// How it goes.
@@ -371,16 +388,12 @@ impl Inner {
         self.wake.notify_all();
     }
 
-    /// Write down what was chosen and copied. Swapped in whole, as losing power
-    /// could otherwise leave half a file.
+    /// Write down what was chosen and copied.
     fn store(&self, kept: &Kept) -> Result<(), String> {
         let Some(home) = &self.home else {
             return Ok(());
         };
-        let new = home.join("remote-storage.new");
-        let text = serde_json::to_string(kept).expect("plain values");
-        std::fs::write(&new, text)
-            .and_then(|()| std::fs::rename(&new, home.join(FILE)))
+        keep(&home.join(FILE), kept)
             .map_err(|e| format!("This could not be stored on the server: {e}"))
     }
 
@@ -444,7 +457,11 @@ impl Inner {
             let mut now = self.now();
             let copied = &now.kept.copied;
             let new = found.into_iter();
-            let new = new.filter(|(n, v)| copied.get(n) != Some(v)).collect();
+            let new = new.filter(|(n, v)| copied.get(n) != Some(v));
+            // One that is damaged and could not be put aside would be of no use there.
+            let is_list = |name: &str| restoring::LISTS.contains(&name);
+            let new = new.filter(|(n, _)| !is_list(n) || restoring::is_readable(home, n));
+            let new = new.collect();
             let new = setup::hold(home, &self.system, new)
                 .map_err(|e| format!("This could not be stored on the server: {e}"))?;
             now.waiting = new.len();
@@ -626,7 +643,8 @@ async fn choose(
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match remote.choose(choice) {
+    let chosen = remote.clone();
+    match in_the_back(move || chosen.choose(choice)).await {
         Ok(()) => status(State(remote)).await,
         Err(problem) => refusal(&problem),
     }
@@ -647,7 +665,8 @@ async fn take_keys(
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match remote.take_keys(typed) {
+    let given = remote.clone();
+    match in_the_back(move || given.take_keys(typed)).await {
         Ok(()) => status(State(remote)).await,
         Err(problem) => refusal(&problem),
     }
@@ -657,7 +676,8 @@ async fn restore(State(remote): State<Remote>, headers: HeaderMap) -> Response {
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    match remote.restore() {
+    let asked = remote.clone();
+    match in_the_back(move || asked.restore()).await {
         Ok(()) => status(State(remote)).await,
         Err(problem) => refusal(&problem),
     }
@@ -667,7 +687,8 @@ async fn copy_now(State(remote): State<Remote>, headers: HeaderMap) -> Response 
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    remote.copy_now();
+    let asked = remote.clone();
+    let _ = tokio::task::spawn_blocking(move || asked.copy_now()).await;
     status(State(remote)).await
 }
 
@@ -750,12 +771,11 @@ mod tests {
         let remote = Remote::start(
             None,
             Path::new("/"),
-            Favorites::load(None).unwrap(),
+            Favorites::load(None),
             None,
             Access::default,
             || (),
-        )
-        .unwrap();
+        );
         remote.choose(choice("bucket", "eu-west-1", "")).unwrap();
         remote.copy_now();
         assert!(remote.restore().is_err());

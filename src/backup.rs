@@ -25,6 +25,7 @@ use serde_json::Value as Json;
 
 use crate::device::{Part, Result, is_unnamed, slot_label};
 use crate::files::Recipe;
+use crate::keeping;
 use crate::log;
 use crate::pedal::has_blocks;
 
@@ -351,17 +352,11 @@ impl Library {
     /// Keep at most so many from now on. The others go when nothing is being copied or restored.
     pub fn keep_at_most(&self, most: Option<usize>) -> Result<()> {
         let file = self.folder.join(MOST);
-        let new = self.folder.join(format!("{MOST}.new"));
         let done = match most {
-            // Swapped in whole, as half a number is another one.
             Some(most) if CHOICES.contains(&most) => fs::create_dir_all(&self.folder)
-                .and_then(|()| fs::write(&new, most.to_string()))
-                .and_then(|()| fs::rename(&new, &file)),
+                .and_then(|()| keeping::write(&file, most.to_string())),
             Some(_) => return Err("That many backups cannot be chosen.".into()),
-            None => match fs::remove_file(&file) {
-                Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            },
+            None => keeping::remove(&file),
         };
         done.map_err(|e| trouble(&file, &e))?;
         self.care().is_due = true;

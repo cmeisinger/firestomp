@@ -4,14 +4,15 @@
 //! encrypted, so this stops passers-by, not somebody recording the network.
 
 use std::collections::HashSet;
-use std::fs::OpenOptions;
-use std::io::Write;
 use std::net::IpAddr;
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::Mutex;
+
+use crate::keeping::{or_put_aside, write_private};
+use crate::log;
 
 /// One guess at a time, however many phones are guessing. At eight digits that
 /// makes trying them all take years.
@@ -61,34 +62,45 @@ impl Passcode {
         }
     }
 
-    /// Read the passcode from a file, or make one up and keep it there.
-    /// Deleting the file gives a new passcode and signs every phone out.
+    /// Read the passcode from a file, or make one up and keep it there. Deleting the file gives a new passcode and
+    /// signs every phone out, and so does a file that is damaged.
     pub fn load_or_create(file: &Path) -> Result<Self, String> {
-        let explain = |e: &dyn std::fmt::Display| format!("{}: {e}", file.display());
-        match std::fs::read_to_string(file) {
-            Ok(text) => {
-                let mut lines = text.lines().map(str::trim);
-                match (lines.next(), lines.next()) {
-                    (Some(code), Some(key)) if code.len() >= 8 && key.len() >= 32 => {
-                        Ok(Self::new(code, key))
-                    }
-                    _ => Err(explain(&"not a passcode file. Delete it to get a new one")),
-                }
+        if let Some(kept) = or_put_aside(file, Self::load(file)) {
+            return Ok(kept);
+        }
+        let mut random = [0u8; 24];
+        getrandom::fill(&mut random).map_err(|e| e.to_string())?;
+        let (code, key) = random.split_at(8);
+        let number = u64::from_le_bytes(code.try_into().expect("eight bytes"));
+        let code = format!("{:08}", number % 100_000_000);
+        let key = format!(
+            "{:032x}",
+            u128::from_le_bytes(key.try_into().expect("16 bytes"))
+        );
+        // Without it, there is another one after the next start. That is better than no app.
+        if let Err(error) = write_private(file, format!("{code}\n{key}\n")) {
+            log::error(format_args!("The passcode could not be kept: {error}"));
+        }
+        Ok(Self::new(&code, &key))
+    }
+
+    /// Read it, if there is one. What is wrong is said without repeating any of it.
+    fn load(file: &Path) -> Result<Option<Self>, String> {
+        let text = match std::fs::read_to_string(file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(format!("{}: {error}", file.display())),
+        };
+        // Zeros in place of the text, as after losing power, are easy to guess.
+        let is_text = |line: &str| !line.chars().any(char::is_control);
+        let mut lines = text.lines().map(str::trim);
+        match (lines.next(), lines.next()) {
+            (Some(code), Some(key))
+                if code.len() >= 8 && key.len() >= 32 && is_text(code) && is_text(key) =>
+            {
+                Ok(Some(Self::new(code, key)))
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let mut random = [0u8; 24];
-                getrandom::fill(&mut random).map_err(|e| explain(&e))?;
-                let (code, key) = random.split_at(8);
-                let number = u64::from_le_bytes(code.try_into().expect("eight bytes"));
-                let code = format!("{:08}", number % 100_000_000);
-                let key = format!(
-                    "{:032x}",
-                    u128::from_le_bytes(key.try_into().expect("16 bytes"))
-                );
-                write_private(file, &format!("{code}\n{key}\n")).map_err(|e| explain(&e))?;
-                Ok(Self::new(&code, &key))
-            }
-            Err(error) => Err(explain(&error)),
+            _ => Err(format!("{}: not a passcode file", file.display())),
         }
     }
 
@@ -123,15 +135,6 @@ impl Passcode {
     }
 }
 
-/// Make a file that, where the system allows it, only its owner can read.
-pub(crate) fn write_private(file: &Path, text: &str) -> std::io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(file)?.write_all(text.as_bytes())
-}
-
 /// Compare without revealing, by how long it takes, how much was right.
 fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0
@@ -154,13 +157,27 @@ mod tests {
         }
         let again = Passcode::load_or_create(&file).unwrap();
         std::fs::write(&file, "\n").unwrap();
-        let broken = Passcode::load_or_create(&file);
+        let other = Passcode::load_or_create(&file).unwrap();
+        let aside = file.with_extension("damaged");
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), "\n");
+        std::fs::remove_file(&aside).unwrap();
         std::fs::remove_file(&file).unwrap();
         assert_eq!(first.code().len(), 8);
         assert_eq!(first.code(), again.code());
         assert!(again.opens(&first.key));
         assert!(!again.opens(""));
-        assert!(broken.is_err(), "an empty file must not mean an empty code");
+        assert_eq!(other.code().len(), 8, "an empty file is no empty code");
+        assert!(!other.opens(&first.key));
+
+        // Only zeros in place of the code, and then no place to keep another one.
+        std::fs::write(&file, format!("{}\n{}\n", "\0".repeat(8), first.key)).unwrap();
+        let other = Passcode::load_or_create(&file).unwrap();
+        assert!(!other.opens(&first.key) && other.code() != "\0".repeat(8));
+        std::fs::remove_file(&aside).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        let nowhere = file.join("passcode.txt");
+        let other = Passcode::load_or_create(&nowhere).unwrap();
+        assert_eq!(other.code().len(), 8);
     }
 
     #[tokio::test]

@@ -6,6 +6,8 @@
 /line6-data.partial/
 /line6-data.old/
 /passcode.txt
+/passcode.new
+/*.damaged*
 /favorites.json
 /favorites.new
 /notes.json

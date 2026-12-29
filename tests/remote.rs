@@ -179,7 +179,7 @@ fn start(home: &Path, address: SocketAddr) -> Remote {
 }
 
 fn starred_in(home: &Path) -> Favorites {
-    Favorites::load(Some(home.join("favorites.json"))).unwrap()
+    Favorites::load(Some(home.join("favorites.json")))
 }
 
 fn start_with(home: &Path, address: SocketAddr, favorites: Favorites) -> Remote {
@@ -190,7 +190,7 @@ fn start_with(home: &Path, address: SocketAddr, favorites: Favorites) -> Remote 
         }),
         endpoint: Some(format!("http://{address}")),
     };
-    Remote::start(Some(home.into()), home, favorites, None, access, || ()).unwrap()
+    Remote::start(Some(home.into()), home, favorites, None, access, || ())
 }
 
 fn choice(bucket: &str) -> Choice {
@@ -376,9 +376,8 @@ async fn backing_tracks_go_there_and_come_back() {
         60,
     );
     new.put(&format!("tracks/{three}"), "song3", 60);
-    let tracks = || {
-        Tracks::of_the_pedal(new.0.clone(), Turn::default(), true, None, Calm::default()).unwrap()
-    };
+    let tracks =
+        || Tracks::of_the_pedal(new.0.clone(), Turn::default(), true, None, Calm::default());
     let here = tracks();
     let access = move || Access {
         keys: Some(Keys {
@@ -390,7 +389,6 @@ async fn backing_tracks_go_there_and_come_back() {
     let favorites = starred_in(&new.0);
     let songs = Some(here.clone());
     let remote = Remote::start(Some(new.0.clone()), &new.0, favorites, songs, access, || ());
-    let remote = remote.unwrap();
     let off = Choice {
         enabled: false,
         ..choice("bucket")
@@ -467,8 +465,7 @@ async fn what_is_missing_is_said() {
         None,
         Access::default,
         || (),
-    )
-    .unwrap();
+    );
     nobody.choose(choice("bucket")).unwrap();
     let status = done(&nobody).await;
     assert!(!status.has_keys && status.problem.unwrap().contains("no S3 keys"));
@@ -492,7 +489,153 @@ async fn what_is_missing_is_said() {
         Access::default,
         || (),
     );
-    assert!(broken.err().unwrap().contains("remote-storage.json"));
+    let status = broken.status();
+    assert!(!status.choice.enabled && status.choice.bucket.is_empty());
+    let aside = fs::read_to_string(home.0.join("remote-storage.damaged"));
+    assert_eq!(aside.unwrap(), "nonsense");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_damaged_list_does_not_replace_the_one_there() {
+    let storage = Storage::default();
+    let address = storage.open().await;
+    let home = Home::new("damaged");
+    let id = "00000000000000a1";
+    let tracks = |name: &str| format!(r#"{{"tracks":[{}]}}"#, track(id, name));
+    home.put("favorites.json", "[3,9]", 60);
+    home.put("notes.json", r#"{"3":"Neck pickup"}"#, 60);
+    home.put("tracks.json", &tracks("Blues in A"), 60);
+    home.put(&format!("tracks/{id}"), "song1", 60);
+    let remote = start(&home.0, address);
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(done(&remote).await.copied, 4);
+
+    // The power went. Before anybody noticed that, there is a new star.
+    home.put("favorites.json", "", 40);
+    home.put("notes.json", "{", 40);
+    let list = tracks("Blues in A").replace(id, "../x");
+    home.put("tracks.json", &list, 40);
+    let access = move || Access {
+        keys: Some(Keys {
+            id: "AKID".into(),
+            secret: "the secret".into(),
+        }),
+        endpoint: Some(format!("http://{address}")),
+    };
+    let favorites = starred_in(&home.0);
+    let turn = Turn::default();
+    let songs = Tracks::of_the_pedal(home.0.clone(), turn, true, None, Calm::default());
+    let phone = favorites.clone();
+    let remote = Remote::start(
+        Some(home.0.clone()),
+        &home.0,
+        favorites,
+        Some(songs),
+        access,
+        || (),
+    );
+    phone.set(1, true).unwrap();
+    // What has just changed is not copied yet.
+    for name in ["favorites.json", "tracks.json"] {
+        let text = fs::read_to_string(home.0.join(name)).unwrap();
+        home.put(name, &text, 30);
+    }
+    remote.copy_now();
+    assert_eq!(done(&remote).await.problem, None);
+    let kept = |name: &str| {
+        let files = storage.files.lock().unwrap();
+        let earlier = files
+            .iter()
+            .filter(|(place, _)| place.contains("/earlier/"));
+        let mut found = earlier.filter(|(place, _)| place.ends_with(name));
+        found
+            .next()
+            .map(|(_, bytes)| String::from_utf8(bytes.clone()).unwrap())
+    };
+    assert_eq!(kept("/favorites.json").as_deref(), Some("[3,9]"));
+    assert!(kept("/tracks.json").unwrap().contains(id));
+
+    remote.restore().unwrap();
+    assert_eq!(done(&remote).await.restore_problem, None);
+    assert!(phone.news.borrow().contains("[1,3,9]"));
+    assert!(phone.notes.news.borrow().contains("Neck pickup"));
+    let list = fs::read_to_string(home.0.join("tracks.json")).unwrap();
+    assert!(list.contains("Blues in A"));
+}
+
+/// Start with the tracks too, as the program does.
+fn start_all(home: &Home, address: SocketAddr) -> Remote {
+    let access = move || Access {
+        keys: Some(Keys {
+            id: "AKID".into(),
+            secret: "the secret".into(),
+        }),
+        endpoint: Some(format!("http://{address}")),
+    };
+    let favorites = starred_in(&home.0);
+    Remote::start(
+        Some(home.0.clone()),
+        &home.0,
+        favorites,
+        Some(tracks_in(home)),
+        access,
+        || (),
+    )
+}
+
+fn tracks_in(home: &Home) -> Tracks {
+    Tracks::of_the_pedal(
+        home.0.clone(),
+        Turn::default(),
+        false,
+        None,
+        Calm::default(),
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shorter_list_never_replaces_a_whole_one_there() {
+    let storage = Storage::default();
+    let address = storage.open().await;
+    let home = Home::new("twice");
+    let list = |second| {
+        let both = [track("00000000000000a1", "Blues"), track(second, "Rock")];
+        format!(r#"{{"tracks":[{}]}}"#, both.join(","))
+    };
+    home.put("favorites.json", "[3,9]", 60);
+    home.put("tracks.json", &list("00000000000000a2"), 60);
+    let remote = start_all(&home, address);
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(done(&remote).await.copied, 2);
+
+    // The power went. It goes again after the shorter list was written, and before anything else.
+    home.put("tracks.json", &list("../x"), 40);
+    drop(tracks_in(&home));
+    let short = fs::read_to_string(home.0.join("tracks.json")).unwrap();
+    assert!(!short.contains("Rock"));
+    home.put("tracks.json", &short, 30);
+    // This one can be read, but not be put aside.
+    home.put("favorites.json", "", 30);
+    #[cfg(windows)]
+    let held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        let mut options = fs::OpenOptions::new();
+        let held = options.read(true).share_mode(1);
+        held.open(home.0.join("favorites.json")).unwrap()
+    };
+    let remote = start_all(&home, address);
+    remote.copy_now();
+    assert_eq!(done(&remote).await.problem, None);
+    {
+        let files = storage.files.lock().unwrap();
+        assert_eq!(files["/bucket/my%20pedal/favorites.json"], b"[3,9]");
+        let mut earlier = files.iter().filter(|(name, _)| name.contains("/earlier/"));
+        let (name, bytes) = earlier.next().unwrap();
+        assert!(name.ends_with("/tracks.json") && earlier.next().is_none());
+        assert!(String::from_utf8_lossy(bytes).contains("Rock"));
+    }
+    #[cfg(windows)]
+    drop(held);
 }
 
 fn typed(id: &str, secret: &str) -> Typed {
@@ -518,7 +661,6 @@ async fn a_key_typed_into_the_app_is_used_and_kept_to_itself() {
             access,
             || (),
         )
-        .unwrap()
     };
     let remote = start();
     remote.choose(choice("bucket")).unwrap();
@@ -683,8 +825,7 @@ async fn what_is_only_on_the_pedal_is_asked_for_first() {
         None,
         access,
         keep,
-    )
-    .unwrap();
+    );
     remote.take_keys(typed("AKID", "a-long-secret")).unwrap();
     done(&remote).await;
     assert!(asks.try_recv().is_err(), "not while it is off");
@@ -884,8 +1025,7 @@ async fn a_new_server_does_not_lose_what_an_earlier_one_knew() {
     home.put(&format!("tracks/{new}"), "song3", 60);
     home.put("favorites.json", "[5]", 60);
     home.put("backups/one", "one", 60);
-    let here =
-        Tracks::of_the_pedal(home.0.clone(), Turn::default(), true, None, Calm::default()).unwrap();
+    let here = Tracks::of_the_pedal(home.0.clone(), Turn::default(), true, None, Calm::default());
     let access = move || Access {
         keys: Some(Keys {
             id: "AKID".into(),
@@ -903,7 +1043,6 @@ async fn a_new_server_does_not_lose_what_an_earlier_one_knew() {
         access,
         || (),
     );
-    let remote = remote.unwrap();
     // What goes wrong with a backup does not put the lists aside again each time.
     *storage.refused.lock().unwrap() = Some("backups/one");
     remote.choose(choice("bucket")).unwrap();
