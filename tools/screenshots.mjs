@@ -47,7 +47,8 @@ async function writeCredits() {
   const photos = JSON.parse(await readFile("photos/photos.json", "utf8"));
   const lines = photos.filter(({ file }) => seen.has(file)).map((photo) => {
     const { file, gear, shows, title, author, source, license, license_url: terms, changes } = photo;
-    const where = [...seen.get(file)].sort().map((shot) => `[${basename(shot)}](${shot})`).join(", ");
+    const where = [...seen.get(file)].sort()
+      .map((shot) => `[${basename(shot)}](${shot})`).join(", ");
     const by = `${author}, ${terms ? `[${license}](${terms})` : license}`;
     const what = `${gear.join(", ")}${shows ? `. The photo shows ${shows}` : ""}`;
     return `| ${what} | [${title}](${source}) by ${by}${changes ? `. Changed: ${changes}` : ""} | ${where} |`;
@@ -60,8 +61,8 @@ project's does not cover it. A screenshot that shows a photo under CC BY-SA is, 
 change the license of the app or of anything else here.
 
 The app shows the photos smaller, sometimes only a part of one, and gray or darker when a block is off or a question is
-open. Where all the photos in the app are from is in [photos](../photos/README.md). \`tools/screenshots.mjs\` writes this
-list, so change it there.
+open. Where all the photos in the app are from is in [photos](../photos/README.md). \`tools/screenshots.mjs\` writes
+this list, so change it there.
 
 | Gear | Photo and license | Screenshots |
 |---|---|---|

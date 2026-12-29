@@ -6,8 +6,8 @@ project's does not cover it. A screenshot that shows a photo under CC BY-SA is, 
 change the license of the app or of anything else here.
 
 The app shows the photos smaller, sometimes only a part of one, and gray or darker when a block is off or a question is
-open. Where all the photos in the app are from is in [photos](../photos/README.md). `tools/screenshots.mjs` writes this
-list, so change it there.
+open. Where all the photos in the app are from is in [photos](../photos/README.md). `tools/screenshots.mjs` writes
+this list, so change it there.
 
 | Gear | Photo and license | Screenshots |
 |---|---|---|
