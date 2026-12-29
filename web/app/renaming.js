@@ -7,11 +7,13 @@ const straight = (name) => name.replace(/[‘’]/g, "'").replace(/[“”]/g, '
 
 let notes = {}; // by place in the list
 let noting = 0; // the slot of the preset that is written about
+let draft = null; // words that were typed and not kept yet, as the connection may be lost while somebody writes
 let noted = null; // the preset whose note was just kept here, until that shows
 
 /** What was written down about the preset that is playing, or a way to do so. */
 function drawNote() {
   const note = notes[state.preset] ?? "";
+  if (draft && draft.text.trim() === (notes[draft.index] ?? "")) draft = null; // it was kept
   if (noted !== state.preset) noted = null; // too late to go there
   const isNew = noted !== null && note !== $("open-note").textContent;
   $("open-note").textContent = note;
@@ -29,15 +31,27 @@ $("open-note").onclick = $("add-note").onclick = () => {
   const { index, label, name } = presets[state.preset];
   noting = index;
   $("note-title").textContent = `Note for ${asOnPedal(label)} ${name}`;
-  $("note-text").value = notes[index] ?? "";
+  const isLeft = draft !== null && draft.index === index && draft.name === name;
+  $("note-text").value = isLeft ? draft.text : notes[index] ?? "";
+  $("note-draft").hidden = !isLeft;
   $("note").showModal();
 };
-$("cancel-note").onclick = () => $("note").close();
+$("note-text").oninput = () => {
+  const { index, name } = presets.find((preset) => preset.index === noting);
+  draft = { index, name, text: $("note-text").value };
+};
+$("cancel-note").onclick = () => {
+  draft = null;
+  $("note").close();
+};
 $("note-form").onsubmit = (event) => {
   event.preventDefault();
   $("note").close();
   const note = $("note-text").value.trim();
-  if (note === (notes[noting] ?? "")) return;
+  if (note === (notes[noting] ?? "")) {
+    draft = null;
+    return;
+  }
   noted = noting;
   send({ type: "set_note", index: noting, note }, () => $("note").showModal());
 };

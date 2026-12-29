@@ -34,6 +34,18 @@ pub struct Edits {
     alike: u8,
     /// How many looks there were since the app had a preset loaded, until the pedal says that it is done.
     loading: Option<u8>,
+    snapshot: Snapshot,
+}
+
+/// How much is known of the snapshot that plays.
+#[derive(Default, PartialEq, Eq)]
+enum Snapshot {
+    #[default]
+    Known,
+    /// Another one was chosen, and the pedal did not say yet that it is done.
+    Chosen,
+    /// It plays, but how it is without changes was not seen yet.
+    New,
 }
 
 /// How many looks after the app had a preset loaded it is done, even if the pedal did not say so: that can get lost
@@ -116,6 +128,22 @@ impl Edits {
         self.clean = None;
     }
 
+    /// The app chose another snapshot. The pedal says so too, but only a moment later.
+    pub fn chose_snapshot(&mut self) {
+        self.snapshot = Snapshot::Chosen;
+    }
+
+    /// Whether another snapshot is still on its way.
+    pub fn awaits_snapshot(&self) -> bool {
+        self.snapshot == Snapshot::Chosen
+    }
+
+    /// Whether it has to be seen how the snapshot is without changes, before the first one. Afterwards nobody could
+    /// tell anymore, as the stored copy may play another one.
+    pub fn is_new_snapshot(&self) -> bool {
+        !self.edited && self.snapshot != Snapshot::Known
+    }
+
     /// There is nothing unsaved, and what it was compared with is out of date.
     fn forget(&mut self) {
         self.edited = false;
@@ -123,6 +151,7 @@ impl Edits {
         self.clean = None;
         self.stored = Stored::Unread;
         self.alike = 0;
+        self.snapshot = Snapshot::Known;
     }
 
     /// Take in one of the pedal's announcements.
@@ -132,8 +161,14 @@ impl Edits {
                 self.forget();
                 self.switching = true;
             }
-            SNAPSHOT_CHANGING => self.switching = true,
+            SNAPSHOT_CHANGING => {
+                self.switching = true;
+                self.snapshot = Snapshot::Chosen;
+            }
             LOADED | SNAPSHOT_CHANGED => {
+                if event == SNAPSHOT_CHANGED {
+                    self.snapshot = Snapshot::New;
+                }
                 self.switching = false;
                 self.explained = true;
                 self.loading = None;
@@ -174,6 +209,9 @@ impl Edits {
         self.explained = false;
         if !self.edited {
             self.clean = is_certain.then(|| now.clone());
+        }
+        if is_certain {
+            self.snapshot = Snapshot::Known;
         }
         self.last = Some(now);
         changed

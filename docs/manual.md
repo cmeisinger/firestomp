@@ -467,7 +467,8 @@ Only on a Raspberry Pi that has its own Wi-Fi. See [Playing away from home](#pla
 ### Firmware
 
 Says which version the pedal has, and looks on Line 6's website for a newer one. The app cannot install it: an update
-that goes wrong can leave the pedal unable to start, so HX Edit does that. The page lists the steps.
+that goes wrong can leave the pedal unable to start, so HX Edit does that. The page lists the steps. If HX Edit itself
+was updated on the way, [copy its files again](#line-6s-files) afterward.
 
 ### Updates
 

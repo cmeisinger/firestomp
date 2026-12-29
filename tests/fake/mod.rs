@@ -676,7 +676,11 @@ impl Xl {
                 self.announce(49);
                 self.announce(4);
             }
-            op::SELECT_SNAPSHOT => self.choose_snapshot(number(key::SNAPSHOT)),
+            op::SELECT_SNAPSHOT => {
+                self.choose_snapshot(number(key::SNAPSHOT));
+                self.announce(42);
+                self.announce(46);
+            }
             op::SET_ENABLED => {
                 let on = args.get(key::ENABLED).and_then(Value::as_bool).unwrap();
                 self.switch(slot, on);

@@ -78,6 +78,8 @@ const MOST_NEWS: usize = 20;
 /// After changing something ourselves we know the value, and the pedal may still
 /// describe the old one for a moment. Read it back once the changes stop.
 const READ_BACK: Duration = Duration::from_millis(400);
+/// How long a change waits at most for the pedal to say that another snapshot plays.
+const SNAPSHOT: Duration = Duration::from_millis(300);
 /// How long reading a preset again may take before going on without it.
 const REREAD: Duration = Duration::from_secs(2);
 /// How long to wait before looking again for a pedal that is not there.
@@ -85,6 +87,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(2);
 /// Knocking again and again on a pedal that will not answer can make it worse.
 const SLOWEST_RETRY: Duration = Duration::from_secs(30);
 
+const NO_PEDAL: &str = "Switch the pedal on, and plug it by USB into the Raspberry Pi or computer \
+    that runs Firewalker.";
 /// The pedal's refusal when a preset would need more than it can process.
 const TOO_MUCH: i64 = -306;
 
@@ -466,7 +470,7 @@ impl Device for Pedal {
             }
             Ok(false) => {
                 self.retry_wait = LOOK_AGAIN;
-                self.lost("Plug the pedal into this computer by USB and turn it on.".into())
+                self.lost(NO_PEDAL.into())
             }
             Err(error) => {
                 log::warn(format_args!("Could not connect to the pedal: {error}"));
@@ -495,6 +499,7 @@ impl Device for Pedal {
             return Err("There is no such snapshot.".into());
         }
         self.change(|link| link.choose_snapshot(index))?;
+        self.edits.chose_snapshot();
         self.state.snapshot = index;
         Ok(())
     }
@@ -840,6 +845,7 @@ impl Device for Pedal {
     }
 
     fn before_change(&mut self, turning: Option<Turning>) {
+        self.see_new_snapshot();
         self.keep_for_undo(turning);
     }
 
