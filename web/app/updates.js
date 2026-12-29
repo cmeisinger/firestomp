@@ -134,7 +134,7 @@ function forgetAnswers() {
   saving = bringing = leaving = false;
   noted = null;
   goOn = savedAs = null;
-  stepping = awaited = toShow = steps = swapping = wantedVersion = null;
+  stepping = awaited = toShow = requested = steps = swapping = wantedVersion = null;
 }
 
 /** Send an edit to the preset that is on screen now. */
@@ -215,6 +215,7 @@ function show(message) {
       const wasNumbered = isNumbered();
       state = message;
       draw();
+      askAfterAll();
       goOnStepping();
       if (isNumbered() !== wasNumbered && onPresets()) drawPresetList();
       break;

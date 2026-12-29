@@ -246,18 +246,39 @@ impl Pedal {
 
     /// If the preset that is playing was restored, what is playing is still the
     /// version it replaced. Load it again, or the one that was playing before
-    /// others had to be. One that was moved is loaded where it is now.
+    /// others had to be. One that was moved is loaded where it is now. Undoing goes back to the
+    /// version that was replaced.
     fn play_restored(&mut self, link: &mut Link, restoring: &Restoring) -> hx_usb::Result<()> {
         let playing = link.info()?.preset;
         let before = restoring.was_playing();
         let now = restoring.going().map_or(playing, |g| g.now_in(playing));
         if before.is_some() || now != playing || restoring.replaced(playing) {
+            let was = if before.is_none() && now == playing {
+                Self::if_readable(link.loaded_preset())?
+            } else {
+                None
+            };
             link.load_preset(before.unwrap_or(now))?;
             self.edits.loaded();
             self.state.epoch += 1;
+            if let Some(was) = was {
+                // Not what plays now, as the pedal may still be loading that.
+                let stored = Self::if_readable(link.stored_preset(playing))?.flatten();
+                self.restored_to_undo(was, stored.as_ref());
+            } else if self.aside.is_none() {
+                self.forget_changes();
+            }
         }
         self.read_at = Some(Instant::now());
         Ok(())
+    }
+
+    /// What the pedal answered, or nothing if it refuses, or if the app cannot read that preset.
+    fn if_readable<T>(answer: hx_usb::Result<T>) -> hx_usb::Result<Option<T>> {
+        match answer {
+            Err(Error::UnreadablePreset(_) | Error::Device(_)) => Ok(None),
+            other => other.map(Some),
+        }
     }
 
     /// Say how far a restore got, and what stopped it.

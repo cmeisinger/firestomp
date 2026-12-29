@@ -71,6 +71,8 @@ const HEARTBEAT: Duration = Duration::from_millis(700);
 /// How long after the pedal reports a change to read it, so that turning a
 /// knob costs a few reads a second and not one for every step.
 const SETTLE: Duration = Duration::from_millis(200);
+/// How long the pedal may take to say that it has loaded a preset again.
+const LOADS_AGAIN: Duration = Duration::from_secs(1);
 /// How long to rest after listening without news, while a track plays.
 const REST: Duration = Duration::from_millis(250);
 /// How many times to listen before an edit, at most.
@@ -163,6 +165,11 @@ pub struct Pedal {
     stale: bool,
     /// An announcement could not be read, so anything may have changed.
     missed: bool,
+    /// Something was announced that has not been read yet, and may be an edit.
+    is_news: bool,
+    /// Until then, news of a loaded preset is about the app loading the same one again. What was
+    /// kept for undoing still counts.
+    loads_again: Option<Instant>,
     /// When to read the pedal again, if it has changed.
     read_at: Option<Instant>,
     retry_at: Instant,
@@ -262,6 +269,8 @@ impl Pedal {
             loaded: None,
             stale: false,
             missed: false,
+            is_news: false,
+            loads_again: None,
             read_at: None,
             retry_at: now,
             retry_wait: LOOK_AGAIN,
@@ -287,6 +296,22 @@ impl Pedal {
                 self.retry_wait = LOOK_AGAIN;
                 self.lost(explain(&error));
                 Err("The connection to the pedal was lost.".into())
+            }
+        }
+    }
+
+    /// Follow what is new on the pedal. True if there is something.
+    fn keep_up(&mut self, mut link: Link) -> bool {
+        match self.follow(&mut link) {
+            Ok(changed) => {
+                self.link = Some(link);
+                changed
+            }
+            Err(error) => {
+                link.show_unreadable(&error);
+                log::warn(format_args!("Lost the pedal: {error}"));
+                self.retry_wait = LOOK_AGAIN;
+                self.lost(explain(&error))
             }
         }
     }
@@ -445,19 +470,8 @@ impl Device for Pedal {
             self.backups().version += 1;
             return Ok(true);
         }
-        if let Some(mut link) = self.link.take() {
-            return Ok(match self.follow(&mut link) {
-                Ok(changed) => {
-                    self.link = Some(link);
-                    changed
-                }
-                Err(error) => {
-                    link.show_unreadable(&error);
-                    log::warn(format_args!("Lost the pedal: {error}"));
-                    self.retry_wait = LOOK_AGAIN;
-                    self.lost(explain(&error))
-                }
-            });
+        if let Some(link) = self.link.take() {
+            return Ok(self.keep_up(link));
         }
         if self.state.released || Instant::now() < self.retry_at {
             return Ok(false);
@@ -861,6 +875,24 @@ impl Device for Pedal {
     fn catch_up(&mut self) -> Result<()> {
         self.hear_what_is_new()?;
         self.settle();
+        Ok(())
+    }
+
+    fn hear_edits(&mut self) -> Result<()> {
+        // What is asked for is refused then, and says why.
+        if self.state.read_only || self.restoring.is_some() || self.link.is_none() {
+            return Ok(());
+        }
+        self.hear_what_is_new()?;
+        // The pedal does not always say that something was changed, only that there is news.
+        if self.is_news
+            && !self.stale
+            && !self.state.edited
+            && let Some(link) = self.link.take()
+        {
+            self.read_at = Some(Instant::now());
+            self.keep_up(link);
+        }
         Ok(())
     }
 

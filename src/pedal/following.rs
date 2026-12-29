@@ -56,7 +56,8 @@ impl Pedal {
             Err(error) => return Err(error),
         };
         let is_another = info.preset != self.state.preset;
-        if first || was_loaded || is_another || preset.is_none() {
+        let is_again = self.loads_again.is_some_and(|end| Instant::now() < end);
+        if first || (was_loaded && !is_again) || is_another || preset.is_none() {
             if self.aside.is_some() && !is_another {
                 self.aside_to_undo();
             } else {
@@ -132,6 +133,7 @@ impl Pedal {
         self.state.version = preset.as_ref().and_then(|p| self.version_like(p));
         self.loaded = preset.map(Arc::new);
         self.missed = false;
+        self.is_news = false;
         self.ours = false;
         Ok(())
     }
@@ -221,6 +223,7 @@ impl Pedal {
             if matters(event, &args) {
                 log::debug(format_args!("The pedal says {event}: {args:?}"));
                 self.in_use();
+                self.is_news = true;
                 self.read_at.get_or_insert(Instant::now() + SETTLE);
             } else {
                 log::trace(format_args!("The pedal also says {event}: {args:?}"));

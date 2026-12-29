@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use firewalker::backup::Library;
 use firewalker::calm::Calm;
@@ -216,16 +217,34 @@ async fn main() -> ExitCode {
         None => app,
     };
     println!("Ready at http://{listen}. Press Ctrl+C to stop.");
-    tokio::select! {
-        () = web::serve(&listener, app, Limits::default()) => {}
-        () = asked_to_stop() => {}
-    }
+    let ended = tokio::select! {
+        () = web::serve(&listener, app, Limits::default()) => ExitCode::SUCCESS,
+        () = asked_to_stop() => ExitCode::SUCCESS,
+        () = broken_down(&engine, AT_LEAST) => ExitCode::FAILURE,
+    };
     usage.write();
     tracks.stop();
     tuner.stop();
     engine.stop();
     log::info(format_args!("Stopped"));
-    ExitCode::SUCCESS
+    ended
+}
+
+/// How long the program runs at least before it gives up on itself, so that systemd does not start it again and again
+/// in a hurry. It could be this pedal or preset that it cannot take. Until then, its pages can still install an update.
+const AT_LEAST: Duration = Duration::from_mins(1);
+
+/// Wait until the part that talks to the pedal has panicked, as only starting again helps then. That is not before
+/// this has waited `at_least` so long.
+async fn broken_down(engine: &Engine, at_least: Duration) {
+    let end = tokio::time::Instant::now() + at_least;
+    engine.broken().await;
+    log::error(format_args!(
+        "The part that talks to the pedal has stopped because of a mistake in Firewalker, which is described above. \
+         Firewalker ends now, so that it can be started again. If it has only just started, it first waits until it \
+         has run for a minute."
+    ));
+    tokio::time::sleep_until(end).await;
 }
 
 /// What phones have to give to be let in, if they have to give anything.
@@ -501,7 +520,27 @@ fn parse(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
+
+    /// It ends, so that systemd starts it again, but not in a hurry.
+    #[tokio::test]
+    async fn a_broken_program_gives_up_after_a_while() {
+        const AT_LEAST: Duration = Duration::from_millis(600);
+        let engine = Engine::start_with(Box::new(SimulatedPedal::new()), |_| panic!("a mistake"));
+        let is_over = tokio::time::timeout(AT_LEAST * 2, broken_down(&engine, AT_LEAST));
+        assert!(is_over.await.is_err(), "nothing is wrong yet");
+        let moved = serde_json::json!({
+            "type": "move_preset", "from": 0, "to": 1, "name": "Glass Morning"
+        });
+        let moved = engine.send(serde_json::from_value(moved).unwrap());
+        let _ = moved.unwrap().await;
+        let begun = Instant::now();
+        broken_down(&engine, AT_LEAST).await;
+        assert!(begun.elapsed() >= AT_LEAST);
+        engine.stop();
+    }
 
     #[test]
     fn a_real_pedal_never_gets_the_practice_set() {

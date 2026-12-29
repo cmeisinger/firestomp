@@ -95,6 +95,10 @@ pub trait Device: Send {
     fn catch_up(&mut self) -> Result<()> {
         Ok(())
     }
+    /// The same, as far as it takes to know whether something is unsaved. It is quicker.
+    fn hear_edits(&mut self) -> Result<()> {
+        Ok(())
+    }
     /// Whether this block had this model before several were tried in it one after another.
     fn began_with(&self, _block: u32, _model: u32) -> bool {
         false
