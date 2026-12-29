@@ -1358,6 +1358,40 @@ test("changes can be saved on the way to another preset offline", async () => {
   assert.equal(await page.shown("#open-save"), false);
 });
 
+test("words of a note stay if the connection is lost while somebody writes", async () => {
+  await enter();
+  await page.intercept();
+  const shown = () => page.run(() => [$("note-text").value, !$("note-draft").hidden]);
+  await page.tap("#add-note");
+  assert.deepEqual(await shown(), ["", false]);
+  await page.type("#note-text", "Neck pickup");
+  await page.tell({ problem: "Plug the pedal in." });
+  assert.equal(await page.shown("#note"), false);
+  await page.tell({ problem: null });
+  await page.until("back", () => started);
+  await page.tap("#add-note");
+  assert.deepEqual(await shown(), ["Neck pickup", true]);
+  // Also if it was sent and never arrived.
+  await page.tap("#confirm-note");
+  await page.tap("#add-note");
+  assert.deepEqual(await shown(), ["Neck pickup", true]);
+  // Another preset has nothing to do with it.
+  await page.tap("#cancel-note");
+  await page.tap("#add-note");
+  assert.deepEqual(await shown(), ["", false], "somebody did not want it");
+  await page.type("#note-text", "Tune down");
+  await page.run(() => { $("note").close(); state.preset = 1; $("add-note").onclick(); });
+  assert.deepEqual(await shown(), ["", false]);
+  await page.run(() => { $("note").close(); state.preset = 0; $("add-note").onclick(); });
+  assert.deepEqual(await shown(), ["Tune down", true]);
+  // Once it is kept, that is what counts.
+  await page.run(() => { notes = { 0: "Tune down" }; drawNote(); $("note").close(); $("open-note").onclick(); });
+  assert.deepEqual(await shown(), ["Tune down", false]);
+  await page.type("#note-text", "Tune down ");
+  await page.tap("#confirm-note");
+  assert.equal(await page.run(() => draft), null, "nothing new");
+});
+
 test("a preset can have a note", async () => {
   await enter();
   assert.equal(await page.shown("#open-note"), false);
@@ -4649,7 +4683,8 @@ test("the pedal's firmware is compared with the newest", async () => {
   assert.equal(await page.shown("#firmware-steps"), false);
   for (const older of ["3.9.0", "2.99.0"]) assert.match(await check({ version: older, released: null }), /^That is up/);
   assert.equal(await check({ version: "4.0.0", released: null }), "There is a newer one: 4.0.0.");
-  assert.equal(await count("#firmware-steps li"), 5);
+  assert.equal(await count("#firmware-steps li"), 7);
+  assert.match(await page.text("#firmware-steps"), /move the USB cable to the computer with HX Edit/);
   assert.equal(await page.shown("#firmware-steps"), true);
 
   // It was updated meanwhile, or does not say.

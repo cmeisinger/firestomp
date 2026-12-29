@@ -106,7 +106,7 @@ fn a_pedal_is_found_whenever_it_is_plugged_in() {
     assert!(first.starts_with("Looking for the pedal"));
     assert!(rig.pedal.poll().unwrap());
     let problem = rig.pedal.state().problem.unwrap();
-    assert!(problem.starts_with("Plug the pedal"), "{problem}");
+    assert!(problem.starts_with("Switch the pedal on"), "{problem}");
     assert!(
         !rig.pedal.poll().unwrap(),
         "no news, and not asked again yet"
@@ -282,6 +282,46 @@ fn what_is_changed_back_in_a_new_snapshot_is_not_unsaved() {
     rig.until("switched back", |s| !s.edited);
     rig.pedal.select_snapshot(0).unwrap();
     assert!(!rig.settle_long().edited);
+}
+
+/// Somebody taps a snapshot and a block right after it, before the app has read anything.
+#[test]
+fn what_is_changed_back_right_after_choosing_a_snapshot_is_not_unsaved() {
+    let mut rig = Rig::new("back-right-after-a-snapshot");
+    let on = rig.settle_long().blocks[0].enabled;
+    rig.pedal.select_snapshot(1).unwrap();
+    change(&mut rig, None, |p| p.set_enabled(1, !on));
+    assert!(rig.settle_long().edited);
+    change(&mut rig, None, |p| p.set_enabled(1, on));
+    rig.until("switched back", |s| !s.edited);
+
+    // A knob that was turned on the pedal just before is still a change.
+    rig.pedal.select_snapshot(2).unwrap();
+    rig.xl().turn(1, false, 0, Value::F32(0.33));
+    rig.xl().announce(30);
+    change(&mut rig, None, |p| p.set_enabled(1, !on));
+    change(&mut rig, None, |p| p.set_enabled(1, on));
+    assert!(rig.settle_long().edited);
+}
+
+/// The pedal can be late to say that a knob was turned. By then it has already been read.
+#[test]
+fn a_knob_that_is_announced_late_in_a_new_snapshot_stays_unsaved() {
+    for late in [5, 100, 180] {
+        let mut rig = Rig::new(&format!("late-knob-{late}"));
+        let on = rig.settle_long().blocks[0].enabled;
+        rig.pedal.select_snapshot(1).unwrap();
+        rig.xl().turn(1, false, 0, Value::F32(0.33));
+        let xl = rig.xl.clone();
+        let knob = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(late));
+            xl.lock().unwrap().announce(30);
+        });
+        change(&mut rig, None, |p| p.set_enabled(1, !on));
+        knob.join().unwrap();
+        change(&mut rig, None, |p| p.set_enabled(1, on));
+        assert!(rig.settle_long().edited, "{late} ms late");
+    }
 }
 
 /// What is taken back is only the knob, and not what was changed in another snapshot before.
