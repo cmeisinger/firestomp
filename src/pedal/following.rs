@@ -1,14 +1,14 @@
 //! Finding the pedal, reading what it plays, listening for changes, and losing it.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use hx_usb::Error;
 
 use super::assigning::{footswitches_of, in_words};
 use super::layout::{blocks_of, fork_of, spots_of};
 use super::link::Link;
-use super::{MOST_NEWS, Pedal, READ_BACK, REST, SETTLE, settings};
+use super::{MOST_NEWS, Pedal, READ_BACK, REST, SETTLE, SNAPSHOT, settings};
 use crate::device::{Block, Category, Gear, State, is_unnamed};
 use crate::edits::{active_snapshot, is_load, matters};
 use crate::log;
@@ -236,6 +236,43 @@ impl Pedal {
         for _ in 0..MOST_NEWS {
             if self.stale || !self.listen(link)? {
                 break;
+            }
+        }
+        Ok(())
+    }
+
+    /// See how a snapshot is that has just been chosen, before the first change in it. Otherwise the app could not
+    /// tell later that everything is as it was. What goes wrong here is told by the change itself.
+    pub(super) fn see_new_snapshot(&mut self) {
+        if !self.edits.is_new_snapshot() || self.restoring.is_some() {
+            return;
+        }
+        let Some(mut link) = self.link.take() else {
+            return;
+        };
+        let outcome = self.look_at_snapshot(&mut link);
+        self.link = Some(link);
+        if let Err(error) = outcome {
+            log::debug(format_args!("The new snapshot was not seen: {error}"));
+        }
+    }
+
+    fn look_at_snapshot(&mut self, link: &mut Link) -> hx_usb::Result<()> {
+        let give_up = Instant::now() + SNAPSHOT;
+        self.catch_up(link)?;
+        while self.edits.awaits_snapshot() && !self.stale && Instant::now() < give_up {
+            std::thread::sleep(Duration::from_millis(10));
+            self.catch_up(link)?;
+        }
+        // The first look may already have a knob that was turned just then. If so, it is announced by the second.
+        for _ in 0..2 {
+            if self.stale || self.missed || !self.edits.is_new_snapshot() {
+                break;
+            }
+            let preset = link.loaded_preset()?;
+            self.catch_up(link)?;
+            if !self.stale {
+                self.edits.look(&preset, false);
             }
         }
         Ok(())

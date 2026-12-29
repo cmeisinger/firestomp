@@ -283,6 +283,26 @@ fn what_is_changed_back_in_a_new_snapshot_is_not_unsaved() {
     assert!(!rig.settle_long().edited);
 }
 
+/// Somebody taps a snapshot and a block right after it, before the app has read anything.
+#[test]
+fn what_is_changed_back_right_after_choosing_a_snapshot_is_not_unsaved() {
+    let mut rig = Rig::new("back-right-after-a-snapshot");
+    let on = rig.settle_long().blocks[0].enabled;
+    rig.pedal.select_snapshot(1).unwrap();
+    change(&mut rig, None, |p| p.set_enabled(1, !on));
+    assert!(rig.settle_long().edited);
+    change(&mut rig, None, |p| p.set_enabled(1, on));
+    rig.until("switched back", |s| !s.edited);
+
+    // A knob that was turned on the pedal just before is still a change.
+    rig.pedal.select_snapshot(2).unwrap();
+    rig.xl().turn(1, false, 0, Value::F32(0.33));
+    rig.xl().announce(30);
+    change(&mut rig, None, |p| p.set_enabled(1, !on));
+    change(&mut rig, None, |p| p.set_enabled(1, on));
+    assert!(rig.settle_long().edited);
+}
+
 /// What is taken back is only the knob, and not what was changed in another snapshot before.
 #[test]
 fn undoing_a_knob_of_the_pedal_keeps_changes_elsewhere() {

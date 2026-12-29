@@ -78,6 +78,8 @@ const MOST_NEWS: usize = 20;
 /// After changing something ourselves we know the value, and the pedal may still
 /// describe the old one for a moment. Read it back once the changes stop.
 const READ_BACK: Duration = Duration::from_millis(400);
+/// How long a change waits at most for the pedal to say that another snapshot plays.
+const SNAPSHOT: Duration = Duration::from_millis(300);
 /// How long reading a preset again may take before going on without it.
 const REREAD: Duration = Duration::from_secs(2);
 /// How long to wait before looking again for a pedal that is not there.
@@ -495,6 +497,7 @@ impl Device for Pedal {
             return Err("There is no such snapshot.".into());
         }
         self.change(|link| link.choose_snapshot(index))?;
+        self.edits.chose_snapshot();
         self.state.snapshot = index;
         Ok(())
     }
@@ -840,6 +843,7 @@ impl Device for Pedal {
     }
 
     fn before_change(&mut self, turning: Option<Turning>) {
+        self.see_new_snapshot();
         self.keep_for_undo(turning);
     }
 
