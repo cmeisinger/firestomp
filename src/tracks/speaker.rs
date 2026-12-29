@@ -40,7 +40,7 @@ impl ThePedal {
         let card = find_card(Path::new(CARDS)).ok_or(NO_PEDAL)?;
         let kept = calm.keep();
         let mut program = run("aplay", &card, card.outputs)
-            .arg(format!("--buffer-time={}", DELAY * 1_000_000 / RATE))
+            .arg(format!("--buffer-time={}", DELAY * 1_000 / (RATE / 1_000)))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .spawn()

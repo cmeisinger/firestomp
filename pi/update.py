@@ -25,10 +25,7 @@ PROJECT = "cmeisinger/firewalker"
 # and GitHub says where.
 NEWEST = "https://api.github.com/repositories/1514092640/releases/latest"
 RELEASED = f"https://github.com/{PROJECT}/releases/download"
-PACKAGE = "firewalker-pi-64bit.tar.gz"
 SUMS = "SHA256SUMS"
-# What it is called beside the package, where each system has its own.
-PUBLISHED_SUMS = f"{SUMS}-64bit"
 
 MEGABYTE = 1024 * 1024
 LARGEST_PACKAGE = 100 * MEGABYTE
@@ -88,12 +85,22 @@ def numbers(version):
     return tuple(int(part) for part in version.split("."))
 
 
-def newest_release(answer):
+def package_for(bits):
+    """What the package for a system with so many bits is called in a release."""
+    return f"firewalker-pi-{bits}bit.tar.gz"
+
+
+def sums_for(bits):
+    """What the list of checksums of that package is called beside it."""
+    return f"{SUMS}-{bits}bit"
+
+
+def newest_release(answer, package):
     """The version that GitHub calls the newest, and the SHA-256 of its package."""
     try:
         release = json.loads(answer)
         version = release["tag_name"].removeprefix("v")
-        digests = [asset["digest"] for asset in release["assets"] if asset["name"] == PACKAGE]
+        digests = [asset["digest"] for asset in release["assets"] if asset["name"] == package]
         # Such a release can no longer be changed by anybody, so it is still what was published.
         is_fixed = release["immutable"] is True and not release["draft"] and not release["prerelease"]
     except (ValueError, KeyError, TypeError, AttributeError) as error:
@@ -280,18 +287,28 @@ class Pi:
                 text = "Something went wrong. The log of firewalker-update says more."
                 self.tell("status", {"state": "failed", "version": words[1], "words": text})
 
+    def bits(self):
+        """Which of the two packages is installed, 64 or 32. An update is always of the same kind."""
+        try:
+            with (self.keep / "package" / "firewalker").open("rb") as program:
+                start = program.read(5)
+        except OSError:
+            start = b""
+        return 32 if start == b"\x7fELF\x01" else 64
+
     def update(self, wanted):
         """Install this version, if it is the newest one. Says what came of it."""
         last = self.told / "last"
         if last.exists() and time.monotonic() - float(last.read_text(encoding="ascii")) < PAUSE:
             raise Problem("Something was installed just now. Wait ten minutes.")
-        version, digest = newest_release(self.download(NEWEST, 4 * MEGABYTE))
+        name = package_for(self.bits())
+        version, digest = newest_release(self.download(NEWEST, 4 * MEGABYTE), name)
         if version != wanted:
             raise Problem(f"{version} is the newest version by now. Look again.")
         have = self.version_of(self.keep / "package")
         if have and numbers(version) < numbers(have[0]):
             raise Problem("What is installed is newer than that.")
-        package = self.download(f"{RELEASED}/v{version}/{PACKAGE}", LARGEST_PACKAGE)
+        package = self.download(f"{RELEASED}/v{version}/{name}", LARGEST_PACKAGE)
         if hashlib.sha256(package).hexdigest() != digest:
             raise Problem("The download is damaged. Try again.")
         coming = self.keep / "coming"
@@ -417,7 +434,7 @@ class Pi:
     def published(self, version, text):
         """How the list compares with the one that was published with that version."""
         try:
-            theirs = self.download(f"{RELEASED}/v{version}/{PUBLISHED_SUMS}", MEGABYTE)
+            theirs = self.download(f"{RELEASED}/v{version}/{sums_for(self.bits())}", MEGABYTE)
         except NotThere:
             return "none"
         except Problem:

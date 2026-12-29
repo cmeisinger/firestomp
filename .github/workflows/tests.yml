@@ -138,18 +138,29 @@ jobs:
           merge-multiple: true
       - name: Put the halves together
         run: node tests/app/run.mjs --join share-1.json share-2.json
-  # Builds what goes on a Raspberry Pi, installs it here as if this were one, and keeps it for 30 days. Anybody can
-  # download it, so pi/try.sh looks that nothing of Line 6's is in it, and that the licenses are.
-  pi:
+  # Builds what goes on a Raspberry Pi, for the 64-bit system and for the 32-bit one, installs it here as if this were
+  # one, and keeps it for 30 days. Anybody can download it, so pi/try.sh looks that nothing of Line 6's is in it, and
+  # that the licenses are.
+  package:
+    name: package (${{ matrix.bits }}-bit)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - bits: 64
+            target: aarch64-unknown-linux-musl
+          # Runs on every Raspberry Pi, also on those with the oldest processor.
+          - bits: 32
+            target: arm-unknown-linux-musleabihf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Rust
         run: |
-          rustup toolchain install "$RUST" --profile minimal --target aarch64-unknown-linux-musl
+          rustup toolchain install "$RUST" --profile minimal --target ${{ matrix.target }}
           rustup default "$RUST"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -157,26 +168,48 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: pi-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
+          key: pi-${{ matrix.bits }}-${{ env.RUST }}-${{ hashFiles('Cargo.lock') }}
       # With musl it needs nothing from the system, so it runs on any version of Raspberry Pi OS.
       - name: Build
-        run: cargo build --release --locked --target aarch64-unknown-linux-musl
+        run: cargo build --release --locked --target ${{ matrix.target }}
         env:
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+          CARGO_TARGET_ARM_UNKNOWN_LINUX_MUSLEABIHF_LINKER: rust-lld
       - name: The licenses of the libraries are up to date
         run: cargo fetch --locked && python3 tools/third-party-licenses.py --check
       - name: Pack
-        run: sh pi/pack.sh target/aarch64-unknown-linux-musl/release/firewalker
+        run: sh pi/pack.sh target/${{ matrix.target }}/release/firewalker
       # Lets this computer run programs for the Pi's processor.
       - name: Install QEMU
         run: sudo apt-get update -q && sudo apt-get install -qy qemu-user-static binfmt-support
+      # Sizes and times can be too large for a number there. This is not the Pi's processor but this computer's own, in
+      # 32 bits: tests that play a track are too slow in QEMU.
+      - name: Tests of the server on 32 bits
+        if: matrix.bits == 32
+        run: |
+          rustup target add i686-unknown-linux-musl
+          cargo test --locked --lib --bins --test usb --target i686-unknown-linux-musl
+        env:
+          CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+          RUST_TEST_THREADS: 8
       - name: Install it and try it
-        run: sh pi/try.sh
+        run: sh pi/try.sh ${{ matrix.bits }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: firewalker-pi-64bit
+          name: firewalker-pi-${{ matrix.bits }}bit
           path: |
-            firewalker-pi-64bit.tar.gz
-            SHA256SUMS-64bit
+            firewalker-pi-${{ matrix.bits }}bit.tar.gz
+            SHA256SUMS-${{ matrix.bits }}bit
           retention-days: 30
           if-no-files-found: error
+  # Says whether both are fine. It always runs: a check that was left out would count as passed.
+  pi:
+    needs: package
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Both packages were built and tried
+        run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.package.result }}

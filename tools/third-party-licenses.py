@@ -16,7 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "THIRD-PARTY-LICENSES"
-TARGET = "aarch64-unknown-linux-musl"
+# The 64-bit system of the Raspberry Pi, and the 32-bit one.
+TARGETS = ("aarch64-unknown-linux-musl", "arm-unknown-linux-musleabihf")
 LINE = "=" * 80
 FILES = re.compile(r"(licen[cs]e|copying|copyright|notice|unlicense)", re.IGNORECASE)
 
@@ -37,7 +38,7 @@ These are used unchanged. Their source code is what the address leads to, and an
 Mozilla Public License 2.0, whose text is below. That license covers their files only, not the rest of the program.
 """
 
-# These are in every program made with Rust for this target, and cargo does not list them.
+# These are in every program made with Rust for these targets, and cargo does not list them.
 BUILT_IN = """\
 WHAT COMES WITH RUST ITSELF
 
@@ -74,8 +75,10 @@ def cargo(*arguments):
 
 def libraries():
     """Every library that ends up in the program, by name and version, as cargo describes it."""
-    tree = cargo("tree", "-e", "normal,no-proc-macro", "--target", TARGET, "--prefix", "none", "-f", "{p}")
-    wanted = {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
+    wanted = set()
+    for target in TARGETS:
+        tree = cargo("tree", "-e", "normal,no-proc-macro", "--target", target, "--prefix", "none", "-f", "{p}")
+        wanted |= {tuple(line.split()[:2]) for line in tree.splitlines() if line.strip()}
     known = json.loads(cargo("metadata", "--format-version", "1"))["packages"]
     found = [one for one in known if (one["name"], f"v{one['version']}") in wanted and one["source"]]
     return sorted(found, key=lambda one: (one["name"], one["version"]))
