@@ -233,6 +233,11 @@ impl Pedal {
         self.state.unsaved = None;
     }
 
+    /// Do not wait until nothing more changes: from now on only this program has what is unsaved.
+    pub(super) fn write_down_at_once(&mut self) {
+        self.notebook.due = Some(Instant::now());
+    }
+
     /// Write down what is not saved, once nothing more has changed for a moment. What was saved or
     /// let go of is not kept.
     pub(super) fn keep_unsaved(&mut self, link: &mut Link) -> hx_usb::Result<()> {

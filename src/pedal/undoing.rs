@@ -133,6 +133,7 @@ impl Pedal {
             }
             // Kept before anything is written, so that it cannot get lost.
             self.aside = Some(Arc::new(self.change(Link::loaded_preset)?));
+            self.write_down_at_once();
         }
         let outcome = self.play_version(saved);
         if saved && outcome.is_err() && self.link.is_some() {

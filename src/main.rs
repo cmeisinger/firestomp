@@ -241,7 +241,8 @@ async fn broken_down(engine: &Engine, at_least: Duration) {
     engine.broken().await;
     log::error(format_args!(
         "The part that talks to the pedal has stopped because of a mistake in Firewalker, which is described above. \
-         Firewalker ends now, or once it has run for a minute, so that it can be started again."
+         Firewalker ends now, so that it can be started again. If it has only just started, it first waits until it \
+         has run for a minute."
     ));
     tokio::time::sleep_until(end).await;
 }

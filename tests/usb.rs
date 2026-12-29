@@ -1596,6 +1596,37 @@ fn a_pedal_that_stayed_on_has_its_changes_itself() {
     assert_eq!(first_knob(&rig.settle()), 0.75);
 }
 
+/// After a panic the server cannot put them back on its way out, as it does when it is told to stop.
+#[test]
+fn changes_that_do_not_play_are_kept_if_the_server_breaks_down() {
+    // While the saved version plays, and they were made just before that.
+    let mut rig = Rig::new("broken-down");
+    rig.pedal.set_param(1, 0, 0.75).unwrap();
+    rig.pedal.compare(true).unwrap();
+    assert!(rig.settle().comparing);
+    rig.restart();
+    let state = rig.settle();
+    assert!(!state.edited && first_knob(&state) != 0.75);
+    assert_eq!(state.unsaved.map(|u| u.index), Some(0));
+    rig.pedal.bring_back(true).unwrap();
+    let state = rig.settle();
+    assert_eq!((state.edited, first_knob(&state)), (true, 0.75));
+
+    // While an earlier version plays. That one is not saved either, and still plays afterwards.
+    rig.pedal.save().unwrap();
+    rig.settle();
+    let first = rig.pedal.earlier(0).unwrap().last().unwrap().id.clone();
+    rig.pedal.set_param(1, 0, 0.6).unwrap();
+    hear(&mut rig, &first).unwrap();
+    rig.restart();
+    let state = rig.settle();
+    assert!(state.edited && first_knob(&state) != 0.6);
+    let versions = rig.pedal.earlier(0).unwrap();
+    let kept = versions.iter().find(|version| version.unsaved).unwrap();
+    hear(&mut rig, &kept.id).unwrap();
+    assert_eq!(first_knob(&rig.settle()), 0.6);
+}
+
 /// Too much traffic has locked a real one up.
 #[test]
 fn a_refused_look_at_the_slot_is_not_repeated_at_once() {

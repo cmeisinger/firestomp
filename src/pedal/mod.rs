@@ -71,6 +71,8 @@ const HEARTBEAT: Duration = Duration::from_millis(700);
 /// How long after the pedal reports a change to read it, so that turning a
 /// knob costs a few reads a second and not one for every step.
 const SETTLE: Duration = Duration::from_millis(200);
+/// How long the pedal may take to say that it has loaded a preset again.
+const LOADS_AGAIN: Duration = Duration::from_secs(1);
 /// How long to rest after listening without news, while a track plays.
 const REST: Duration = Duration::from_millis(250);
 /// How many times to listen before an edit, at most.
@@ -78,8 +80,6 @@ const MOST_NEWS: usize = 20;
 /// After changing something ourselves we know the value, and the pedal may still
 /// describe the old one for a moment. Read it back once the changes stop.
 const READ_BACK: Duration = Duration::from_millis(400);
-/// How long the pedal may take to say that it has loaded a preset again.
-const LOADS_AGAIN: Duration = Duration::from_secs(1);
 /// How long reading a preset again may take before going on without it.
 const REREAD: Duration = Duration::from_secs(2);
 /// How long to wait before looking again for a pedal that is not there.

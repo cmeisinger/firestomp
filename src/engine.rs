@@ -29,8 +29,8 @@ const QUEUE: usize = 256;
 
 const STOPPED: &str = "The pedal connection has stopped.";
 /// What phones are told after a panic. Whatever is not saved is still in the pedal.
-const BROKEN: &str = "Something went wrong in Firewalker, and it has to start again. On a Raspberry Pi it does \
-                      that by itself within about a minute.";
+const BROKEN: &str = "Something went wrong in Firewalker, and it has to start again. A Raspberry Pi does \
+                      that by itself within about a minute. On another computer, start it yourself.";
 const CHANGED_BEFORE: &str = "The preset changed before that edit arrived, so it was not applied.";
 const HEARING_SAVED: &str = "This is the saved version. Go back to your changes first.";
 

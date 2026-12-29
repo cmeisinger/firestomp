@@ -240,8 +240,8 @@ go back to that one.
 **Earlier versions…** at the end of the Live page lists how the preset in this slot once was. Tap one:
 
 - **Hear it** plays it now and saves nothing. Undo goes back.
-- **Put back** saves it in the slot. What was there is copied first. **Undo** plays that again, and it stays if you
-  save it.
+- **Put back** saves it in the slot. What was there is copied first. **Undo** then plays your sound from before again.
+  To keep that one, save it.
 
 The server keeps a version when you save in the app or make a backup. It cannot know what you save on the pedal
 itself. The list goes by the slot, so after moving presets it can also have versions of another one. Its name is shown
@@ -387,8 +387,8 @@ Backups are kept on the server.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
 will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put
-back, from the copy that it made. IRs and favorite blocks that it put into free slots stay. **Leave the pedal alone
-until it is done.**
+back, from the copy that it made. If that was the preset you were playing, **Undo** plays it again too. IRs and
+favorite blocks that it put into free slots stay. **Leave the pedal alone until it is done.**
 
 If there has been no backup for days, or copying to S3 has failed for a day, the Live page says so. These backups are
 not HX Edit's kind: each program can only restore its own.
@@ -630,7 +630,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | It asks for a passcode | On the Raspberry Pi: `sudo cat /opt/firewalker/passcode.txt` |
 | The app says "Viewing only" | The server was started with `--view-only`. Start it without |
 | The pedal does not answer any more | Switch it off, wait a few seconds, and switch it on. The app connects by itself |
-| "Something went wrong in Firewalker" | It has to start again, and a track that plays stops. A Raspberry Pi does that by itself within about a minute. What you changed is still on the pedal. If it happens again and again, tap **Offline**, then **Settings**, **Updates**, and see whether there is a newer version |
+| "Something went wrong in Firewalker" | A Raspberry Pi starts it again by itself within about a minute. On another computer, start it yourself. A track that plays stops. Leave the pedal on: what you changed is still there. If you were listening to the saved version just then, the Live page offers your changes. If it was an earlier version, they are under **Earlier versions**. If something was just being saved, restored or imported, look whether it was done. If it happens again and again, tap **Offline**, then **Settings**, **Updates**, and see whether there is a newer version |
 | A block cannot be added | All 8 are in use, or the pedal has no processing power left. Remove one, or take a simpler amp or reverb |
 | No sound | Is the tuner open, on the pedal or in the app? Leave the Tuner page, and close the tuner on the pedal |
 | "The tuner is open, so the track cannot play" | Leave the Tuner page, on every phone that has it open |
