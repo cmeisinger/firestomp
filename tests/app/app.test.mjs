@@ -4634,7 +4634,7 @@ test("the pedal's firmware is compared with the newest", async () => {
   assert.equal(await page.shown("#firmware-steps"), false);
   for (const older of ["3.9.0", "2.99.0"]) assert.match(await check({ version: older, released: null }), /^That is up/);
   assert.equal(await check({ version: "4.0.0", released: null }), "There is a newer one: 4.0.0.");
-  assert.equal(await count("#firmware-steps li"), 6);
+  assert.equal(await count("#firmware-steps li"), 7);
   assert.match(await page.text("#firmware-steps"), /move the USB cable to the computer with HX Edit/);
   assert.equal(await page.shown("#firmware-steps"), true);
 

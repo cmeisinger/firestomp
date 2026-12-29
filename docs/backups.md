@@ -16,7 +16,7 @@ dated folder in `backups/`:
 - **Automatic** ones are the same as full ones. The server makes one each day, once nobody has
   touched the pedal for a minute in the first 10 minutes after it is switched on, or for half an hour later on. It
   takes about 20 seconds, and stops at once if somebody uses the pedal. It keeps it only if something is
-  different from the last full one, and removes it after about a month.
+  different from the last full one, and removes it after about a month, unless you gave its folder a name of your own.
 
 Each time you save from the app, the version being replaced is copied to
 `backups/before saving/` first. If that fails, nothing is saved. Saving on the

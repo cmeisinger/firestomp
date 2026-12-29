@@ -6,7 +6,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 - The project is now called Firewalker on GitHub too. Links with its earlier name still lead there
 - If you change something and then change it back, the app no longer asks you to save. Before, it only noticed this
-  for changes made on the pedal itself
+  for changes made on the pedal itself. It also notices this now if you choose a snapshot and change something right
+  after it
 - **Edited** could be missing although something was not saved: after you turned a knob on the pedal in a preset that
   the app had loaded, and after you undid that while another snapshot still had changes. Both were only seen with the
   pretend pedal
@@ -16,12 +17,14 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   app puts it aside and starts without it, and the Live page says what is missing and what to do. If you copy to S3,
   **Restore from S3** still finds the favorites, notes and tracks from before. A power cut can now hardly damage these
   files
-- The same if you choose a snapshot and change something right after it: once it is back as it was, you are no longer
-  asked to save
-- A backup that you gave a name of your own is never deleted because of its age. Automatic ones were, after a month
-- If the connection is lost while you write a note, your words are still there when you open the note again
-- The steps for a firmware update say when to move the USB cable, if your pedal is plugged into a Raspberry Pi
-- Messages about a missing pedal or a full disk no longer speak of "this computer", which was not the one you held
+- A backup always stays if you gave its folder a name of your own. Before, an automatic one was still deleted after
+  about a month
+- If the connection is lost while you write a note, your words are there again when you open the note the next time, as
+  long as the app stays open
+- The steps for a firmware update now say when to move the USB cable, if your pedal is plugged into a Raspberry Pi, and
+  when to copy Line 6's files again
+- The messages about a missing pedal and a full disk no longer say "this computer". That sounded like the device in
+  your hand
 - A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
 
 ## 1.2.2 – 2026-12-28

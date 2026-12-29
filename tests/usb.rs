@@ -105,7 +105,7 @@ fn a_pedal_is_found_whenever_it_is_plugged_in() {
     assert!(first.starts_with("Looking for the pedal"));
     assert!(rig.pedal.poll().unwrap());
     let problem = rig.pedal.state().problem.unwrap();
-    assert!(problem.starts_with("Connect the pedal"), "{problem}");
+    assert!(problem.starts_with("Switch the pedal on"), "{problem}");
     assert!(
         !rig.pedal.poll().unwrap(),
         "no news, and not asked again yet"

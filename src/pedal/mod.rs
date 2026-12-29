@@ -87,8 +87,7 @@ const LOOK_AGAIN: Duration = Duration::from_secs(2);
 /// Knocking again and again on a pedal that will not answer can make it worse.
 const SLOWEST_RETRY: Duration = Duration::from_secs(30);
 
-const NO_PEDAL: &str =
-    "Connect the pedal by USB to the Raspberry Pi, or whatever Firewalker runs on, and turn it on.";
+const NO_PEDAL: &str = "Switch the pedal on, and plug it by USB into the Raspberry Pi or computer that runs Firewalker.";
 /// The pedal's refusal when a preset would need more than it can process.
 const TOO_MUCH: i64 = -306;
 
