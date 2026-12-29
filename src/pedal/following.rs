@@ -258,22 +258,34 @@ impl Pedal {
     }
 
     fn look_at_snapshot(&mut self, link: &mut Link) -> hx_usb::Result<()> {
-        let give_up = Instant::now() + SNAPSHOT;
         self.catch_up(link)?;
-        while self.edits.awaits_snapshot() && !self.stale && Instant::now() < give_up {
+        self.listen_while(link, SNAPSHOT, |pedal| pedal.edits.awaits_snapshot())?;
+        let is_open = |pedal: &Self| !pedal.stale && !pedal.missed && pedal.edits.is_new_snapshot();
+        if !is_open(self) {
+            return Ok(());
+        }
+        let preset = link.loaded_preset()?;
+        // It may already have a knob that was turned just then, which is only announced a moment later.
+        self.listen_while(link, SETTLE, is_open)?;
+        if is_open(self) {
+            // The first look is about the other snapshot, and the second is certain that nothing else is new.
+            self.edits.look(&preset, false);
+            self.edits.look(&preset, false);
+        }
+        Ok(())
+    }
+
+    /// Take in what the pedal announces for so long, or until this is no longer so.
+    fn listen_while(
+        &mut self,
+        link: &mut Link,
+        longest: Duration,
+        is_so: impl Fn(&Self) -> bool,
+    ) -> hx_usb::Result<()> {
+        let end = Instant::now() + longest;
+        while is_so(self) && !self.stale && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(10));
             self.catch_up(link)?;
-        }
-        // The first look may already have a knob that was turned just then. If so, it is announced by the second.
-        for _ in 0..2 {
-            if self.stale || self.missed || !self.edits.is_new_snapshot() {
-                break;
-            }
-            let preset = link.loaded_preset()?;
-            self.catch_up(link)?;
-            if !self.stale {
-                self.edits.look(&preset, false);
-            }
         }
         Ok(())
     }

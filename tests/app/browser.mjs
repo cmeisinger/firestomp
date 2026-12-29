@@ -3,7 +3,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -99,56 +99,69 @@ export async function startServer({ port, bare = false, asks = false } = {}) {
   };
 }
 
-/** Whether the program with this number still runs. */
-function isAlive(pid) {
-  try {
-    return process.kill(pid, 0);
-  } catch (error) {
-    return error.code === "EPERM"; // it does, as somebody else's
-  }
+/** Each browser folder has a port of this computer, and whoever listens there may use it. That is over by itself with
+ *  the program, however it ends. */
+const FIRST_FOLDER = 47110;
+const MOST_FOLDERS = 60;
+/** How Chrome ends if another one still runs in its folder. */
+const IN_USE = 21;
+
+/** Listen at this port, unless somebody else does. */
+async function claim(port) {
+  const server = createServer();
+  const isOurs = await new Promise((done) => {
+    server.once("error", () => done(false));
+    server.listen({ port, host: "127.0.0.1", exclusive: true }, () => done(true));
+  });
+  if (!isOurs) return null;
+  server.unref();
+  return () => new Promise((done) => server.close(done));
 }
 
-/** A folder for the browser that nobody else uses now. They stay for the next time: a virus scanner can refuse to have
- *  what a browser wrote deleted, and a new one for each run once filled 40 GB. */
-async function borrowProfile() {
-  const all = join(tmpdir(), "firewalker-browsers");
-  await mkdir(all, { recursive: true });
-  for (let number = 1; ; number += 1) {
-    const taken = join(all, `${number}.taken`);
-    // Left behind by a run that was stopped.
-    const owner = Number(await readFile(taken, "utf8").catch(() => 0));
-    if (owner && !isAlive(owner)) await rm(taken, { force: true });
+/** Start the browser in a folder that nobody else uses now. The folders stay for the next time: a virus scanner can
+ *  refuse to have what a browser wrote deleted, and a new one for each run once filled 40 GB. */
+async function launchBrowser(program) {
+  for (let number = 1; number <= MOST_FOLDERS; number += 1) {
+    const giveBack = await claim(FIRST_FOLDER + number);
+    if (!giveBack) continue;
+    const profile = join(tmpdir(), "firewalker-browsers", String(number));
+    const told = join(profile, "DevToolsActivePort"); // where it can be reached
+    await mkdir(profile, { recursive: true });
+    if (await rm(told, { force: true }).catch(() => true)) { // held on to, so not ours to use
+      await giveBack();
+      continue;
+    }
+    const child = spawn(program, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+      "--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank"], { stdio: "ignore" });
     try {
-      await writeFile(taken, String(process.pid), { flag: "wx" });
+      const address = await until("the browser starts", async () => {
+        if (child.exitCode === IN_USE) return "in use";
+        if (child.exitCode !== null) throw new Error(`The browser stopped, with ${child.exitCode}`);
+        const [port, path] = (await readFile(told, "utf8").catch(() => "")).split("\n");
+        return path && `ws://127.0.0.1:${port}${path}`;
+      }, START);
+      if (address !== "in use") return { child, address, giveBack };
     } catch (error) {
-      if (error.code === "EEXIST" || error.code === "EPERM") continue;
+      // Left running, it would keep the tests from ever ending.
+      await stop(child);
+      await giveBack();
       throw error;
     }
-    const profile = join(all, String(number));
-    await rm(join(profile, "DevToolsActivePort"), { force: true }); // says where the last one could be reached
-    return { profile, giveBack: () => rm(taken, { force: true }) };
+    await giveBack(); // left from a run that was stopped
   }
+  throw new Error("Every browser folder is in use");
 }
 
 export async function startBrowser() {
   const program = BROWSERS.find((path) => path && existsSync(path));
   if (!program) throw new Error("No Chrome or Edge found. Set BROWSER to where one is.");
-  const { profile, giveBack } = await borrowProfile();
-  const child = spawn(program, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank"], { stdio: "ignore" });
-  let socket;
+  const { child, address, giveBack } = await launchBrowser(program);
+  const socket = new WebSocket(address);
   try {
-    const address = await until("the browser starts", async () => {
-      if (child.exitCode !== null) throw new Error(`The browser stopped, with ${child.exitCode}`);
-      const [port, path] = (await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "")).split("\n");
-      return path && `ws://127.0.0.1:${port}${path}`;
-    }, START);
-    socket = new WebSocket(address);
     await new Promise(
       (done, fail) => { socket.onopen = done; socket.onerror = () => fail(new Error("The browser does not answer")); },
     );
   } catch (error) {
-    // Left running, it would keep the tests from ever ending.
     await stop(child);
     await giveBack();
     throw error;

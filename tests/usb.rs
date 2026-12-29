@@ -303,6 +303,26 @@ fn what_is_changed_back_right_after_choosing_a_snapshot_is_not_unsaved() {
     assert!(rig.settle_long().edited);
 }
 
+/// The pedal can be late to say that a knob was turned. By then it has already been read.
+#[test]
+fn a_knob_that_is_announced_late_in_a_new_snapshot_stays_unsaved() {
+    for late in [5, 100, 180] {
+        let mut rig = Rig::new(&format!("late-knob-{late}"));
+        let on = rig.settle_long().blocks[0].enabled;
+        rig.pedal.select_snapshot(1).unwrap();
+        rig.xl().turn(1, false, 0, Value::F32(0.33));
+        let xl = rig.xl.clone();
+        let knob = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(late));
+            xl.lock().unwrap().announce(30);
+        });
+        change(&mut rig, None, |p| p.set_enabled(1, !on));
+        knob.join().unwrap();
+        change(&mut rig, None, |p| p.set_enabled(1, on));
+        assert!(rig.settle_long().edited, "{late} ms late");
+    }
+}
+
 /// What is taken back is only the knob, and not what was changed in another snapshot before.
 #[test]
 fn undoing_a_knob_of_the_pedal_keeps_changes_elsewhere() {
