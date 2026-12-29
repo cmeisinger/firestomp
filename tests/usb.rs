@@ -19,6 +19,7 @@ use firewalker::undo::{Turning, Way};
 use hx_proto::Preset;
 use hx_proto::msgpack::Value;
 use hx_proto::rpc::{key, op};
+use serde_json::json;
 
 /// Requests that change something on the pedal.
 const CHANGES: [i64; 28] = [
@@ -1261,6 +1262,79 @@ fn an_edit_cannot_land_on_the_next_preset() {
     assert_eq!(rig.xl().asked(op::SET_ENABLED), 0);
 }
 
+/// Somebody turned something on the pedal itself in the moment before. The server has not heard of it yet, as it
+/// listens less often while a track plays.
+#[test]
+fn what_was_just_turned_on_the_pedal_is_not_lost_with_another_preset() {
+    // Not everything that it can say was recorded.
+    const OTHER_NEWS: i64 = 99;
+    let mut rig = Rig::new("race-knob");
+    let backup = backed_up(&mut rig);
+    rig.xl().stored[0].1 = Some(fixture("bypassed"));
+    let name = rig.xl().stored[0].0.clone();
+    let _calm = rig.keep_calm();
+    rig.until("connected", |s| s.problem.is_none());
+    rig.settle_long();
+    let engine = Engine::start(Box::new(rig.take_pedal()));
+    let now = || -> serde_json::Value { serde_json::from_str(&engine.state.borrow()).unwrap() };
+    let send = |command| {
+        let command = serde_json::from_value(command).unwrap();
+        engine.send(command).unwrap()
+    };
+    let asked: [(&str, &dyn Fn(bool) -> _); 5] = [
+        ("switched", &|discard| {
+            send(json!({ "type": "select_preset", "index": 0, "discard": discard }))
+        }),
+        ("deleted", &|discard| {
+            send(json!({ "type": "delete_preset", "index": 0, "name": name, "discard": discard }))
+        }),
+        ("moved", &|discard| {
+            send(
+                json!({ "type": "move_preset", "from": 0, "to": 1, "name": name, "discard": discard }),
+            )
+        }),
+        ("restored", &|discard| {
+            send(json!({ "type": "restore", "backup": backup, "index": 0, "discard": discard }))
+        }),
+        ("imported", &|discard| {
+            let sound = Sound::Exact(fixture("full-rig"));
+            engine
+                .import(from_file(vec![(0, "Mine", sound)]), discard)
+                .unwrap()
+        }),
+    ];
+    for (event, turned) in [(KNOB, 0.25), (OTHER_NEWS, 0.75)] {
+        for (what, ask) in &asked {
+            let answer = {
+                let mut xl = rig.xl();
+                xl.turn(1, false, 0, Value::F32(turned));
+                xl.announce(event);
+                ask(false)
+            };
+            let refusal = answer.blocking_recv().unwrap().unwrap_err();
+            assert!(
+                refusal.contains("unsaved") && refusal.contains(what),
+                "{refusal}"
+            );
+            let give_up = Instant::now() + Duration::from_secs(5);
+            // So the phone asks.
+            while now()["edited"] != true {
+                assert!(Instant::now() < give_up, "nobody was told");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(rig.xl().sound().slots[1].values[0], turned);
+            // Whoever agrees to lose it can go on.
+            send(json!({ "type": "select_preset", "index": 0, "discard": true }))
+                .blocking_recv()
+                .unwrap()
+                .unwrap();
+            std::thread::sleep(Duration::from_millis(1500));
+            assert_eq!(now()["edited"], false);
+        }
+    }
+    engine.stop();
+}
+
 #[test]
 fn an_announcement_that_makes_no_sense_is_stepped_over() {
     let mut rig = Rig::new("mumble");
@@ -2408,6 +2482,95 @@ fn an_earlier_version_is_put_back_and_can_be_undone() {
     assert!(rig.pedal.restore(oldest, &presets, Some(1)).is_err());
     assert!(rig.pedal.restore(oldest, &presets, None).is_err());
     assert!(rig.pedal.earlier(PRESETS).is_err());
+}
+
+/// The one that plays is loaded again then, which the pedal may announce right away, late or never.
+#[test]
+fn undoing_a_restore_takes_back_just_that() {
+    let mut rig = Rig::new("restore-undo");
+    let backup = backed_up(&mut rig);
+    for (value, late) in [
+        (0.75, vec![]),
+        (0.25, vec![LOADED]),
+        (0.5, vec![LOADING, LOADED]),
+    ] {
+        rig.pedal.set_param(1, 0, value).unwrap();
+        rig.settle();
+        rig.pedal.save().unwrap();
+        rig.settle();
+        change(&mut rig, None, |p| p.set_tempo(90.0));
+        change(&mut rig, None, |p| p.set_enabled(1, false));
+        let before = rig.settle();
+        let playing = rig.xl().sound();
+
+        rig.pedal.restore(&backup, &PRESETS_ONLY, Some(0)).unwrap();
+        assert_eq!(stopped(&mut rig).problem, None);
+        for event in late {
+            rig.xl().announce(event);
+            rig.pedal.poll().unwrap();
+        }
+        let restored = rig.settle();
+        assert_ne!(first_knob(&restored), value);
+        assert!(!restored.edited && restored.can_undo && !restored.can_redo);
+
+        rig.pedal.step(Way::Back).unwrap();
+        let state = rig.settle();
+        assert!(state.blocks == before.blocks && state.tempo == 90.0);
+        assert!(!differs(&rig.xl().sound(), &playing));
+        assert!(
+            state.edited && state.can_redo,
+            "its slot has the restored one"
+        );
+        // The change before that is a step of its own, and unsaved too.
+        rig.pedal.step(Way::Back).unwrap();
+        let state = rig.settle();
+        assert!(state.blocks[0].enabled && state.edited && state.tempo == 90.0);
+        rig.pedal.step(Way::Forth).unwrap();
+        rig.settle();
+        rig.pedal.step(Way::Forth).unwrap();
+        let state = rig.settle();
+        assert_eq!(state.blocks, restored.blocks);
+        assert!(!state.edited && !state.can_redo);
+        rig.pedal.select_preset(0).unwrap();
+        rig.settle();
+    }
+}
+
+/// Undoing never brings back the saved version that was only listened to, nor what sounds the same.
+#[test]
+fn undoing_a_restore_goes_back_to_what_was_somebodys_own() {
+    let mut rig = Rig::new("restore-undo-own");
+    let backup = backed_up(&mut rig);
+    rig.pedal.set_param(1, 0, 0.75).unwrap();
+    rig.settle();
+    rig.pedal.save().unwrap();
+    rig.settle();
+    change(&mut rig, None, |p| p.set_tempo(90.0));
+    rig.settle();
+    rig.pedal.compare(true).unwrap();
+    assert!(rig.settle().comparing);
+    rig.pedal.restore(&backup, &PRESETS_ONLY, Some(0)).unwrap();
+    assert_eq!(stopped(&mut rig).problem, None);
+    let state = rig.settle();
+    assert!(!state.comparing && !state.edited);
+    rig.pedal.step(Way::Back).unwrap();
+    let state = rig.settle();
+    assert_eq!((first_knob(&state), state.tempo), (0.75, 90.0));
+    rig.pedal.save().unwrap();
+    rig.settle();
+
+    // It was heard first, so putting it back changes nothing that can be heard.
+    hear(&mut rig, &backup).unwrap();
+    let heard = rig.settle();
+    assert_ne!(first_knob(&heard), 0.75);
+    rig.pedal.restore(&backup, &PRESETS_ONLY, Some(0)).unwrap();
+    assert_eq!(stopped(&mut rig).problem, None);
+    let state = rig.settle();
+    assert_eq!((state.edited, &state.blocks), (false, &heard.blocks));
+    rig.pedal.step(Way::Back).unwrap();
+    let state = rig.settle();
+    assert_eq!((first_knob(&state), state.tempo), (0.75, 90.0));
+    assert!(state.edited);
 }
 
 /// As the server does it, with a step for undoing.

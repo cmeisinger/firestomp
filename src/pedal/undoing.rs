@@ -12,7 +12,7 @@ use super::changes::{self, CHANGING};
 use super::layout::{blocks_of, fork_of};
 use super::link::Link;
 use super::values::Knob;
-use super::{Pedal, RESTORING, Result};
+use super::{LOADS_AGAIN, Pedal, RESTORING, Result};
 use crate::assignments::Assignment;
 use crate::device::{Elsewhere, NOT_EDITED, NOTHING_SAVED, Saved, with_cab};
 use crate::edits::{active_snapshot, elsewhere, is_same, recalled};
@@ -106,6 +106,20 @@ impl Pedal {
         self.history.clear();
         self.history.begin(yours);
         self.history.end(true);
+    }
+
+    /// The preset that is playing was replaced where it is stored, and loaded again. What was `playing`
+    /// before that is one step back, if it was something else.
+    pub(super) fn restored_to_undo(&mut self, playing: Preset, stored: Option<&Preset>) {
+        let yours = self.aside.take().unwrap_or_else(|| Arc::new(playing));
+        self.nothing_kept_is_saved();
+        self.history.rest();
+        self.replaced.clear();
+        if stored.is_none_or(|stored| !is_same(&yours, stored)) {
+            self.history.begin(Some(Kept::unsaved(yours)));
+            self.history.end(true);
+        }
+        self.loads_again = Some(Instant::now() + LOADS_AGAIN);
     }
 
     /// Play the version that is `saved`, or the one with the changes again.

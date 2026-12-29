@@ -240,7 +240,8 @@ go back to that one.
 **Earlier versions…** at the end of the Live page lists how the preset in this slot once was. Tap one:
 
 - **Hear it** plays it now and saves nothing. Undo goes back.
-- **Put back** saves it in the slot. What was there is copied first.
+- **Put back** saves it in the slot. What was there is copied first. **Undo** plays that again, and it stays if you
+  save it.
 
 The server keeps a version when you save in the app or make a backup. It cannot know what you save on the pedal
 itself. The list goes by the slot, so after moving presets it can also have versions of another one. Its name is shown
@@ -629,6 +630,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | It asks for a passcode | On the Raspberry Pi: `sudo cat /opt/firewalker/passcode.txt` |
 | The app says "Viewing only" | The server was started with `--view-only`. Start it without |
 | The pedal does not answer any more | Switch it off, wait a few seconds, and switch it on. The app connects by itself |
+| "Something went wrong in Firewalker" | It has to start again, and a track that plays stops. A Raspberry Pi does that by itself within about a minute. What you changed is still on the pedal. If it happens again and again, tap **Offline**, then **Settings**, **Updates**, and see whether there is a newer version |
 | A block cannot be added | All 8 are in use, or the pedal has no processing power left. Remove one, or take a simpler amp or reverb |
 | No sound | Is the tuner open, on the pedal or in the app? Leave the Tuner page, and close the tuner on the pedal |
 | "The tuner is open, so the track cannot play" | Leave the Tuner page, on every phone that has it open |

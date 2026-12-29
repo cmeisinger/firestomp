@@ -1,5 +1,6 @@
 //! Owns the pedal on one thread, so nothing ever talks to it twice at once.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex};
@@ -27,6 +28,9 @@ const POLL: Duration = Duration::from_millis(30);
 const QUEUE: usize = 256;
 
 const STOPPED: &str = "The pedal connection has stopped.";
+/// What phones are told after a panic. Whatever is not saved is still in the pedal.
+const BROKEN: &str = "Something went wrong in Firewalker, and it has to start again. On a Raspberry Pi it does \
+                      that by itself within about a minute.";
 const CHANGED_BEFORE: &str = "The preset changed before that edit arrived, so it was not applied.";
 const HEARING_SAVED: &str = "This is the saved version. Go back to your changes first.";
 
@@ -436,6 +440,7 @@ pub struct Engine {
     /// missed instead of falling behind.
     pub presets: watch::Receiver<Arc<str>>,
     pub state: watch::Receiver<Arc<str>>,
+    is_broken: watch::Receiver<bool>,
     stopping: Arc<AtomicBool>,
     thread: Arc<Mutex<Option<JoinHandle<()>>>>,
 }
@@ -468,16 +473,27 @@ impl Engine {
         let (state_tx, state) = watch::channel(json(&Update::State {
             state: &device.state(),
         }));
+        let (broken_tx, is_broken) = watch::channel(false);
         let stopping = Arc::new(AtomicBool::new(false));
         let stop = stopping.clone();
+        let work = move || {
+            let all = || run(device, &inbox, &presets_tx, &state_tx, on_move, &stop);
+            // What it panicked in is gone by then, and with it the connection to the pedal.
+            if catch_unwind(AssertUnwindSafe(all)).is_err() {
+                state_tx.send_modify(|state| *state = broken(state));
+                broken_tx.send_replace(true);
+                refuse(&inbox, &stop);
+            }
+        };
         let thread = std::thread::Builder::new()
             .name("pedal".into())
-            .spawn(move || run(device, inbox, presets_tx, state_tx, on_move, &stop))
+            .spawn(work)
             .expect("could not start the pedal thread");
         Engine {
             commands,
             presets,
             state,
+            is_broken,
             stopping,
             thread: Arc::new(Mutex::new(Some(thread))),
         }
@@ -490,6 +506,16 @@ impl Engine {
         let thread = self.thread.lock().ok().and_then(|mut t| t.take());
         if let Some(thread) = thread {
             let _ = thread.join();
+        }
+    }
+
+    /// Wait until the thread of the pedal has panicked. Nothing works any more then, until the program is
+    /// started again. Never returns if all is well.
+    pub async fn broken(&self) {
+        let mut is_broken = self.is_broken.clone();
+        if is_broken.wait_for(|is_broken| *is_broken).await.is_err() {
+            // It has stopped, as it was told to.
+            std::future::pending::<()>().await;
         }
     }
 
@@ -559,25 +585,51 @@ impl Engine {
     }
 }
 
+/// This state, as phones are told it after a panic.
+fn broken(state: &str) -> Arc<str> {
+    let mut state: serde_json::Value = serde_json::from_str(state).unwrap_or_default();
+    state["problem"] = BROKEN.into();
+    // Nothing is being copied any more either.
+    if let Some(backups) = state["backups"].as_object_mut() {
+        backups.insert("running".into(), serde_json::Value::Null);
+        backups.insert("restoring".into(), serde_json::Value::Null);
+    }
+    state.to_string().into()
+}
+
+/// Answer after a panic, until told to stop.
+fn refuse(inbox: &Receiver<Request>, stopping: &AtomicBool) {
+    while !stopping.load(Ordering::Relaxed) {
+        match inbox.recv_timeout(POLL) {
+            Ok(Request::Command(_, reply)) => {
+                let _ = reply.send(Err(BROKEN.into()));
+            }
+            // Whoever waits for an answer hears that there is none.
+            Ok(_) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}
+
 /// Carry out commands and listen to the pedal, until told to stop.
 fn run(
     mut device: Box<dyn Device>,
-    inbox: Receiver<Request>,
-    presets: watch::Sender<Arc<str>>,
-    state: watch::Sender<Arc<str>>,
+    inbox: &Receiver<Request>,
+    presets: &watch::Sender<Arc<str>>,
+    state: &watch::Sender<Arc<str>>,
     on_move: impl Fn(Move),
     stopping: &AtomicBool,
 ) {
     let publish = |device: &dyn Device| {
         for (channel, update) in [
             (
-                &presets,
+                presets,
                 json(&Update::Presets {
                     presets: &device.presets(),
                 }),
             ),
             (
-                &state,
+                state,
                 json(&Update::State {
                     state: &device.state(),
                 }),
@@ -674,13 +726,31 @@ fn run(
     }
 }
 
+/// Whether something is unsaved that nobody agreed to `discard`, and that would be lost if
+/// `is_replaced` says so. What somebody turned on the pedal a moment ago counts as well.
+fn would_lose(
+    device: &mut dyn Device,
+    discard: bool,
+    is_replaced: impl Fn(&State) -> bool,
+) -> Result<bool> {
+    if discard {
+        return Ok(false);
+    }
+    if !device.state().edited {
+        device.hear_edits()?;
+    }
+    let state = device.state();
+    Ok(state.edited && is_replaced(&state))
+}
+
 /// Write presets from a file, unless that would lose unsaved changes nobody agreed
 /// to lose. One that has to be put together takes the place of what is playing.
 fn import(device: &mut dyn Device, presets: Vec<Incoming>, discard: bool) -> Result<()> {
-    let state = device.state();
-    let mut each = presets.iter();
-    let loses = each.any(|p| p.index == state.preset || matches!(p.sound, Sound::Recipe(_)));
-    if state.edited && !discard && loses {
+    let is_replaced = |state: &State| {
+        let mut each = presets.iter();
+        each.any(|p| p.index == state.preset || matches!(p.sound, Sound::Recipe(_)))
+    };
+    if would_lose(device, discard, is_replaced)? {
         return Err(
             "The preset that is playing has unsaved changes, which this \
                     would lose. Nothing was imported."
@@ -805,7 +875,7 @@ fn turn_like(
 fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
     match command {
         Command::SelectPreset { index, discard } => {
-            if device.state().edited && !discard {
+            if would_lose(device, discard, |_| true)? {
                 return Err("This preset has unsaved changes, so it was not switched.".into());
             }
             device.select_preset(index)
@@ -910,8 +980,7 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             name,
             discard,
         } => {
-            let state = device.state();
-            if state.edited && !discard && index == state.preset {
+            if would_lose(device, discard, |state| index == state.preset)? {
                 return Err("This preset has unsaved changes, so it was not deleted.".into());
             }
             device.delete_preset(index, &name)
@@ -925,9 +994,9 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
         } => {
             let going = Move { from, to, swap };
             going.check()?;
-            let state = device.state();
             // It is loaded again where it is then, as it was last saved.
-            if state.edited && !discard && going.now_in(state.preset) != state.preset {
+            let is_moved = |state: &State| going.now_in(state.preset) != state.preset;
+            if would_lose(device, discard, is_moved)? {
                 return Err(
                     "The preset that is playing has unsaved changes, which this \
                             would lose. Nothing was moved."
@@ -940,9 +1009,8 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             if from >= PRESETS || to >= PRESETS {
                 return Err("There is no such slot.".into());
             }
-            let state = device.state();
             // A blank slot that somebody is just building a sound in.
-            if from == to || (to == state.preset && state.edited) {
+            if from == to || would_lose(device, false, |state| to == state.preset)? {
                 return Err(in_use(to, "copied"));
             }
             device.copy_preset(from, to, &name)
@@ -954,10 +1022,10 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             index,
             discard,
         } => {
-            let state = device.state();
-            let replaces =
-                parts.contains(&Part::Presets) && index.is_none_or(|i| i == state.preset);
-            if state.edited && !discard && replaces {
+            let is_replaced = |state: &State| {
+                parts.contains(&Part::Presets) && index.is_none_or(|i| i == state.preset)
+            };
+            if would_lose(device, discard, is_replaced)? {
                 return Err(
                     "The preset that is playing has unsaved changes, which this \
                             would lose. Nothing was restored."
@@ -1084,6 +1152,39 @@ mod tests {
         let _a_phone = engine.clone();
         engine.stop();
         assert!(released.load(Ordering::Relaxed));
+    }
+
+    /// A mistake in the program must not leave an app that looks well and does nothing.
+    #[tokio::test]
+    async fn a_panic_is_told_and_known() {
+        let engine = Engine::start_with(Box::new(SimulatedPedal::new()), |_| panic!("a mistake"));
+        let is_broken = async |engine: &Engine| {
+            let wait = tokio::time::timeout(Duration::from_millis(300), engine.broken());
+            wait.await.is_ok()
+        };
+        assert!(!is_broken(&engine).await);
+        let moved = Command::MovePreset {
+            from: 0,
+            to: 1,
+            swap: true,
+            name: "Glass Morning".into(),
+            discard: true,
+        };
+        let _ = engine.send(moved).unwrap().await;
+        assert!(is_broken(&engine).await);
+        // The phones stay connected, and say what is wrong.
+        assert_eq!(engine.told()["problem"], BROKEN);
+        assert!(engine.state.has_changed().is_ok());
+        let index = 1;
+        let discard = false;
+        let refused = engine.send(Command::SelectPreset { index, discard });
+        assert_eq!(refused.unwrap().await.unwrap(), Err(BROKEN.into()));
+        assert_eq!(engine.export(0).await.unwrap_err(), STOPPED);
+        engine.stop();
+
+        let engine = Engine::start(Box::new(SimulatedPedal::new()));
+        engine.stop();
+        assert!(!is_broken(&engine).await, "it was told to stop");
     }
 
     #[test]

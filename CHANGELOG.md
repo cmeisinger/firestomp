@@ -16,6 +16,13 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   app puts it aside and starts without it, and the Live page says what is missing and what to do. If you copy to S3,
   **Restore from S3** still finds the favorites, notes and tracks from before. A power cut can now hardly damage these
   files
+- If you turned a knob on the pedal and tapped another preset right after, the change was lost without a question. Now
+  the app asks, as for any other unsaved change. The same goes for deleting, moving, restoring and importing presets
+- After an earlier version is put back, or a backup or a file replaces the preset that is playing, one **Undo** takes
+  back just that. Before, it could go back to before the last change you had made, or there was nothing to undo
+- If a mistake in Firewalker stops the part that talks to the pedal, the app says so, and on a Raspberry Pi it starts
+  again by itself within about a minute. Before, it looked as if all was well, and did nothing until somebody restarted
+  it
 - A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
 
 ## 1.2.2 – 2026-12-28

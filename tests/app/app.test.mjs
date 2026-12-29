@@ -1268,6 +1268,55 @@ test("quick taps on next and previous all count", async () => {
   assert.equal((await loads()).at(-1), 42);
 });
 
+test("what was changed just before a tap on another preset is asked about", async () => {
+  await enter();
+  const other = await browser.phone();
+  await other.enter(server.address);
+  /** Change something elsewhere, and tap here before the news of it has arrived. */
+  const race = async (value) => {
+    await page.run(() => {
+      window.late = [];
+      window.hear = socket.onmessage;
+      socket.onmessage = (event) => window.late.push(event);
+    });
+    await other.until("up to date", (epoch) => state.epoch === epoch, await page.run(() => state.epoch));
+    await other.run((v) => edit({ type: "set_param", block: 0, param: 0, value: v }), value);
+    await other.until("changed", (v) => state.edited && state.blocks[0].params[0].value === v, value);
+    await page.tap("#next");
+    assert.equal(await page.shown("#discard"), false, "it does not know yet");
+    await page.until("refused", () => window.late.some(({ data }) => JSON.parse(data).type === "error"));
+    // The refusal comes first, as the pedal is read after that.
+    await page.run(() => {
+      const isRefusal = ({ data }) => JSON.parse(data).type === "error";
+      socket.onmessage = window.hear;
+      window.late.sort((a, b) => isRefusal(b) - isRefusal(a)).forEach(window.hear);
+    });
+    assert.equal(await page.shown("#discard"), true);
+    assert.equal(await page.shown("#message"), false, "the question is enough");
+    assert.match(await page.text("#discard-text"), /Loading 01B .+ loses them\.$/);
+    assert.equal((await state()).preset, 0);
+  };
+  await race(0.25);
+  await page.tap("#keep");
+  await page.tap("#next");
+  await page.tap("#lose");
+  await page.until("loaded", () => state.preset === 1 && !state.edited);
+  assert.equal(await page.shown("#discard"), false);
+  await page.tap("#previous");
+  await page.until("back", () => state.preset === 0);
+  await race(0.75);
+  await page.tap("#save-first");
+  await page.until("saved and loaded", () => state.preset === 1 && !state.edited);
+  await other.close();
+
+  // An answer that never came is no reason to ask much later.
+  await page.intercept();
+  await page.tap("#next");
+  await page.run(() => { requested.since -= ANSWER + 1; });
+  await page.tell({ edited: true });
+  assert.equal(await page.shown("#discard"), false);
+});
+
 test("changes can be saved on the way to another preset", async () => {
   await enter();
   await page.tap(`${card(0)} .switch`);

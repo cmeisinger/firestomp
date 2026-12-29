@@ -283,7 +283,7 @@ impl Pedal {
         let index = earlier.index;
         let stored = self.ask(|link| link.stored_bytes(index))?;
         // Somebody may have changed something on the pedal in the same moment.
-        self.hear_what_is_new()?;
+        self.hear_edits()?;
         if self.state.edited {
             return Err(OTHERS_FIRST.into());
         }
