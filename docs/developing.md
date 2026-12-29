@@ -124,10 +124,10 @@ plain name of the maker and the model, and leave it empty when in doubt.
 
 ## Releases
 
-A release is a tag such as `v1.0.0` on a commit of `main` whose checks have passed, with that run's two packages,
-`firewalker-pi-64bit.tar.gz` and `firewalker-pi-32bit.tar.gz`, with `SHA256SUMS-64bit` and `SHA256SUMS-32bit`, and a few
-plain words on what is new. An update from the app looks for these files by their names, so all four have to be there
-when it is published.
+A release is a tag such as `v1.0.0` on a commit of `main` whose checks have passed, with a few plain words on what is
+new and four files from that run: `firewalker-pi-64bit.tar.gz`, `firewalker-pi-32bit.tar.gz`, `SHA256SUMS-64bit` and
+`SHA256SUMS-32bit`. An update from the app looks for them by these names, so all four have to be there when it is
+published.
 
 Numbers follow [semantic versioning](https://semver.org): the first goes up when something that people have stops
 working as it did (kept files, the settings of the server, its addresses), the second for something new, the third for

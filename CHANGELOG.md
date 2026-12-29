@@ -4,9 +4,11 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
-- There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, for every Raspberry Pi. An
-  update from the app is always for the same system as before. The package passes the same tests as the 64-bit one, but
-  nobody has tried it on a real Raspberry Pi yet
+- There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every
+  Raspberry Pi. It passes the same tests as the 64-bit one, but nobody has tried it on a real Raspberry Pi yet. If your
+  Pi can run the 64-bit system, that is the better choice. An update from the app keeps to the system you have
+- Versions 1.1.0 to 1.2.1 can no longer update from the app, because the project has a new name on GitHub. Update those
+  once [by hand](docs/raspberry-pi.md#updates-from-the-app)
 - The project is now called Firewalker on GitHub too. Links with its earlier name still lead there
 - If you change something and then change it back, the app no longer asks you to save. Before, it only noticed this
   for changes made on the pedal itself. It also notices this now if you choose a snapshot and change something right

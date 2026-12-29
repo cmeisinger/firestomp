@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts what a Raspberry Pi needs into one file: firewalker-pi-64bit.tar.gz or firewalker-pi-32bit.tar.gz. GitHub makes
-# both for every change. The program says which Raspberry Pi OS it is for, and the name of the file tells people.
+# both for every change. Which one it makes depends on the program that you give it.
 # Line 6's files are left out, even if they are here: nobody may pass them on. install.sh says how to add your own.
 #
 #     sh pi/pack.sh <the program, built for the Pi>

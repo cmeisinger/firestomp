@@ -31,7 +31,7 @@ if ! "$here/firewalker" --help >/dev/null 2>&1; then
     bits=64
     [ "$(od -An -t x1 -j 4 -N 1 "$here/firewalker")" != " 01" ] || bits=32
     echo "This package is for the $bits-bit Raspberry Pi OS, and does not run on this system. Nothing was changed." >&2
-    echo "There is one for 64 and one for 32 bits. This tells which one you need: getconf LONG_BIT" >&2
+    echo "There is a 64-bit and a 32-bit package. To see which one you need, type: getconf LONG_BIT" >&2
     exit 1
 fi
 

@@ -31,8 +31,8 @@ Files that you give to it go to `line6-data/` in this folder.
 
 ## With a real pedal, on a PC or a Mac
 
-Raspberry Pi OS is the system this app is made for. Tracks, the tuner, Wi-Fi and updates from the app only work
-there, and the page for processor and memory only on Linux. The rest also works on a PC or a Mac.
+Raspberry Pi OS is the system this app is made for. Tracks, the tuner, Wi-Fi and updates from the app only work there,
+and the page for processor and memory only on Linux. The rest also works on a PC or a Mac.
 
 1. Plug the pedal in, and close HX Edit: only one program can use the pedal. Make a backup there first.
 2. Start it. To begin with, look only:
@@ -82,14 +82,14 @@ is in it. For the 32-bit system:
         cargo build --release --locked --target arm-unknown-linux-musleabihf
     sh pi/pack.sh target/arm-unknown-linux-musleabihf/release/firewalker
 
-That makes `firewalker-pi-32bit.tar.gz` and `SHA256SUMS-32bit`. With musl they need nothing from the system, so each
-runs on any version of its Raspberry Pi OS, and the 32-bit one also on the oldest Pi. `pi/pack.sh` leaves Line 6's files
-out, even if you have them.
+That makes `firewalker-pi-32bit.tar.gz` and `SHA256SUMS-32bit`. Thanks to musl, neither program needs anything from the
+system: each runs on any version of the Raspberry Pi OS it is for, and the 32-bit one even on the oldest Pi.
+`pi/pack.sh` leaves Line 6's files out, even if you have them.
 
 ## How GitHub does it
 
 `.github/workflows/tests.yml` does the same for every pull request and every change of `main`. The job `package` builds
 both packages, then `pi/try.sh` installs each on a Linux computer without a pedal: from an empty one on, with made-up
-files in place of Line 6's, with an update and with HTTPS. It also checks that nothing of Line 6's is in the package,
-and that the licenses are. GitHub keeps each package for 30 days, with the run that built it. A release has those of its
-own commit. The job `pi` says whether both are fine.
+files in place of Line 6's, with an update and with HTTPS. It also checks that nothing of Line 6's is in either package,
+and that the licenses are in both. The job `pi` passes only if both packages did. GitHub keeps each package for 30 days,
+with the run that built it. A release has those of its own commit.

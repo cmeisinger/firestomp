@@ -41,11 +41,12 @@ Line 6 pedals and, for the tuner and the tracks, to sound.
 ## Updates from the app
 
 From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Raspberry Pi, and checks the installed
-files. [The manual](manual.md#updates) says what it does and what it cannot know. The app may not change its own
-program: it only leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for
+files. Versions 1.1.0 to 1.2.1 can no longer do this, because the project has a new name on GitHub. Update those once by
+hand, as below. [The manual](manual.md#updates) says what it does and what it cannot know. The app may not change its
+own program: it only leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for
 itself. It installs nothing but the newest release of this project, never an older one, and only if the SHA-256 is
-right. An update is for the same system as the installed package, 64-bit or 32-bit. Opening Settings asks GitHub by
-itself whether there is a newer one, at most once an hour.
+right. It fetches the same kind of package as the one that is installed, 64-bit or 32-bit. Opening Settings asks GitHub
+by itself whether there is a newer one, at most once an hour.
 
 - **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
 - **What it did** is shown by `journalctl -u firewalker-update`.
@@ -62,7 +63,8 @@ stays, Line 6's files too. In 1.0.0 the file is called `firewalker-pi.tar.gz`, a
 All that makes a Pi what it is, in this order. Each step can be done again, and shows nothing secret:
 
 1. The system and the package, as in steps 2 and 3 of [the
-   installation](../README.md#from-nothing-to-a-working-pedal). Unpack it with `tar -xf firewalker-pi-64bit.tar.gz`.
+   installation](../README.md#from-nothing-to-a-working-pedal). Unpack it with `tar -xf firewalker-pi-64bit.tar.gz`, or
+   `32bit` for that system.
 2. `sudo sh firewalker/install.sh pedal.example.com` installs the app, what the tuner, the tracks and the Wi-Fi need,
    and starts it. At the end it says what is not set up yet. Leave the name out if you have none. Then copy Line 6's
    files as in step 5 there.
