@@ -16,6 +16,12 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   app puts it aside and starts without it, and the Live page says what is missing and what to do. If you copy to S3,
   **Restore from S3** still finds the favorites, notes and tracks from before. A power cut can now hardly damage these
   files
+- The same if you choose a snapshot and change something right after it: once it is back as it was, you are no longer
+  asked to save
+- A backup that you gave a name of your own is never deleted because of its age. Automatic ones were, after a month
+- If the connection is lost while you write a note, your words are still there when you open the note again
+- The steps for a firmware update say when to move the USB cable, if your pedal is plugged into a Raspberry Pi
+- Messages about a missing pedal or a full disk no longer speak of "this computer", which was not the one you held
 - A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
 
 ## 1.2.2 – 2026-12-28

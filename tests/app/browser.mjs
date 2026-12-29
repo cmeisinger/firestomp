@@ -3,7 +3,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -99,10 +99,41 @@ export async function startServer({ port, bare = false, asks = false } = {}) {
   };
 }
 
+/** Whether the program with this number still runs. */
+function isAlive(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    return error.code === "EPERM"; // it does, as somebody else's
+  }
+}
+
+/** A folder for the browser that nobody else uses now. They stay for the next time: a virus scanner can refuse to have
+ *  what a browser wrote deleted, and a new one for each run once filled 40 GB. */
+async function borrowProfile() {
+  const all = join(tmpdir(), "firewalker-browsers");
+  await mkdir(all, { recursive: true });
+  for (let number = 1; ; number += 1) {
+    const taken = join(all, `${number}.taken`);
+    // Left behind by a run that was stopped.
+    const owner = Number(await readFile(taken, "utf8").catch(() => 0));
+    if (owner && !isAlive(owner)) await rm(taken, { force: true });
+    try {
+      await writeFile(taken, String(process.pid), { flag: "wx" });
+    } catch (error) {
+      if (error.code === "EEXIST" || error.code === "EPERM") continue;
+      throw error;
+    }
+    const profile = join(all, String(number));
+    await rm(join(profile, "DevToolsActivePort"), { force: true }); // says where the last one could be reached
+    return { profile, giveBack: () => rm(taken, { force: true }) };
+  }
+}
+
 export async function startBrowser() {
   const program = BROWSERS.find((path) => path && existsSync(path));
   if (!program) throw new Error("No Chrome or Edge found. Set BROWSER to where one is.");
-  const profile = await mkdtemp(join(tmpdir(), "firewalker-browser-"));
+  const { profile, giveBack } = await borrowProfile();
   const child = spawn(program, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--disable-gpu", "about:blank"], { stdio: "ignore" });
   let socket;
@@ -119,6 +150,7 @@ export async function startBrowser() {
   } catch (error) {
     // Left running, it would keep the tests from ever ending.
     await stop(child);
+    await giveBack();
     throw error;
   }
 
@@ -168,9 +200,7 @@ export async function startBrowser() {
         .catch(() => stop(child));
       for (const { done } of waiting.values()) done();
       socket.close();
-      // Chrome can hold on to a file for a moment after it has stopped. Each
-      // retry waits longer than the last, so more of them take very long.
-      await rm(profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }).catch(() => {});
+      await giveBack();
     },
   };
 }

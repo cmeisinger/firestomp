@@ -510,10 +510,14 @@ impl Library {
     }
 
     /// Remove the automatic backups that are too old. The newest of those stays for each pedal, as it is how
-    /// everything was at the beginning of the time they are kept for.
+    /// everything was at the beginning of the time they are kept for. Those with names of somebody's own stay too.
     fn drop_old(&self, now: i64) {
         let mut all = self.finished();
-        all.retain(|(_, c)| c.automatic);
+        let is_ours = |folder: &Path| {
+            let name = folder.file_name().and_then(|name| name.to_str());
+            name.and_then(date_in).is_some()
+        };
+        all.retain(|(folder, c)| c.automatic && is_ours(folder));
         for (at, (folder, contents)) in all.iter().enumerate() {
             let mut later = all[at + 1..].iter();
             let Some((_, next)) = later.find(|(_, c)| c.device == contents.device) else {
@@ -1011,10 +1015,12 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     write().map_err(|e| trouble(path, &e))
 }
 
+const DISK_FULL: &str = "There is no space left where Firewalker keeps its files.";
+
 /// What went wrong with a file, in words.
 fn trouble(path: &Path, error: &io::Error) -> String {
     match error.kind() {
-        ErrorKind::StorageFull => "This computer's disk is full.".into(),
+        ErrorKind::StorageFull => DISK_FULL.into(),
         _ => format!("Could not use {}: {error}", path.display()),
     }
 }
@@ -1162,7 +1168,7 @@ mod tests {
     fn a_disk_problem_is_put_in_words() {
         let file = Path::new("a file");
         let full = trouble(file, &io::Error::from(ErrorKind::StorageFull));
-        assert_eq!(full, "This computer's disk is full.");
+        assert_eq!(full, DISK_FULL);
         let other = trouble(file, &io::Error::from(ErrorKind::PermissionDenied));
         assert!(other.starts_with("Could not use a file: "), "{other}");
     }
@@ -1282,6 +1288,24 @@ mod tests {
         assert!(automatic(&library, 5, 161));
         assert_eq!(days(), [161, 160, 141, 102, 100, 1]);
         assert!(!folder.0.join(NOT_YET).exists());
+    }
+
+    #[test]
+    fn an_automatic_backup_with_a_name_of_somebodys_own_stays() {
+        let folder = Folder::new("own-name");
+        let library = Library::new(folder.0.clone());
+        for (setting, day) in [(1, 100), (2, 102)] {
+            assert!(automatic(&library, setting, day));
+        }
+        let first = library.list().pop().unwrap().id;
+        let own = format!("{first} before the gig");
+        fs::rename(folder.0.join(&first), folder.0.join(&own)).unwrap();
+        for (setting, day) in [(3, 141), (4, 180)] {
+            assert!(automatic(&library, setting, day));
+        }
+        let left: Vec<_> = library.list().into_iter().map(|b| b.id).collect();
+        assert_eq!(left.len(), 3, "the one from day 102 is gone: {left:?}");
+        assert!(left.contains(&own));
     }
 
     #[test]
