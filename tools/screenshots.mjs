@@ -49,16 +49,21 @@ async function writeCredits() {
     const { file, gear, shows, title, author, source, license, license_url: terms, changes } = photo;
     const where = [...seen.get(file)].sort().map((shot) => `[${basename(shot)}](${shot})`).join(", ");
     const by = `${author}, ${terms ? `[${license}](${terms})` : license}`;
-    const what = `${gear.join(", ")}${shows ? `, shows ${shows}` : ""}`;
+    const what = `${gear.join(", ")}${shows ? `. The photo shows ${shows}` : ""}`;
     return `| ${what} | [${title}](${source}) by ${by}${changes ? `. Changed: ${changes}` : ""} | ${where} |`;
   });
   await writeFile("docs/photo-credits.md", `# Photos in the screenshots
 
-The screenshots of the app show photos of real gear by other people. Each photo keeps its own license, and is not
-covered by this project's. The app shows them smaller, and sometimes only a part. All photos that come with the app, and
-where they are from, are in [photos](../photos/README.md). \`tools/screenshots.mjs\` writes this list.
+The screenshots of the app show photos of real gear, taken by other people. Each photo keeps its own license: this
+project's does not cover it. A screenshot that shows a photo under CC BY-SA is, as a whole, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and not under this project's license. This does not
+change the license of the app or of anything else here.
 
-| Gear | Photo | Can be seen in |
+The app shows the photos smaller, sometimes only a part of one, and gray or darker when a block is off or a question is
+open. Where all the photos in the app are from is in [photos](../photos/README.md). \`tools/screenshots.mjs\` writes this
+list, so change it there.
+
+| Gear | Photo and license | Screenshots |
 |---|---|---|
 ${lines.join("\n")}
 `);
