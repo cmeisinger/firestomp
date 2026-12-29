@@ -29,5 +29,5 @@ __pycache__/
 /.claude/
 /share-*.json
 .env
-/firewalker-pi-64bit.tar.gz
-/SHA256SUMS-64bit
+/firewalker-pi-*.tar.gz
+/SHA256SUMS-*

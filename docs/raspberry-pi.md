@@ -3,8 +3,11 @@
 [The README](../README.md#from-nothing-to-a-working-pedal) says how to install it. This is for afterwards: where
 things are, how to update, and how to add HTTPS or a Wi-Fi of its own.
 
-The package is for the 64-bit Raspberry Pi OS, as `64bit` in its name says. There is none for the 32-bit one. On a Pi
-that is set up already, `getconf LONG_BIT` says which one it has: `64` or `32`.
+There are two packages: `firewalker-pi-64bit.tar.gz` for the 64-bit Raspberry Pi OS, and `firewalker-pi-32bit.tar.gz`
+for the 32-bit one, on any Pi. On a Pi that is set up already, `getconf LONG_BIT` says which one it has: `64` or `32`.
+If you can choose, take the 64-bit system. The 32-bit package passes the same tests on GitHub's computers, but nobody
+has tried it on a real Pi yet, and tracks may be too much for the oldest ones. Releases up to 1.2.2 have no 32-bit
+package.
 
 ## How it runs
 
@@ -41,7 +44,8 @@ From 1.1.0 on, **Settings**, then **Updates**, installs a newer release on a Ras
 files. [The manual](manual.md#updates) says what it does and what it cannot know. The app may not change its own
 program: it only leaves a wish in `/run/firewalker/update`. `pi/update.py` runs beside it as root and decides for
 itself. It installs nothing but the newest release of this project, never an older one, and only if the SHA-256 is
-right. Opening Settings asks GitHub by itself whether there is a newer one, at most once an hour.
+right. An update is for the same system as the installed package, 64-bit or 32-bit. Opening Settings asks GitHub by
+itself whether there is a newer one, at most once an hour.
 
 - **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
 - **What it did** is shown by `journalctl -u firewalker-update`.
@@ -50,9 +54,8 @@ right. Opening Settings asks GitHub by itself whether there is a newer one, at m
 
 **By hand,** or to go back to an older one, do steps 3 and 4 of [the
 installation](../README.md#from-nothing-to-a-working-pedal) with the address of the file that you want: each
-[release](https://github.com/cmeisinger/firewalker/releases) has its own `firewalker-pi-64bit.tar.gz`. What is yours
-in `/opt/firewalker` stays, Line 6's files too. In 1.0.0 the file is called `firewalker-pi.tar.gz`, and it is for the
-64-bit system as well.
+[release](https://github.com/cmeisinger/firewalker/releases) has its own packages. What is yours in `/opt/firewalker`
+stays, Line 6's files too. In 1.0.0 the file is called `firewalker-pi.tar.gz`, and it is for the 64-bit system as well.
 
 ## A new Pi, or another one
 

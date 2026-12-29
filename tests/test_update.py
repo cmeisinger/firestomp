@@ -61,10 +61,11 @@ class PretendPi(update.Pi):
     def publish(self, version, archive, **more):
         """Make this the newest release."""
         digest = "sha256:" + hashlib.sha256(archive).hexdigest()
+        name = update.package_for(self.bits())
         release = {"tag_name": f"v{version}", "draft": False, "prerelease": False, "immutable": True,
-                   "assets": [{"name": update.PACKAGE, "digest": digest}], **more}
+                   "assets": [{"name": name, "digest": digest}], **more}
         self.website[update.NEWEST] = json.dumps(release).encode()
-        self.website[f"{update.RELEASED}/v{version}/{update.PACKAGE}"] = archive
+        self.website[f"{update.RELEASED}/v{version}/{name}"] = archive
 
     def run_installer(self, folder):
         """Do what install.sh does with the files."""
@@ -149,14 +150,35 @@ class Update(unittest.TestCase):
         self.pi.publish("1.0.0", packed(package("1.0.0")))
         self.assertIn("newer", self.ask("update 1.0.0")["words"])
         for more in ({"immutable": False}, {"immutable": None}, {"prerelease": True}, {"assets": []},
-                     {"assets": [{"name": update.PACKAGE, "digest": None}]},
-                     {"assets": [{"name": update.PACKAGE, "digest": "sha256:" + "0" * 64}]}, {"tag_name": "v1.2"}):
+                     {"assets": [{"name": update.package_for(64), "digest": None}]},
+                     {"assets": [{"name": update.package_for(64), "digest": "sha256:" + "0" * 64}]},
+                     {"tag_name": "v1.2"}):
             self.pi.publish("1.2.0", good, **more)
             self.assertEqual(self.ask("update 1.2.0")["state"], "failed", more)
         for answer in (b"<html>", b"[]", b"{}", b"null"):
             self.pi.website[update.NEWEST] = answer
             self.assertEqual(self.ask("update 1.2.0")["state"], "failed", answer)
         self.assertEqual(self.pi.installed, [])
+
+    def test_an_update_is_for_the_same_system(self):
+        for start, bits in ((b"\x7fELF\x01", 32), (b"\x7fELF\x02", 64)):
+            program = {"firewalker": start + b" and more"}
+            self.put("1.1.0")
+            (self.pi.keep / "package" / "firewalker").write_bytes(program["firewalker"])
+            (self.pi.told / "last").unlink(missing_ok=True)
+            self.pi.website.clear()
+            self.pi.publish("1.2.0", packed(package("1.2.0", more=program)))
+            self.assertEqual([name.rpartition("/")[2] for name in self.pi.website if "download" in name],
+                             [f"firewalker-pi-{bits}bit.tar.gz"])
+            self.assertEqual(self.ask("update 1.2.0")["state"], "done")
+            sums = (self.pi.keep / "package" / "SHA256SUMS").read_bytes()
+            self.pi.website[f"{update.RELEASED}/v1.2.0/SHA256SUMS-{bits}bit"] = sums
+            self.assertEqual(self.ask("check")["published"], "same")
+        # A release that has only the package for the other system.
+        self.pi.publish("1.3.0", b"", assets=[{"name": update.package_for(32), "digest": "sha256:" + "0" * 64}])
+        (self.pi.told / "last").unlink()
+        self.assertEqual(self.ask("update 1.3.0")["state"], "failed")
+        self.assertEqual(self.pi.version_of(self.pi.keep / "package")[0], "1.2.0")
 
     def test_a_package_that_is_not_right_changes_nothing(self):
         plain = package("1.2.0")

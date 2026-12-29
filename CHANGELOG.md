@@ -4,6 +4,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
+- There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, for every Raspberry Pi. An
+  update from the app is always for the same system as before. The package passes the same tests as the 64-bit one, but
+  nobody has tried it on a real Raspberry Pi yet
 - The project is now called Firewalker on GitHub too. Links with its earlier name still lead there
 - If you change something and then change it back, the app no longer asks you to save. Before, it only noticed this
   for changes made on the pedal itself. It also notices this now if you choose a snapshot and change something right

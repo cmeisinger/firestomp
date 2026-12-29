@@ -1,7 +1,11 @@
 #!/bin/sh
 # Installs what pack.sh made, twice, and checks that it works. It changes the computer it runs on,
 # so it is for GitHub's, which are thrown away. There is no pedal there.
+#
+#     sh pi/try.sh 64    or 32, for the other package
 set -eu
+bits=$1
+package=firewalker-pi-${bits}bit.tar.gz
 
 fail() {
     echo "FAILED: $1" >&2
@@ -29,10 +33,10 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
     exit 1
 fi
 work=$(mktemp -d)
-tar --extract --gzip --file firewalker-pi-64bit.tar.gz --directory "$work"
+tar --extract --gzip --file "$package" --directory "$work"
 
 # Everybody may have this file, so nothing of Line 6's is in it, and the licenses are.
-if tar --list --gzip --file firewalker-pi-64bit.tar.gz | grep "line6-data/\|icons_models/[A-Z]\|icons_models/icon-\|placeholder"; then
+if tar --list --gzip --file "$package" | grep "line6-data/\|icons_models/[A-Z]\|icons_models/icon-\|placeholder"; then
     fail "Line 6's files are in the package"
 fi
 for one in LICENSE NOTICE THIRD-PARTY-LICENSES; do
@@ -300,13 +304,13 @@ publish() {
     (cd "$folder" && rm -f SHA256SUMS && find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort \
         | tr '\n' '\0' | xargs -0 sha256sum >"$work/sums" && mv "$work/sums" SHA256SUMS)
     mkdir -p "$releases/v$version"
-    tar --create --gzip --owner=0 --group=0 --file "$releases/v$version/firewalker-pi-64bit.tar.gz" \
+    tar --create --gzip --owner=0 --group=0 --file "$releases/v$version/$package" \
         --directory "$(dirname "$folder")" firewalker
-    cp "$folder/SHA256SUMS" "$releases/v$version/SHA256SUMS-64bit"
-    sum=$(sha256sum "$releases/v$version/firewalker-pi-64bit.tar.gz" | cut -d ' ' -f 1)
+    cp "$folder/SHA256SUMS" "$releases/v$version/SHA256SUMS-${bits}bit"
+    sum=$(sha256sum "$releases/v$version/$package" | cut -d ' ' -f 1)
     cat >"$releases/latest" <<JSON
 {"tag_name": "v$version", "draft": false, "prerelease": false, "immutable": true, "body": "- New",
- "assets": [{"name": "firewalker-pi-64bit.tar.gz", "digest": "sha256:$sum"}]}
+ "assets": [{"name": "$package", "digest": "sha256:$sum"}]}
 JSON
 }
 wish() { curl --silent --fail --header "Content-Type: application/json" --data "$1" http://127.0.0.1/update; }

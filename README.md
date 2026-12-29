@@ -47,13 +47,14 @@ Firewalker is a free, open source project, not made, endorsed or supported by Li
 
 ## From nothing to a working pedal
 
-You need the pedal, a USB cable, a Raspberry Pi that can run the **64-bit** Raspberry Pi OS (Lite is enough), and a PC
-or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your login there.
+You need the pedal, a USB cable, a Raspberry Pi with Raspberry Pi OS (Lite is enough), and a PC or a Mac for HX Edit.
+Below, the Pi is called `firewalker`, and `you` is your login there.
 
 1. **Install HX Edit** from Line 6's website, connect the pedal, and make a full backup. Then close HX Edit: only one
    program can use the pedal at a time.
-2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit**, and set the name of the Pi,
-   your login, your Wi-Fi **with its country**, and SSH. Put the card into the Pi and switch it on.
+2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit** if your Pi can run it, and
+   set the name of the Pi, your login, your Wi-Fi **with its country**, and SSH. Put the card into the Pi and switch it
+   on.
 3. **Get Firewalker.** Open a terminal on the PC or Mac. The first line takes you to the Pi, and the others are for
    there:
 
@@ -61,7 +62,9 @@ or a Mac for HX Edit. Below, the Pi is called `firewalker`, and `you` is your lo
        curl -fLO https://github.com/cmeisinger/firewalker/releases/latest/download/firewalker-pi-64bit.tar.gz
        sha256sum firewalker-pi-64bit.tar.gz
 
-   The last one shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of
+   For the **32-bit** system, write `32bit` in place of `64bit`, here and in step 4.
+
+   The last line shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of
    the [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
 4. **Install it,** still there:
 

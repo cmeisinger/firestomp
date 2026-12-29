@@ -31,7 +31,7 @@ Files that you give to it go to `line6-data/` in this folder.
 
 ## With a real pedal, on a PC or a Mac
 
-Raspberry Pi OS (64-bit) is the system this app is made for. Tracks, the tuner, Wi-Fi and updates from the app only work
+Raspberry Pi OS is the system this app is made for. Tracks, the tuner, Wi-Fi and updates from the app only work
 there, and the page for processor and memory only on Linux. The rest also works on a PC or a Mac.
 
 1. Plug the pedal in, and close HX Edit: only one program can use the pedal. Make a backup there first.
@@ -75,13 +75,21 @@ On Linux, or on Windows with WSL:
     sh pi/pack.sh target/aarch64-unknown-linux-musl/release/firewalker
 
 That makes `firewalker-pi-64bit.tar.gz`, the same package as in a release, and `SHA256SUMS-64bit`, the checksums of what
-is in it. With musl it needs nothing from the system, so it runs on any version of the 64-bit Raspberry Pi OS.
-`pi/pack.sh` leaves Line 6's files out, even if you have them.
+is in it. For the 32-bit system:
+
+    rustup target add arm-unknown-linux-musleabihf
+    CARGO_TARGET_ARM_UNKNOWN_LINUX_MUSLEABIHF_LINKER=rust-lld \
+        cargo build --release --locked --target arm-unknown-linux-musleabihf
+    sh pi/pack.sh target/arm-unknown-linux-musleabihf/release/firewalker
+
+That makes `firewalker-pi-32bit.tar.gz` and `SHA256SUMS-32bit`. With musl they need nothing from the system, so each
+runs on any version of its Raspberry Pi OS, and the 32-bit one also on the oldest Pi. `pi/pack.sh` leaves Line 6's files
+out, even if you have them.
 
 ## How GitHub does it
 
-`.github/workflows/tests.yml` does the same for every pull request and every change of `main`. The job `pi` builds the
-package, then `pi/try.sh` installs it on a Linux computer without a pedal: from an empty one on, with made-up files in
-place of Line 6's, with an update and with HTTPS. It also checks that nothing of Line 6's is in the package, and that
-the licenses are. GitHub keeps each package for 30 days, with the run that built it. A release has the one of its own
-commit.
+`.github/workflows/tests.yml` does the same for every pull request and every change of `main`. The job `package` builds
+both packages, then `pi/try.sh` installs each on a Linux computer without a pedal: from an empty one on, with made-up
+files in place of Line 6's, with an update and with HTTPS. It also checks that nothing of Line 6's is in the package,
+and that the licenses are. GitHub keeps each package for 30 days, with the run that built it. A release has those of its
+own commit. The job `pi` says whether both are fine.
