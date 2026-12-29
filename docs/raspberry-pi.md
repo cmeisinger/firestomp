@@ -16,10 +16,10 @@ Line 6 pedals and, for the tuner and the tracks, to sound.
   copy `backups/`, `favorites.json`, `notes.json`, `tracks/` and `tracks.json` there while it is stopped, as far as you
   have them. Then run `install.sh` again, which gives them to its user and starts it.
 - **How it runs** is in `/etc/firewalker.conf`. It lets in every device on the network, without a passcode, unless
-  `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file for
-  a new one. `--view-only` there lets everybody look at the pedal without being able to change it. What the server keeps
-  can still be changed: favorites, notes, remote storage and the Pi's Wi-Fi. After a change:
-  `sudo systemctl restart firewalker`.
+  `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file
+  for a new one. You also get a new one if the file is damaged. `--view-only` there lets everybody look at the pedal
+  without being able to change it. What the server keeps can still be changed: favorites, notes, remote storage and
+  the Pi's Wi-Fi. After a change: `sudo systemctl restart firewalker`.
 - **Who can reach it.** The connection is not encrypted, so use it on a network you trust. Other websites cannot
   reach it, even from a browser on the same network, and it serves no files but its own.
   No one device can take all of its connections.

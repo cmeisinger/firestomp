@@ -22,6 +22,7 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::favorites::{Favorites, NOTES};
+use crate::keeping::{keep, or_put_aside};
 use crate::log;
 use crate::s3::{self, Access, Bucket, Keys};
 use crate::tracks::{self, Tracks};
@@ -226,11 +227,23 @@ impl Remote {
         tracks: Option<Tracks>,
         access: impl Fn() -> Access + Send + Sync + 'static,
         keep: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Self, String> {
-        let (kept, typed) = match &home {
-            Some(home) => (Kept::load(home)?, keys::load(home)?),
-            None => (Kept::default(), None),
+    ) -> Self {
+        let (mut kept, mut typed) = (Kept::default(), None);
+        if let Some(home) = &home {
+            kept = or_put_aside(&home.join(FILE), Kept::load(home));
+            typed = keys::load_or_none(home);
+        }
+        // A list that is no longer here, or not all of it, must not take the place of the whole one there.
+        let is_shorter = |name: &str| {
+            let is_gone = home.as_ref().is_some_and(|home| !home.join(name).exists());
+            let tracks = tracks.as_ref().filter(|_| name == tracks::LIST);
+            is_gone || tracks.is_some_and(Tracks::is_missing_some)
         };
+        let mut has_shorter = false;
+        for name in restoring::LISTS.into_iter().filter(|name| is_shorter(name)) {
+            let was_there = kept.copied.remove(name).is_some();
+            has_shorter |= kept.replaceable.remove(name) || was_there;
+        }
         let remote = Self {
             inner: Arc::new(Inner {
                 home,
@@ -247,11 +260,14 @@ impl Remote {
                 wake: Condvar::new(),
             }),
         };
+        if has_shorter && let Err(problem) = remote.inner.store(&remote.inner.now().kept) {
+            log::error(format_args!("{problem}"));
+        }
         if remote.inner.home.is_some() {
             let inner = remote.inner.clone();
             std::thread::spawn(move || inner.work());
         }
-        Ok(remote)
+        remote
     }
 
     /// How it goes.
@@ -371,16 +387,12 @@ impl Inner {
         self.wake.notify_all();
     }
 
-    /// Write down what was chosen and copied. Swapped in whole, as losing power
-    /// could otherwise leave half a file.
+    /// Write down what was chosen and copied.
     fn store(&self, kept: &Kept) -> Result<(), String> {
         let Some(home) = &self.home else {
             return Ok(());
         };
-        let new = home.join("remote-storage.new");
-        let text = serde_json::to_string(kept).expect("plain values");
-        std::fs::write(&new, text)
-            .and_then(|()| std::fs::rename(&new, home.join(FILE)))
+        keep(&home.join(FILE), kept)
             .map_err(|e| format!("This could not be stored on the server: {e}"))
     }
 
@@ -750,12 +762,11 @@ mod tests {
         let remote = Remote::start(
             None,
             Path::new("/"),
-            Favorites::load(None).unwrap(),
+            Favorites::load(None),
             None,
             Access::default,
             || (),
-        )
-        .unwrap();
+        );
         remote.choose(choice("bucket", "eu-west-1", "")).unwrap();
         remote.copy_now();
         assert!(remote.restore().is_err());

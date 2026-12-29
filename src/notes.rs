@@ -2,12 +2,13 @@
 //! that, so it is kept here, and every phone has the same.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::watch;
 
 use crate::device::Move;
+use crate::keeping::{keep, or_put_aside, read_kept};
 use crate::xl::PRESETS;
 
 /// The most characters a note can have. It has to fit above the snapshots on a phone.
@@ -33,20 +34,20 @@ struct Inner {
 
 impl Notes {
     /// Read them from a file, if it is there. `None` keeps none.
-    pub fn load(file: Option<PathBuf>) -> Result<Self, String> {
-        let notes = match &file {
-            Some(file) => read_kept(file)?.unwrap_or_default(),
-            None => ByPreset::new(),
-        };
+    pub fn load(file: Option<PathBuf>) -> Self {
+        let read = file
+            .as_ref()
+            .and_then(|file| or_put_aside(file, read_kept(file)));
+        let notes: ByPreset = read.unwrap_or_default();
         let (send, news) = watch::channel(message(&notes));
-        Ok(Self {
+        Self {
             inner: Arc::new(Inner {
                 file,
                 notes: Mutex::new(notes),
                 send,
             }),
             news,
-        })
+        }
     }
 
     /// Write something down about a preset slot, or nothing any more.
@@ -108,24 +109,6 @@ impl Notes {
     }
 }
 
-/// Read what was kept in a file. `None` if there is no such file yet.
-pub fn read_kept<T: serde::de::DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
-    let read = match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => Err(error.to_string()),
-    };
-    read.map(Some)
-        .map_err(|error| format!("{}: {error}", file.display()))
-}
-
-/// Keep something in a file. It is swapped in whole, so that losing power cannot leave half of it.
-pub fn keep(file: &Path, what: &impl serde::Serialize) -> std::io::Result<()> {
-    let new = file.with_extension("new");
-    let text = serde_json::to_string(what)?;
-    std::fs::write(&new, text).and_then(|()| std::fs::rename(&new, file))
-}
-
 /// What the phones are sent.
 fn message(notes: &ByPreset) -> Arc<str> {
     serde_json::json!({ "type": "notes", "notes": notes })
@@ -141,7 +124,7 @@ mod tests {
     fn notes_are_kept_and_go_along_with_their_presets() {
         let file = std::env::temp_dir().join(format!("firewalker-notes-{}", std::process::id()));
         let _ = std::fs::remove_file(&file);
-        let notes = Notes::load(Some(file.clone())).unwrap();
+        let notes = Notes::load(Some(file.clone()));
         notes.set(1, " Neck pickup ").unwrap();
         notes.set(3, "Drop D").unwrap();
         notes.set(4, "Gone").unwrap();
@@ -152,7 +135,7 @@ mod tests {
             swap: false,
         };
         notes.follow(going).unwrap();
-        let again = Notes::load(Some(file.clone())).unwrap();
+        let again = Notes::load(Some(file.clone()));
         let kept = r#"{"2":"Drop D","3":"Neck pickup"}"#;
         assert!(again.news.borrow().contains(kept));
         assert_eq!(*again.news.borrow(), *notes.news.borrow());
@@ -170,21 +153,22 @@ mod tests {
         );
 
         std::fs::write(&file, "nonsense").unwrap();
-        assert!(
-            Notes::load(Some(file.clone())).is_err(),
-            "not something to write over"
-        );
+        let anew = Notes::load(Some(file.clone()));
+        assert!(anew.news.borrow().contains(r#""notes":{}"#));
+        let aside = file.with_extension("damaged");
+        std::fs::remove_file(&aside).unwrap();
+        anew.set(1, "Anew").unwrap();
         std::fs::remove_file(&file).unwrap();
     }
 
     #[test]
     fn what_cannot_be_noted_is_explained() {
-        let notes = Notes::load(None).unwrap();
+        let notes = Notes::load(None);
         assert!(notes.set(128, "a").unwrap_err().contains("no such preset"));
         assert!(notes.set(0, &"é".repeat(200)).is_ok());
         assert!(notes.set(0, &"é".repeat(201)).unwrap_err().contains("200"));
         let nowhere = std::env::temp_dir().join("firewalker-no-such-folder/notes.json");
-        let error = Notes::load(Some(nowhere)).unwrap().set(0, "a").unwrap_err();
+        let error = Notes::load(Some(nowhere)).set(0, "a").unwrap_err();
         assert!(error.contains("could not be stored"), "{error}");
     }
 }

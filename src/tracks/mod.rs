@@ -133,7 +133,7 @@ impl Tracks {
         may_play: bool,
         reader: Option<PathBuf>,
         calm: Calm,
-    ) -> Result<Self, String> {
+    ) -> Self {
         let open = move || ThePedal::open(&calm);
         Self::new(home, turn, may_play, reader, false, open)
     }
@@ -143,7 +143,8 @@ impl Tracks {
         let number = getrandom::u32().map_err(|e| e.to_string())?;
         let home = format!("firewalker-pretend-{}-{number:08x}", std::process::id());
         let home = std::env::temp_dir().join(home);
-        Self::new(home, turn, may_play, reader, true, || Ok(Nowhere::open()))
+        let open = || Ok(Nowhere::open());
+        Ok(Self::new(home, turn, may_play, reader, true, open))
     }
 
     fn new(
@@ -153,8 +154,8 @@ impl Tracks {
         reader: Option<PathBuf>,
         is_pretend: bool,
         open: impl Fn() -> Result<Box<dyn Speaker>, &'static str> + Send + Sync + 'static,
-    ) -> Result<Self, String> {
-        let shelf = Shelf::load(home)?;
+    ) -> Self {
+        let shelf = Shelf::load(home);
         let mut deck = Deck::default();
         deck.stereo = shelf.kept.stereo;
         let (tell_list, list) = watch::channel("".into());
@@ -181,11 +182,16 @@ impl Tracks {
             let inner = inner.clone();
             thread::spawn(move || inner.work());
         }
-        Ok(Self {
+        Self {
             inner,
             list,
             player,
-        })
+        }
+    }
+
+    /// Whether some tracks are no longer in the list, as it was damaged.
+    pub(crate) fn is_missing_some(&self) -> bool {
+        lock(&self.inner.shelf).is_missing_some
     }
 
     /// Do what a phone asks for.
@@ -513,7 +519,7 @@ mod tests {
                 let loud = ear.clone();
                 Ok(Box::new(Ear { loud, is_broken }) as Box<dyn Speaker>)
             };
-            let tracks = Tracks::new(home, turn.clone(), may_play, None, true, open).unwrap();
+            let tracks = Tracks::new(home, turn.clone(), may_play, None, true, open);
             Self {
                 tracks,
                 turn,
@@ -699,7 +705,7 @@ mod tests {
         // What is written down is what was set last.
         room.until("stored", |room| !*lock(&room.tracks.inner.is_unsaved));
         let home = lock(&room.tracks.inner.shelf).home().to_path_buf();
-        let again = Shelf::load(home).unwrap();
+        let again = Shelf::load(home);
         assert!(again.kept.stereo && again.kept.tracks[0].volume == 100);
         room.tracks
             .follow(Order::DeleteTrack { id: id.clone() })

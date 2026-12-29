@@ -635,6 +635,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | Tracks or tuner say that the server cannot | They need a Raspberry Pi. An update with `install.sh` adds what is missing there |
 | Presets have numbers instead of 01A | **Settings**, **Device settings**, **Presets and IRs**, **Preset numbering** |
 | Gear has only a few amps | The pretend pedal is in use. Switch the Raspberry Pi off and on, and copy [Line 6's files](#line-6s-files) |
+| "Firewalker could not read …" on the Live page | A file was damaged, such as by a power cut. Without it, the app still works. If you copy to S3, tap **Remote storage** and then **Restore from S3**. Otherwise set your stars, notes or tracks again. The damaged file stays beside the others, with the ending `.damaged` |
 | "Backups have stopped" on the Live page | Tap it: the page says why. Then tap **Full system backup** |
 | The phone goes dark while playing | **Keep the screen on** needs an `https` address. Or change it in the phone's own settings |
 | The app looks odd after an update | Load the page again |

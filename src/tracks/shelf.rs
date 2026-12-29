@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::notes::{keep, read_kept};
+use crate::keeping::{keep, or_put_aside, put_aside, read_kept};
+use crate::log;
 use crate::pitch::RATE;
 
 use super::sound::LONGEST;
@@ -124,17 +125,28 @@ pub enum Piece {
 pub struct Shelf {
     home: PathBuf,
     pub kept: Kept,
+    /// The list had tracks that made no sense, so it is shorter than it was.
+    pub is_missing_some: bool,
     coming: BTreeMap<String, Coming>,
     /// The last ones that could not be used, and why.
     refused: VecDeque<(String, String)>,
 }
 
 impl Shelf {
-    /// Read the list, if there is one.
-    pub fn load(home: PathBuf) -> Result<Self, String> {
-        let kept: Kept = read_kept(&home.join(LIST))?.unwrap_or_default();
-        if !kept.tracks.iter().all(Track::is_fine) {
-            return Err(format!("{LIST} has a track that makes no sense."));
+    /// Read the list, if there is one. If some of it makes no sense, the rest is used.
+    pub fn load(home: PathBuf) -> Self {
+        let list = home.join(LIST);
+        let kept: Option<Kept> = or_put_aside(&list, read_kept(&list));
+        let mut kept = kept.unwrap_or_default();
+        let had = kept.tracks.len();
+        kept.tracks.retain(Track::is_fine);
+        let is_missing_some = kept.tracks.len() < had;
+        if is_missing_some {
+            log::error(format_args!("{LIST} has a track that makes no sense."));
+            put_aside(&list);
+            if let Err(error) = keep(&list, &kept) {
+                log::error(format_args!("The tracks could not be stored: {error}"));
+            }
         }
         // What was on its way when the server stopped.
         for file in fs::read_dir(home.join(FOLDER))
@@ -146,12 +158,13 @@ impl Shelf {
                 let _ = fs::remove_file(file.path());
             }
         }
-        Ok(Self {
+        Self {
             home,
             kept,
+            is_missing_some,
             coming: BTreeMap::new(),
             refused: VecDeque::new(),
-        })
+        }
     }
 
     pub fn home(&self) -> &Path {
@@ -434,7 +447,7 @@ mod tests {
         let home = std::env::temp_dir().join(home);
         let _ = fs::remove_dir_all(&home);
         fs::create_dir_all(&home).unwrap();
-        Shelf::load(home).unwrap()
+        Shelf::load(home)
     }
 
     fn put(shelf: &mut Shelf, name: &str) -> String {
@@ -465,7 +478,7 @@ mod tests {
         shelf.repeat(&id, Some([1.0, 3.01])).unwrap();
         shelf.set_stereo(true).unwrap();
 
-        let again = Shelf::load(shelf.home.clone()).unwrap();
+        let again = Shelf::load(shelf.home.clone());
         assert_eq!(again.kept, shelf.kept);
         let track = again.find(&id).unwrap();
         assert_eq!((track.name.as_str(), track.seconds), ("Slow blues", 3.0));
@@ -518,7 +531,7 @@ mod tests {
         // And one that was on its way when the server stopped is gone after that.
         shelf.kept.tracks[0].bytes = 4;
         shelf.store().unwrap();
-        let again = Shelf::load(shelf.home.clone()).unwrap();
+        let again = Shelf::load(shelf.home.clone());
         let files = fs::read_dir(shelf.home.join(FOLDER)).unwrap().count();
         assert_eq!((files, again.kept.tracks.len()), (1, 1));
         assert!(again.file(&id).exists());
@@ -581,15 +594,28 @@ mod tests {
     }
 
     #[test]
-    fn a_list_that_makes_no_sense_is_not_used() {
+    fn a_damaged_list_is_put_aside_and_what_makes_sense_is_used() {
         let shelf = shelf("list");
-        for text in [
-            "{",
-            r#"{"tracks":[{"id":"../x","name":"x","seconds":1,"bytes":1,"volume":1,"loop":null}]}"#,
-        ] {
-            fs::write(shelf.home.join(LIST), text).unwrap();
-            assert!(Shelf::load(shelf.home.clone()).is_err(), "{text}");
+        let list = shelf.home.join(LIST);
+        let aside = list.with_extension("damaged");
+        let one = |id: &str| {
+            format!(r#"{{"id":"{id}","name":"x","seconds":1,"bytes":1,"volume":1,"loop":null}}"#)
+        };
+        let fine = "0123456789abcdef";
+        let both = format!(
+            r#"{{"stereo":true,"tracks":[{},{}]}}"#,
+            one("../x"),
+            one(fine)
+        );
+        for (text, left) in [("", 0), ("{", 0), (both.as_str(), 1)] {
+            fs::write(&list, text).unwrap();
+            let shelf = Shelf::load(shelf.home.clone());
+            assert_eq!(shelf.kept.tracks.len(), left, "{text}");
+            assert_eq!(shelf.is_missing_some, left > 0);
+            assert_eq!(fs::read_to_string(&aside).unwrap(), text);
         }
+        let again = Shelf::load(shelf.home.clone());
+        assert!(again.kept.stereo && again.find(fine).is_ok() && !again.is_missing_some);
         fs::remove_dir_all(&shelf.home).unwrap();
     }
 }

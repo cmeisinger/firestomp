@@ -17,6 +17,7 @@ use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::engine::Engine;
+use crate::keeping;
 use crate::web::is_own_page;
 
 /// By the number of the project on GitHub, which stays the same if the project gets another name.
@@ -227,9 +228,7 @@ fn now() -> u64 {
 
 /// All of it is there at once, as the helper looks as soon as there is something.
 fn leave(path: &Path, words: &str) -> std::io::Result<()> {
-    let new = path.with_extension("new");
-    std::fs::write(&new, format!("{words}\n"))?;
-    std::fs::rename(new, path)
+    keeping::write(path, format!("{words}\n"))
 }
 
 /// A version to compare, such as `[1, 10, 0]`.

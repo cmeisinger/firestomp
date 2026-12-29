@@ -28,6 +28,7 @@ use crate::engine::{Command, Engine};
 use crate::exchange::{self, Files, Import, Install};
 use crate::favorites::Favorites;
 use crate::firmware::Newest;
+use crate::keeping::Home;
 use crate::models::Models;
 use crate::passcode::{Guess, Passcode};
 use crate::ready::{self, Ready};
@@ -160,6 +161,7 @@ pub fn router(
         .merge(most_backups(keeping, remote.clone(), engine))
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
+        .merge(crate::keeping::router())
         .merge(crate::releases::router())
         .merge(crate::usage::router())
         .merge(tracks::router())
@@ -338,6 +340,11 @@ pub fn with_tuner(app: Router, tuner: Tuner) -> Router {
 /// Let phones play these. Without them, there is nothing to play.
 pub fn with_tracks(app: Router, tracks: Tracks) -> Router {
     app.layer(Extension(tracks))
+}
+
+/// The same, for saying which of the server's own files were damaged.
+pub fn with_home(app: Router, home: Home) -> Router {
+    app.layer(Extension(home))
 }
 
 /// The same, for a computer whose Wi-Fi can be changed.

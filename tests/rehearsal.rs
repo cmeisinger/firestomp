@@ -48,12 +48,7 @@ async fn serve(rig: &mut Rig) -> String {
     let mut pedal = rig.take_pedal();
     pedal.burst = Duration::from_millis(200);
     let library = Library::new(rig.folder.clone());
-    serve_device(
-        Box::new(pedal),
-        Some(library),
-        Favorites::load(None).unwrap(),
-    )
-    .await
+    serve_device(Box::new(pedal), Some(library), Favorites::load(None)).await
 }
 
 /// A server with this pedal.
@@ -73,12 +68,11 @@ async fn serve_device(
         Remote::start(
             None,
             Path::new("/"),
-            Favorites::load(None).unwrap(),
+            Favorites::load(None),
             None,
             Access::default,
             || (),
-        )
-        .unwrap(),
+        ),
         None,
     );
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -186,7 +180,7 @@ async fn the_pretend_pedals_answer_alike() {
     });
     let before = rig.xl().stored.clone();
     // Deleting a preset takes its note away, so a slot with one is left alone.
-    let favorites = Favorites::load(None).unwrap();
+    let favorites = Favorites::load(None);
     favorites.notes.set(9, "Mine").unwrap();
     let mut pedal = rig.take_pedal();
     pedal.burst = Duration::from_millis(200);
@@ -194,7 +188,7 @@ async fn the_pretend_pedals_answer_alike() {
     let real = serve_device(Box::new(pedal), Some(library), favorites).await;
     let simulator = SimulatedPedal::with_models(models());
     let simulator = Box::new(simulator);
-    let simulator = serve_device(simulator, None, Favorites::load(None).unwrap()).await;
+    let simulator = serve_device(simulator, None, Favorites::load(None)).await;
 
     let options = ["--only", "alike", "--keep", &pretend];
     let (went_well, plan) = battery(real.clone(), &options).await;

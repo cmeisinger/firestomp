@@ -3731,6 +3731,46 @@ test("the Live page says so when backups have stopped", async () => {
   assert.match(await page.text("#backup-status"), /no new one for days\. The disk is full\./);
 });
 
+test("the Live page says which files were damaged until somebody has seen it", async () => {
+  await page.before(() => {
+    window.damagedNow = ["favorites.json"];
+    const ask = window.fetch;
+    window.fetch = async (path, options) => {
+      if (path !== "/damaged") return ask(path, options);
+      if (options?.method === "POST") {
+        window.asked = (window.asked ?? 0) + 1;
+        if (window.asked === 1) throw new TypeError("The line is dead.");
+        window.damagedNow = [];
+      }
+      return Response.json(window.damagedNow);
+    };
+  });
+  await enter();
+  await page.until("the damage", () => $("damaged").checkVisibility());
+  assert.match(await page.text("#damaged-text"), /read your favorites, .* If you copy to S3, Restore from S3/);
+  for (const [names, words, leads] of [
+    [["notes.json", "tracks.json", "s3-keys.json"],
+      /your notes, the list of tracks, and the S3 key.* again\. Then/, true],
+    [["passcode.txt"], /the passcode, .* There is a new passcode\.$/, false],
+  ]) {
+    await page.run((now) => { window.damagedNow = now; return askForDamage(); }, names);
+    assert.match(await page.text("#damaged-text"), words);
+    assert.equal(await page.run(() => $("damaged-storage").checkVisibility()), leads);
+  }
+  await page.run(() => { window.damagedNow = ["remote-storage.json"]; return askForDamage(); });
+  await page.tap("#damaged-storage");
+  assert.equal(await page.run(() => pageNow()), "remote");
+  await visit("sound");
+  await page.tell({ read_only: true });
+  assert.equal(await page.run(() => $("damaged-seen").checkVisibility()), false);
+  await page.tell({ read_only: false });
+  await page.tap("#damaged-seen");
+  await page.until("the refusal", () => $("message").textContent.startsWith("The server did not take that"));
+  assert.equal(await page.run(() => $("damaged").hidden), false);
+  await page.tap("#damaged-seen");
+  await page.until("it is gone", () => $("damaged").hidden);
+});
+
 test("everything can go by Line 6's own names and pictures", async () => {
   await enter();
   await openCard(0);

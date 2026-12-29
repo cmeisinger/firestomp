@@ -15,6 +15,7 @@ saving
 renaming
 paths
 backups
+damaged
 versions
 files
 device

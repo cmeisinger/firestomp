@@ -2,14 +2,14 @@
 //! them along.
 
 use std::fs;
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::Path;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::log;
+use crate::{keeping, log};
 
 /// A preset with changes that are not saved.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -62,28 +62,20 @@ impl Written {
         };
         Ok(serde_json::from_slice(&bytes).unwrap_or_else(|error| {
             log::error(format_args!("{} is damaged: {error}", file.display()));
-            let _ = fs::rename(file, file.with_extension("damaged"));
+            keeping::put_aside(file);
             Self::default()
         }))
     }
 
-    /// Write the file, or remove it if there is nothing to keep. It reaches the disk before it
-    /// takes the place of the last one, as this is for when the power goes.
+    /// Write the file, or remove it if there is nothing to keep.
     pub fn write(&self, file: &Path) -> std::io::Result<()> {
         if *self == Self::default() {
-            return match fs::remove_file(file) {
-                Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            };
+            return keeping::remove(file);
         }
         if let Some(folder) = file.parent() {
             fs::create_dir_all(folder)?;
         }
-        let new = file.with_extension("new");
-        let mut written = fs::File::create(&new)?;
-        written.write_all(&serde_json::to_vec(self)?)?;
-        written.sync_all()?;
-        fs::rename(&new, file)
+        keeping::keep(file, self)
     }
 }
 

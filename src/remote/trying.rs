@@ -14,8 +14,9 @@ use serde::de::DeserializeOwned;
 use super::{Inner, Kept, Now, Version, files_in, keys};
 use crate::backup::{Checked, Library};
 use crate::favorites::{Favorites, NOTES};
+use crate::keeping::read_kept;
 use crate::log;
-use crate::notes::{ByPreset, read_kept};
+use crate::notes::ByPreset;
 use crate::s3::Access;
 use crate::tracks;
 
@@ -50,7 +51,7 @@ pub async fn try_restore(
         system: "/".into(),
         home: Some(folder.0.clone()),
         access: Box::new(move || access.clone()),
-        favorites: Favorites::load(Some(folder.0.join(STARS)))?,
+        favorites: Favorites::load(Some(folder.0.join(STARS))),
         // They are large, and there may be no room for all of them twice.
         tracks: None,
         keep: Box::new(|| ()),

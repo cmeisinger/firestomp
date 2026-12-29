@@ -26,6 +26,7 @@ function draw() {
   $("edited").hidden = !state.edited;
   write("edited", state.comparing ? " · Saved version" : " · Edited");
   $("simulator").hidden = !state.simulated || Boolean(offline);
+  drawDamage();
   drawUnsaved();
   drawSave(preset);
   drawSteps();

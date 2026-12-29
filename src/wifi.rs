@@ -4,7 +4,7 @@
 //! The app may not change any of that itself. It only leaves a wish in a file. `pi/wifi.sh`, which runs beside it as
 //! root, does the rest and writes down how things are.
 
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -15,6 +15,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, Router, routing::get};
 use serde::{Deserialize, Serialize};
 
+use crate::keeping::write_private;
 use crate::web::is_own_page;
 
 /// Where `pi/wifi.sh` writes how things are and what is near, and where it looks for a wish.
@@ -249,16 +250,8 @@ fn leave_wish(path: &Path, wish: &Wish) -> io::Result<()> {
     };
     let time = SystemTime::now().duration_since(UNIX_EPOCH);
     let time = time.unwrap_or_default().as_millis();
-    let new = path.with_extension("new");
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
     // Nobody else on the computer should read a password there.
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options
-        .open(&new)?
-        .write_all(format!("{word} {time}\n{more}").as_bytes())?;
-    std::fs::rename(new, path)
+    write_private(path, format!("{word} {time}\n{more}"))
 }
 
 /// What phones ask and tell. Without a `Wifi` in the app, as in most tests, it cannot be changed.

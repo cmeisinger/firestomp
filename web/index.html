@@ -44,6 +44,14 @@
         <button id="backups-stopped" class="stopped" type="button" hidden></button>
         <button id="live-track" class="note-now" type="button" hidden></button>
 
+        <section id="damaged" class="unsaved" aria-label="Damaged files" hidden>
+          <p id="damaged-text" role="status"></p>
+          <div class="pair">
+            <button id="damaged-storage" type="button">Remote storage</button>
+            <button id="damaged-seen" class="go" type="button">OK</button>
+          </div>
+        </section>
+
         <section id="unsaved" class="unsaved" aria-label="Changes that were not saved" hidden>
           <p id="unsaved-text" role="status"></p>
           <div class="pair">
