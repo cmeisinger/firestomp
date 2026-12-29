@@ -3747,11 +3747,13 @@ test("the Live page says which files were damaged until somebody has seen it", a
   });
   await enter();
   await page.until("the damage", () => $("damaged").checkVisibility());
-  assert.match(await page.text("#damaged-text"), /read your favorites, .* If you copy to S3, Restore from S3/);
+  assert.match(await page.text("#damaged-text"), /read your favorites when .* If you copy to S3, tap Remote storage/);
   for (const [names, words, leads] of [
     [["notes.json", "tracks.json", "s3-keys.json"],
-      /your notes, the list of tracks, and the S3 key.* again\. Then/, true],
-    [["passcode.txt"], /the passcode, .* There is a new passcode\.$/, false],
+      /your notes, the list of tracks, and the S3 key .* type in the key again .* After that/, true],
+    [["passcode.txt"], /the passcode when .* new passcode, which every phone/, false],
+    [["remote-storage.json"], /with the same bucket and folder\.$/, true],
+    [["remote-storage.json", "s3-keys.json"], /with the key and the same bucket/, true],
   ]) {
     await page.run((now) => { window.damagedNow = now; return askForDamage(); }, names);
     assert.match(await page.text("#damaged-text"), words);

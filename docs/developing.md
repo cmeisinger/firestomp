@@ -174,7 +174,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/card.rs` | The pedal as a sound card, and whether the tuner or a track has it |
 | `src/calm.rs` | Slows a Raspberry Pi 3 down while a track plays, so that less of the sound is lost |
 | `src/wifi.rs` | Shows which Wi-Fi the Raspberry Pi is on, and asks `pi/wifi.sh` for another |
-| `src/keeping.rs` | Writes small files so that losing power cannot damage them, and puts aside those that can no longer be read |
+| `src/keeping.rs` | Writes small files so that a power cut does not leave half of one, and puts aside those that can no longer be read |
 | `src/log.rs` | What the server prints, and how much of it |
 | `src/passcode.rs` | The passcode that lets phones in |
 | `src/undo.rs` | Remembers the changes to the preset that is playing, to undo and redo them |

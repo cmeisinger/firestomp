@@ -105,8 +105,8 @@ would lead elsewhere are skipped.
 
 The lists of stars, notes and tracks change, so the newest replaces the one on S3. A server that finds lists of another
 one there, such as of the one it replaces, first puts those aside under `earlier/`, and **Restore from S3** looks there
-too. So it does not matter if a new server is used before its restore. A star, note or track that was removed here only
-comes back if one of those earlier lists has it.
+too. The same happens after a list here was damaged. So it does not matter if a new server is used before its restore.
+A star, note or track that was removed here only comes back if one of those earlier lists has it.
 
 Restoring from a real S3 bucket has only been tried out as follows, which changes nothing. To know beforehand that it
 would work for you, do the same:
