@@ -17,10 +17,12 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   a change either: nothing is done then, and the app says why
 - After you put back an earlier version, or a backup or a file from this app replaced the preset that is playing, one
   **Undo** plays your sound from before again. Until now it could go back too far, or there was nothing to undo. The
-  slot keeps the new version until you save
+  slot keeps what was put there until you save
 - If a mistake in Firewalker stops the part that talks to the pedal, the app now says so. On a Raspberry Pi, Firewalker
   then starts again by itself within about a minute. Before, the app looked as if all was well, but did nothing until
   somebody restarted the server
+- What you changed just before you tapped **A/B** is no longer lost if Firewalker breaks off while you listen to the
+  saved version
 - A damaged file no longer keeps Firewalker from starting. After a power cut, one empty or damaged file was enough for
   that, such as the one with the favorites, the notes, the list of tracks, the choices for S3 or the passcode. Now the
   app puts it aside and starts without it, and the Live page says what is missing and what to do. If you copy to S3,
