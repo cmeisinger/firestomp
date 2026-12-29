@@ -1,4 +1,5 @@
-// Takes the screenshots of the README and the manual again, from the pretend pedal.
+// Takes the screenshots of the README and the manual again, from the pretend pedal, and writes docs/photo-credits.md:
+// who made the photos that can be seen in them.
 // From this folder's parent, after `cargo build`: node tools/screenshots.mjs
 
 import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -6,13 +7,12 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-// Without the photos, which would each need a credit beside the screenshot. There are drawings instead.
 const place = await mkdtemp(join(tmpdir(), "firewalker-shots-"));
 const built = process.env.FIREWALKER
   ?? resolve("target", "debug", process.platform === "win32" ? "firewalker.exe" : "firewalker");
 process.env.FIREWALKER = join(place, basename(built));
 await copyFile(built, process.env.FIREWALKER);
-for (const name of ["drawings", "sample-data", "real-names.json", "option-notes.json", "gear-notes.json"]) {
+for (const name of ["drawings", "photos", "sample-data", "real-names.json", "option-notes.json", "gear-notes.json"]) {
   await cp(name, join(place, name), { recursive: true });
 }
 const { startBrowser, startServer } = await import("../tests/app/browser.mjs");
@@ -24,6 +24,9 @@ const server = await startServer();
 const browser = await startBrowser();
 const page = await browser.phone();
 
+/** The photos of gear that were in view, each with the screenshots that show it. */
+const seen = new Map();
+
 async function shoot(name) {
   await page.until("every picture in view", () => [...document.querySelectorAll("img")].every((image) => {
     const { top, left } = image.getBoundingClientRect();
@@ -32,6 +35,39 @@ async function shoot(name) {
   await sleep(500); // for anything that is still moving
   const { data } = await page.ask("Page.captureScreenshot", { format: "jpeg", quality: 85 });
   await writeFile(`${folder}/${name}.jpg`, Buffer.from(data, "base64"));
+  const files = await page.run(() => [...document.querySelectorAll('img[src*="/pictures/"]')].filter((image) => {
+    const { top, bottom, left, right } = image.getBoundingClientRect();
+    return image.checkVisibility() && bottom > 0 && right > 0 && top < innerHeight && left < innerWidth;
+  }).map((image) => decodeURIComponent(image.src.split("/pictures/")[1])));
+  for (const file of files) seen.set(file, (seen.get(file) ?? new Set()).add(`${basename(folder)}/${name}.jpg`));
+}
+
+/** Their licenses ask for this. */
+async function writeCredits() {
+  const photos = JSON.parse(await readFile("photos/photos.json", "utf8"));
+  const lines = photos.filter(({ file }) => seen.has(file)).map((photo) => {
+    const { file, gear, shows, title, author, source, license, license_url: terms, changes } = photo;
+    const where = [...seen.get(file)].sort()
+      .map((shot) => `[${basename(shot)}](${shot})`).join(", ");
+    const by = `${author}, ${terms ? `[${license}](${terms})` : license}`;
+    const what = `${gear.join(", ")}${shows ? `. The photo shows ${shows}` : ""}`;
+    return `| ${what} | [${title}](${source}) by ${by}${changes ? `. Changed: ${changes}` : ""} | ${where} |`;
+  });
+  await writeFile("docs/photo-credits.md", `# Photos in the screenshots
+
+The screenshots of the app show photos of real gear, taken by other people. Each photo keeps its own license: this
+project's does not cover it. A screenshot that shows a photo under CC BY-SA is, as a whole, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and not under this project's license. This does not
+change the license of the app or of anything else here.
+
+The app shows the photos smaller, sometimes only a part of one, and gray or darker when a block is off or a question is
+open. Where all the photos in the app are from is in [photos](../photos/README.md). \`tools/screenshots.mjs\` writes
+this list, so change it there.
+
+| Gear | Photo and license | Screenshots |
+|---|---|---|
+${lines.join("\n")}
+`);
 }
 /** Go to a page by its tab and the rows after that. */
 async function visit(...rows) {
@@ -163,7 +199,15 @@ try {
   await page.tap("#tab-presets");
   await shoot("presets");
   await page.tap("#tab-gear");
+  await page.run(() => { // those of the sample set all have a photo
+    $("gear-type").value = [...$("gear-type").options].find((option) => option.text.startsWith("Amp")).value;
+    $("gear-type").dispatchEvent(new Event("change"));
+  });
   await shoot("gear");
+  await page.run(() => {
+    $("gear-type").value = $("gear-type").options[0].value;
+    $("gear-type").dispatchEvent(new Event("change"));
+  });
   await page.type("#gear-search", "minotaur");
   await page.tap(".gear > button");
   await page.until("what is known of it", () => document.querySelector(".story .note"));
@@ -199,6 +243,7 @@ try {
   await page.tap("#tab-sound");
   await shoot("ipad");
   await shootManual();
+  await writeCredits();
 } finally {
   await page.close();
   await browser.stop();

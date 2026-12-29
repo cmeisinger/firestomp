@@ -320,6 +320,8 @@ Microphones are listed too. To use one, open a cab on the Live page, and choose 
 
 **Something is called wrong, or you have a better photo?** [Names, notes and pictures](gear.md) says how to use yours.
 
+[Who took the photos of gear](photo-credits.md) that you see in this manual, and their licenses.
+
 ## Tracks
 
 <img src="screenshots/tracks.jpg" alt="A backing track that repeats a part, and the list of tracks" width="230">

@@ -10,6 +10,8 @@ computer, without bending down to the pedal.
 <img src="docs/screenshots/gear.jpg" alt="The list of amps and effects" width="190">
 </p>
 
+[Photos of the gear](docs/photo-credits.md): who took them, and their licenses.
+
 The pedal plugs into a Raspberry Pi, a computer about the size of a deck of cards, and you open the app in your browser.
 There is no account, and nothing to install on your phone. Setting up the Pi takes a few commands, which you can copy
 from this page.
