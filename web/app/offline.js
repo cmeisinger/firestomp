@@ -68,7 +68,7 @@ function ownMarks(listed) {
 /** What the bar says about the presets offline. */
 function offlineInWords() {
   if (isConnected()) return offline?.isOwn ? "Offline copy. Pedal connected." : "Offline. Your pedal is connected.";
-  return offline?.isOwn ? `Offline: your copy of ${dayOf(offline.from)}` : "Offline: placeholder presets";
+  return offline?.isOwn ? `Offline: your copy from ${dayOf(offline.from)}` : "Offline: placeholder presets";
 }
 
 /** Go back to choose between the pedal and the placeholder. */
@@ -200,7 +200,7 @@ const PRETEND = {
   redo() { stepOffline(offline.after, offline.before); },
   select_preset({ index }) {
     play(index);
-    if (offline.playing.is_damaged) say("The backup's copy of this preset cannot be read, so it looks empty here.");
+    if (offline.playing.is_damaged) say("This preset looks empty here, as its copy in the backup cannot be read.");
   },
   select_snapshot({ index }) { offline.snapshot = index; },
   save_as({ to, name }) {

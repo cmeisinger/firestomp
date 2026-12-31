@@ -13,8 +13,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   each time around until it is at the track's tempo. You choose where it begins and how much faster it gets. The notes
   stay as high as they are
 - **Offline** now shows your own presets, with their blocks and knobs, as they are in the newest backup. The start page
-  says from which day. Try whatever you like there: it only changes a copy. Without a backup, it shows the placeholder
-  presets as before
+  says which day that is from. Try whatever you like there: only the copy changes, and your pedal does not. Without a
+  backup, you see the placeholder presets as before
 - If you go back to version 1.2.2, the tracks stay, but they forget their presets and what you set for the speed trainer
   as soon as something about a track changes there
 - **Keep for other presets…** on the card of an amp or effect keeps that block with its knobs as they are. It is then

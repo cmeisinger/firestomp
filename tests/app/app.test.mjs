@@ -7408,7 +7408,7 @@ test("the own presets are shown offline, as of the newest backup", async () => {
   await page.tell({ simulated: false, problem: "Plug the pedal in." });
   await page.run(() => { window.sent = []; socket.send = (text) => window.sent.push(text); });
   await page.tap("#go-offline");
-  assert.equal(await page.text("#offline-text"), `Offline: your copy of ${day}`);
+  assert.equal(await page.text("#offline-text"), `Offline: your copy from ${day}`);
   assert.equal(await page.text("#name"), "My Lead");
   assert.equal((await state()).snapshot, 1, "the one it was saved with");
   assert.deepEqual(await page.run(() => [[...favorites], notes]), [[0], { 0: "Mine" }], "what is about these presets");
@@ -7430,7 +7430,7 @@ test("the own presets are shown offline, as of the newest backup", async () => {
     true);
 
   await page.run(() => send({ type: "select_preset", index: 2 }));
-  assert.match(await page.text("#message"), /copy of this preset cannot be read/);
+  assert.match(await page.text("#message"), /looks empty here, as its copy/);
   await page.run(() => askToDelete(presets[1]));
   assert.match(await page.text("#delete-text"), /only changes the copy/);
   await page.tap("#cancel-delete");
