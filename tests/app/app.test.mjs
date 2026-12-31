@@ -1293,7 +1293,7 @@ test("what was changed just before a tap on another preset is asked about", asyn
     });
     assert.equal(await page.shown("#discard"), true);
     assert.equal(await page.shown("#message"), false, "the question is enough");
-    assert.match(await page.text("#discard-text"), /Loading 01B .+ loses them\.$/);
+    assert.match(await page.text("#discard-text"), /If you load 01B .+ without saving, they are lost\.$/);
     assert.equal((await state()).preset, 0);
   };
   await race(0.25);
@@ -1323,7 +1323,8 @@ test("changes can be saved on the way to another preset", async () => {
   await page.until("edited", () => state.edited);
   const enabled = (await state()).blocks[0].enabled;
   await page.tap("#next");
-  assert.match(await page.text("#discard-text"), /^“Glass Morning” has changes .* Loading 01B .+ loses them\.$/);
+  assert.match(await page.text("#discard-text"),
+    /^“Glass Morning” has changes .* If you load 01B .+ without saving, they are lost\.$/);
   await page.tap("#save-first");
   await page.until("moved on", () => state.preset === 1 && !state.edited);
   await page.tap("#previous");
@@ -2452,7 +2453,8 @@ test("viewing only offers no changes", async () => {
 
 /* ---------- Backups page ---------- */
 
-const NONE = { running: null, restoring: null, latest: null, problem: null, restored: null, version: 0 };
+const NONE = { running: null, restoring: null, latest: null, problem: null, restored: null, version: 0,
+  dropped: 0 };
 const slot = (index, name) => ({ index, label: `01${"ABCD"[index]}`, name, file: name && `${name}.hxpreset` });
 const STORED = {
   whole: [slot(0, "Glass Morning"), slot(1, "Old House"), slot(2, "Two Amps"), slot(3, null)],
@@ -2543,6 +2545,10 @@ const enterWithVersions = async (versions) => {
     const ask = window.fetch;
     window.fetch = async (path, options) => {
       if (!String(path).startsWith("/versions/")) return ask(path, options);
+      if (path.split("/").length > 3) {
+        const compared = window.compared?.[decodeURIComponent(path.split("/")[3])];
+        return new Response(JSON.stringify(compared ?? null), { status: compared ? 200 : 404 });
+      }
       window.askedFor = path;
       await window.wait;
       return new Response(JSON.stringify(window.versions), { status: window.versions ? 200 : 404 });
@@ -2567,6 +2573,7 @@ test("an earlier version is put back after a question", async () => {
   const about = await page.text("#versions-text");
   assert.match(about, /just before that time.*not when you save on the pedal itself/);
   await page.tap("#version-list button:last-child");
+  await page.until("asked", () => $("restore").open);
   assert.match(await page.text("#restore-title"), /^01A as it was before .*2025/);
   const text = await page.text("#restore-text");
   assert.match(await page.text("#hear-text"), /saves nothing/);
@@ -2577,7 +2584,9 @@ test("an earlier version is put back after a question", async () => {
 
   await page.tell({ backups: NONE, simulated: false, edited: true });
   await page.tap("#version-list button:first-child");
-  assert.match(await page.text("#restore-text"), /unsaved changes to the preset that is playing will be lost/);
+  await page.until("asked", () => $("restore").open);
+  assert.match(await page.text("#restore-text"),
+    /unsaved changes .* will only be kept under Earlier versions of 01A\.$/);
   await page.tap("#confirm-restore");
   assert.deepEqual(await page.asked(), [
     { type: "restore", backup: VERSIONS[0].id, parts: ["presets"], index: 0, discard: true },
@@ -2595,6 +2604,7 @@ test("an earlier version is heard first", async () => {
   await page.tap("#open-versions");
   await page.until("listed", () => $("version-list").children.length === 2);
   await page.tap("#version-list button:last-child");
+  await page.until("asked", () => $("restore").open);
   await page.tap("#hear-version");
   const { epoch } = await state();
   assert.deepEqual(await page.asked(), [{ type: "hear_version", epoch, backup: VERSIONS[1].id }]);
@@ -2615,11 +2625,14 @@ test("an earlier version is heard first", async () => {
 
   // Only putting it back loses something, and the saved version has to be left first.
   await page.tap("#version-list button:last-child");
+  await page.until("asked", () => $("restore").open);
   assert.doesNotMatch(await page.text("#hear-text"), /lost/);
-  assert.match(await page.text("#restore-text"), /^“Put back” saves .* will be lost\.$/);
+  assert.match(await page.text("#restore-text"),
+    /^“Put back” saves .* will only be kept under Earlier versions of 01A\.$/);
   await page.tap("#cancel-restore");
   await page.tell({ backups: NONE, simulated: false, comparing: true, version: null });
   await page.tap("#version-list button:last-child");
+  await page.until("asked", () => $("restore").open);
   assert.equal(await page.run(() => $("hear-version").disabled), true);
   assert.match(await page.text("#hear-text"), /go back to your changes first/);
   await page.tap("#cancel-restore");
@@ -2635,9 +2648,109 @@ test("an earlier version that was never saved says so", async () => {
   await page.tap("#open-versions");
   await page.until("listed", () => $("version-list").children.length === 1);
   assert.equal(await page.text("#version-list .what"), "Glass Morning · Never saved");
-  assert.match(await page.text("#versions-text"), /One that was never saved is how it was then\./);
+  assert.match(await page.text("#versions-text"), /One that was never saved is how it was at that time\./);
   await page.tap("#version-list button");
+  await page.until("asked", () => $("restore").open);
   assert.match(await page.text("#restore-title"), /^01A as it was on /);
+});
+
+test("an earlier version says what putting it back would change", async () => {
+  await enterWithVersions(VERSIONS);
+  await page.run(([newer, older]) => {
+    const now = { ...structuredClone(state), elsewhere: [] };
+    const then = structuredClone(now);
+    then.tempo = 99;
+    then.blocks[0].enabled = !then.blocks[0].enabled;
+    then.blocks.pop();
+    window.compared = { [newer.id]: { now, then }, [older.id]: { now, then: now } };
+  }, VERSIONS);
+  await page.tap("#open-versions");
+  await page.until("compared", () => [...document.querySelectorAll("#version-list .how")]
+    .filter((how) => how.textContent).length === 2);
+  const said = () => page.run(() => [...document.querySelectorAll("#version-list .how")].map((how) => how.textContent));
+  const [first, second] = await said();
+  assert.match(first, /^Tempo: 92 → 99; .+: (on|off); and 1 more$/);
+  assert.equal(second, "Changes that cannot be shown here");
+
+  // The question after a tap has all of them.
+  await page.tap("#version-list button:first-child");
+  await page.until("asked", () => $("restore").open);
+  assert.equal(await count("#restore-changes li"), 3);
+  assert.match(await page.text("#restore-changes"), /removed/);
+  const fits = () => $("restore").scrollHeight <= $("restore").clientHeight;
+  assert.equal(await page.run(fits), true, "the buttons are there");
+  await page.tap("#cancel-restore");
+  await page.tap("#version-list button:last-child");
+  await page.until("asked", () => $("restore").open);
+  assert.equal(await page.text("#restore-changes"), "Changes that cannot be shown here");
+});
+
+test("only the versions on the screen are compared", async () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...VERSIONS[1], id: `backup ${i}`, taken: 1765460000 - i }));
+  await enterWithVersions(many);
+  await page.run((versions) => {
+    const now = { ...structuredClone(state), elsewhere: [] };
+    window.compared = Object.fromEntries(versions.map(({ id }) => [id, { now, then: { ...now, tempo: 99 } }]));
+  }, many);
+  await page.tap("#open-versions");
+  await page.until("compared", () => document.querySelector("#version-list .how")?.textContent === "Tempo: 92 → 99");
+  assert.equal(await page.text("#version-list button:last-child .how"), "");
+
+  // Whoever closes the list before the answer is there is not asked any more.
+  await page.run(() => {
+    window.compared = {};
+    document.querySelector("#version-list button:last-child").click();
+    $("versions").close();
+  });
+  await page.run(() => new Promise((resolve) => { setTimeout(resolve, 100); }));
+  assert.equal(await page.shown("#restore"), false);
+});
+
+test("the question is about the version that was tapped last", async () => {
+  await enterWithVersions(VERSIONS);
+  await page.tap("#open-versions");
+  await page.until("listed", () => document.querySelectorAll("#version-list button").length === 2);
+  await page.run(async ([newer, older]) => {
+    differences.clear();
+    // The first one takes longer than the second.
+    differences.set(newer.id, new Promise((resolve) => { window.first = () => resolve([["Tempo", "92 → 99"]]); }));
+    differences.set(older.id, Promise.resolve([["Hall", "removed"]]));
+    for (const row of [...$("version-list").children]) row.click();
+  }, VERSIONS);
+  await page.until("asked", () => $("restore").open);
+  const asked = await page.text("#restore-text");
+  assert.match(asked, /“Glass Evening” in 01A/);
+  await page.run(() => window.first());
+  await page.run(() => new Promise((resolve) => { setTimeout(resolve, 50); }));
+  assert.equal(await page.text("#restore-text"), asked);
+  assert.match(await page.text("#restore-changes"), /^Hall/);
+});
+
+test("dropped changes are kept, and it says so if they are not", async () => {
+  await enter();
+  await page.run(() => { socket.send = () => {}; });
+  const tell = (dropped, more) => page.tell({ backups: { ...NONE, dropped }, simulated: false, ...more });
+  const drop = async () => {
+    await tell(0, { edited: true, preset: 0, epoch: 50 });
+    await page.tap("#next");
+    assert.match(await page.text("#discard-text"),
+      /If you load 01B .+ without saving, they are kept under Earlier versions of 01A\.$/);
+    await page.tap("#lose");
+    assert.equal(await page.shown("#message"), false);
+  };
+  await drop();
+  await tell(1, { edited: false, preset: 1, epoch: 51 });
+  assert.equal(await page.shown("#message"), false);
+  await drop();
+  await tell(0, { edited: false, preset: 1, epoch: 51 });
+  assert.match(await page.text("#message"), /^Your unsaved changes could not be kept\./);
+
+  // Nothing was dropped if the pedal refused, so a save after that is no reason to say so.
+  await page.run(() => { $("message").hidden = true; });
+  await drop();
+  await page.run(() => show({ type: "error", message: "The pedal is busy." }));
+  await tell(0, { edited: false, preset: 0, epoch: 50 });
+  assert.doesNotMatch(await page.text("#message"), /could not be kept/);
 });
 
 test("a slot without earlier versions says so", async () => {
@@ -2855,7 +2968,7 @@ test("restoring everything says what is lost", async () => {
   assert.equal(await page.text("#restore-title"), "Restore every preset?");
   assert.match(
     await page.text("#restore-text"),
-    /puts 4 slots back .* emptied: 1 slot\. .* unsaved changes to the preset that is playing will be lost/,
+    /puts 4 slots back .* emptied: 1 slot\. .* unsaved changes to the preset that is playing will only be kept/,
   );
   await page.tap("#confirm-restore");
   assert.deepEqual(
@@ -3196,7 +3309,7 @@ test("a preset is deleted, once that is confirmed", async () => {
   await page.run(() => edit({ type: "set_tempo", bpm: 99 }));
   await page.until("edited", () => state.edited);
   await page.tap("[data-index='0']");
-  assert.match(await page.text("#delete-text"), /unsaved changes to it are lost/);
+  assert.match(await page.text("#delete-text"), /unsaved changes to the .* will (be lost|only be kept under)/);
   await page.tap("#confirm-delete");
   await page.until("an empty one", () => !state.blocks.length && !state.edited && presets[0].name === "New Preset");
   await page.tap("#choose-deleted");
@@ -3230,7 +3343,7 @@ test("the preset that is playing is deleted from the Live page", async () => {
   await page.run(() => edit({ type: "set_tempo", bpm: 99 }));
   await page.until("edited", () => state.edited);
   await page.tap("#open-delete");
-  assert.match(await page.text("#delete-text"), /unsaved changes to it are lost/);
+  assert.match(await page.text("#delete-text"), /unsaved changes to the .* will (be lost|only be kept under)/);
   await page.tap("#confirm-delete");
   await page.until("empty", () => $("name").textContent === "New Preset" && !state.blocks.length);
   assert.equal(await page.run(() => $("open-delete").disabled), true, "nothing to delete");
@@ -3413,7 +3526,7 @@ test("a preset is dragged to another slot", async () => {
   await page.until("edited", () => state.edited);
   await carryPreset(0, 2);
   await drop();
-  assert.match(await page.text("#move-text"), /Making room loses your unsaved changes/);
+  assert.match(await page.text("#move-text"), /If you make room: Your unsaved changes .* will be lost/);
   await page.tap("#confirm-swap");
   await page.until("swapped", () => presets[0].name === "Velvet Room" && presets[2].name === "Two Amps");
   assert.equal((await state()).edited, true, "this one was not in the way");
@@ -4378,7 +4491,7 @@ test("a track loads its own preset when it starts, and never loses changes", asy
     send = (command, again) => { window.sent.push(command.type); return real(command, again); };
   });
   await page.tap("#play-track");
-  assert.match(await page.text("#discard-text"), /Loading 01C Two Amps loses them\.$/);
+  assert.match(await page.text("#discard-text"), /If you load 01C Two Amps without saving, they are lost\.$/);
   await page.tap("#keep");
   await page.tell({});
   assert.deepEqual(await page.run(() => [window.sent, player.playing, state.preset, state.edited]),
