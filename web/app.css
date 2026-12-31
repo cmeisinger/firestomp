@@ -2203,7 +2203,7 @@ dialog p.message.good {
   display: none;
 }
 
-/* The stripes stand still when the string is in tune. The narrow ones show best that they still move. */
+/* The rings of a strobe: the string's own tone, and those one and two octaves above. The narrow ones move the most. */
 .strobe {
   height: 120px;
   margin: 8px 0 16px;
@@ -2216,13 +2216,14 @@ dialog p.message.good {
   height: 100%;
   display: grid;
   gap: 4px;
-  margin-left: -128px; /* they move by up to so much */
   color: var(--text);
 }
 
 .stripes span {
   --wide: 128px;
-  background: repeating-linear-gradient(90deg, currentcolor 0 calc(var(--wide) / 2), transparent 0 var(--wide));
+  position: relative;
+  overflow: hidden;
+  opacity: var(--bright, 1);
 }
 
 .stripes span:nth-child(2) {
@@ -2233,12 +2234,43 @@ dialog p.message.good {
   --wide: 32px;
 }
 
+/* Stripes that are too fast to be seen leave an even light. */
+.stripes span::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentcolor;
+  opacity: calc(0.3 * (1 - var(--sharp, 1)));
+}
+
+.stripes span::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--wide));
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(var(--wide) * 0.15),
+    currentcolor calc(var(--wide) * 0.35) calc(var(--wide) * 0.65),
+    transparent calc(var(--wide) * 0.85) var(--wide)
+  );
+  opacity: var(--sharp, 1);
+  transform: translateX(calc(var(--at, 0) * var(--wide)));
+}
+
 .right .stripes {
   color: var(--signal);
 }
 
 .unheard .stripes {
   color: var(--line);
+}
+
+.unheard .stripes span {
+  opacity: 1;
+}
+
+.unheard .stripes span::after {
+  opacity: 1;
 }
 
 /* Like the pedal's own screen: ten boxes, and six small ones above the middle for the last bit. */

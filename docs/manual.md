@@ -416,7 +416,7 @@ Choose below how the tuner looks. Each phone or tablet remembers its own view:
 | View | How to read it |
 |---|---|
 | **Needle** | Left of the middle is too low, right of it is too high. Between the two marks, the string is in tune |
-| **Strobe** | The stripes drift to the left if the string is too low, and to the right if it is too high. The slower they drift, the closer you are. When they hardly move and change color, the string is in tune |
+| **Strobe** | Works like a real strobe tuner: the stripes show the vibration of your string against the exact note. They drift to the left if the string is too low, and to the right if it is too high. When they stand still and change color, the string is in tune. The top row shows the string's own tone, and the rows below it the tones one and two octaves above, which move two and four times as fast. So tune with the top row first, and use the lower ones for the last bit. Rows that are too fast to follow blur, and all of them fade as the string rings out |
 | **Like the pedal** | Boxes and arrows, as on the pedal's own tuner. The left arrow is lit if the string is too low, the right one if it is too high, and both if it is in tune. The large boxes show roughly how far off it is: red, then yellow, then green near the middle. From there on, the small boxes above them show it more exactly |
 
 **Mute the pedal** silences it while you tune, by opening the pedal's own tuner. Damp the strings first, or it can

@@ -11,17 +11,20 @@ const NO_NEWS = 5000; // the server says something many times a second, so by th
 const NEAR = 10; // so close to a note, the small boxes that show it more exactly light up too
 const FAR = 30; // from here on it is red
 const FINE = 6; // as far as the small boxes go
-const DRIFT = 4; // how far the stripes move in a second for each hundredth, in pixels
-const FASTEST = 96; // the narrowest stripes are 32 wide, and more than three a second would flicker
-const WIDEST = 128; // after so many pixels all stripes look the same again
+const WIDEST = 128; // the stripes of the first ring, in pixels. Those of the others are a half and a quarter as wide
+const BEHIND = 120; // the strobe shows what was so many ms ago, as news does not come evenly
+const SHARP = 1.5; // so many stripes a second are still seen sharply. Faster ones blur, as they do for the eye
+const BLURRED = 3; // and from here on they would flicker, so there is only a trace of them
+const TRACE = 0.1;
+const NEWS_GAP = 500; // without news for so long, the strobe rests
 
 let hearing = null; // the connection that says what the server hears, while the page is open
 let rightNote = null; // the note that is in tune now, with its octave
 let quietTimer = 0;
 let againTimer = 0;
 let newsTimer = 0;
-let drift = 0; // how fast the stripes move now, in pixels per second: to the right if the string is too high
-let stripesAt = 0;
+let rings = []; // what the strobe is about to show, oldest first
+let ringsLate = 0; // how much later than the sound itself the news of it comes at best, by this phone's clock
 let stripesFrame = 0;
 
 /** The note that is nearest to so many waves per second, and how far off it is, in hundredths. */
@@ -31,16 +34,37 @@ function nearestNote(hz) {
   return { name: NOTES[nearest % 12], octave: Math.floor(nearest / 12) - 1, off: (exact - nearest) * 100 };
 }
 
-/** Move the stripes on, for as long as they are seen and the string is not where it belongs. */
-function moveStripes(before) {
-  stripesFrame = requestAnimationFrame((now) => {
-    // The first one has nothing before it, and after a pause they go on from where they were.
-    const seconds = before ? Math.min(now - before, 100) / 1000 : 0;
-    stripesAt = (stripesAt + drift * seconds + WIDEST) % WIDEST;
-    $("stripes").style.transform = `translateX(${stripesAt}px)`;
-    stripesFrame = 0;
-    if (drift) moveStripes(now);
-  });
+/** Take in how far the string is ahead of its note, for each ring of the strobe. */
+function takeRings(news) {
+  if (!news) rings = [];
+  if (!news || $("tuner").dataset.view !== "strobe") return;
+  // With another note, or another connection, it begins anew.
+  if (rings.length && (news.note !== rings.at(-1).note || news.ms < rings.at(-1).ms)) rings = [];
+  const late = performance.now() - news.ms;
+  ringsLate = rings.length ? Math.min(late, ringsLate) : late;
+  rings.push(news);
+  stripesFrame ||= requestAnimationFrame(drawRings);
+}
+
+/** Show the stripes as they were a moment ago, for as long as there is news. */
+function drawRings(now) {
+  const at = now - ringsLate - BEHIND;
+  while (rings.length > 2 && rings[1].ms <= at) rings.shift();
+  const [before, after] = rings;
+  if (after) {
+    const seconds = (after.ms - before.ms) / 1000;
+    const part = clamp((at - before.ms) / 1000 / seconds, 0, 1);
+    for (const [i, ring] of [...$("stripes").children].entries()) {
+      const gained = before.gained[i] + (after.gained[i] - before.gained[i]) * part;
+      const speed = Math.abs(after.gained[i] - before.gained[i]) / seconds;
+      ring.style.setProperty("--at", gained - Math.floor(gained));
+      ring.style.setProperty("--sharp", clamp((BLURRED - speed) / (BLURRED - SHARP), TRACE, 1));
+      ring.style.setProperty("--bright", after.bright[i]);
+    }
+  }
+  const isOver = !rings.length || at > rings.at(-1).ms + NEWS_GAP;
+  if (isOver) rings = [];
+  stripesFrame = isOver ? 0 : requestAnimationFrame(drawRings);
 }
 
 /** How far off the note is, for each of the views. */
@@ -50,8 +74,6 @@ function drawOff(off) {
   tuner.style.setProperty("--fine", clamp(off / FINE, -1, 1));
   const distance = Math.abs(off);
   tuner.dataset.distance = distance < NEAR ? "near" : distance < FAR ? "off" : "far";
-  drift = tuner.dataset.view === "strobe" ? clamp(off * DRIFT, -FASTEST, FASTEST) : 0;
-  if (drift && !stripesFrame) moveStripes();
 }
 
 /** Show a note, or none, and say something about it. */
@@ -108,8 +130,9 @@ $("mute").onclick = () => {
 };
 
 /** Take in what the server hears. */
-function takePitch({ hz, problem, mute = "off" }) {
+function takePitch({ hz, strobe, problem, mute = "off" }) {
   drawMute(mute);
+  takeRings(strobe);
   if (problem) drawPitch(null, problem);
   else if (hz === null) quietTimer ||= setTimeout(() => drawPitch(null, NO_NOTE), LINGER);
   else {

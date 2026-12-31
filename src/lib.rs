@@ -33,6 +33,7 @@ pub mod responses;
 pub mod s3;
 pub mod settings;
 pub mod sim;
+pub mod strobe;
 pub mod tracks;
 pub mod tuner;
 pub mod undo;

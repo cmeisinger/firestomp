@@ -7,8 +7,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - On a phone, the bar at the bottom now has **Live**, **Presets**, **Tracks**, **Tuner** and **Menu**. The menu opens
   above the bar, and has **Gear**, **Settings** and **Start page**. On a tablet or a computer, everything stays in the
   bar, with **Gear** now beside **Settings**
-- The tuner has two more views to choose from: **Strobe**, with stripes that come to rest as the string gets in tune,
-  and **Like the pedal**, with boxes and arrows as on the pedal's own tuner
+- The tuner has two more views to choose from: **Strobe**, which shows the vibration of the string against
+  the exact note as a real strobe tuner does, and **Like the pedal**, with boxes and arrows as on the pedal's own tuner
 - If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier
   versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still lost
 - **Earlier versions…** shows what would change if you put a version back, such as "Drive 7.0 → 5.0"
