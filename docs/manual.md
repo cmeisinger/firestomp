@@ -340,9 +340,9 @@ Three drum tracks to start with are in [backing-tracks](../backing-tracks/).
   repeats until you tap **Remove loop**.
 - **Track volume:** each track has its own, and begins low. Set the pedal and amp for your guitar first, then this.
 - **Tempo:** from 50 to 120%. The notes stay as high as they are, so a fast solo can be learned slowly.
-- **Speed trainer:** there is one for a loop. Switch it on, and the loop begins slower and gets faster each time around,
-  until it is at the **Tempo**. **Begins at** says how slow, and **Each time** by how much it goes up. Tap **From the
-  start** to begin slowly again.
+- **Speed trainer:** shows once a track has a loop. Switch it on, and the loop begins slower, then gets faster each time
+  around until it is at the **Tempo** above. **Begins at** is the tempo of the first time, and **Each time** is how much
+  is added. **From the start** goes back to the slow beginning, and so does changing the loop or one of these two.
 
 A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause it.
 The **…** beside a track is for changing its name, choosing a preset for it, and deleting it.

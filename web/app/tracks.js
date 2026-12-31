@@ -78,8 +78,14 @@ function drawTrainer({ loop: part, trainer, tempo }) {
   if (!trainer) return;
   $("trainer-from").value = trainer.from;
   $("trainer-step").value = trainer.step;
-  write("trainer-text", trainer.from < tempo ? `Now ${player.tempo}%, and up to ${tempo}%, the tempo above.`
-    : "Set the tempo above higher than where it begins.");
+  write("trainer-text", trainedInWords(trainer, tempo));
+}
+
+/** How far it got. */
+function trainedInWords({ from }, tempo) {
+  if (from >= tempo) return `To get faster, the loop has to begin below the tempo above, which is ${tempo}%.`;
+  if (player.tempo >= tempo) return `Now at ${tempo}%, the tempo above.`;
+  return `Now at ${player.tempo}%. It goes up to ${tempo}%, the tempo above.`;
 }
 
 /** Change how the loop gets faster. It begins again from there. */

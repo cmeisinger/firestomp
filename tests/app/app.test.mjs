@@ -4267,7 +4267,7 @@ test("a loop gets faster each time around", async () => {
 
   await page.tap("#trainer-on");
   await page.until("slower", () => player.tempo === 60);
-  assert.equal(await page.text("#trainer-text"), "Now 60%, and up to 100%, the tempo above.");
+  assert.equal(await page.text("#trainer-text"), "Now at 60%. It goes up to 100%, the tempo above.");
   const took = await page.run(async () => {
     const before = player.at;
     player.since = performance.now() - 1000;
@@ -4281,13 +4281,15 @@ test("a loop gets faster each time around", async () => {
   await choose("step", "10");
   await page.until("larger steps", () => trackNow().trainer.step === 10);
   await page.until("faster", () => player.tempo === 70);
-  await page.until("faster still", () => $("trainer-text").textContent.startsWith("Now 80%"));
+  await page.until("faster still", () => $("trainer-text").textContent.startsWith("Now at 80%"));
+  await page.until("at the tempo", () => $("trainer-text").textContent === "Now at 100%, the tempo above.");
   await page.tap("#restart-track");
   await page.until("slow again", () => player.tempo === 60);
 
   await choose("from", "100");
   await page.until("no slower than the song", () => trackNow().trainer.from === 100);
-  assert.match(await page.text("#trainer-text"), /^Set the tempo above higher/);
+  assert.equal(await page.text("#trainer-text"),
+    "To get faster, the loop has to begin below the tempo above, which is 100%.");
   assert.equal(await page.run(() => player.tempo), 100);
   await page.tap("#trainer-on");
   await page.until("off", () => !trackNow().trainer);
@@ -4406,10 +4408,9 @@ test("a track loads its own preset when it starts, and never loses changes", asy
   await page.until("it has none again", () => tracks.tracks.filter((track) => "preset" in track).length === 1);
 
   // On the Live page, the preset there is the one that somebody wants.
-  await page.tap("#play-track");
-  await page.until("a pause", () => !player.playing);
-  await page.run(() => { isPutAway = false; });
   await visit("sound");
+  await page.tap("#live-track");
+  await page.until("a pause", () => !player.playing);
   await page.tap("#next");
   await page.until("another preset", () => state.preset === 1);
   await page.tap("#live-track");
