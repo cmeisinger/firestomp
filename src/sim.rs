@@ -13,10 +13,10 @@ use crate::assignments::{
     Assignment, Controller, End, Footswitch, NO_TRAVEL, NOTHING_ON_IT, Travel, WITH_ITS_AMP,
 };
 use crate::device::{
-    Block, Category, Device, Elsewhere, Fork, Gear, Move, NOT_A_COPY, NOT_EDITED, NOT_PATHS,
-    NOT_THAT_COPY, NOT_THAT_ONE, NOT_THERE, NOTHING_SAVED, PanelAction, Param, Paths, PresetEntry,
-    RELEASED, Result, Saved, Spot, State, arrange, gaps, in_use, is_unnamed, new_name, preset_name,
-    slot_label, snapshot_name, with_cab,
+    Block, Category, Compared, Device, Elsewhere, Fork, Gear, Move, NOT_A_COPY, NOT_EDITED,
+    NOT_PATHS, NOT_THAT_COPY, NOT_THAT_ONE, NOT_THERE, NOTHING_SAVED, PanelAction, Param, Paths,
+    PresetEntry, RELEASED, Result, Saved, Spot, State, Tries, arrange, gaps, in_use, is_unnamed,
+    new_name, preset_name, slot_label, snapshot_name, with_cab,
 };
 use crate::models::Models;
 use crate::pedal::LOOK_ONLY;
@@ -163,6 +163,20 @@ impl Preset {
             || heard(&one) != heard(&other)
     }
 
+    /// As a version to compare, with its blocks as in this snapshot.
+    fn described(&self, snapshot: usize, elsewhere: Vec<Elsewhere>) -> Saved {
+        Saved {
+            tempo: self.tempo,
+            snapshot: self.snapshot,
+            snapshots: self.snapshot_names(),
+            blocks: self.blocks_in(snapshot),
+            fork: self.fork(),
+            assignments: self.assignments.clone(),
+            footswitches: self.used_footswitches(),
+            elsewhere,
+        }
+    }
+
     /// What is different from the `saved` version in the snapshots that do not play now.
     fn elsewhere(&self, saved: &Self) -> Vec<Elsewhere> {
         let models = |preset: &Self| -> Vec<_> {
@@ -277,6 +291,8 @@ pub struct SimulatedPedal {
     history: History<Preset>,
     /// The version with the changes, while the saved one is playing.
     aside: Option<Preset>,
+    /// What somebody kept to choose from.
+    tries: Tries<Preset>,
     /// The blocks that were changed for others in this preset, each with its cab, as they were then.
     replaced: Vec<Vec<Block>>,
     released: bool,
@@ -321,6 +337,7 @@ impl SimulatedPedal {
             read_only: false,
             history: History::default(),
             aside: None,
+            tries: Tries::default(),
             replaced: vec![],
             released: false,
             settings: settings::new_pedal(),
@@ -363,6 +380,7 @@ impl SimulatedPedal {
         self.history.clear();
         self.replaced.clear();
         self.aside = None;
+        self.tries.clear();
         self.epoch += 1;
     }
 
@@ -533,6 +551,8 @@ impl Device for SimulatedPedal {
             can_redo: self.history.can(Way::Forth),
             unsaved: None,
             version: None,
+            tries: self.tries.numbers(),
+            trying: self.tries.number_of(|kept| !kept.differs(&self.buffer)),
             tempo: self.buffer.tempo,
             snapshot: self.buffer.snapshot,
             snapshots: self.buffer.snapshot_names(),
@@ -694,6 +714,10 @@ impl Device for SimulatedPedal {
         self.edited = true;
         self.epoch += 1;
         Ok(())
+    }
+
+    fn cab_called(&self, id: &str) -> Option<u32> {
+        self.models.as_ref()?.cab_called(id)
     }
 
     fn remove_block(&mut self, block: u32) -> Result<()> {
@@ -1076,15 +1100,38 @@ impl Device for SimulatedPedal {
         if !stored.is_saved {
             return Err(NOTHING_SAVED.into());
         }
-        Ok(Saved {
-            tempo: stored.tempo,
-            snapshot: stored.snapshot,
-            snapshots: stored.snapshot_names(),
-            blocks: stored.blocks_in(self.buffer.snapshot),
-            fork: stored.fork(),
-            assignments: stored.assignments.clone(),
-            footswitches: stored.used_footswitches(),
-            elsewhere: self.buffer.elsewhere(stored),
+        Ok(stored.described(self.buffer.snapshot, self.buffer.elsewhere(stored)))
+    }
+
+    fn keep_try(&mut self) -> Result<()> {
+        self.check()?;
+        let playing = &self.buffer;
+        let is_it = |kept: &Preset| !kept.differs(playing);
+        self.tries.add(playing.clone(), is_it).map(|_| ())
+    }
+
+    fn hear_try(&mut self, number: u32) -> Result<()> {
+        self.check()?;
+        let mut wanted = self.tries.get(number)?.clone();
+        // A new name is stored at once, and is no part of this.
+        wanted.name.clone_from(&self.buffer.name);
+        self.buffer = wanted;
+        self.edited = self.buffer.differs(&self.stored[self.preset]);
+        self.epoch += 1;
+        Ok(())
+    }
+
+    fn drop_try(&mut self, number: u32) {
+        self.tries.remove(number);
+    }
+
+    fn compared_try(&mut self, number: u32) -> Result<Compared> {
+        let then = self.tries.get(number)?;
+        Ok(Compared {
+            now: self
+                .buffer
+                .described(then.snapshot, then.elsewhere(&self.buffer)),
+            then: then.described(then.snapshot, vec![]),
         })
     }
 

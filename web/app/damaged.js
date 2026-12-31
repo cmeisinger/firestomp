@@ -4,6 +4,7 @@
 const KEPT_IN = {
   "favorites.json": "your favorites",
   "notes.json": "your notes",
+  "blocks.json": "your kept blocks",
   "tracks.json": "the list of tracks",
   "remote-storage.json": "the choices for Remote storage",
   "s3-keys.json": "the S3 key",
@@ -24,7 +25,7 @@ function drawDamage() {
   const has = (name) => damaged.includes(name);
   const isKey = has("s3-keys.json");
   const isAboutS3 = isKey || has("remote-storage.json");
-  const isList = ["favorites.json", "notes.json", "tracks.json"].some(has);
+  const isList = ["favorites.json", "notes.json", "blocks.json", "tracks.json"].some(has);
   const what = new Intl.ListFormat("en").format(damaged.map((name) => KEPT_IN[name]));
   const words = [`Firewalker could not read ${what} when it started. A power cut can cause that.`];
   if (has("remote-storage.json")) {

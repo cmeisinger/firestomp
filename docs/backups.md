@@ -67,12 +67,12 @@ again. The tempo, and where the volume knob stands, are not treated as settings.
 ## Remote storage
 
 Settings > Remote storage keeps a copy in S3 of everything the server has: the backups, with all presets, settings,
-impulse responses and favorite blocks of the pedal, the starred presets, the notes, the backing tracks, and how a
-Raspberry Pi is set up. The server makes a full backup of the pedal by itself once a day. It sends what is new every
-minute or so, by itself, and nothing waits for it. It deletes nothing there, except old backups if **Keep at most** has
-a number. The passcode is not copied. While it is on, the server also reads the pedal's impulse responses after
-connecting and after each change to them. If they are not as in the newest copy, it makes a new one, which is in the
-list under Settings > Backups like any other. To set it up:
+impulse responses and favorite blocks of the pedal, the starred presets, the notes, the blocks kept in the app, the
+backing tracks, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself once a day. It
+sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there, except old backups
+if **Keep at most** has a number. The passcode is not copied. While it is on, the server also reads the pedal's impulse
+responses after connecting and after each change to them. If they are not as in the newest copy, it makes a new one,
+which is in the list under Settings > Backups like any other. To set it up:
 
 1. Make a bucket, and leave its public access blocked.
 2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it
@@ -99,16 +99,17 @@ For storage that is not Amazon's but works like it, set `AWS_ENDPOINT_URL` to it
 address before starting the server. The choices, and what was copied, are in
 `remote-storage.json`.
 
-**Restore from S3**, on the same page, brings everything back to the running server, such as after
-moving it to another computer. It fetches the backups and backing tracks that are missing here, and adds the starred
-presets and notes to those here. It replaces and deletes nothing here, and changes nothing on the pedal. For
-that, open one of the backups under Settings > Backups. A file counts only once it has arrived whole, and names that
-would lead elsewhere are skipped.
+**Restore from S3**, on the same page, brings everything back to the running server, such as after moving it to another
+computer. It fetches the backups and backing tracks that are missing here, and adds the starred presets, notes and kept
+blocks to those here. A kept block with a name that is here already is left out. It replaces and deletes nothing here,
+and changes nothing on the pedal. For that, open one of the backups under Settings > Backups. A file counts only once it
+has arrived whole, and names that would lead elsewhere are skipped.
 
-The lists of stars, notes and tracks change, so the newest replaces the one on S3. A server that finds lists of another
-one there, such as of the one it replaces, first puts those aside under `earlier/`, and **Restore from S3** looks there
-too. The same happens after a list here was damaged. So it does not matter if a new server is used before its restore.
-A star, note or track that was removed here only comes back if one of those earlier lists has it.
+The lists of stars, notes, kept blocks and tracks change, so the newest replaces the one on S3. A server that finds
+lists of another one there, such as of the one it replaces, first puts those aside under `earlier/`, and **Restore from
+S3** looks there too. The same happens after a list here was damaged. So it does not matter if a new server is used
+before its restore. A star, note, kept block or track that was removed here only comes back if one of those earlier
+lists has it.
 
 Restoring from a real S3 bucket has only been tried out as follows, which changes nothing. To know beforehand that it
 would work for you, do the same:

@@ -15,6 +15,7 @@ use super::{Inner, Kept, Now, Version, files_in, keys};
 use crate::backup::{Checked, Library};
 use crate::favorites::{Favorites, NOTES};
 use crate::keeping::read_kept;
+use crate::kept_blocks::{BLOCKS, KeptBlock};
 use crate::log;
 use crate::notes::ByPreset;
 use crate::s3::Access;
@@ -181,6 +182,8 @@ fn compare(
     );
     let notes = Small::<ByPreset>::read(home, folder, NOTES);
     notes.tell(&mut lines, "Notes", BTreeMap::len, is_copied(NOTES));
+    let blocks = Small::<Vec<KeptBlock>>::read(home, folder, BLOCKS);
+    blocks.tell(&mut lines, "Kept blocks", Vec::len, is_copied(BLOCKS));
 
     let is_song = |name: &&String| name.starts_with(tracks::FOLDER) && **name != tracks::LIST;
     lines.say(format!(

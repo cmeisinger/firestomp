@@ -12,6 +12,7 @@ use super::{AT_ONCE, Choice, Inner, version_of};
 use crate::backup::REPLACED;
 use crate::favorites::NOTES;
 use crate::keeping::read_kept;
+use crate::kept_blocks::{BLOCKS, KeptBlock};
 use crate::log;
 use crate::notes::ByPreset;
 use crate::s3::{Bucket, Found};
@@ -19,7 +20,7 @@ use crate::tracks;
 use std::time::SystemTime;
 
 /// The lists that change, and so are replaced there.
-pub(super) const LISTS: [&str; 3] = ["favorites.json", NOTES, tracks::LIST];
+pub(super) const LISTS: [&str; 4] = ["favorites.json", NOTES, BLOCKS, tracks::LIST];
 /// Where the lists of earlier servers are put aside there, each in a folder called by the time.
 const EARLIER: &str = "earlier";
 /// How many of those are looked at, from the newest on.
@@ -62,7 +63,8 @@ impl Inner {
         }
         // A backup counts from when its index is there, so those come last.
         missing.sort_by_key(|name| (name.ends_with(INDEX), name.clone()));
-        let [starred, noted, listed] = lists_there(&bucket, &choice, self.tracks.is_some())?;
+        let [starred, noted, blocks, listed] =
+            lists_there(&bucket, &choice, self.tracks.is_some())?;
         self.now().waiting = missing.len();
 
         let arriving = home.join(ARRIVING);
@@ -86,6 +88,12 @@ impl Inner {
                 match fetch_kept::<ByPreset>(&arriving, &bucket, name, "notes")? {
                     Some(notes) => files += usize::from(self.favorites.notes.add(notes)?),
                     None => damaged.push("The copy of the notes is damaged."),
+                }
+            }
+            for name in &blocks {
+                match fetch_kept::<Vec<KeptBlock>>(&arriving, &bucket, name, "blocks")? {
+                    Some(blocks) => files += usize::from(self.favorites.blocks.add(blocks)?),
+                    None => damaged.push("The copy of your kept blocks is damaged."),
                 }
             }
             let (songs, trouble) = self.fetch_tracks(&origin, &listed)?;
@@ -222,7 +230,7 @@ fn lists_there(
     bucket: &Bucket,
     choice: &Choice,
     wants_earlier: bool,
-) -> Result<[Vec<String>; 3], String> {
+) -> Result<[Vec<String>; 4], String> {
     let mut earlier = vec![];
     if wants_earlier {
         earlier = bucket.list(&(there(choice, EARLIER) + "/"))?;
@@ -236,7 +244,7 @@ fn lists_there(
     earlier.retain(|file| put_aside_at(file).is_some());
     // By the number: as text, 9 comes after 1700000000.
     earlier.sort_by_key(|file| Reverse(put_aside_at(file)));
-    let mut found = [vec![], vec![], vec![]];
+    let mut found = [const { vec![] }; 4];
     for (place, list) in LISTS.iter().enumerate() {
         let now = there(choice, list);
         let is_there = bucket.list(&now)?.iter().any(|file| file.name == now);
@@ -306,6 +314,7 @@ pub(super) fn is_readable(home: &Path, name: &str) -> bool {
     let file = home.join(name);
     match name {
         NOTES => reads::<ByPreset>(&file),
+        BLOCKS => reads::<Vec<KeptBlock>>(&file),
         tracks::LIST => reads::<tracks::Kept>(&file),
         _ => reads::<BTreeSet<u8>>(&file),
     }

@@ -49,6 +49,10 @@ pub trait Device: Send {
     /// Put another model where a block is, as `add_block` would in a free place.
     /// It starts with its own settings, and the block keeps its id.
     fn change_block(&mut self, block: u32, model: u32, cab: Option<u32>) -> Result<()>;
+    /// The number of the cab with this id, if there is one, to pair it with an amp.
+    fn cab_called(&self, _id: &str) -> Option<u32> {
+        None
+    }
     /// Empty a block's place. A cab that shares the block goes too.
     fn remove_block(&mut self, block: u32) -> Result<()>;
     /// Put a block where another one or a free spot is. Along one path the
@@ -188,6 +192,24 @@ pub trait Device: Send {
     /// Unsaved changes are about to be lost, and somebody agreed to that. Keep them anyway, among the
     /// earlier versions of their preset, if there are any.
     fn keep_dropped(&mut self) {}
+
+    /// Keep what is playing as one of several tries, to switch between them.
+    fn keep_try(&mut self) -> Result<()> {
+        Err(NO_SUCH_TRY.into())
+    }
+
+    /// Play the try with this number, as a change that is not saved.
+    fn hear_try(&mut self, _number: u32) -> Result<()> {
+        Err(NO_SUCH_TRY.into())
+    }
+
+    /// Take one off the list.
+    fn drop_try(&mut self, _number: u32) {}
+
+    /// What is playing, and the try with this number, to tell what is different.
+    fn compared_try(&mut self, _number: u32) -> Result<Compared> {
+        Err(NO_SUCH_TRY.into())
+    }
 
     /// Play one of them in the preset that is playing, as a change that is not saved.
     fn hear_version(&mut self, _backup: &str) -> Result<()> {
@@ -341,6 +363,74 @@ impl Move {
     }
 }
 
+/// More tries than this are hard to tell apart, and to fit on a phone.
+pub const MOST_TRIES: usize = 6;
+
+/// Why a try cannot be played.
+pub const NO_SUCH_TRY: &str = "That try is no longer there.";
+
+/// Several sounds that somebody made of the preset that is playing, each with its number.
+#[derive(Debug, Clone)]
+pub struct Tries<T> {
+    all: Vec<(u32, T)>,
+    /// The number of the one before.
+    last: u32,
+}
+
+impl<T> Default for Tries<T> {
+    fn default() -> Self {
+        Self {
+            all: vec![],
+            last: 0,
+        }
+    }
+}
+
+impl<T> Tries<T> {
+    pub fn numbers(&self) -> Vec<u32> {
+        self.all.iter().map(|(number, _)| *number).collect()
+    }
+
+    pub fn get(&self, number: u32) -> Result<&T> {
+        let found = self.all.iter().find(|(n, _)| *n == number);
+        found.map(|(_, it)| it).ok_or_else(|| NO_SUCH_TRY.into())
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.all.iter_mut().map(|(_, it)| it)
+    }
+
+    /// The number of the first one that `is_it`.
+    pub fn number_of(&self, is_it: impl Fn(&T) -> bool) -> Option<u32> {
+        self.all.iter().find(|(_, it)| is_it(it)).map(|(n, _)| *n)
+    }
+
+    /// Keep another one, unless there `is_it` already. A number is not used again before all are cleared:
+    /// another phone may still show the one that had it.
+    pub fn add(&mut self, new: T, is_it: impl Fn(&T) -> bool) -> Result<u32> {
+        if let Some(number) = self.number_of(is_it) {
+            return Err(format!("This is already try {number}."));
+        }
+        if self.all.len() >= MOST_TRIES {
+            return Err(format!(
+                "There are {MOST_TRIES} tries already. Delete one first."
+            ));
+        }
+        self.last += 1;
+        self.all.push((self.last, new));
+        Ok(self.last)
+    }
+
+    pub fn remove(&mut self, number: u32) {
+        self.all.retain(|(n, _)| *n != number);
+    }
+
+    pub fn clear(&mut self) {
+        self.all.clear();
+        self.last = 0;
+    }
+}
+
 /// Why there is nothing to compare with.
 pub const NOTHING_SAVED: &str = "There is no saved version to compare with.";
 
@@ -483,6 +573,10 @@ pub struct State {
     pub unsaved: Option<UnsavedChanges>,
     /// The earlier version that is playing just as it was, as `Version::id`.
     pub version: Option<String>,
+    /// The numbers of the tries that were kept of this preset.
+    pub tries: Vec<u32>,
+    /// The one of them that is playing just as it was kept.
+    pub trying: Option<u32>,
     pub tempo: f32,
     pub snapshot: usize,
     pub snapshots: Vec<String>,
