@@ -17,6 +17,7 @@ use crate::device::{
     in_use,
 };
 use crate::files::{Incoming, Sound};
+use crate::kept_blocks::Knob;
 use crate::log;
 use crate::responses::{NewResponse, check_new};
 use crate::undo::{Turning, Way};
@@ -72,6 +73,9 @@ pub enum Command {
         /// Put it before this block afterwards, as there is seldom a free spot there.
         #[serde(default)]
         before: Option<u32>,
+        /// Where its controls go, if it is not a new one but one that somebody kept.
+        #[serde(default)]
+        knobs: Vec<Knob>,
     },
     /// Put another model where a block is.
     ChangeBlock {
@@ -87,6 +91,9 @@ pub enum Command {
         /// and `keep` is about the controls of the first.
         #[serde(default)]
         step: bool,
+        /// Where its controls go, if somebody kept it.
+        #[serde(default)]
+        knobs: Vec<Knob>,
     },
     RemoveBlock {
         epoch: u64,
@@ -871,6 +878,41 @@ fn turn_like(
     }
 }
 
+/// Turn the controls of a block, and of the cab that shares it, to where somebody kept them. What the pedal does not
+/// have like that stays as it is.
+fn turn_to(device: &mut dyn Device, block: u32, knobs: &[Knob]) {
+    if knobs.is_empty() {
+        return;
+    }
+    device.settle();
+    let blocks = device.state().blocks;
+    let of = |on_cab: bool| {
+        blocks.iter().find(|b| {
+            if on_cab {
+                b.part_of == Some(block)
+            } else {
+                b.id == block
+            }
+        })
+    };
+    for knob in knobs {
+        let Some(part) = of(knob.on_cab) else {
+            continue;
+        };
+        let mut params = part.params.iter();
+        let Some(param) = params.find(|p| (p.id, &p.name) == (knob.id, &knob.name)) else {
+            log::warn(format_args!("There is no {} on it any more", knob.name));
+            continue;
+        };
+        // The block is there, which can be undone. So this is no reason to say that it is not.
+        if param.value != knob.value
+            && let Err(problem) = device.set_param(part.id, param.id, knob.value)
+        {
+            log::warn(format_args!("{} was not turned: {problem}", knob.name));
+        }
+    }
+}
+
 /// Have the pedal do it, unless that would lose unsaved changes nobody agreed to lose.
 fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
     match command {
@@ -894,9 +936,11 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             model,
             cab,
             before,
+            knobs,
             ..
         } => {
             device.add_block(spot, model, cab)?;
+            turn_to(device, spot, &knobs);
             if let Some(first) = before {
                 device.settle();
                 // It was added, which can be undone. So this is no reason to say that it was not.
@@ -912,6 +956,7 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             cab,
             keep,
             step,
+            knobs,
             ..
         } => {
             // An amp that was here already comes back as it was left, and one that is off stays off.
@@ -936,6 +981,7 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
                 }
                 None => turn_like(device, block, &before, |name| name != LOUDNESS),
             }
+            turn_to(device, block, &knobs);
             stay(device, block, was_on);
             Ok(())
         }
@@ -1335,6 +1381,7 @@ mod tests {
                 cab: None,
                 keep: false,
                 step: false,
+                knobs: vec![],
             },
             Command::RemoveBlock {
                 epoch: old,

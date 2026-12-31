@@ -840,6 +840,121 @@ test("an amp is added with its cab, and both are removed", async () => {
   await page.until("removed", () => state.blocks.length === 7);
 });
 
+test("a block is kept with its knobs, for any preset", async () => {
+  await enter();
+  const { id, name, params: [knob] } = (await state()).blocks.find((b) => b.category === "amp");
+  await page.run((block, param, value) => edit({ type: "set_param", block, param, value }), id, knob.id, knob.min);
+  await page.until("turned", (block, value) => state.blocks.find((b) => b.id === block).params[0].value === value,
+    id, knob.min);
+  await page.tap(card(id));
+  await page.run((block) => [...document.querySelectorAll(`#piece-${block} .change`)]
+    .find((row) => /^Keep for other presets/.test(row.textContent)).click(), id);
+  await page.type("#keep-block-name", "My lead");
+  await page.tap("#confirm-keep-block");
+  await page.until("kept", () => keptBlocks.length === 1);
+  assert.match(await page.text("#message"), /^My lead is kept/);
+  const [kept] = await page.run(() => keptBlocks);
+  assert.equal(kept.gear, name);
+  const hasCab = (await state()).blocks.some((b) => b.part_of === id);
+  assert.equal(kept.cab !== null, hasCab);
+  assert.equal(kept.knobs.some((k) => k.on_cab), hasCab);
+
+  // The same name again is refused, and can be typed anew.
+  await page.run((block) => askToKeep(state.blocks.find((b) => b.id === block)), id);
+  await page.type("#keep-block-name", "My lead");
+  await page.tap("#confirm-keep-block");
+  await page.until("asked again", () => $("keep-block").open && !$("message").hidden);
+  assert.match(await page.text("#message"), /^There is already a kept block called My lead/);
+  await page.tap("#cancel-keep-block");
+
+  // In another preset, instead of its amp, with one tap and one undo.
+  await page.run(() => send({ type: "select_preset", index: 3, discard: true }));
+  await page.until("another one", () => state.preset === 3);
+  const amp = () => page.run(() => {
+    const block = state.blocks.find((b) => b.category === "amp");
+    return block && [block.name, block.params[0].value];
+  });
+  const before = await amp();
+  await page.run(() => {
+    const block = state.blocks.find((b) => b.category === "amp");
+    openModels(block ? { block, epoch: state.epoch } : { spot: state.spots[0].id, epoch: state.epoch },
+      block ? othersLike(block) : undefined);
+  });
+  assert.equal((await texts("#model-list h3"))[0], "Kept blocks (1)");
+  assert.deepEqual(await texts("#model-list .kept button"), ["Use", "Delete"]);
+  await page.tap("#model-list .kept .ways button");
+  await page.until("with its knob", (gear, value) => state.blocks
+    .some((b) => b.name === gear && b.params[0].value === value), name, knob.min);
+  await page.tap("#undo");
+  await page.until("as before", (was) => {
+    const block = state.blocks.find((b) => b.category === "amp");
+    return JSON.stringify(block ? [block.name, block.params[0].value] : null) === JSON.stringify(was);
+  }, before ?? null);
+
+  // An effect has no use for an amp, and one that is not on this pedal can only be deleted.
+  await page.run(() => openModels({ block: { ...state.blocks[0], category: "reverb" }, epoch: state.epoch }, []));
+  assert.equal(await count("#model-list .kept"), 0);
+  await page.tap("#close-models");
+  await page.run(() => takeKept([{ ...keptBlocks[0], gear: "Other" }]));
+  await page.run(() => openModels({ spot: 1, epoch: state.epoch }));
+  assert.match(await page.text("#model-list .kept"), /Other is not on this pedal/);
+  await page.tap("#model-list .kept button");
+  await page.tap("#cancel-forget-block");
+  await page.tap("#model-list .kept button");
+  await page.tap("#confirm-forget-block");
+  await page.until("gone", () => !keptBlocks.length && !document.querySelector("#model-list .kept"));
+});
+
+test("a kept amp brings its cab, and a kept effect can be mono or stereo", async () => {
+  await enter();
+  const id = await page.run(() => state.blocks.find((b) => b.category === "amp").id);
+  await page.run((block) => {
+    const { model, cab } = models.flatMap((m) => (m.kind === "amp" ? m.choices : [])).find((c) => c.cab !== null);
+    send({ type: "change_block", epoch: state.epoch, block, model, cab });
+  }, id);
+  await page.until("with a cab", (block) => state.blocks.some((b) => b.part_of === block), id);
+  await page.run((block) => askToKeep(state.blocks.find((b) => b.id === block)), id);
+  await page.type("#keep-block-name", "With its cab");
+  await page.tap("#confirm-keep-block");
+  await page.until("kept", () => keptBlocks.length === 1);
+  const [{ cab, knobs }] = await page.run(() => keptBlocks);
+  assert.equal(cab, await page.run((block) => state.blocks.find((b) => b.part_of === block).name, id));
+  assert.ok(knobs.some((knob) => knob.on_cab) && knobs.some((knob) => !knob.on_cab));
+
+  // It comes back with the cab, instead of the same amp without one.
+  await page.tap("#undo");
+  await page.until("as it was", (block) => !state.blocks.some((b) => b.part_of === block), id);
+  await page.run((block) => openModels({ block: state.blocks.find((b) => b.id === block), epoch: state.epoch }), id);
+  assert.deepEqual(await texts("#model-list .kept button"), ["Use", "Delete"]);
+  await page.tap("#model-list .kept .ways button");
+  await page.until("with the cab", (block, name) => state.blocks.some((b) => b.part_of === block && b.name === name),
+    id, cab);
+
+  // An effect offers what it can be, and they are listed by name and by type.
+  await page.run(() => {
+    const both = models.find((m) => m.kind !== "amp" && m.choices.length === 2);
+    const effect = { gear: both.name, category: both.kind, cab: null, knobs: [] };
+    takeKept([...keptBlocks, { ...effect, name: "Zebra" }, { ...effect, name: "Ant" }]);
+    openModels({ spot: state.spots[0].id, epoch: state.epoch });
+  });
+  const names = () => page.run(() => [...document.querySelectorAll("#model-list .kept > :last-child > :first-child")]
+    .map((node) => node.textContent));
+  assert.deepEqual(await names(), ["Ant", "With its cab", "Zebra"]);
+  assert.deepEqual((await texts("#model-list .kept button")).slice(0, 3), ["Mono", "Stereo", "Delete"]);
+  await page.run(() => {
+    $("model-type").value = models.find((m) => m.kind === "amp").category;
+    drawModelList();
+  });
+  assert.deepEqual(await names(), ["With its cab"]);
+  await page.tap("#close-models");
+
+  // Somebody else took the block out while the question was open.
+  await page.run((block) => askToKeep({ ...state.blocks.find((b) => b.id === block), id: 99 }), id);
+  await page.tap("#confirm-keep-block");
+  assert.match(await page.text("#message"), /^That block is no longer there, so nothing was kept\.$/);
+  assert.equal(await page.run(() => { offline = true; return keptFor({}, "", "").length; }), 0);
+});
+
 test("gear to add or change to is in alphabetical order", async () => {
   await enter();
   /** The categories in the list whose names are not in order. */
@@ -1068,7 +1183,7 @@ test("an amp that the pedal refuses is passed over", async () => {
 test("an amp's card tells about it", async () => {
   await enter();
   await openCard(2);
-  const row = "#piece-2 > .change:last-of-type";
+  const row = "#piece-2 > .change:nth-last-of-type(2)";
   assert.match(await page.text(row), /^About this amp\s+What it is/);
   await page.tap(row);
   assert.equal(await page.text("#details-title"), await page.run(() => title(state.blocks.find((b) => b.id === 2))));
@@ -7385,7 +7500,7 @@ test("a card begins with its knobs", async () => {
     const order = await page.run(() => [...document.querySelector("#pieces .piece > [id]").children]
       .map((node) => (node.matches(".param") ? "knob" : node.className)));
     assert.equal(order[0], "knob");
-    assert.deepEqual(order.slice(order.lastIndexOf("knob") + 1), ["option-row change", "option-row change", "foot"]);
+    assert.deepEqual(order.slice(order.lastIndexOf("knob") + 1), [...Array(3).fill("option-row change"), "foot"]);
   }
 });
 

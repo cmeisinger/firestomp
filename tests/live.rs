@@ -1893,6 +1893,37 @@ async fn notes_reach_every_phone_and_go_with_what_is_deleted() {
         .await;
 }
 
+/// It comes back with its knobs, in another preset.
+#[tokio::test]
+async fn a_kept_block_is_put_in_another_preset() {
+    let (mut phone, state) = Phone::join(server().await).await;
+    let block = &state["blocks"][0];
+    let knob = &block["params"][0];
+    let low = &knob["min"];
+    let knobs = json!([
+        {"id": knob["id"], "name": knob["name"], "value": low},
+        {"id": 999, "name": "Nothing", "value": 1.0},
+    ]);
+    let kept = json!({
+        "name": "Mine", "gear": block["name"], "category": block["category"], "cab": null, "knobs": knobs
+    });
+    let keep = json!({"type": "keep_block", "block": kept});
+    phone.send(keep.clone()).await;
+    let list = phone
+        .until(|m| m["type"] == "kept_blocks" && m["blocks"] != json!([]))
+        .await;
+    assert_eq!(list["blocks"][0]["name"], "Mine");
+    phone.send(keep).await;
+    let error = phone.next("error").await;
+    assert!(error["message"].as_str().unwrap().contains("already"));
+    phone
+        .send(json!({"type": "forget_block", "name": "Mine"}))
+        .await;
+    phone
+        .until(|m| m["type"] == "kept_blocks" && m["blocks"] == json!([]))
+        .await;
+}
+
 #[tokio::test]
 async fn the_presets_with_a_model_are_found() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");

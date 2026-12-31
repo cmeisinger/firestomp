@@ -170,6 +170,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/s3.rs` | Puts files in S3, lists, fetches and removes them, with the program `curl` |
 | `src/favorites.rs` | Starred presets, kept in `favorites.json` |
 | `src/notes.rs` | Notes about presets, kept in `notes.json` |
+| `src/kept_blocks.rs` | Amps and effects that somebody kept with their knobs, in `blocks.json` |
 | `src/tracks/` | Backing tracks: takes in songs, keeps them, and plays them through the pedal at any tempo |
 | `src/tuner.rs`, `src/pitch.rs`, `src/mute.rs` | The tuner: listens to the string, finds its note, and mutes the pedal |
 | `src/card.rs` | The pedal as a sound card, and whether the tuner or a track has it |

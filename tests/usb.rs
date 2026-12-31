@@ -3408,6 +3408,7 @@ fn an_arrow_does_not_replace_what_was_just_put_there_on_the_pedal() {
         cab,
         keep: true,
         step: true,
+        knobs: vec![],
     });
     let refusal = outcome.unwrap().blocking_recv().unwrap().unwrap_err();
     assert!(refusal.contains("changed before"), "{refusal}");
@@ -3501,6 +3502,7 @@ fn an_arrow_brings_an_amp_back_as_it_was_left() {
             cab: cab.filter(|_| has_cab),
             keep: false,
             step: true,
+            knobs: vec![],
         };
         send(command, name, is_on);
     };
@@ -3529,6 +3531,7 @@ fn an_arrow_brings_an_amp_back_as_it_was_left() {
         cab: cab.filter(|_| has_cab),
         keep: false,
         step: true,
+        knobs: vec![],
     });
     outcome.unwrap().blocking_recv().unwrap().unwrap_err();
     rig.xl().refuse.clear();
@@ -3595,6 +3598,7 @@ fn a_cab_does_not_get_the_controls_of_another_one() {
             cab,
             keep: false,
             step: true,
+            knobs: vec![],
         });
         done.unwrap().blocking_recv().unwrap().unwrap();
         let give_up = Instant::now() + Duration::from_secs(5);

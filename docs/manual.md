@@ -156,6 +156,19 @@ goes on to the one after it.
 To change an effect for another of its kind, open its card and tap **Change to another**. The new one starts with its
 own settings.
 
+### Keeping a block for other presets
+
+**Keep for other presets…** near the end of a card keeps that amp or effect with all its knobs, under a name of your
+choice. You then find it under **Kept blocks**, at the top of the list when you add or change a block. Tap **Use**, or
+the kind you want, such as **Mono** or **Stereo**, to put it in with its knobs as they were. Undo takes that back. An
+amp brings its cab along. What a footswitch or pedal did with the block does not come along, and neither do its settings
+in other snapshots.
+
+When you change a block, only kept blocks of its kind are listed. **Delete** beside one removes it from the list, on
+every phone. Presets that use it stay as they are.
+
+Kept blocks are on the server. They are not the pedal's own favorite blocks, which the app only backs up and restores.
+
 ### Adding, moving and removing blocks
 
 - **Add:** tap a **+** in the row, choose a type or search by name, then tap **Add**, or the kind you want, such as
@@ -397,10 +410,10 @@ not HX Edit's kind: each program can only restore its own.
 
 ### Remote storage
 
-Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background:
-backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is deleted there,
-except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says how to make
-the bucket and its key.
+Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background: backups,
+stars, notes, kept blocks, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is deleted
+there, except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says how to
+make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
@@ -651,8 +664,8 @@ first and leave out what is private, and do not send Line 6's files along.
 ## Good to know
 
 - **Your sounds are on the pedal**, not in the app. Without the app, the pedal works as always.
-- **Stars and notes** are on the server, so every phone shows the same. Looks, colors, and whether gear goes by its
-  real name are on each phone.
+- **Stars, notes and kept blocks** are on the server, so every phone shows the same. Looks, colors, and whether gear
+  goes by its real name are on each phone.
 - **Everybody in your network** can use the app on a Raspberry Pi, unless you switch the passcode on. Do not make it
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.

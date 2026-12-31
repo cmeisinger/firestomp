@@ -203,6 +203,9 @@ function show(message) {
       named = null; // it was taken, so no later problem is about it
       if (state) drawNote();
       break;
+    case "kept_blocks":
+      takeKept(message.blocks);
+      break;
     case "tracks":
       tracks = message;
       drawTracks();

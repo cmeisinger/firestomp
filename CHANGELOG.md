@@ -4,6 +4,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
+- **Keep for other presets…** on the card of an amp or effect keeps that block with its knobs as they are. It is then
+  under **Kept blocks**, at the top of the list when you add or change a block. Kept blocks are copied to S3 too
 - There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every
   Raspberry Pi. It passes the same tests as the 64-bit one, but nobody has tried it on a real Raspberry Pi yet. If your
   Pi can run the 64-bit system, that is the better choice. An update from the app keeps to the system you have
