@@ -34,7 +34,8 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 - Only the variables at the top of `web/app.css`. There are fifteen palettes, and each has to work.
 - `--signal` is for what matters now: the main button, the slot, what is chosen. `--danger` is for losing something, and
   for mistakes, never for good news. `--red` is only for **Rename** and **Delete…** on the Live page, and is the same in
-  every palette. Each kind of block has its own color, the same everywhere.
+  every palette. Each kind of block has its own color, the same everywhere. So has the tuner that looks like the
+  pedal's own.
 - Text has a contrast of at least 4.5 to 1 with what is behind it, in every palette. A test checks it.
 - Color is never the only sign. What is off is also dashed and says "Off", what is chosen also has
   `aria-pressed` or `aria-current`.
@@ -90,6 +91,8 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 - Pages come from the side their tab is on, and presets from the side of their arrow. Dialogs come from
   below, and questions from where they are.
 - Only what waits repeats, such as the dot while the pedal is looked for.
+- The stripes of the strobe tuner are no movement in this sense but a reading, so they always move. No more than three
+  of them pass one place in a second, as faster ones would flicker.
 - With reduced motion, or with **Transitions** off under Settings, then Look, there is none, and nothing is missing.
   It all goes in the part of `app.css` for movement, or through `slideIn`, `resize` and `blend` in
   `web/app/base.js`, which see to that.

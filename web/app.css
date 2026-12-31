@@ -33,6 +33,15 @@
   --send: #a9b4c0;
   --looper: #f2b84b;
   --other: #a9b4c0;
+
+  /* The tuner that looks like the pedal's own. It is the same in every palette, as the pedal is. */
+  --screen: #0b0b0a;
+  --on-screen: #ffffff;
+  --box: #5f605d;
+  --unlit: #4a4b48;
+  --lit-near: #74bd43;
+  --lit-off: #cbd63f;
+  --lit-far: #e2483d;
 }
 
 /* The other palettes. A button to choose one has its colors too, so it shows itself. */
@@ -2107,8 +2116,18 @@ dialog p.message.good {
   font-size: 20px;
 }
 
-/* A phone on its side. The tab says already which page it is, and the switch has to fit. */
+/* A phone on its side. The tab says already which page it is, and the switch has to fit, beside the note. */
 @media (max-height: 480px) {
+  .tuner:not([hidden]) {
+    display: grid;
+    grid-template: auto auto 1fr / 3fr 2fr;
+    gap: 8px 12px;
+  }
+
+  .tuner .face {
+    grid-row: span 3;
+  }
+
   .tuner h1 {
     position: absolute;
     clip-path: inset(50%);
@@ -2123,8 +2142,13 @@ dialog p.message.good {
     min-height: 0;
   }
 
-  .tuner .scale {
+  .tuner .scale,
+  .tuner .coarse {
     height: 44px;
+  }
+
+  .tuner .strobe {
+    height: 64px;
   }
 }
 
@@ -2167,8 +2191,171 @@ dialog p.message.good {
   background: var(--on-signal);
 }
 
-.quiet .needle {
+.unheard .needle,
+.unheard .light {
   display: none;
+}
+
+/* Only what belongs to the chosen view is there. */
+.tuner:not([data-view="needle"]) .scale,
+.tuner:not([data-view="strobe"]) .strobe,
+.tuner:not([data-view="pedal"]) .boxes {
+  display: none;
+}
+
+/* The stripes stand still when the string is in tune. The narrow ones show best that they still move. */
+.strobe {
+  height: 120px;
+  margin: 8px 0 16px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--ground);
+}
+
+.stripes {
+  height: 100%;
+  display: grid;
+  gap: 4px;
+  margin-left: -128px; /* they move by up to so much */
+  color: var(--text);
+}
+
+.stripes span {
+  --wide: 128px;
+  background: repeating-linear-gradient(90deg, currentcolor 0 calc(var(--wide) / 2), transparent 0 var(--wide));
+}
+
+.stripes span:nth-child(2) {
+  --wide: 64px;
+}
+
+.stripes span:nth-child(3) {
+  --wide: 32px;
+}
+
+.right .stripes {
+  color: var(--signal);
+}
+
+.unheard .stripes {
+  color: var(--line);
+}
+
+/* Like the pedal's own screen: ten boxes, and six small ones above the middle for the last bit. */
+.tuner[data-view="pedal"] .face {
+  background: var(--screen);
+}
+
+.tuner[data-view="pedal"] .how {
+  color: var(--on-screen);
+}
+
+.tuner[data-view="pedal"] .tone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  color: var(--on-screen);
+  font-weight: 200;
+}
+
+.tuner[data-view="pedal"] .tone sub,
+.tuner[data-view="pedal"] .tone span:empty {
+  display: none; /* the pedal does not say which octave */
+}
+
+.tuner[data-view="pedal"] .tone span {
+  align-self: flex-start;
+  margin-left: -20px;
+  font-size: .65em;
+}
+
+/* The arrow to the left of the note is lit if the string has to go up, the other if down, both if it is right. */
+.tuner[data-view="pedal"] .tone::before,
+.tuner[data-view="pedal"] .tone::after {
+  content: "";
+  width: 36px;
+  height: 36px;
+  border: solid var(--unlit);
+  border-width: 4px 4px 0 0;
+  transform: rotate(45deg);
+}
+
+.tuner[data-view="pedal"] .tone::after {
+  transform: rotate(-135deg);
+}
+
+.tuner.low .tone::before,
+.tuner.high .tone::after,
+.tuner.right .tone::before,
+.tuner.right .tone::after {
+  border-color: var(--on-screen);
+}
+
+.boxes {
+  --count: 10;
+  --at: var(--off, 0);
+  position: relative;
+  height: 72px;
+  margin: 6px 0 16px;
+  background: repeating-linear-gradient(90deg,
+    var(--screen) 0 2px, var(--box) 0 calc(100% / var(--count) - 2px), var(--screen) 0 calc(100% / var(--count)));
+}
+
+/* Darker to the sides, as on the pedal. */
+.boxes::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--screen), transparent, var(--screen));
+  opacity: .7;
+}
+
+.boxes.fine {
+  --count: 6;
+  --at: var(--fine, 0);
+  width: 60%;
+  height: 16px;
+  margin: 8px auto 0;
+}
+
+.light {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc((50% - 25% / var(--count)) * (1 + var(--at)));
+  width: calc(50% / var(--count));
+  background: var(--lit-far);
+}
+
+[data-distance="off"] .light {
+  background: var(--lit-off);
+}
+
+[data-distance="near"] .light {
+  background: var(--lit-near);
+}
+
+[data-distance="near"]:not(.right) .fine .light {
+  background: var(--lit-off);
+}
+
+.tuner:not([data-distance="near"]) .fine .light {
+  display: none;
+}
+
+.tuner .choices {
+  margin: 0;
+}
+
+.tuner .choices button {
+  min-height: 48px;
+  background: var(--raised);
+}
+
+.tuner .choices [aria-pressed="true"] {
+  background: var(--text);
+  color: var(--ground);
 }
 
 .ask textarea {

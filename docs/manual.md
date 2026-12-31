@@ -406,6 +406,14 @@ Open the page and play one string. The big letter is the nearest note, and the n
 too high. It hears your guitar before any amp or effect, so it does not matter which preset is on. It goes down to the
 low A of a bass that is tuned down. For another tuning, such as E flat, tune to the letters: E♭, A♭, D♭, G♭, B♭, E♭.
 
+Below the note you choose how the tuner looks. Your phone remembers it:
+
+| View | How to read it |
+|---|---|
+| **Needle** | The needle belongs between the two marks in the middle |
+| **Strobe** | The stripes drift to the left if the string is too low, and to the right if it is too high. The slower they drift, the closer you are. When they stand still, the string is in tune |
+| **Like the pedal** | Like the pedal's own tuner. The large boxes show roughly how far off you are: red, then yellow, then green near the middle. Once they are green, the small boxes above them show the rest. When both arrows are lit, the string is in tune |
+
 **Mute the pedal** silences it while you tune, by opening the pedal's own tuner. Damp the strings first, or it can
 crackle. The sound comes back when you leave the page, and the app remembers what you chose for the next time. If the
 pedal's tuner is still open after that, close it on the pedal.

@@ -8,11 +8,21 @@ const NO_NOTE = "Play one string.";
 const TRY_AGAIN = 3000; // such as after the pedal was switched on
 const NO_NEWS = 5000; // the server says something many times a second, so by then it is gone
 
+const NEAR = 10; // so close to a note, the small boxes that show it more exactly light up too
+const FAR = 30; // from here on it is red
+const FINE = 6; // as far as the small boxes go
+const DRIFT = 4; // how far the stripes move in a second for each hundredth, in pixels
+const FASTEST = 96; // the narrowest stripes are 32 wide, and more than three a second would flicker
+const WIDEST = 128; // after so many pixels all stripes look the same again
+
 let hearing = null; // the connection that says what the server hears, while the page is open
 let rightNote = null; // the note that is in tune now, with its octave
 let quietTimer = 0;
 let againTimer = 0;
 let newsTimer = 0;
+let drift = 0; // how fast the stripes move now, in pixels per second: to the right if the string is too high
+let stripesAt = 0;
+let stripesFrame = 0;
 
 /** The note that is nearest to so many waves per second, and how far off it is, in hundredths. */
 function nearestNote(hz) {
@@ -21,17 +31,57 @@ function nearestNote(hz) {
   return { name: NOTES[nearest % 12], octave: Math.floor(nearest / 12) - 1, off: (exact - nearest) * 100 };
 }
 
+/** Move the stripes on, for as long as they are seen and the string is not where it belongs. */
+function moveStripes(before) {
+  stripesFrame = requestAnimationFrame((now) => {
+    // The first one has nothing before it, and after a pause they go on from where they were.
+    const seconds = before ? Math.min(now - before, 100) / 1000 : 0;
+    stripesAt = (stripesAt + drift * seconds + WIDEST) % WIDEST;
+    $("stripes").style.transform = `translateX(${stripesAt}px)`;
+    stripesFrame = 0;
+    if (drift) moveStripes(now);
+  });
+}
+
+/** How far off the note is, for each of the views. */
+function drawOff(off) {
+  const tuner = $("tuner");
+  tuner.style.setProperty("--off", clamp(off / 50, -1, 1));
+  tuner.style.setProperty("--fine", clamp(off / FINE, -1, 1));
+  const distance = Math.abs(off);
+  tuner.dataset.distance = distance < NEAR ? "near" : distance < FAR ? "off" : "far";
+  drift = tuner.dataset.view === "strobe" ? clamp(off * DRIFT, -FASTEST, FASTEST) : 0;
+  if (drift && !stripesFrame) moveStripes();
+}
+
 /** Show a note, or none, and say something about it. */
 function drawPitch(note, words) {
   clearTimeout(quietTimer);
   quietTimer = 0;
-  $("tuner-note").replaceChildren(...note ? [note.name, element("sub", { textContent: note.octave })] : ["–"]);
-  $("tuner-scale").classList.toggle("quiet", !note);
-  $("tuner-scale").style.setProperty("--off", note ? clamp(note.off / 50, -1, 1) : 0);
+  $("tuner-note").replaceChildren(...note
+    ? [note.name[0], element("span", { textContent: note.name.slice(1) }), element("sub", { textContent: note.octave })]
+    : ["–"]);
   if (!note) rightNote = null;
-  $("tuner").classList.toggle("right", Boolean(rightNote));
+  drawOff(note ? note.off : 0);
+  const is = { unheard: !note, right: Boolean(rightNote), low: note?.off < 0, high: note?.off > 0 };
+  for (const [name, isSo] of Object.entries(is)) $("tuner").classList.toggle(name, Boolean(isSo));
   write("tuner-words", words);
 }
+
+/** Show the tuner in one of its views. The phone remembers which. */
+function chooseTunerView(wanted) {
+  const buttons = [...$("tuner-views").children];
+  const view = buttons.some((button) => button.dataset.view === wanted) ? wanted : "needle";
+  $("tuner").dataset.view = view;
+  for (const button of buttons) button.ariaPressed = String(button.dataset.view === view);
+}
+$("tuner-views").onclick = ({ target }) => {
+  const { view } = target.dataset;
+  if (!view) return;
+  remember("tuner-view", view);
+  chooseTunerView(view);
+};
+chooseTunerView(recall("tuner-view"));
 
 const MUTE_NOTES = {
   off: "This page is not muting the pedal. Damp the strings before you mute, or it can crackle.",
