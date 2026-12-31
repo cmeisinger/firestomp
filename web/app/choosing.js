@@ -32,7 +32,7 @@ function tellDropped() {
  * of a set list on. Says whether the pedal was asked already.
  */
 function load(index, look = false, track = null, song = null) {
-  steps = toPlay = songNext = null;
+  steps = toPlay = null; // a song that the pedal was asked for still comes, whatever is answered below
   const go = (more) => {
     toShow = look ? index : null;
     const { preset: from, epoch } = state;

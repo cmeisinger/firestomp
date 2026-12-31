@@ -4701,7 +4701,7 @@ test("a song waits for its preset, also if the question comes late", async () =>
   await page.run(() => {
     window.sent = [];
     send = (command) => { window.sent.push(command.type); return true; };
-    const songs = [1, 2].map((preset) => ({ id: preset, name: "", preset }));
+    const songs = [1, 2, 3].map((preset) => ({ id: preset, name: "", preset }));
     receive({ type: "setlists", setlists: [{ id: 5, name: "Friday", songs }] });
     setSong({ list: 5, song: 1 });
   });
@@ -4736,10 +4736,22 @@ test("a song waits for its preset, also if the question comes late", async () =>
   await page.tell({ epoch: 56, preset: 2 });
   assert.equal(await place(), 1);
   await page.tell({ epoch: 57, preset: 1 });
+  await page.run(() => setSong({ list: 5, song: 1 }));
+  await page.tell({ epoch: 57, preset: 1, edited: true });
+  // Another tap before the pedal has loaded it asks again, and the song still comes.
+  await page.tap("#set-on");
+  await page.tap("#lose");
+  await page.tap("#set-on");
+  assert.equal(await page.shown("#discard"), true);
+  await page.tell({ epoch: 58, preset: 2, edited: false });
+  assert.equal(await place(), 2);
+  assert.equal(await page.shown("#discard"), false);
+  await page.tell({ epoch: 59, preset: 1 });
+  await page.run(() => setSong({ list: 5, song: 1 }));
   // Refused.
   await page.tap("#set-on");
   await page.run(() => receive({ type: "error", message: "The pedal refused." }));
-  await page.tell({ epoch: 58, preset: 2 });
+  await page.tell({ epoch: 60, preset: 2 });
   assert.equal(await place(), 1);
   await page.run(() => remember("song-now", "{"));
   assert.equal(await page.run(() => recallSong()), null, "nonsense does no harm");
