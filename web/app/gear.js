@@ -9,7 +9,7 @@ async function loadModels() {
   const answer = await ask("/models");
   if (!answer) setTimeout(loadModels, 5000);
   models = answer ?? [];
-  $("tab-gear").hidden = models.length === 0;
+  $("tab-gear").hidden = $("menu-gear").hidden = models.length === 0;
   // As on the pedal, amps with their cab are also a type of their own.
   fillTypes($("gear-type"), models, models.some((m) => m.cab) ? [WITH_CAB] : []);
   drawGear();

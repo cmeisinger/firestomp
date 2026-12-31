@@ -78,7 +78,7 @@ new ResizeObserver(() => {
 }).observe($("offline"));
 
 /** Go back to choose between the pedal and the placeholder. */
-$("leave-offline").onclick = $("to-start").onclick = () => {
+$("leave-offline").onclick = $("to-start").onclick = $("menu-start").onclick = () => {
   soundFirst();
   if (!offline) {
     toStart();

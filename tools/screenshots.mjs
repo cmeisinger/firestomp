@@ -71,7 +71,10 @@ ${lines.join("\n")}
 }
 /** Go to a page by its tab and the rows after that. */
 async function visit(...rows) {
-  for (const row of rows) await page.tap(row);
+  for (const row of rows) {
+    if (row.startsWith("#tab-")) await page.tab(row.slice(5));
+    else await page.tap(row);
+  }
   await page.run(() => scrollTo(0, 0));
 }
 
@@ -196,9 +199,9 @@ try {
   await page.run(() => document.querySelector(".piece:has(#piece-2)").scrollIntoView({ block: "start" }));
   await shoot("knobs");
   await page.run(() => scrollTo(0, 0));
-  await page.tap("#tab-presets");
+  await page.tab("presets");
   await shoot("presets");
-  await page.tap("#tab-gear");
+  await page.tab("gear");
   await page.run(() => { // those of the sample set all have a photo
     $("gear-type").value = [...$("gear-type").options].find((option) => option.text.startsWith("Amp")).value;
     $("gear-type").dispatchEvent(new Event("change"));
@@ -213,7 +216,7 @@ try {
   await page.until("what is known of it", () => document.querySelector(".story .note"));
   await shoot("details");
   await page.tap("#close-details");
-  await page.tap("#tab-tracks");
+  await page.tab("tracks");
   await page.run((song) => {
     const files = new DataTransfer();
     const bytes = Uint8Array.from(atob(song), (letter) => letter.charCodeAt(0));
@@ -233,14 +236,14 @@ try {
     clearTimeout(clockTimer);
   });
   await shoot("tracks");
-  await page.tap("#tab-system");
+  await page.tab("system");
   await shoot("system");
   await page.tap("#open-look");
   await page.tap("#open-colors");
   await page.until("the colors", () => !document.querySelector("#colors").hidden);
   await shoot("colors");
   await size(1180, 820);
-  await page.tap("#tab-sound");
+  await page.tab("sound");
   await shoot("ipad");
   await shootManual();
   await writeCredits();

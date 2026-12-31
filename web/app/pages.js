@@ -4,7 +4,7 @@ const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "
   "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
-const PAGES = ["sound", "presets", "gear", "tracks", "tuner", "system", ...UNDER_SYSTEM];
+const PAGES = ["sound", "presets", "tracks", "tuner", "gear", "system", ...UNDER_SYSTEM];
 const pageNow = () => MOVED[location.hash] ?? PAGES.find((page) => location.hash === `#${page}`) ?? "sound";
 const onPresets = () => pageNow() === "presets";
 
@@ -15,6 +15,53 @@ function soundFirst() {
 }
 soundFirst();
 
+const wide = matchMedia("(min-width: 660px)"); // the bar has room for what is "in-bar" in the menu
+
+/** Nothing on the page can be used without a connection, or behind the menu. */
+function holdPage() {
+  $("app").inert = (!isOnline && !offline) || !$("menu").hidden;
+  $("offline").inert = !$("menu").hidden; // that is over it
+}
+
+/** Open or close the menu. The tabs beside its button can be used meanwhile. */
+function showMenu(isOpen) {
+  if ($("menu").hidden === !isOpen) return;
+  $("menu").hidden = $("menu-back").hidden = !isOpen;
+  $("open-menu").ariaExpanded = String(isOpen);
+  holdPage();
+  // Those who go by keyboard or by ear are in it at once. Whoever tapped sees no frame around the first one.
+  const shown = [...$("menu").querySelectorAll("a, button")].filter((item) => item.checkVisibility());
+  (shown.find((item) => item.ariaCurrent) ?? shown[0])?.focus({ focusVisible: false });
+}
+
+/** Close the menu and stay on the page. The keyboard is then where it was before. */
+function leaveMenu() {
+  if ($("menu").hidden) return;
+  showMenu(false);
+  $("open-menu").focus();
+}
+$("open-menu").onclick = () => ($("menu").hidden ? showMenu(true) : leaveMenu());
+$("menu-back").onclick = leaveMenu;
+addEventListener("keydown", ({ key }) => {
+  if (key === "Escape" && !document.querySelector("dialog[open]")) leaveMenu(); // one thing at a time
+});
+wide.onchange = () => {
+  showMenu(false);
+  drawTabs();
+};
+
+/** Mark the tab that a page belongs to. If that is in the menu, its button has the name. */
+function drawTabs() {
+  const tab = UNDER_SYSTEM.includes(pageNow()) ? "system" : pageNow();
+  for (const link of document.querySelectorAll("#tabs a, #menu a")) {
+    link.ariaCurrent = link.hash === `#${tab}` ? "page" : null;
+  }
+  const inMenu = $("menu").querySelector(`[aria-current]${wide.matches ? ":not(.in-bar)" : ""}`)?.textContent;
+  $("open-menu").classList.toggle("here", Boolean(inMenu));
+  $("open-menu").ariaLabel = inMenu ? `Menu, now on ${inMenu}` : "Menu";
+  $("menu-name").textContent = inMenu ?? "Menu";
+}
+
 let shownPage = null; // the last one, to know which way the next one lies
 
 /** The address says which page is open, so going back works. */
@@ -23,10 +70,8 @@ function showPage() {
   $("app").dataset.way = last < 0 ? "in" : now < last ? "back" : "on";
   shownPage = pageNow();
   for (const page of PAGES) $(page).hidden = page !== pageNow();
-  const tab = UNDER_SYSTEM.includes(pageNow()) ? "system" : pageNow();
-  for (const link of $("tabs").querySelectorAll("a")) {
-    link.ariaCurrent = link.id === `tab-${tab}` ? "page" : null;
-  }
+  showMenu(false);
+  drawTabs();
   if (onPresets()) {
     $("search").value = "";
     chooseDeleted(false);
@@ -76,7 +121,10 @@ addEventListener("hashchange", showPage); // going back, or an address typed in
 /** Open a page. Setting `location.hash` or following a link would do, but Safari on
  *  an iPhone (seen with 27.2) then loads the whole app again, a moment later. */
 function openPage(page) {
-  if (page === pageNow()) return;
+  if (page === pageNow()) {
+    leaveMenu();
+    return;
+  }
   history.pushState(null, "", `#${page}`);
   showPage();
 }

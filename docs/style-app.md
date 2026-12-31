@@ -107,7 +107,12 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 
 ## Pages and dialogs
 
-- The Live page (`#sound` in the code) comes first. Pages are tabs at the bottom, and less used ones are under Settings.
+- The Live page (`#sound` in the code) comes first. The four pages for playing are tabs at the bottom, the other pages
+  are in **Menu**, and what is set up once is under Settings. From a width of 660 px on, the pages in the menu are tabs
+  too. **Menu** is then only there if it has a page that is not a tab.
+- A new page goes into the menu: add a link to `#menu` in `web/index.html`, and its name to `PAGES` in
+  `web/app/pages.js`. Once there are more than a few, group them under the headings Play, Sounds and App. A name longer
+  than "Settings" does not fit on the Menu button of a small phone, so it needs a shorter form there.
 - The address says which page is open, so going back works. Open one with `openPage` or a plain link,
   never with `location.hash`: Safari on an iPhone then loads the whole app again.
 - A dialog asks one thing, or shows one thing. The safe button comes first, the one that changes
