@@ -4457,6 +4457,12 @@ test("the menu has the pages that are not in the bar, and says where one is", as
     return message.height > 0 && message.bottom < menu.top;
   });
   assert.equal(await isClear(), true, "a message does not cover it");
+  await page.run(() => { $("afloat").hidden = false; });
+  assert.equal(await isClear(), true, "nor with Undo and Save on the page");
+  assert.equal(await page.run(() => $("offline").inert), true, "nor can the offline bar be used, which is under it");
+  await page.run(() => $("details").showModal());
+  await page.key("Escape");
+  assert.deepEqual(await page.run(() => [$("details").open, $("menu").hidden]), [false, false], "one thing at a time");
   await page.tap("#menu-gear");
   await page.until("the gear", () => !$("gear").hidden && $("menu").hidden && !$("app").inert);
   assert.deepEqual(await button(), ["Menu, now on Gear", "false"]);

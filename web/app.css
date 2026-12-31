@@ -1937,7 +1937,7 @@ progress::-webkit-progress-value {
 }
 
 /* Above Undo and Save */
-body:has(.page:not([hidden]) > .afloat:not([hidden])) > .message {
+body:has(.page:not([hidden]) > .afloat:not([hidden])):not(:has(.menu:not([hidden]))) > .message {
   bottom: calc(132px + env(safe-area-inset-bottom));
 }
 
