@@ -16,7 +16,8 @@ use crate::log;
 use crate::web::is_own_page;
 
 /// The files that somebody has to hear about when they were put aside.
-const TOLD: [&str; 6] = [
+const TOLD: [&str; 7] = [
+    "blocks.json",
     "favorites.json",
     "notes.json",
     "tracks.json",

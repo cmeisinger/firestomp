@@ -9,6 +9,7 @@ use tokio::sync::watch;
 
 use crate::device::Move;
 use crate::keeping::{keep, or_put_aside, read_kept};
+use crate::kept_blocks::{BLOCKS, KeptBlocks};
 use crate::notes::Notes;
 use crate::xl::PRESETS;
 
@@ -23,6 +24,8 @@ pub struct Favorites {
     pub news: watch::Receiver<Arc<str>>,
     /// What was written down about presets, which goes where they go too.
     pub notes: Notes,
+    /// Amps and effects with their knobs, for any preset.
+    pub blocks: KeptBlocks,
 }
 
 struct Inner {
@@ -33,10 +36,11 @@ struct Inner {
 }
 
 impl Favorites {
-    /// Read them from a file, if it is there, and the notes from the one beside it. `None` keeps
-    /// none.
+    /// Read them from a file, if it is there, and the notes and blocks from those beside it. `None`
+    /// keeps none.
     pub fn load(file: Option<PathBuf>) -> Self {
         let notes = Notes::load(file.as_ref().map(|file| file.with_file_name(NOTES)));
+        let blocks = KeptBlocks::load(file.as_ref().map(|file| file.with_file_name(BLOCKS)));
         let read = file
             .as_ref()
             .and_then(|file| or_put_aside(file, read_kept(file)));
@@ -50,6 +54,7 @@ impl Favorites {
             }),
             news,
             notes,
+            blocks,
         }
     }
 

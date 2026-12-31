@@ -840,6 +840,129 @@ test("an amp is added with its cab, and both are removed", async () => {
   await page.until("removed", () => state.blocks.length === 7);
 });
 
+test("a block is kept with its knobs, for any preset", async () => {
+  await enter();
+  const { id, name, params: [knob] } = (await state()).blocks.find((b) => b.category === "amp");
+  await page.run((block, param, value) => edit({ type: "set_param", block, param, value }), id, knob.id, knob.min);
+  await page.until("turned", (block, value) => state.blocks.find((b) => b.id === block).params[0].value === value,
+    id, knob.min);
+  await page.tap(card(id));
+  await page.run((block) => [...document.querySelectorAll(`#piece-${block} .change`)]
+    .find((row) => /^Keep for other presets/.test(row.textContent)).click(), id);
+  await page.type("#keep-block-name", "My lead");
+  await page.tap("#confirm-keep-block");
+  await page.until("kept", () => keptBlocks.length === 1);
+  assert.match(await page.text("#message"), /^My lead is kept/);
+  const [kept] = await page.run(() => keptBlocks);
+  assert.equal(kept.gear, name);
+  const hasCab = (await state()).blocks.some((b) => b.part_of === id);
+  assert.equal(kept.cab !== null, hasCab);
+  assert.equal(kept.knobs.some((k) => k.on_cab), hasCab);
+
+  // The same name again is refused, and can be typed anew.
+  await page.run((block) => askToKeep(state.blocks.find((b) => b.id === block)), id);
+  await page.type("#keep-block-name", "My lead");
+  await page.tap("#confirm-keep-block");
+  await page.until("asked again", () => $("keep-block").open && !$("message").hidden);
+  assert.match(await page.text("#message"), /^There is already a kept block called My lead/);
+  await page.tap("#cancel-keep-block");
+
+  // In another preset, instead of its amp, with one tap and one undo.
+  await page.run(() => send({ type: "select_preset", index: 3, discard: true }));
+  await page.until("another one", () => state.preset === 3);
+  const amp = () => page.run(() => {
+    const block = state.blocks.find((b) => b.category === "amp");
+    return block && [block.name, block.params[0].value];
+  });
+  const before = await amp();
+  await page.run(() => {
+    const block = state.blocks.find((b) => b.category === "amp");
+    openModels(block ? { block, epoch: state.epoch } : { spot: state.spots[0].id, epoch: state.epoch },
+      block ? othersLike(block) : undefined);
+  });
+  assert.equal((await texts("#model-list h3"))[0], "Kept blocks (1)");
+  assert.deepEqual(await texts("#model-list .kept button"), ["Use", "Delete"]);
+  await page.tap("#model-list .kept .ways button");
+  await page.until("with its knob", (gear, value) => state.blocks
+    .some((b) => b.name === gear && b.params[0].value === value), name, knob.min);
+  await page.tap("#undo");
+  await page.until("as before", (was) => {
+    const block = state.blocks.find((b) => b.category === "amp");
+    return JSON.stringify(block ? [block.name, block.params[0].value] : null) === JSON.stringify(was);
+  }, before ?? null);
+
+  // An effect has no use for an amp, and one that is not on this pedal can only be deleted.
+  await page.run(() => openModels({ block: { ...state.blocks[0], category: "reverb" }, epoch: state.epoch }, []));
+  assert.equal(await count("#model-list .kept"), 0);
+  await page.tap("#close-models");
+  await page.run(() => takeKept([{ ...keptBlocks[0], gear: "Other" }]));
+  await page.run(() => openModels({ spot: 1, epoch: state.epoch }));
+  assert.match(await page.text("#model-list .kept"), /Other is not on this pedal/);
+  await page.tap("#model-list .kept button");
+  await page.tap("#cancel-forget-block");
+  await page.tap("#model-list .kept button");
+  await page.tap("#confirm-forget-block");
+  await page.until("gone", () => !keptBlocks.length && !document.querySelector("#model-list .kept"));
+});
+
+test("a kept amp brings its cab, and a kept effect can be mono or stereo", async () => {
+  await enter();
+  const id = await page.run(() => state.blocks.find((b) => b.category === "amp").id);
+  await page.run((block) => {
+    const { model, cab } = models.flatMap((m) => (m.kind === "amp" ? m.choices : [])).find((c) => c.cab !== null);
+    send({ type: "change_block", epoch: state.epoch, block, model, cab });
+  }, id);
+  await page.until("with a cab", (block) => state.blocks.some((b) => b.part_of === block), id);
+  await page.run((block) => askToKeep(state.blocks.find((b) => b.id === block)), id);
+  await page.type("#keep-block-name", "With its cab");
+  await page.tap("#confirm-keep-block");
+  await page.until("kept", () => keptBlocks.length === 1);
+  const [{ cab, knobs }] = await page.run(() => keptBlocks);
+  assert.equal(cab, await page.run((block) => state.blocks.find((b) => b.part_of === block).model, id));
+  assert.ok(knobs.some((knob) => knob.on_cab) && knobs.some((knob) => !knob.on_cab));
+
+  // It comes back with the cab, instead of the same amp without one.
+  await page.tap("#undo");
+  await page.until("as it was", (block) => !state.blocks.some((b) => b.part_of === block), id);
+  await page.run((block) => openModels({ block: state.blocks.find((b) => b.id === block), epoch: state.epoch }), id);
+  assert.deepEqual(await texts("#model-list .kept button"), ["Use", "Delete"]);
+  await page.tap("#model-list .kept .ways button");
+  await page.until("with the cab", (block, name) => state.blocks.some((b) => b.part_of === block && b.model === name),
+    id, cab);
+
+  // An effect offers what it can be, and they are listed by name and by type.
+  await page.run(() => {
+    const both = models.find((m) => m.kind !== "amp" && m.choices.length === 2);
+    const effect = { gear: both.name, category: both.kind, cab: null, knobs: [] };
+    takeKept([...keptBlocks, { ...effect, name: "Zebra" }, { ...effect, name: "Ant" }]);
+    openModels({ spot: state.spots[0].id, epoch: state.epoch });
+  });
+  const names = () => page.run(() => [...document.querySelectorAll("#model-list .kept > :last-child > :first-child")]
+    .map((node) => node.textContent));
+  assert.deepEqual(await names(), ["Ant", "With its cab", "Zebra"]);
+  assert.deepEqual((await texts("#model-list .kept button")).slice(0, 3), ["Mono", "Stereo", "Delete"]);
+  await page.run(() => {
+    $("model-type").value = models.find((m) => m.kind === "amp").category;
+    drawModelList();
+  });
+  assert.deepEqual(await names(), ["With its cab"]);
+  await page.tap("#close-models");
+
+  // Another preset has other blocks, so the question goes.
+  await page.run((block) => askToKeep(state.blocks.find((b) => b.id === block)), id);
+  await page.run(() => send({ type: "select_preset", index: 5, discard: true }));
+  await page.until("gone", () => !$("keep-block").open && state.preset === 5);
+
+  // After a refusal, somebody else's block of that name is no news.
+  await page.run(() => {
+    waitingFor = "Ant";
+    show({ type: "error", message: "No." });
+    show({ type: "kept_blocks", blocks: [{ name: "Ant", gear: "A", category: "eq", cab: null, knobs: [] }] });
+  });
+  assert.equal(await page.text("#message"), "No.");
+  assert.equal(await page.run(() => { offline = true; return keptFor({}, "", "").length; }), 0);
+});
+
 test("gear to add or change to is in alphabetical order", async () => {
   await enter();
   /** The categories in the list whose names are not in order. */
@@ -1068,7 +1191,7 @@ test("an amp that the pedal refuses is passed over", async () => {
 test("an amp's card tells about it", async () => {
   await enter();
   await openCard(2);
-  const row = "#piece-2 > .change:last-of-type";
+  const row = "#piece-2 > .change:nth-last-of-type(2)";
   assert.match(await page.text(row), /^About this amp\s+What it is/);
   await page.tap(row);
   assert.equal(await page.text("#details-title"), await page.run(() => title(state.blocks.find((b) => b.id === 2))));
@@ -3222,6 +3345,10 @@ test("presets are listed, found and loaded", async () => {
   assert.equal(await page.text("#no-match"), "Only New Presets match, and they are hidden.");
   await page.type("#search", "zzz");
   assert.equal(await page.text("#no-match"), "No presets match.");
+  for (const typed of ["house brick", "BRICK", "1b hou"]) {
+    await page.type("#search", typed);
+    assert.deepEqual(await texts(".bank .title"), ["Brick House"], typed);
+  }
   await page.type("#search", "velvet");
   await page.tap("[data-index='3']");
   await page.until("it is on the Live page", () => !$("sound").hidden);
@@ -4267,10 +4394,10 @@ test("songs are added, renamed and deleted", async () => {
   await page.tap(".track-row:nth-child(2) button:last-child");
   assert.equal(await page.text("#track-title"), "Track 9");
   await page.type("#track-new-name", "Bossa in C");
-  await page.tap("#rename-track");
+  await page.tap("#save-track");
   await page.until("the new name", () => $("track-list").textContent.startsWith("Bossa in C"));
   await page.tap(".track-row:nth-child(1) button:last-child");
-  await page.tap("#rename-track"); // the same name, so nothing happens
+  await page.tap("#save-track"); // the same name, so nothing happens
   await page.tap(".track-row:nth-child(1) button:last-child");
   await page.tap("#close-track");
   for (const answer of ["cancel", "confirm"]) {
@@ -4437,6 +4564,144 @@ test("a track goes on while somebody plays, and can be paused there", async () =
   await page.until("a pause", () => !player.playing);
   await visit("sound");
   assert.equal(await page.shown("#live-track"), false);
+});
+
+test("a track loads its own preset when it starts, and never loses changes", async () => {
+  await enter();
+  await visit("tracks");
+  await pickSongs({ "Blues.wav": 30, "Funk.wav": 30 });
+  await added();
+  const choose = async (row, preset) => {
+    await page.tap(`.track-row:nth-child(${row}) button:last-child`);
+    await page.choose("#track-sound", preset);
+    await page.tap("#save-track");
+  };
+  await page.tap(".track-row button:last-child");
+  assert.deepEqual(await texts("#track-sound option"),
+    ["Whatever is on", "01A Glass Morning", "01B Brick House", "01C Two Amps", "01D Velvet Room"]);
+  await page.tap("#close-track");
+  await choose(1, "2");
+  await page.until("it is in the list", () => tracks.tracks.some((track) => track.preset === 2));
+  assert.deepEqual(await rows(), ["Blues\n0:30 · 01C Two Amps", "Funk\n0:30"]);
+
+  await page.tap(".track-row button:last-child");
+  assert.equal(await page.run(() => $("track-sound").value), "2");
+  await page.tap("#close-track");
+
+  await page.tap(".track-row button");
+  await page.until("it plays with its preset", () => player.playing && state.preset === 2);
+  assert.equal(await page.shown("#tracks"), true, "the page stays");
+  assert.equal((await rows())[0], "Blues\nPlaying · 01C Two Amps");
+
+  // With changes, the same question as anywhere. Without a yes, nothing starts.
+  await page.tap("#play-track");
+  await page.until("a pause", () => !player.playing);
+  await visit("sound");
+  await page.tap("#next");
+  await page.until("another preset", () => state.preset === 3);
+  await page.tap(".piece .switch");
+  await page.until("edited", () => state.edited);
+  await visit("tracks");
+  await page.run(() => {
+    window.sent = [];
+    const real = send;
+    send = (command, again) => { window.sent.push(command.type); return real(command, again); };
+  });
+  await page.tap("#play-track");
+  assert.match(await page.text("#discard-text"), /If you load 01C Two Amps without saving, they are lost\.$/);
+  await page.tap("#keep");
+  await page.tell({});
+  assert.deepEqual(await page.run(() => [window.sent, player.playing, state.preset, state.edited]),
+    [[], false, 3, true]);
+  await page.tap("#play-track");
+  await page.tap("#save-first");
+  await page.until("saved, loaded and playing", () => player.playing && state.preset === 2);
+  assert.deepEqual(await page.run(() => window.sent), ["save", "select_preset", "play_track"]);
+
+  // Changes to its own preset stay, as that is on already.
+  await page.tap("#play-track");
+  await page.until("a pause", () => !player.playing);
+  await page.run(() => edit({ type: "set_enabled", block: state.blocks[0].id, enabled: !state.blocks[0].enabled }));
+  await page.until("edited", () => state.edited);
+  await page.tap("#play-track");
+  await page.until("it plays", () => player.playing);
+  assert.equal(await page.run(() => state.edited), true);
+
+  // Another track, without saving.
+  await choose(2, "0");
+  await page.until("the other one has one", () => tracks.tracks.some((track) => track.preset === 0));
+  await page.tap(".track-row:nth-child(2) button");
+  await page.tap("#lose");
+  await page.until("the other one plays", () => trackNow()?.name === "Funk" && player.playing && state.preset === 0);
+
+  await choose(2, "");
+  await page.until("it has none again", () => tracks.tracks.filter((track) => "preset" in track).length === 1);
+
+  // On the Live page, the preset there is the one that somebody wants.
+  await page.tap("#play-track");
+  await page.until("a pause", () => !player.playing);
+  await page.run(() => { isPutAway = false; });
+  await visit("sound");
+  await page.tap("#next");
+  await page.until("another preset", () => state.preset === 1);
+  await page.tap("#live-track");
+  await page.until("it goes on", () => player.playing);
+  assert.equal(await page.run(() => state.preset), 1);
+});
+
+test("a track stays with its preset when that is moved, renamed or deleted", async () => {
+  await enter();
+  await visit("tracks");
+  await pickSongs({ "Blues.wav": 30 });
+  await added();
+  await page.run(() => send({ type: "set_track_preset", id: tracks.tracks[0].id, preset: 2 }));
+  await page.until("in the list", () => $("track-list").textContent.includes("01C Two Amps"));
+  await page.run(() => send({ type: "move_preset", from: 2, to: 0, swap: false, name: "Two Amps" }));
+  await page.until("it went along", () => $("track-list").textContent.includes("01A Two Amps"));
+  await page.run(() => send({ type: "delete_preset", index: 0, name: "Two Amps", discard: true }));
+  await page.until("it is for none", () => (tracks.tracks[0].preset ?? null) === null);
+  await page.until("nor in the list", () => $("track-list").textContent.startsWith("Blues0:30…"));
+  // One that was deleted on the pedal itself is not loaded either.
+  await page.run(() => {
+    receive({ ...tracks, tracks: [{ ...tracks.tracks[0], preset: 9 }] });
+    window.sent = [];
+    send = (command) => { window.sent.push(command.type); return true; };
+  });
+  await page.tap(".track-row button");
+  assert.deepEqual(await page.run(() => window.sent), ["play_track"]);
+});
+
+test("a track does not start if its preset does not come, or another one does", async () => {
+  await enter();
+  await visit("tracks");
+  await page.run(() => {
+    window.sent = [];
+    send = (command) => { window.sent.push(command.type); return true; };
+    const track = { id: "a", name: "Blues", seconds: 9, volume: 30, tempo: 100, loop: null, preset: 2 };
+    receive({ ...tracks, tracks: [track] });
+  });
+  const start = () => page.run(() => { window.sent = []; toggleTrack("a"); });
+  const sent = () => page.run(() => window.sent);
+  await start();
+  await page.tell({ epoch: 50 }); // it loads, and does not say yet which one
+  assert.deepEqual(await sent(), ["select_preset"]);
+  await page.tell({ epoch: 50, preset: 1 }); // somebody was faster
+  await page.tell({ epoch: 51, preset: 2 });
+  assert.deepEqual(await sent(), ["select_preset"]);
+  await page.tell({ epoch: 52, preset: 1 });
+  await start();
+  await page.run(() => receive({ type: "error", message: "The pedal refused." }));
+  await page.tell({ epoch: 53, preset: 2 });
+  assert.deepEqual(await sent(), ["select_preset"]);
+  // A knob was turned on the pedal just before: nothing was loaded, so the question comes now.
+  await page.tell({ epoch: 54, preset: 1 });
+  await start();
+  await page.tell({ epoch: 54, preset: 1, edited: true });
+  assert.equal(await page.shown("#discard"), true);
+  assert.deepEqual(await sent(), ["select_preset"]);
+  await page.tap("#lose");
+  await page.tell({ epoch: 55, preset: 2 });
+  assert.deepEqual(await sent(), ["select_preset", "select_preset", "play_track"]);
 });
 
 test("offline or on a server that only looks, no track can be played", async () => {
@@ -7538,7 +7803,7 @@ test("a card begins with its knobs", async () => {
     const order = await page.run(() => [...document.querySelector("#pieces .piece > [id]").children]
       .map((node) => (node.matches(".param") ? "knob" : node.className)));
     assert.equal(order[0], "knob");
-    assert.deepEqual(order.slice(order.lastIndexOf("knob") + 1), ["option-row change", "option-row change", "foot"]);
+    assert.deepEqual(order.slice(order.lastIndexOf("knob") + 1), [...Array(3).fill("option-row change"), "foot"]);
   }
 });
 

@@ -7,6 +7,11 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier
   versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still lost
 - **Earlier versions…** shows what would change if you put a version back, such as "Drive 7.0 → 5.0"
+- A track can have its own preset: tap **…** beside the track and choose one. Starting the track on the Tracks page then
+  loads that preset first, and asks before that if you have unsaved changes. If you go back to version 1.2.2, the tracks
+  stay, but they forget their presets as soon as something about a track changes there
+- **Keep for other presets…** on the card of an amp or effect keeps that block with its knobs as they are. It is then
+  under **Kept blocks**, at the top of the list when you add or change a block. Kept blocks are copied to S3 too
 - **Keep this as a try** at the end of the Live page holds on to a sound while you try something else. Numbers under the
   snapshots then switch between up to six tries of the preset, and **…** beside them says how they differ
 - There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every

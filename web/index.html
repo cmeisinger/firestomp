@@ -365,8 +365,8 @@
       <form id="remote-form" class="settings">
         <label>Copy to S3
           <span class="what">The backups, which have all presets, settings, IRs and favorite blocks. Also starred
-            presets, notes, backing tracks and the Pi's own setup, without keys, passwords or certificates. Nothing
-            is deleted there, except old backups if you chose how many to keep.</span>
+            presets, notes, kept blocks, backing tracks and the Pi's own setup, without keys, passwords or
+            certificates. Nothing is deleted there, except old backups if you chose how many to keep.</span>
           <span id="remote-left-out" class="what" hidden></span>
           <select id="remote-enabled" class="search">
             <option value="no">Off</option>
@@ -406,8 +406,8 @@
       </div>
       <div class="backup-now">
         <h2>Restore</h2>
-        <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets and notes.
-          Nothing here is replaced, and nothing on the pedal changes.</p>
+        <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets,
+          notes and kept blocks. Nothing here is replaced, and nothing on the pedal changes.</p>
         <p id="restore-setup" hidden>It does not set up the Pi. On a new one, run the installer first.</p>
         <button id="restore-remote">Restore from S3</button>
         <p id="remote-restored" role="status"></p>
@@ -1037,6 +1037,29 @@
     </div>
   </dialog>
 
+  <dialog id="keep-block" class="ask" aria-labelledby="keep-block-title">
+    <form id="keep-block-form">
+      <h2 id="keep-block-title"></h2>
+      <p>You will find it under “Kept blocks”, at the top of the list when you add or change a block. This preset stays
+        as it is.</p>
+      <input id="keep-block-name" class="search" aria-label="Name" maxlength="40" required autocomplete="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div class="pair">
+        <button id="cancel-keep-block" type="button">Cancel</button>
+        <button id="confirm-keep-block" class="go">Keep</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="forget-block" class="ask" aria-labelledby="forget-block-title">
+    <h2 id="forget-block-title"></h2>
+    <p>This removes it from “Kept blocks” on every phone. Presets that use it stay as they are.</p>
+    <div class="pair">
+      <button id="cancel-forget-block">Cancel</button>
+      <button id="confirm-forget-block" class="danger">Delete</button>
+    </div>
+  </dialog>
+
   <dialog id="rename" class="ask" aria-labelledby="rename-title">
     <form id="rename-form">
       <h2 id="rename-title"></h2>
@@ -1102,12 +1125,14 @@
   <dialog id="track" class="ask" aria-labelledby="track-title">
     <form id="track-form">
       <h2 id="track-title">Track</h2>
-      <div class="named">
-        <input id="track-new-name" class="search" aria-label="Name" maxlength="100" required autocomplete="off"
-               autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <button id="rename-track" class="go">Rename</button>
-      </div>
       <div class="stack">
+        <label>Name <input id="track-new-name" class="search" maxlength="100" required autocomplete="off"
+                           autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+        <label>Preset <select id="track-sound" class="search" aria-describedby="track-sound-note"></select></label>
+      </div>
+      <p id="track-sound-note">If you choose a preset, starting the track on this page loads it first.</p>
+      <div class="stack">
+        <button id="save-track" class="go">Save</button>
         <button id="delete-track" type="button">Delete…</button>
         <button id="close-track" type="button" autofocus>Cancel</button>
       </div>

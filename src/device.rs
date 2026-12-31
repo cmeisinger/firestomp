@@ -49,6 +49,10 @@ pub trait Device: Send {
     /// Put another model where a block is, as `add_block` would in a free place.
     /// It starts with its own settings, and the block keeps its id.
     fn change_block(&mut self, block: u32, model: u32, cab: Option<u32>) -> Result<()>;
+    /// The number of the cab with this id, if there is one, to pair it with an amp.
+    fn cab_called(&self, _id: &str) -> Option<u32> {
+        None
+    }
     /// Empty a block's place. A cab that shares the block goes too.
     fn remove_block(&mut self, block: u32) -> Result<()>;
     /// Put a block where another one or a free spot is. Along one path the

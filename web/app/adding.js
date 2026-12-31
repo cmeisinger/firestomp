@@ -128,16 +128,17 @@ function drawModelList() {
       ? "Knobs that both have, such as Drive and Bass, stay where you set them. Master does not, as it can get loud."
       : "The new one starts with its own settings. Undo brings the old one back as it was.",
   });
+  const own = keptRows(adding, $("model-type").value, search);
   const isDouble = groups.some(([, group]) => group.some((m) => m.choices.some(({ label }) => label === "Stereo")));
   const sides = element("p", { className: "helix", textContent: "Stereo keeps left and right apart. "
     + "Mono makes one signal of both, which changes nothing before an amp." });
   $("model-list").replaceChildren(...adding.block ? [note] : [], ...isDouble ? [sides] : [],
-    ...groups.flatMap(([category, group]) => [
+    ...own, ...groups.flatMap(([category, group]) => [
       // One of its kind is there in any case, so a short list is because of the search.
       shelf && search ? element("h3", { textContent: `${category} (${group.length} of ${onShelf.length})` })
         : heading(category, group),
       ...group.map(modelRow)]));
-  if (!groups.length) $("model-list").append(nothing(), ...elsewhere(search));
+  if (!groups.length && !own.length) $("model-list").append(nothing(), ...elsewhere(search));
 }
 
 /** Say which other kinds of amp have what was searched for. */
@@ -170,8 +171,8 @@ function modelRow(m) {
       ...isNow && ways.length === 1 ? [] : [element("div", { className: "ways" }, ...ways)]));
 }
 
-/** Put a model in the place that was tapped, or where the block to change is. */
-function add({ model, cab }, name) {
+/** Put a model in the place that was tapped, or where the block to change is, with its `knobs` where they were kept. */
+function add({ model, cab }, name, { knobs = [], cab: paired = null } = {}) {
   const { spot, before, block, epoch } = adding;
   leaveModels(name);
   const had = state.blocks.length;
@@ -189,8 +190,9 @@ function add({ model, cab }, name) {
       return state.blocks.find((b) => b.id === spot);
     };
   }
-  if (block) send({ type: "change_block", epoch, block: block.id, model, cab, keep: canKeepKnobs() });
-  else send({ type: "add_block", epoch, spot, before, model, cab });
+  const keep = !knobs.length && canKeepKnobs();
+  if (block) send({ type: "change_block", epoch, block: block.id, model, cab, keep, knobs, paired });
+  else send({ type: "add_block", epoch, spot, before, model, cab, knobs, paired });
 }
 
 /** Show only the amps for guitar or for bass, starting with the kind that the block is. */

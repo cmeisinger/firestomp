@@ -29,6 +29,7 @@ use crate::exchange::{self, Files, Import, Install};
 use crate::favorites::Favorites;
 use crate::firmware::Newest;
 use crate::keeping::Home;
+use crate::kept_blocks::KeptBlock;
 use crate::models::Models;
 use crate::passcode::{Guess, Passcode};
 use crate::ready::{self, Ready};
@@ -741,12 +742,14 @@ async fn live(
 async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Tracks>) {
     let (mut engine, mut favorites) = (shared.engine.clone(), shared.favorites.clone());
     let mut notes = favorites.notes.news.clone();
+    let mut blocks = favorites.blocks.news.clone();
     let mut songs = tracks.as_ref().map(|tracks| tracks.list.clone());
     let mut player = tracks.as_ref().map(|tracks| tracks.player.clone());
     let (errors_tx, mut errors) = mpsc::channel::<String>(16);
     let mut tick = tokio::time::interval(TICK);
     favorites.news.mark_changed();
     notes.mark_changed();
+    blocks.mark_changed();
     engine.presets.mark_changed();
     engine.state.mark_changed();
     for news in [&mut songs, &mut player].into_iter().flatten() {
@@ -762,6 +765,10 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Track
             },
             changed = notes.changed() => match changed {
                 Ok(()) => latest(&mut notes),
+                Err(_) => return,
+            },
+            changed = blocks.changed() => match changed {
+                Ok(()) => latest(&mut blocks),
                 Err(_) => return,
             },
             changed = engine.presets.changed() => match changed {
@@ -875,12 +882,14 @@ fn error_json(message: &str) -> String {
 }
 
 /// The requests that are not for the pedal as they are: it knows nothing of
-/// favorites, notes, or files.
+/// favorites, notes, blocks, or files.
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Ours {
     SetFavorite { index: u8, starred: bool },
     SetNote { index: u8, note: String },
+    KeepBlock { block: KeptBlock },
+    ForgetBlock { name: String },
     Import(Import),
     InstallResponses { files: Vec<Install> },
 }
@@ -907,6 +916,14 @@ async fn handle(
             let notes = shared.favorites.notes.clone();
             return in_the_back(move || notes.set(index, &note)).await;
         }
+        Ok(Ours::KeepBlock { block }) => {
+            let blocks = shared.favorites.blocks.clone();
+            return in_the_back(move || blocks.keep(block)).await;
+        }
+        Ok(Ours::ForgetBlock { name }) => {
+            let blocks = shared.favorites.blocks.clone();
+            return in_the_back(move || blocks.forget(&name)).await;
+        }
         Ok(Ours::Import(wanted)) => shared.files.import(&shared.engine, &wanted)?,
         Ok(Ours::InstallResponses { files }) => shared.files.install(&shared.engine, files)?,
         Err(_) => {
@@ -920,10 +937,17 @@ async fn handle(
     };
     let errors = errors.clone();
     let notes = shared.favorites.notes.clone();
+    let tracks = tracks.cloned();
     tokio::spawn(async move {
         let outcome = match (answer.await, deleted) {
-            // The note was about what is gone.
-            (Ok(Ok(())), Some(index)) => in_the_back(move || notes.set(index, "")).await,
+            // The note was about what is gone, and the tracks were for it.
+            (Ok(Ok(())), Some(index)) => {
+                in_the_back(move || {
+                    let forgotten = tracks.map_or(Ok(()), |tracks| tracks.forget_preset(index));
+                    notes.set(index, "").and(forgotten)
+                })
+                .await
+            }
             (Ok(outcome), _) => outcome,
             (Err(_), _) => Ok(()),
         };

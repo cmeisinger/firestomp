@@ -157,6 +157,19 @@ goes on to the one after it.
 To change an effect for another of its kind, open its card and tap **Change to another**. The new one starts with its
 own settings.
 
+### Keeping a block for other presets
+
+**Keep for other presets…** near the end of a card keeps that amp or effect with all its knobs, under a name of your
+choice. You then find it under **Kept blocks**, at the top of the list when you add or change a block. Tap **Use**, or
+the kind you want, such as **Mono** or **Stereo**, to put it in with its knobs as they were. Undo takes that back. An
+amp brings its cab along. What a footswitch or pedal did with the block does not come along, and neither do its settings
+in other snapshots.
+
+When you change a block, only kept blocks of its kind are listed. **Delete** beside one removes it from the list, on
+every phone. Presets that use it stay as they are.
+
+Kept blocks are on the server. They are not the pedal's own favorite blocks, which the app only backs up and restores.
+
 ### Adding, moving and removing blocks
 
 - **Add:** tap a **+** in the row, choose a type or search by name, then tap **Add**, or the kind you want, such as
@@ -355,8 +368,14 @@ Three drum tracks to start with are in [backing-tracks](../backing-tracks/).
 - **Track volume:** each track has its own, and begins low. Set the pedal and amp for your guitar first, then this.
 - **Tempo:** from 50 to 120%. The notes stay as high as they are, so a fast solo can be learned slowly.
 
-A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause
-it. The **…** beside a track renames or deletes it.
+A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause it.
+The **…** beside a track is for changing its name, choosing a preset for it, and deleting it.
+
+**A preset for a track:** choose the one that you play it with. Starting the track on the Tracks page then loads that
+preset first. If you have unsaved changes, the app asks as always, and if you stay, the track does not start. If the
+preset is already playing, it is not loaded again, so your changes stay. The button on the Live page only starts and
+pauses the track. If you move or rename the preset in the app, the track stays with it. If you delete it there, the
+track plays with whatever preset is on.
 
 **Tracks in stereo** under Settings is for headphones or two speakers. Leave it off with one amp or speaker, or you
 may miss half of the song.
@@ -411,10 +430,10 @@ not HX Edit's kind: each program can only restore its own.
 
 ### Remote storage
 
-Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background:
-backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is deleted there,
-except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says how to make
-the bucket and its key.
+Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background: backups,
+stars, notes, kept blocks, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is deleted
+there, except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says how to
+make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
@@ -633,6 +652,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | switch two effects with one footswitch | Give both the same footswitch under **Footswitches and pedals** |
 | use an expression pedal as a volume or wah pedal | Open that block's card, **Footswitches and pedals**, and give the knob under **Controls** to EXP 1 |
 | practice a hard part | **Tracks:** loop it, and set the tempo to 60% |
+| have the right preset for a song | **Tracks:** tap **…** beside the track, and choose one under **Preset** |
 | give a sound to a friend | **Settings**, **Files**, **Export this preset** |
 | sort my presets | Drag them on the **Presets** page, and star the best |
 | see what I changed | **Save…**, look at the list, then **Cancel** |
@@ -665,8 +685,8 @@ first and leave out what is private, and do not send Line 6's files along.
 ## Good to know
 
 - **Your sounds are on the pedal**, not in the app. Without the app, the pedal works as always.
-- **Stars and notes** are on the server, so every phone shows the same. Looks, colors, and whether gear goes by its
-  real name are on each phone.
+- **Stars, notes and kept blocks** are on the server, so every phone shows the same. Looks, colors, and whether gear
+  goes by its real name are on each phone.
 - **Everybody in your network** can use the app on a Raspberry Pi, unless you switch the passcode on. Do not make it
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.

@@ -1894,6 +1894,36 @@ async fn notes_reach_every_phone_and_go_with_what_is_deleted() {
 }
 
 #[tokio::test]
+async fn a_block_is_kept_once_and_forgotten() {
+    let (mut phone, state) = Phone::join(server().await).await;
+    let block = &state["blocks"][0];
+    let knob = &block["params"][0];
+    let low = &knob["min"];
+    let knobs = json!([
+        {"id": knob["id"], "name": knob["name"], "value": low},
+        {"id": 999, "name": "Nothing", "value": 1.0},
+    ]);
+    let kept = json!({
+        "name": "Mine", "gear": block["name"], "category": block["category"], "cab": null, "knobs": knobs
+    });
+    let keep = json!({"type": "keep_block", "block": kept});
+    phone.send(keep.clone()).await;
+    let list = phone
+        .until(|m| m["type"] == "kept_blocks" && m["blocks"] != json!([]))
+        .await;
+    assert_eq!(list["blocks"][0]["name"], "Mine");
+    phone.send(keep).await;
+    let error = phone.next("error").await;
+    assert!(error["message"].as_str().unwrap().contains("already"));
+    phone
+        .send(json!({"type": "forget_block", "name": "Mine"}))
+        .await;
+    phone
+        .until(|m| m["type"] == "kept_blocks" && m["blocks"] == json!([]))
+        .await;
+}
+
+#[tokio::test]
 async fn the_presets_with_a_model_are_found() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
     let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());
@@ -2282,6 +2312,19 @@ async fn a_song_is_sent_in_pieces_and_played() {
             assert!(refused.contains("not a song"), "{refused}");
         }
     }
+
+    // It is for a preset, until that is deleted.
+    let sound = |preset: u8| json!({"type": "set_track_preset", "id": id, "preset": preset});
+    phone.send(sound(128)).await;
+    let error = phone.next("error").await;
+    assert_eq!(error["message"], "There is no such preset.");
+    phone.send(sound(1)).await;
+    phone.until(|m| m["tracks"][0]["preset"] == 1).await;
+    let delete = json!({"type": "delete_preset", "index": 1, "name": "Brick House"});
+    phone.send(delete).await;
+    phone
+        .until(|m| m["type"] == "tracks" && m["tracks"][0]["preset"].is_null())
+        .await;
 
     phone.send(json!({"type": "play_track", "id": id})).await;
     phone

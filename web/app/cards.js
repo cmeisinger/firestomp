@@ -72,6 +72,12 @@ function piece(block) {
     element("span", { ariaHidden: "true", textContent: "›" }));
   about.setAttribute("aria-haspopup", "dialog");
   about.onclick = () => showDetails(modelOf(block));
+  const keep = element("button", { type: "button", className: "option-row change", hidden: !canBeKept(block) },
+    element("span", {}, "Keep for other presets…",
+      element("span", { className: "what", textContent: "With its knobs as they are now" })),
+    element("span", { ariaHidden: "true", textContent: "›" }));
+  keep.setAttribute("aria-haspopup", "dialog");
+  keep.onclick = () => askToKeep(block);
   toggle.onclick = () => {
     if (!open.delete(block.id)) open.add(block.id);
     resize(node, drawPieces);
@@ -98,7 +104,7 @@ function piece(block) {
     // On top, where they stay under the finger however many knobs the next amp has.
     body.replaceChildren(...hasStepper ? [stepper.node] : [],
       ...speaker(block, controls), ...more.arrange(controls.map((c) => c.node)),
-      change, assign, ...isAmp(block) && modelOf(block) ? [about] : [], foot);
+      change, assign, ...isAmp(block) && modelOf(block) ? [about] : [], keep, foot);
   };
   return {
     node,

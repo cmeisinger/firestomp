@@ -17,6 +17,7 @@ use crate::device::{
     Saved, State, in_use,
 };
 use crate::files::{Incoming, Sound};
+use crate::kept_blocks::Knob;
 use crate::log;
 use crate::responses::{NewResponse, check_new};
 use crate::undo::{Turning, Way};
@@ -72,6 +73,12 @@ pub enum Command {
         /// Put it before this block afterwards, as there is seldom a free spot there.
         #[serde(default)]
         before: Option<u32>,
+        /// Where its controls go, if it is not a new one but one that somebody kept.
+        #[serde(default)]
+        knobs: Vec<Knob>,
+        /// The cab that somebody had the amp paired with, by its id, instead of its usual one.
+        #[serde(default)]
+        paired: Option<String>,
     },
     /// Put another model where a block is.
     ChangeBlock {
@@ -87,6 +94,12 @@ pub enum Command {
         /// and `keep` is about the controls of the first.
         #[serde(default)]
         step: bool,
+        /// Where its controls go, if somebody kept it.
+        #[serde(default)]
+        knobs: Vec<Knob>,
+        /// The cab that somebody had the amp paired with, by its id, instead of its usual one.
+        #[serde(default)]
+        paired: Option<String>,
     },
     RemoveBlock {
         epoch: u64,
@@ -921,6 +934,47 @@ fn turn_like(
     }
 }
 
+/// The cab to take instead of this one, if the pedal still has the one that was paired with the amp.
+fn pair(device: &dyn Device, usual: Option<u32>, paired: Option<&str>) -> Option<u32> {
+    let usual = usual?;
+    Some(paired.and_then(|id| device.cab_called(id)).unwrap_or(usual))
+}
+
+/// Turn the controls of a block, and of the cab that is `paired` with it, to where somebody kept them. What the pedal
+/// does not have like that stays as it is, and so does another cab.
+fn turn_to(device: &mut dyn Device, block: u32, knobs: &[Knob], paired: Option<&str>) {
+    if knobs.is_empty() {
+        return;
+    }
+    device.settle();
+    let blocks = device.state().blocks;
+    let of = |on_cab: bool| {
+        blocks.iter().find(|b| {
+            if on_cab {
+                b.part_of == Some(block) && b.model.as_deref() == paired
+            } else {
+                b.id == block
+            }
+        })
+    };
+    for knob in knobs {
+        let Some(part) = of(knob.on_cab) else {
+            continue;
+        };
+        let mut params = part.params.iter();
+        let Some(param) = params.find(|p| (p.id, &p.name) == (knob.id, &knob.name)) else {
+            log::warn(format_args!("There is no {} on it any more", knob.name));
+            continue;
+        };
+        // The block is there, which can be undone. So this is no reason to say that it is not.
+        if param.value != knob.value
+            && let Err(problem) = device.set_param(part.id, param.id, knob.value)
+        {
+            log::warn(format_args!("{} was not turned: {problem}", knob.name));
+        }
+    }
+}
+
 /// Have the pedal do it, unless that would lose unsaved changes nobody agreed to lose.
 fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
     match command {
@@ -944,9 +998,13 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             model,
             cab,
             before,
+            knobs,
+            paired,
             ..
         } => {
+            let cab = pair(device, cab, paired.as_deref());
             device.add_block(spot, model, cab)?;
+            turn_to(device, spot, &knobs, paired.as_deref());
             if let Some(first) = before {
                 device.settle();
                 // It was added, which can be undone. So this is no reason to say that it was not.
@@ -962,8 +1020,11 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             cab,
             keep,
             step,
+            knobs,
+            paired,
             ..
         } => {
+            let cab = pair(device, cab, paired.as_deref());
             // An amp that was here already comes back as it was left, and one that is off stays off.
             let left = step.then(|| device.as_left(block, model, cab)).flatten();
             let was_on = step.then(|| is_on(device, block)).flatten();
@@ -986,6 +1047,7 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
                 }
                 None => turn_like(device, block, &before, |name| name != LOUDNESS),
             }
+            turn_to(device, block, &knobs, paired.as_deref());
             stay(device, block, was_on);
             Ok(())
         }
@@ -1200,6 +1262,73 @@ mod tests {
             }
             self.pedal.poll()
         }
+    }
+
+    /// Its own cab comes back, with its knobs. If the pedal has it no more, the usual one stays as it is.
+    #[test]
+    fn a_kept_amp_comes_back_with_the_cab_it_had() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
+        let models = Arc::new(crate::models::Models::load(&folder).unwrap());
+        let mut pedal = SimulatedPedal::with_models(models.clone());
+        let mut choices = models.list().iter().flat_map(|m| &m.choices);
+        let choice = choices.find(|c| c.cab.is_some()).unwrap();
+        let usual = models.new_block(choice.cab.unwrap());
+        let cabs = models
+            .list()
+            .iter()
+            .filter(|m| m.kind == crate::device::Category::Cab);
+        let mut cabs = cabs.flat_map(|m| &m.choices);
+        let mut cabs = cabs.by_ref().map(|c| models.new_block(c.model));
+        let other = cabs.find(|cab| cab.model != usual.model && !cab.params.is_empty());
+        let other = other.unwrap();
+        let block = pedal
+            .state()
+            .blocks
+            .iter()
+            .find(|b| b.category == crate::device::Category::Amp)
+            .unwrap()
+            .id;
+        let amp = models.new_block(choice.model);
+        let knob = |part: &Block, on_cab, value: f32| {
+            let param = &part.params[0];
+            Knob {
+                id: param.id,
+                name: param.name.clone(),
+                value,
+                on_cab,
+            }
+        };
+        let gone = Knob {
+            name: "Gone".into(),
+            ..knob(&amp, false, 0.0)
+        };
+        let mut put = |cab: &str, on_cab: Knob| {
+            let command = Command::ChangeBlock {
+                epoch: pedal.state().epoch,
+                block,
+                model: choice.model,
+                cab: choice.cab,
+                keep: false,
+                step: false,
+                knobs: vec![gone.clone(), knob(&amp, false, amp.params[0].min), on_cab],
+                paired: Some(cab.into()),
+            };
+            apply(&mut pedal, command).unwrap();
+            let blocks = pedal.state().blocks;
+            let cab = blocks
+                .iter()
+                .find(|b| b.part_of == Some(block))
+                .unwrap()
+                .clone();
+            let amp = blocks.into_iter().find(|b| b.id == block).unwrap();
+            (amp.params[0].value, cab.model, cab.params[0].value)
+        };
+        let lowest = other.params[0].min;
+        let as_kept = put(other.model.as_deref().unwrap(), knob(&other, true, lowest));
+        assert_eq!(as_kept, (amp.params[0].min, other.model.clone(), lowest));
+        let without = put("no such cab", knob(&usual, true, usual.params[0].min));
+        let as_new = usual.params[0].value;
+        assert_eq!(without, (amp.params[0].min, usual.model.clone(), as_new));
     }
 
     #[test]
@@ -1459,6 +1588,8 @@ mod tests {
                 cab: None,
                 keep: false,
                 step: false,
+                knobs: vec![],
+                paired: None,
             },
             Command::RemoveBlock {
                 epoch: old,

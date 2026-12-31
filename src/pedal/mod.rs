@@ -603,6 +603,10 @@ impl Device for Pedal {
         self.rebuild(block as usize, (Some(model), cab))
     }
 
+    fn cab_called(&self, id: &str) -> Option<u32> {
+        self.models.cab_called(id)
+    }
+
     fn remove_block(&mut self, block: u32) -> Result<()> {
         let place = self.block(block)?;
         if self.state.blocks[place].part_of.is_some() {
