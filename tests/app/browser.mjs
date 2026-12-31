@@ -262,9 +262,10 @@ class Page {
     return this.ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
   }
 
-  /** Run something in the page before the app's own script. */
-  before(work) {
-    return this.ask("Page.addScriptToEvaluateOnNewDocument", { source: `(${work})()` });
+  /** Run something in the page, with these values, before the app's own script. */
+  before(work, ...values) {
+    const given = values.map((value) => JSON.stringify(value)).join();
+    return this.ask("Page.addScriptToEvaluateOnNewDocument", { source: `(${work})(${given})` });
   }
 
   async open(address) {

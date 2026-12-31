@@ -1,16 +1,42 @@
 /* Browsing without the pedal, with a copy of its presets that takes changes and keeps none. */
 
-let placeholder = null; // fetched at the start, as the server may be gone when it is needed
+// Both are fetched at the start, as the server may be gone when they are needed.
+let placeholder = null;
+let own = null; // the presets of the newest backup, if there is one
+let latestBackup; // when the server last said the newest one was made
 let offline = null; // the pretend pedal, while there is one
 
 /** Fetch all that is needed offline, with its pictures. */
 async function loadPlaceholder() {
   placeholder = await ask("/placeholder");
   if (!placeholder) return;
+  await loadOwn();
+  if (!own) loadPictures(placeholder);
   $("go-offline").disabled = false;
-  for (const { picture, drawing } of placeholder.stored.flatMap((p) => p.blocks)) {
-    for (const file of [picture, drawing]) if (file) new Image().src = addressOf(file);
-  }
+}
+
+/** Fetch the presets of the newest backup. Without an answer, those from before are still the last known. */
+async function loadOwn() {
+  own = await ask("/own-presets") ?? own;
+  if (own) loadPictures(own);
+  write("offline-shows", own
+    ? `Offline shows your presets as they were backed up on ${dayOf(own.taken)}.`
+    : "Offline shows placeholder presets, to look around without the pedal.");
+}
+
+/** Fetch them again if there is a newer backup. */
+function followBackups(latest = null) {
+  if (latest && latestBackup !== undefined && latest !== latestBackup) loadOwn();
+  latestBackup = latest;
+}
+
+/** Such as `Dec 28, 2026`. */
+const dayOf = (seconds) => new Date(seconds * 1000).toLocaleDateString([], { dateStyle: "medium" });
+
+/** Fetch the pictures of all their blocks, for when the server is gone. */
+function loadPictures({ stored }) {
+  const files = stored.flatMap((p) => p.blocks).flatMap(({ picture, drawing }) => [picture, drawing]);
+  for (const file of new Set(files.filter(Boolean))) new Image().src = addressOf(file);
 }
 
 /** Show another pedal, or the same one after another. */
@@ -20,13 +46,36 @@ function swap(...messages) {
 }
 
 $("go-offline").onclick = () => {
-  offline = { stored: structuredClone(placeholder.stored), epoch: 0 };
+  const { stored, presets: listed } = own ?? placeholder;
+  offline = { stored: structuredClone(stored), epoch: 0, isOwn: Boolean(own), from: own?.taken };
   play(0);
-  const listed = { type: "presets", presets: placeholder.presets };
-  swap(listed, { type: "favorites", presets: [] }, { type: "notes", notes: {} }, offlineState());
+  const { starred, noted: written } = ownMarks(listed);
+  swap({ type: "presets", presets: listed }, { type: "favorites", presets: starred },
+    { type: "notes", notes: written }, offlineState());
   drawTracks();
   toApp();
 };
+
+/** The stars and notes of the listed presets, as far as each is still in the slot that it was backed up from. */
+function ownMarks(listed) {
+  if (!offline.isOwn) return { starred: [], noted: {} };
+  const now = heard.presets?.presets ?? [];
+  const isThere = (index) => !now[index] || now[index].name === listed[index]?.name;
+  const written = Object.entries(heard.notes?.notes ?? {}).filter(([index]) => isThere(Number(index)));
+  return { starred: (heard.favorites?.presets ?? []).filter(isThere), noted: Object.fromEntries(written) };
+}
+
+/** What the bar says about the presets offline. */
+function offlineInWords() {
+  if (isConnected()) return offline?.isOwn ? "Offline copy. Pedal connected." : "Offline. Your pedal is connected.";
+  return offline?.isOwn ? `Offline: your copy from ${dayOf(offline.from)}` : "Offline: placeholder presets";
+}
+
+// The page leaves as much room as the bar takes, which depends on the phone's letters.
+new ResizeObserver(() => {
+  const height = $("offline").offsetHeight;
+  if (height) document.body.style.setProperty("--offline-bar", `${height}px`);
+}).observe($("offline"));
 
 /** Go back to choose between the pedal and the placeholder. */
 $("leave-offline").onclick = $("to-start").onclick = () => {
@@ -47,7 +96,8 @@ function play(preset) {
   const playing = structuredClone(offline.stored[preset]);
   // Counts down, so that it is never mistaken for one the server counted.
   Object.assign(offline, {
-    preset, playing, snapshot: 0, edited: false, epoch: offline.epoch - 1, before: [], after: [], turned: null,
+    preset, playing, snapshot: playing.snapshot ?? 0, edited: false, epoch: offline.epoch - 1,
+    before: [], after: [], turned: null,
     aside: null,
   });
 }
@@ -154,7 +204,10 @@ const PRETEND = {
   },
   undo() { stepOffline(offline.before, offline.after); },
   redo() { stepOffline(offline.after, offline.before); },
-  select_preset({ index }) { play(index); },
+  select_preset({ index }) {
+    play(index);
+    if (offline.playing.is_damaged) say("This preset looks empty here, as its copy in the backup cannot be read.");
+  },
   select_snapshot({ index }) { offline.snapshot = index; },
   save_as({ to, name }) {
     const { snapshot } = offline;
@@ -173,7 +226,8 @@ const PRETEND = {
     offline.edited = true;
   },
   set_enabled({ block, enabled }) {
-    offline.playing.snapshots[offline.snapshot].enabled[placeOf(block)] = enabled;
+    const switches = offline.playing.snapshots[offline.snapshot].enabled;
+    offline.playing.blocks.forEach((b, i) => { if (isPartOf(b, block)) switches[i] = enabled; });
     offline.edited = true;
   },
   set_param({ block, param, value }) {
@@ -194,7 +248,8 @@ const PRETEND = {
     assignOffline({ block, param, controller, travel });
   },
   set_travel({ block, param, end, value }) {
-    offline.playing.assignments.find((a) => a.block === block && a.param === param).travel[end] = value;
+    const { travel } = offline.playing.assignments.find((a) => a.block === block && a.param === param);
+    Object.assign(travel, { [end]: value, [`${end}_text`]: null });
     offline.edited = true;
   },
   set_footswitch({ footswitch }) {
@@ -207,10 +262,11 @@ const PRETEND = {
     offline.epoch--;
   },
   remove_block({ block }) {
-    const at = placeOf(block);
-    offline.playing.blocks.splice(at, 1);
-    offline.playing.assignments = offline.playing.assignments.filter((a) => a.block !== block);
-    for (const { enabled } of offline.playing.snapshots) enabled.splice(at, 1);
+    const { playing } = offline;
+    const staying = playing.blocks.map((b) => !isPartOf(b, block));
+    for (const snapshot of playing.snapshots) snapshot.enabled = snapshot.enabled.filter((_, i) => staying[i]);
+    playing.blocks = playing.blocks.filter((_, i) => staying[i]);
+    playing.assignments = playing.assignments.filter((a) => playing.blocks.some((b) => b.id === a.block));
     offline.edited = true;
   },
 };
@@ -260,6 +316,9 @@ function pretend(command) {
 /** Where a block is among those of the pretend pedal. */
 const placeOf = (id) => offline.playing.blocks.findIndex((b) => b.id === id);
 
+/** Whether a block is this one, or the cab that goes with it. */
+const isPartOf = (block, id) => block.id === id || block.part_of === id;
+
 /** Assign something in place of what was, or of what was of the same kind. */
 function assignOffline(assignment, kind) {
   const { playing } = offline;
@@ -270,21 +329,20 @@ function assignOffline(assignment, kind) {
   offline.edited = true;
 }
 
-/** Along one path the blocks between make room. Otherwise the two change places. */
+/** Along one path the blocks between make room. Otherwise the two change places. A cab goes along with its amp. */
 function moveOffline(id, toId) {
   const { blocks } = offline.playing;
-  const [from, to] = [id, toId].map((which) => {
-    const { lane, position } = blocks[placeOf(which)];
-    return { lane, position };
-  });
-  for (const block of blocks) {
-    const { lane, position } = block;
-    if (lane === from.lane && position === from.position) Object.assign(block, to);
-    else if (from.lane !== to.lane) {
-      if (lane === to.lane && position === to.position) Object.assign(block, from);
-    } else if (lane === from.lane) {
-      if (from.position < position && position <= to.position) block.position--;
-      else if (to.position <= position && position < from.position) block.position++;
+  const [moving, target] = [id, toId].map((which) => blocks[placeOf(which)]);
+  const between = blocks.filter((b) => b.part_of === null && b.lane === moving.lane
+    && (b.position - moving.position) * (b.position - target.position) <= 0);
+  const distance = (block) => Math.abs(block.position - moving.position);
+  const passed = moving.lane === target.lane ? between.sort((a, b) => distance(a) - distance(b)) : [moving, target];
+  const places = passed.map(({ lane, position }) => ({ lane, position }));
+  passed.forEach((block, i) => {
+    const to = places.at(i - 1);
+    for (const cab of blocks.filter((b) => b.part_of === block.id)) {
+      Object.assign(cab, { lane: to.lane, position: to.position + cab.position - block.position });
     }
-  }
+    Object.assign(block, to);
+  });
 }

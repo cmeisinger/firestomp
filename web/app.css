@@ -2288,16 +2288,23 @@ dialog::backdrop {
   font-weight: 650;
 }
 
+/* Two lines with most letters. offline.js makes room for more. */
+@media (max-width: 360px) {
+  .offline-bar {
+    font-size: 15px;
+  }
+}
+
 body:has(.offline-bar:not([hidden])) {
-  padding-bottom: 58px;
+  padding-bottom: var(--offline-bar, 58px);
 }
 
 body:has(.offline-bar:not([hidden])) .message {
-  margin-bottom: 58px;
+  margin-bottom: var(--offline-bar, 58px);
 }
 
 body:has(.offline-bar:not([hidden])) .afloat {
-  bottom: calc(130px + env(safe-area-inset-bottom));
+  bottom: calc(72px + var(--offline-bar, 58px) + env(safe-area-inset-bottom));
 }
 
 /* Pages */

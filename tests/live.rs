@@ -523,6 +523,71 @@ async fn there_is_something_to_look_through_without_a_pedal() {
 }
 
 #[tokio::test]
+async fn the_own_presets_can_be_looked_through_without_a_pedal() {
+    use firewalker::backup::{Kind, Library};
+    let address = server_with_gear().await;
+    let none = fetch(address, "/own-presets").await.1;
+    assert_eq!(none, b"null", "a pretend pedal has no backups");
+
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
+    let models = Arc::new(firewalker::models::Models::load(&sample).unwrap());
+    let folder = std::env::temp_dir().join(format!("firewalker-own-{}", std::process::id()));
+    let library = Library::new(folder.clone());
+    let pedal = SimulatedPedal::with_models(models.clone());
+    let passcode = Some(Passcode::new("12345678", "test-key"));
+    let locked = serve_with(pedal, None, Some(library.clone()), passcode).await;
+    let (head, _) = fetch(locked, "/own-presets").await;
+    assert!(
+        head.starts_with("http/1.1 401"),
+        "they are not for everyone"
+    );
+
+    let pedal = SimulatedPedal::with_models(models.clone());
+    let address = serve_with(pedal, Some(models), Some(library.clone()), None).await;
+    let own = async || -> Value {
+        serde_json::from_slice(&fetch(address, "/own-presets").await.1).unwrap()
+    };
+    assert_eq!(own().await, Value::Null, "nothing was backed up yet");
+    let rig = include_bytes!("fixtures/full-rig.hxpreset");
+    let back_up = |name: &str| {
+        let mut backup = library.begin("HX Stomp XL", Kind::Presets).unwrap();
+        backup.add(0, name, Some(rig)).unwrap();
+        backup.add(1, "New Preset", None).unwrap();
+        backup.add(2, "Broken", Some(b"cannot be read")).unwrap();
+        backup.add(900, "Nowhere", Some(rig)).unwrap();
+        backup.finish().unwrap();
+    };
+    back_up("Lead");
+    let first = own().await;
+    assert_eq!(own().await, first);
+    back_up("Lead again");
+    let second = own().await;
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    assert!(first["taken"].as_i64().unwrap() > 1_700_000_000);
+    assert_eq!(first["presets"].as_array().unwrap().len(), 128);
+    assert_eq!(first["stored"].as_array().unwrap().len(), 128);
+    assert_eq!(first["presets"][0]["name"], "Lead");
+    let unused = [0, 1, 2, 3].map(|index| first["presets"][index]["unused"] == true);
+    assert_eq!(unused, [false, true, false, true]);
+    let damaged = [0, 1, 2, 3].map(|index| first["stored"][index]["is_damaged"] == true);
+    assert_eq!(damaged, [false, false, true, false]);
+    assert_eq!(second["presets"][0]["name"], "Lead again", "the newest one");
+
+    let preset = &first["stored"][0];
+    let blocks = preset["blocks"].as_array().unwrap();
+    let params = blocks.iter().flat_map(|b| b["params"].as_array().unwrap());
+    assert!(params.count() > blocks.len(), "with their knobs");
+    let snapshots = preset["snapshots"].as_array().unwrap();
+    assert!(snapshots.len() > preset["snapshot"].as_u64().unwrap() as usize);
+    for snapshot in snapshots {
+        assert_eq!(snapshot["enabled"].as_array().unwrap().len(), blocks.len());
+    }
+    let footswitches = preset["footswitches"].as_array().unwrap();
+    assert!((1..=8).eq(footswitches.iter().map(|f| f["number"].as_u64().unwrap())));
+}
+
+#[tokio::test]
 async fn backups_can_be_looked_through() {
     let address = server().await;
     assert_eq!(fetch(address, "/backups").await.1, b"[]");

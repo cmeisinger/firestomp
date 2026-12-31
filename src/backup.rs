@@ -1039,6 +1039,12 @@ fn trouble(path: &Path, error: &io::Error) -> String {
     }
 }
 
+/// What a backup has for a slot. `None` if it was empty.
+pub fn stored_in(folder: &Path, entry: &Entry) -> Result<Option<Vec<u8>>> {
+    let file = entry.file.as_ref().map(|file| own_file(folder, file));
+    file.transpose()
+}
+
 /// Read one of a backup's own files, whatever somebody may have written in its
 /// list.
 fn own_file(folder: &Path, name: &str) -> Result<Vec<u8>> {

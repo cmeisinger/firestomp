@@ -7361,6 +7361,126 @@ test("the placeholder can be used without a pedal", async () => {
   assert.equal(await page.run(() => favorites.size), 0);
 });
 
+/** Presets as from a backup: the placeholder's, but for an amp with its cab, wide gaps and a damaged one. */
+const ownPresets = async (taken) => {
+  const own = await (await fetch(`${server.address}placeholder`)).json();
+  delete own.state;
+  own.taken = taken;
+  const names = { 0: "My Lead", 1: "My Rhythm", 2: "My Mishap" };
+  for (const [index, name] of Object.entries(names)) own.presets[index].name = own.stored[index].name = name;
+  const [first, , broken] = own.stored;
+  for (const block of first.blocks) block.position *= 2;
+  const amp = first.blocks[3];
+  first.blocks.push(
+    { ...amp, id: 1003, part_of: amp.id, category: "cab", name: "Its Cab", position: amp.position + 1 },
+  );
+  for (const { enabled } of first.snapshots) enabled.push(enabled[3]);
+  first.snapshot = 1;
+  first.blocks[0].params[0].text = "as Line 6 says it";
+  Object.assign(broken, { is_damaged: true, blocks: [], assignments: [] });
+  for (const snapshot of broken.snapshots) snapshot.enabled = [];
+  return own;
+};
+
+/** Have the server answer with these. */
+const withOwnPresets = async (taken) => {
+  await page.before((own) => {
+    window.own = own;
+    const ask = window.fetch;
+    window.fetch = async (path, options) =>
+      (path === "/own-presets" ? new Response(JSON.stringify(window.own)) : ask(path, options));
+  }, await ownPresets(taken));
+  await page.open(server.address);
+  await page.until("ready", () => isOnline && !$("go-offline").disabled);
+};
+const DAY = 24 * 60 * 60;
+
+test("the own presets are shown offline, as of the newest backup", async () => {
+  await withOwnPresets(1766923200);
+  const day = await page.run(() => dayOf(1766923200));
+  assert.match(day, /2025/);
+  assert.equal(await page.text("#offline-shows"), `Offline shows your presets as they were backed up on ${day}.`);
+  await page.run(() => {
+    heard.presets = { type: "presets", presets: [{ name: "My Lead" }, { name: "Another" }, { name: "My Mishap" }] };
+    heard.favorites = { type: "favorites", presets: [0, 1] };
+    heard.notes = { type: "notes", notes: { 0: "Mine", 1: "Not of this one" } };
+  });
+  await page.tell({ simulated: false, problem: "Plug the pedal in." });
+  await page.run(() => { window.sent = []; socket.send = (text) => window.sent.push(text); });
+  await page.tap("#go-offline");
+  assert.equal(await page.text("#offline-text"), `Offline: your copy from ${day}`);
+  assert.equal(await page.text("#name"), "My Lead");
+  assert.equal((await state()).snapshot, 1, "the one it was saved with");
+  assert.deepEqual(await page.run(() => [[...favorites], notes]), [[0], { 0: "Mine" }], "what is about these presets");
+  await openCard(0);
+  assert.equal(await page.text("#piece-0 output"), "as Line 6 says it");
+
+  // The cab goes along with its amp.
+  const cab = async () => (await state()).blocks.find((b) => b.id === 1003);
+  const wasOn = (await cab()).enabled;
+  await page.run(() => send({ type: "set_enabled", epoch: state.epoch, block: 3, enabled: !state.blocks[3].enabled }));
+  assert.equal((await cab()).enabled, !wasOn);
+  const places = () => page.run(() => state.blocks.map((b) => [b.id, b.position]));
+  const before = await places();
+  await page.run(() => send({ type: "move_block", epoch: state.epoch, block: 3, to: 1 }));
+  assert.deepEqual(await places(), before.map(([id, at]) => [id, { 1: 4, 2: 6, 3: 2, 1003: 3 }[id] ?? at]));
+  await page.run(() => send({ type: "remove_block", epoch: state.epoch, block: 3 }));
+  assert.equal(await cab(), undefined);
+  assert.equal(await page.run(() => offline.playing.snapshots.every((s) => s.enabled.length === state.blocks.length)),
+    true);
+
+  await page.run(() => send({ type: "select_preset", index: 2 }));
+  assert.match(await page.text("#message"), /looks empty here, as its copy/);
+  await page.run(() => askToDelete(presets[1]));
+  assert.match(await page.text("#delete-text"), /only changes the copy/);
+  await page.tap("#cancel-delete");
+  assert.deepEqual(await page.run(() => window.sent), [], "nothing was sent");
+
+  await page.tell({ simulated: false, problem: null });
+  assert.equal(await page.text("#offline-text"), "Offline copy. Pedal connected.");
+  await page.tap("#leave-offline");
+  await page.tap("#go-offline");
+  assert.equal(await page.text("#name"), "My Lead");
+  assert.equal(await count(".piece"), 8, "nothing was kept");
+});
+
+test("a new backup brings newer presets for offline", async () => {
+  await withOwnPresets(1766923200);
+  await page.run((later) => { window.own.taken = later; window.own.presets[0].name = "Newer"; }, 1766923200 + DAY);
+  await page.tell({ backups: { ...NONE, latest: 1766923200 + DAY } });
+  await page.until("newer ones", () => own.presets[0].name === "Newer");
+  // No answer does not take away those that are there.
+  await page.run(() => { window.fetch = async () => new Response(null, { status: 500 }); });
+  await page.run(() => loadOwn());
+  await page.tap("#go-offline");
+  assert.equal(await page.text("#name"), "Newer");
+});
+
+test("the own presets fit small phones offline", async () => {
+  await withOwnPresets(1766923200);
+  for (const width of [320, 393]) {
+    await page.size(width, 700);
+    for (const problem of ["Plug the pedal in.", null]) {
+      await page.tell({ simulated: false, problem });
+      await page.tap("#go-offline");
+      const { words, wide } = await page.run(() => ({
+        words: $("offline-text").scrollWidth - $("offline-text").clientWidth,
+        wide: document.documentElement.scrollWidth - innerWidth,
+      }));
+      assert.ok(words <= 0 && wide <= 0);
+      // Phones have letters of different widths, and the page makes room for the bar with any of them.
+      for (const spacing of ["0px", "10px"]) {
+        await page.run((space) => { $("offline-text").style.letterSpacing = space; }, spacing);
+        await page.until("room for the bar", () =>
+          getComputedStyle(document.body).paddingBottom === `${$("offline").offsetHeight}px`);
+      }
+      assert.ok(await page.run(() => $("offline").offsetHeight > 60), "that was more than two lines");
+      await page.run(() => { $("offline-text").style.letterSpacing = ""; });
+      await page.tap("#leave-offline");
+    }
+  }
+});
+
 test("the placeholder works without the server too", async () => {
   await enter();
   await page.until("its pictures to be fetched", () => {

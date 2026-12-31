@@ -180,6 +180,7 @@ function receive(message) {
     checkConnection();
   }
   if (!offline) show(message);
+  if (message.type === "state") followBackups(message.backups?.latest);
   if (message.type === "state") goBack();
 }
 

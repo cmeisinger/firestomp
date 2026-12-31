@@ -618,10 +618,18 @@ off. Networks with a page to sign in on, as in many hotels, do not work.
 
 ## Without the pedal: Offline
 
-**Offline** on the start page opens the app with placeholder presets, to look around or to learn it. Most things on
-the Live and Presets pages can be tried. Adding blocks, a second path, backups, tracks and the tuner need the pedal.
-Nothing reaches your pedal, and it is all forgotten when you leave Offline. Tap **Start page** at the bottom, or the
-flame, to leave. The app has to be open already if the server is switched off: it cannot load without it.
+**Offline** on the start page opens the app with a copy of your own presets, as they are in the newest
+[backup](backups.md), so you can look at them while the pedal is off or somewhere else. The start page and the bar at
+the bottom say which day the copy is from. Later changes on the pedal are not in it. If there is no backup yet, or you
+use the pretend pedal, you see placeholder presets instead, to look around or to learn the app.
+
+Another snapshot switches blocks on and off here too, but its knobs do not move: they stay as they were in the snapshot
+that the preset was saved with. Favorites and notes only show for presets that are still in the same slot.
+
+Most things on the Live and Presets pages can be tried, also if the server only lets you look. Adding blocks, a second
+path, backups, tracks and the tuner need the pedal. Nothing reaches your pedal, and all changes are forgotten when you
+leave Offline. Tap **Start page** at the bottom, or the flame, to leave. The app has to be open already if the server is
+switched off: it cannot load without it.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
 `/etc/firewalker.conf` on the Raspberry Pi and start it again.
