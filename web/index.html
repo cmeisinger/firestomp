@@ -453,7 +453,7 @@
           unable to start.</p>
         <ol>
           <li>Make a full system backup under <a href="#backups">Backups</a>.</li>
-          <li>Tap the flame, then Disconnect, so that HX Edit can use the pedal.</li>
+          <li>Go to the start page and tap Disconnect, so that HX Edit can use the pedal.</li>
           <li>If the pedal is plugged into a Raspberry Pi, move the USB cable to the computer with HX Edit.</li>
           <li>Open HX Edit there. Update HX Edit first if it asks.</li>
           <li>Follow its steps, and leave the pedal alone until it has started again.</li>
@@ -815,15 +815,30 @@
   </main>
 
   <nav id="tabs" class="tabs" aria-label="Pages" hidden>
-    <button id="to-start" type="button" aria-label="Start page">
+    <button id="to-start" class="if-wide" type="button" aria-label="Start page">
       <img src="/logo.svg" alt="" width="32" height="32">
     </button>
     <a id="tab-sound" href="#sound">Live</a>
     <a id="tab-presets" href="#presets">Presets</a>
-    <a id="tab-gear" href="#gear" hidden>Gear</a>
     <a id="tab-tracks" href="#tracks">Tracks</a>
     <a id="tab-tuner" href="#tuner">Tuner</a>
-    <a id="tab-system" href="#system">Settings</a>
+    <a id="tab-gear" class="if-wide" href="#gear" hidden>Gear</a>
+    <a id="tab-system" class="if-wide" href="#system">Settings</a>
+    <button id="open-menu" type="button" aria-expanded="false" aria-controls="menu">
+      <span class="lines" aria-hidden="true"></span>
+      <span id="menu-name">Menu</span>
+    </button>
+  </nav>
+
+  <!-- A new page needs only a link here. "in-bar" is for what is also a tab where there is room for all of them. With
+       more than a few, put an <h2> before each group: Play, Sounds and App. -->
+  <div id="menu-back" class="menu-back" hidden></div>
+  <nav id="menu" class="menu" aria-label="More pages" hidden>
+    <a id="menu-gear" class="in-bar" href="#gear" hidden>Gear</a>
+    <a id="menu-system" class="in-bar" href="#system">Settings</a>
+    <button id="menu-start" class="in-bar" type="button">
+      <img src="/logo.svg" alt="" width="28" height="28">Start page
+    </button>
   </nav>
 
   <div id="offline" class="offline-bar" hidden>

@@ -329,6 +329,14 @@ class Page {
     return this.run((s) => document.querySelector(s)?.checkVisibility() ?? false, selector);
   }
 
+  /** Go to a page by its tab, or from the menu where that has it. "start" is the start page. */
+  async tab(where) {
+    const inBar = where === "start" ? "#to-start" : `#tab-${where}`;
+    if (await this.shown(inBar)) return this.tap(inBar);
+    if (!await this.shown("#menu")) await this.tap("#open-menu");
+    return this.tap(`#menu-${where}`);
+  }
+
   /** Press where it is on screen. Fails if something else is in the way. */
   async tap(selector) {
     const place = await until(`${selector} can be tapped`, () => this.run(async (s) => {

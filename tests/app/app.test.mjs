@@ -57,7 +57,8 @@ const visit = async (where) => {
     firmware: "system", updates: "system", wifi: "system", preferences: "settings", colors: "look",
   }[where];
   if (inside) await visit(inside);
-  await page.tap(inside ? `#open-${where}` : `#tab-${where}`);
+  if (inside) await page.tap(`#open-${where}`);
+  else await page.tab(where);
   await page.until(`the ${where} page`, (w) => !$(w).hidden, where);
 };
 const openCard = (id) => page.tap(`${card(id)} .toggle`);
@@ -1679,7 +1680,7 @@ test("the keyboard keeps its place", async () => {
   await page.until("undone", () => state.can_redo && !$("redo").disabled);
   assert.equal(await focused(), "redo", "there is no more to undo");
   await visit("system");
-  assert.equal(await focused(), "tab-system");
+  assert.equal(await focused(), "system-title", "the menu has gone");
   await page.run(() => { $("open-files").focus(); $("open-files").click(); });
   assert.equal(await focused(), "files-title");
   assert.equal(await page.run(() => document.title), "Files – Firewalker");
@@ -3518,7 +3519,7 @@ test("starred presets have a view of their own", async () => {
   // Another phone has the same stars, and its own idea of what to show.
   const other = await browser.phone();
   await other.enter(server.address);
-  await other.tap("#tab-presets");
+  await other.tab("presets");
   await other.until("the presets", () => !document.querySelector("#presets").hidden);
   assert.equal(await other.run(() => document.querySelectorAll(".star[aria-pressed=true]").length), 2);
   assert.equal(await other.run(() => document.querySelectorAll("[data-index]").length), 4);
@@ -4259,7 +4260,7 @@ test("everything can go by Line 6's own names and pictures", async () => {
   // It is remembered, and Offline follows it.
   await enter();
   assert.equal(await page.text(`${card(0)} .piece-name`), "Red Squeeze");
-  await page.tap("#to-start");
+  await page.tab("start");
   await page.tap("#go-offline");
   assert.equal(await page.text(`${card(0)} .piece-name`), "Red Squeeze");
   await visit("gear");
@@ -4349,10 +4350,10 @@ test("gear that arrives after the pedal's news can be added too", async () => {
   await page.until("the blocks", () => document.querySelector("#chain .block"));
   const places = () => page.run(() => document.querySelectorAll("#chain .add").length);
   assert.equal(await places(), 0, "nothing to add yet");
-  assert.equal(await page.shown("#tab-gear"), false);
+  assert.equal(await page.run(() => !$("tab-gear").hidden && !$("menu-gear").hidden), false);
   await page.run(() => window.sendGear());
   await page.until("the places", () => document.querySelector("#chain .add"));
-  assert.equal(await page.shown("#tab-gear"), true);
+  assert.equal(await page.run(() => !$("tab-gear").hidden && !$("menu-gear").hidden), true);
 });
 
 test("gear that could not be fetched is asked for again", async () => {
@@ -4375,7 +4376,7 @@ test("without Line 6's data there is no gear, and the rest works", async () => {
   await server.stop();
   server = await startServer({ bare: true });
   await enter("#presets");
-  assert.equal(await page.shown("#tab-gear"), false);
+  assert.equal(await page.run(() => !$("tab-gear").hidden && !$("menu-gear").hidden), false);
   assert.equal((await texts(".bank .title"))[0], "Glass Morning");
   await visit("sound");
   assert.equal(await page.shown("#chain .add"), false, "nothing to add");
@@ -4428,6 +4429,105 @@ test("the gear is narrowed by type, then by subtype", async () => {
   await page.choose("#gear-type", "");
   assert.equal(await page.shown("#gear-subtype"), false);
   assert.equal(await count(".gear > button"), await page.run(() => models.length));
+});
+
+/* ---------- The menu ---------- */
+
+test("the menu has the pages that are not in the bar, and says where one is", async () => {
+  await enter();
+  const inBar = () => page.run(() => [...$("tabs").children].filter((n) => n.checkVisibility())
+    .map((n) => n.innerText));
+  assert.deepEqual(await inBar(), ["Live", "Presets", "Tracks", "Tuner", "Menu"]);
+  const button = () => page.run(() => [$("open-menu").ariaLabel, $("open-menu").ariaExpanded]);
+  assert.deepEqual(await button(), ["Menu", "false"]);
+  await page.tap("#open-menu");
+  assert.deepEqual(await texts("#menu > *"), ["Gear", "Settings", "Start page"]);
+  assert.deepEqual(await button(), ["Menu", "true"]);
+  assert.equal(await page.run(() => document.activeElement.id), "menu-gear");
+  assert.equal(await page.run(() => $("app").inert), true, "nothing behind it can be used");
+  await page.tap("#menu-gear");
+  await page.until("the gear", () => !$("gear").hidden && $("menu").hidden && !$("app").inert);
+  assert.deepEqual(await button(), ["Menu, now on Gear", "false"]);
+  assert.equal(await page.text("#menu-name"), "Gear");
+
+  // A page below Settings belongs to Settings, which is where the keyboard starts then.
+  await visit("backups");
+  assert.equal(await page.text("#menu-name"), "Settings");
+  await page.tap("#open-menu");
+  assert.equal(await page.run(() => document.activeElement.id), "menu-system");
+  await page.tab("sound");
+  await page.until("a tab works while it is open", () => !$("sound").hidden && $("menu").hidden);
+  assert.deepEqual(await button(), ["Menu", "false"]);
+});
+
+test("the menu closes in every way one would try", async () => {
+  await enter();
+  const closes = async (how, work) => {
+    await page.tap("#open-menu");
+    assert.equal(await page.shown("#menu"), true, how);
+    await work();
+    await page.until(`closed: ${how}`, () => $("menu").hidden && $("menu-back").hidden && !$("app").inert);
+  };
+  await closes("its button", () => page.tap("#open-menu"));
+  await closes("a tap beside it", () => page.mouse("mousePressed", { x: 100, y: 100 })
+    .then(() => page.mouse("mouseReleased", { x: 100, y: 100 })));
+  assert.equal(await page.shown("#sound"), true, "and that tap does nothing else");
+  assert.equal(await page.run(() => state.edited), false);
+  await closes("Escape", () => page.key("Escape"));
+  assert.equal(await page.run(() => document.activeElement.id), "open-menu");
+  await page.key("Escape");
+  await closes("the tab of the page that is open", () => page.tab("sound"));
+  await visit("presets");
+  await closes("going back", () => page.run(() => history.back()));
+  await page.until("where it was", () => !$("sound").hidden);
+  await closes("a wider screen", () => page.size(820, 1180));
+  await page.size(375, 812);
+  await page.tap("#open-menu");
+  await page.tap("#menu-start");
+  await page.until("the start page", () => !$("start").hidden && $("menu").hidden && $("menu-back").hidden);
+});
+
+test("the menu fits, also with many more pages", async () => {
+  await enter();
+  const wrong = () => page.run(() => {
+    const all = [...document.querySelectorAll("#tabs > *, #menu > *")].filter((n) => n.checkVisibility());
+    const bad = all.filter((n) => {
+      const { width, height, left, right } = n.getBoundingClientRect();
+      const isSmall = n.tagName !== "H2" && (width < 44 || height < 44);
+      return isSmall || left < 0 || right > innerWidth + 1 || n.scrollWidth > n.clientWidth + 1;
+    });
+    return bad.map((n) => n.textContent.trim());
+  });
+  for (const [width, height] of [[320, 568], [375, 812], [568, 320]]) {
+    await page.size(width, height);
+    await page.tap("#open-menu");
+    assert.deepEqual(await wrong(), [], `${width} by ${height}`);
+    await page.key("Escape");
+  }
+  // With room for all there is nothing to open.
+  for (const [width, height] of [[667, 375], [820, 1180], [1180, 820]]) {
+    await page.size(width, height);
+    const bar = await page.run(() => [...$("tabs").children].filter((n) => n.checkVisibility()).map((n) => n.id));
+    assert.deepEqual(
+      bar, ["to-start", "tab-sound", "tab-presets", "tab-tracks", "tab-tuner", "tab-gear", "tab-system"],
+    );
+    assert.deepEqual(await wrong(), [], `${width} by ${height}`);
+  }
+  // As if there were pages that are still to be made.
+  await page.run(() => {
+    const more = Array.from({ length: 9 }, (_, i) => element("a", { href: "#sound", textContent: `Page ${i + 1}` }));
+    $("menu").prepend(element("h2", { textContent: "Play" }), ...more, element("h2", { textContent: "App" }));
+  });
+  for (const [width, height] of [[1180, 820], [820, 1180], [667, 375], [375, 812], [320, 568]]) {
+    await page.size(width, height);
+    await page.tap("#open-menu");
+    assert.deepEqual(await wrong(), [], `many, ${width} by ${height}`);
+    const { top, bottom } = await page.run(() => $("menu").getBoundingClientRect().toJSON());
+    const bar = await page.run(() => $("tabs").getBoundingClientRect().top);
+    assert.ok(top >= 16 && bottom <= bar + 2, `it leaves some of the page at ${width} by ${height}: ${top} ${bottom}`);
+    await page.tap("#menu > a:nth-of-type(9)");
+    await page.until("the last one can be reached", () => $("menu").hidden);
+  }
 });
 
 /* ---------- Backing tracks ---------- */
@@ -4843,7 +4943,7 @@ test("offline or on a server that only looks, no track can be played", async () 
   }));
   assert.match(await page.text("#tracks-note"), /started to look at the pedal/);
   assert.equal(await page.run(() => document.querySelector(".track-row button").disabled), true);
-  await page.tap("#to-start");
+  await page.tab("start");
   await page.tap("#go-offline");
   await visit("tracks");
   assert.match(await page.text("#tracks-note"), /do not work offline/);
@@ -5621,7 +5721,7 @@ test("device settings that cannot be loaded are explained", async () => {
 
 test("the page finds the server again", async () => {
   await enter("#presets");
-  await page.tap("#tab-sound");
+  await page.tab("sound");
   await page.tap("#tempo .slider");
   await page.run(() => { $("save").showModal(); });
   page.offline = true;
@@ -7107,11 +7207,11 @@ test("the tuner has three views, and the phone remembers which", async () => {
     .filter((name) => document.querySelector(`#tuner ${name}`).offsetParent).join(" "));
   const chosen = () => page.run(() => document.querySelector('#tuner-views [aria-pressed="true"]').textContent);
   assert.deepEqual([await chosen(), await shown()], ["Needle", ".scale"]);
-  await page.run(() => $("tuner-views").click());
-  assert.equal(await chosen(), "Needle", "a tap between the buttons chooses nothing");
 
   await page.tap('[data-view="strobe"]');
   assert.deepEqual([await chosen(), await shown()], ["Strobe", ".strobe"]);
+  await page.run(() => $("tuner-views").click());
+  assert.equal(await chosen(), "Strobe", "a tap between the buttons chooses nothing");
   // To the right if it is too high, to the left if too low, faster if it is further off, and never too fast.
   const speeds = await page.run(() => [10, 2, 0, -10, 49, -49].map((off) => { play(off); return Math.round(drift); }));
   assert.deepEqual(speeds, [40, 8, 0, -40, 96, -96]);
@@ -7291,14 +7391,14 @@ test("the start page can be reached from anywhere", async () => {
   await page.tap(`${card(0)} .switch`);
   await page.until("edited", () => state.edited);
   await visit("gear");
-  await page.tap("#to-start");
+  await page.tab("start");
   assert.equal(await page.shown("#start"), true);
   assert.equal(await page.shown("#app"), false);
   await page.tap("#go-offline");
   assert.equal(await page.shown("#sound"), true);
   await visit("presets");
   assert.equal(await page.text("#offline-text"), "Offline. Your pedal is connected.");
-  await page.tap("#to-start");
+  await page.tab("start");
   await page.tap("#proceed");
   assert.equal(await page.shown("#offline"), false);
   assert.equal(await page.shown("#sound"), true, "not the page they were on");
@@ -7315,7 +7415,8 @@ test("no page is opened in the way that makes an iPhone load the app again", asy
     });
   });
   const opens = async (selector, where) => {
-    await page.tap(selector);
+    if (selector.startsWith("#tab-")) await page.tab(where);
+    else await page.tap(selector);
     await page.until(`the ${where} page`, (w) => !$(w).hidden && location.hash === `#${w}`, where);
   };
   for (const where of ["presets", "gear", "system", "sound"]) await opens(`#tab-${where}`, where);
@@ -7340,7 +7441,7 @@ test("no page is opened in the way that makes an iPhone load the app again", asy
   await page.until("the page before", () => !$("presets").hidden && $("sound").hidden);
   assert.equal(await page.run(() => $("tab-presets").ariaCurrent), "page");
   const before = await page.run(() => history.length);
-  await page.tap("#tab-presets");
+  await page.tab("presets");
   assert.equal(await page.run(() => history.length), before, "the page that is open is not opened again");
 });
 
@@ -7365,7 +7466,7 @@ test("the placeholder can be used without a pedal", async () => {
   assert.equal(await page.text("#name"), "Glass Morning");
   assert.equal(await page.shown("#simulator"), false);
   assert.equal(await page.shown("#chain .add"), false);
-  assert.equal(await page.shown("#tab-system"), true, "for the colors");
+  assert.equal(await page.shown("#open-menu"), true, "for the colors");
 
   await page.tap("#snapshots button:nth-child(2)");
   assert.equal((await state()).blocks[1].enabled, true);
@@ -7651,7 +7752,7 @@ for (const [device, [width, height]] of Object.entries(SCREENS)) {
       await fits(where);
     }
     const tabs = await page.run(
-      () => [...document.querySelectorAll("#tabs a")].some((a) => a.scrollWidth > a.clientWidth),
+      () => [...document.querySelectorAll("#tabs a, #open-menu")].some((a) => a.scrollWidth > a.clientWidth),
     );
     assert.equal(tabs, false, "tabs are whole");
     // Offline, the last thing on the page can still be reached.
@@ -8024,7 +8125,7 @@ test("a mouse sees what it can click, and reaches the whole row", async () => {
     return forMouse.length;
   });
   assert.equal(found, 1);
-  for (const selector of ["#next", "#chain .block", "#tab-gear", "#snapshots button"]) {
+  for (const selector of ["#next", "#chain .block", "#tab-presets", "#snapshots button"]) {
     assert.deepEqual(await look(selector), [false, "pointer"], selector);
     await page.mouse("mouseMoved", await middle(selector));
     assert.deepEqual(await look(selector), [true, "pointer"], selector);

@@ -4,6 +4,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
+- On a phone, the bar at the bottom now has **Live**, **Presets**, **Tracks**, **Tuner** and **Menu**. The menu opens
+  above the bar, with **Gear**, **Settings** and **Start page**, and has room for more. On an iPad or a computer
+  everything stays in the bar, with **Gear** now beside **Settings**
 - The tuner has two more views to choose from: **Strobe**, with stripes that come to rest as the string gets in tune,
   and **Like the pedal**, with boxes and arrows as on the pedal's own tuner
 - If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier

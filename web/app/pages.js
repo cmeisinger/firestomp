@@ -4,7 +4,7 @@ const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "
   "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
-const PAGES = ["sound", "presets", "gear", "tracks", "tuner", "system", ...UNDER_SYSTEM];
+const PAGES = ["sound", "presets", "tracks", "tuner", "gear", "system", ...UNDER_SYSTEM];
 const pageNow = () => MOVED[location.hash] ?? PAGES.find((page) => location.hash === `#${page}`) ?? "sound";
 const onPresets = () => pageNow() === "presets";
 
@@ -15,6 +15,43 @@ function soundFirst() {
 }
 soundFirst();
 
+/** Nothing on the page can be used without a connection, or behind the menu. */
+function holdPage() {
+  $("app").inert = (!isOnline && !offline) || !$("menu").hidden;
+}
+
+/** Open or close the menu. The tabs beside its button can be used meanwhile. */
+function showMenu(isOpen) {
+  if ($("menu").hidden === !isOpen) return;
+  $("menu").hidden = $("menu-back").hidden = !isOpen;
+  $("open-menu").ariaExpanded = String(isOpen);
+  holdPage();
+  // Those who go by keyboard or by ear are in it at once. Whoever tapped sees no frame around the first one.
+  const first = $("menu").querySelector("[aria-current]") ?? $("menu").querySelector(":is(a, button):not([hidden])");
+  if (isOpen) first.focus({ focusVisible: false });
+}
+$("open-menu").onclick = () => showMenu($("menu").hidden);
+$("menu-back").onclick = () => showMenu(false);
+addEventListener("keydown", ({ key }) => {
+  if (key !== "Escape" || $("menu").hidden) return;
+  showMenu(false);
+  $("open-menu").focus();
+});
+// On a screen that has just become wide, most of it is in the bar.
+matchMedia("(min-width: 660px)").onchange = () => showMenu(false);
+
+/** Mark the tab that a page belongs to. If that is in the menu, its button has the name. */
+function drawTabs() {
+  const tab = UNDER_SYSTEM.includes(pageNow()) ? "system" : pageNow();
+  for (const link of document.querySelectorAll("#tabs a, #menu a")) {
+    link.ariaCurrent = link.hash === `#${tab}` ? "page" : null;
+  }
+  const inMenu = $("menu").querySelector("[aria-current]")?.textContent;
+  $("open-menu").classList.toggle("here", Boolean(inMenu));
+  $("open-menu").ariaLabel = inMenu ? `Menu, now on ${inMenu}` : "Menu";
+  $("menu-name").textContent = inMenu ?? "Menu";
+}
+
 let shownPage = null; // the last one, to know which way the next one lies
 
 /** The address says which page is open, so going back works. */
@@ -23,10 +60,8 @@ function showPage() {
   $("app").dataset.way = last < 0 ? "in" : now < last ? "back" : "on";
   shownPage = pageNow();
   for (const page of PAGES) $(page).hidden = page !== pageNow();
-  const tab = UNDER_SYSTEM.includes(pageNow()) ? "system" : pageNow();
-  for (const link of $("tabs").querySelectorAll("a")) {
-    link.ariaCurrent = link.id === `tab-${tab}` ? "page" : null;
-  }
+  showMenu(false);
+  drawTabs();
   if (onPresets()) {
     $("search").value = "";
     chooseDeleted(false);
@@ -86,6 +121,7 @@ document.addEventListener("click", (event) => {
   const link = event.target.closest('a[href^="#"]');
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
+  showMenu(false); // also if that page is open already
   openPage(link.hash.slice(1));
 });
 $("open-presets").onclick = () => openPage("presets");

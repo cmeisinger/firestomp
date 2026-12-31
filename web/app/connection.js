@@ -143,7 +143,7 @@ function drawConnection() {
   const isQuiet = Date.now() - lastHeard > QUIET;
   $("link").hidden = (isOnline && !isQuiet) || !started || Boolean(offline); // the start page says so itself
   write("link", isOnline ? "Waiting for the server…" : "Reconnecting to the server…");
-  $("app").inert = !isOnline && !offline;
+  holdPage();
   $("offline").hidden = !offline;
   write("offline-text", offlineInWords());
   drawStart();
@@ -210,6 +210,7 @@ function toStart() {
   started = false;
   shownPage = null;
   stopCarrying();
+  showMenu(false);
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   $("app").hidden = $("tabs").hidden = true;
   $("start").hidden = Boolean($("sign-in"));
