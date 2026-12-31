@@ -1989,6 +1989,50 @@ async fn a_block_is_kept_once_and_forgotten() {
 }
 
 #[tokio::test]
+async fn a_set_list_is_the_same_on_every_phone_and_follows_its_presets() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let favorites = Favorites::load(None);
+    let along = favorites.clone();
+    let app = web::router(
+        Engine::start_with(Box::new(SimulatedPedal::new()), move |going| {
+            along.follow(going).unwrap();
+        }),
+        favorites,
+        None,
+        None,
+        no_website(),
+        no_storage(),
+        None,
+    );
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let (mut mine, _) = Phone::join(address).await;
+    let (mut other, _) = Phone::join(address).await;
+    mine.send(json!({"type": "add_setlist", "name": "Friday"}))
+        .await;
+    let news = other
+        .until(|m| m["type"] == "setlists" && m["setlists"] != json!([]))
+        .await;
+    let id = &news["setlists"][0]["id"];
+    mine.send(json!({"type": "add_song", "setlist": id, "name": "Encore", "preset": 2}))
+        .await;
+    let has_song_in = |slot: u8| {
+        move |m: &Value| m["type"] == "setlists" && m["setlists"][0]["songs"][0]["preset"] == slot
+    };
+    other.until(has_song_in(2)).await;
+    mine.send(json!({"type": "add_setlist", "name": "Friday"}))
+        .await;
+    let error = mine.next("error").await;
+    assert!(error["message"].as_str().unwrap().contains("already"));
+
+    let going = json!({
+        "type": "move_preset", "from": 2, "to": 5, "swap": true, "name": "Two Amps", "discard": true
+    });
+    mine.send(going).await;
+    other.until(has_song_in(5)).await;
+}
+
+#[tokio::test]
 async fn the_presets_with_a_model_are_found() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
     let models = Arc::new(firewalker::models::Models::load(&folder).unwrap());

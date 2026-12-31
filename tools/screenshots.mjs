@@ -69,10 +69,10 @@ this list, so change it there.
 ${lines.join("\n")}
 `);
 }
-/** Go to a page by its tab and the rows after that. */
+/** Go to a page from the menu, and on to the rows after that. */
 async function visit(...rows) {
   for (const row of rows) {
-    if (row.startsWith("#tab-")) await page.tab(row.slice(5));
+    if (row.startsWith("#menu-")) await page.goTo(row.slice(6));
     else await page.tap(row);
   }
   await page.run(() => scrollTo(0, 0));
@@ -105,24 +105,35 @@ async function shootManual() {
   await shoot("paths");
   await page.tap("#cancel-paths");
   await page.movement(true);
-  await visit("#tab-tuner");
+  await page.run(() => send({ type: "add_setlist", name: "Friday with friends" }));
+  await page.until("the set list", () => setlists.length);
+  await page.run(() => ["Opener", "Slow one", "Two Amps", "Encore"].forEach((name, preset) => {
+    send({ type: "add_song", setlist: setlists[0].id, name, preset });
+  }));
+  await page.until("its songs", () => setlists[0].songs.length === 4);
+  await visit("#menu-setlists", "#setlist-list button");
+  await shoot("set-list");
+  await page.tap("#open-menu");
+  await shoot("menu");
+  await page.key("Escape");
+  await visit("#menu-tuner");
   await page.until("a string in tune", () => $("tuner").classList.contains("right"));
   await shoot("tuner");
-  await visit("#tab-system", "#open-look");
+  await visit("#menu-system", "#open-look");
   await shoot("look");
   await page.tap("[data-look=board]");
-  await visit("#tab-sound");
+  await visit("#menu-sound");
   await shoot("board");
-  await visit("#tab-system", "#open-look");
+  await visit("#menu-system", "#open-look");
   await page.tap("[data-look=stage]");
-  await visit("#tab-sound");
+  await visit("#menu-sound");
   await shoot("stage");
-  await visit("#tab-system", "#open-look");
+  await visit("#menu-system", "#open-look");
   await page.tap("[data-look=cards]");
-  await visit("#tab-system", "#open-settings");
+  await visit("#menu-system", "#open-settings");
   await page.until("the settings", () => document.querySelector("#settings-list select"));
   await shoot("device-settings");
-  await visit("#tab-system", "#open-wifi");
+  await visit("#menu-system", "#open-wifi");
   await page.until("the networks", () => $("networks").checkVisibility());
   await page.run(() => { $("own-address").textContent = "http://firewalker.local"; });
   await shoot("wifi");
@@ -140,7 +151,7 @@ async function shootManual() {
       ? Promise.resolve(Response.json({ cores: 4, memory: 906, with_helpers: true, now: samples.at(-1), samples }))
       : ask(path, options));
   });
-  await visit("#tab-system", "#open-usage");
+  await visit("#menu-system", "#open-usage");
   await page.until("the lines", () => $("trends").checkVisibility());
   await shoot("usage");
   await shootReal();
@@ -171,12 +182,12 @@ async function shootReal() {
     const backups = { running: null, restoring: null, latest, problem: null, restored: null, version: 1 };
     receive({ ...heard.state, simulated: false, backups, type: "state" });
   });
-  await visit("#tab-system", "#open-backups");
+  await visit("#menu-system", "#open-backups");
   await page.until("the backups", () => document.querySelectorAll("#backup-list button").length === 3);
   await shoot("backups");
-  await visit("#tab-system", "#open-files");
+  await visit("#menu-system", "#open-files");
   await shoot("files");
-  await visit("#tab-sound");
+  await visit("#menu-sound");
   await page.tap("#open-versions");
   await page.until("the versions", () => $("version-list").children.length === 2);
   await page.tap("#version-list button:last-child");
@@ -199,9 +210,9 @@ try {
   await page.run(() => document.querySelector(".piece:has(#piece-2)").scrollIntoView({ block: "start" }));
   await shoot("knobs");
   await page.run(() => scrollTo(0, 0));
-  await page.tab("presets");
+  await page.goTo("presets");
   await shoot("presets");
-  await page.tab("gear");
+  await page.goTo("gear");
   await page.run(() => { // those of the sample set all have a photo
     $("gear-type").value = [...$("gear-type").options].find((option) => option.text.startsWith("Amp")).value;
     $("gear-type").dispatchEvent(new Event("change"));
@@ -216,7 +227,7 @@ try {
   await page.until("what is known of it", () => document.querySelector(".story .note"));
   await shoot("details");
   await page.tap("#close-details");
-  await page.tab("tracks");
+  await page.goTo("tracks");
   await page.run((song) => {
     const files = new DataTransfer();
     const bytes = Uint8Array.from(atob(song), (letter) => letter.charCodeAt(0));
@@ -236,14 +247,14 @@ try {
     clearTimeout(clockTimer);
   });
   await shoot("tracks");
-  await page.tab("system");
+  await page.goTo("system");
   await shoot("system");
   await page.tap("#open-look");
   await page.tap("#open-colors");
   await page.until("the colors", () => !document.querySelector("#colors").hidden);
   await shoot("colors");
   await size(1180, 820);
-  await page.tab("sound");
+  await page.goTo("sound");
   await shoot("ipad");
   await shootManual();
   await writeCredits();

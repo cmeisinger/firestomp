@@ -4,9 +4,11 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
-- On a phone, the bar at the bottom now has **Live**, **Presets**, **Tracks**, **Tuner** and **Menu**. The menu opens
-  above the bar, and has **Gear**, **Settings** and **Start page**. On a tablet or a computer, everything stays in the
-  bar, with **Gear** now beside **Settings**
+- **Set lists** are new: put songs in the order you play them, each with its preset. Tap a song to load its
+  preset. A row on the Live page then says which song is on and which comes next, with arrows to go from song to song.
+  Drag songs to change their order. If you move a preset, its songs go along. Set lists are copied to S3 too
+- The bar at the bottom now has only two buttons, on a phone, a tablet and a computer alike: the flame on the left goes
+  to the start page, and the three lines on the right open a menu with all the other pages
 - The tuner has two more views to choose from: **Strobe**, which compares the vibration of the string with the exact
   note, as a real strobe tuner does, and **Like the pedal**, with boxes and arrows as on the pedal's own tuner
 - If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier

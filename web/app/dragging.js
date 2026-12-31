@@ -1,7 +1,8 @@
-/* Pressing and holding something to carry it somewhere else: a block, or a preset in the list. */
+/* Pressing and holding something to carry it somewhere else: a block, a preset or a song. */
 
 /* Press and hold a block to carry it somewhere else, along the row or up and down
-   the cards, or a preset to another slot in the list. A swipe still scrolls. */
+   the cards, a preset to another slot in the list, or a song up and down its set list.
+   A swipe still scrolls. */
 
 const HOLD = 300; // how long to press before a block lifts
 const STRAY = 10; // how far a finger can wander and still be holding
@@ -14,7 +15,7 @@ let carried = null; // the block or preset that is on its way
 let swallow = false; // letting go of what is carried is not a tap
 let tapped = null; // the preset load a tap began in, as it is not meant for the next one
 
-for (const strip of [$("chain"), $("pieces"), $("preset-list")]) {
+for (const strip of [$("chain"), $("pieces"), $("preset-list"), $("song-list")]) {
   strip.addEventListener("pointerdown", (event) => press(event, strip));
   // Or it would scroll away under the finger that carries something.
   strip.addEventListener("touchmove", (event) => { if (carried) event.preventDefault(); }, { passive: false });
@@ -24,8 +25,8 @@ for (const strip of [$("chain"), $("pieces"), $("preset-list")]) {
   }
   strip.addEventListener("click", (event) => {
     // From a keyboard, detail is 0.
-    // A preset in the list is the same one, whatever is playing.
-    const isLate = strip !== $("preset-list") && tapped !== state.epoch;
+    // A preset or song in a list is the same one, whatever is playing.
+    const isLate = ![$("preset-list"), $("song-list")].includes(strip) && tapped !== state.epoch;
     if (event.detail && (swallow || isLate)) event.stopPropagation();
   }, true);
 }
@@ -35,12 +36,12 @@ function press(event, strip) {
   swallow = false;
   tapped = state?.epoch;
   // A card is held by its name. The rest of it has uses of its own.
-  const held = event.target.closest(".block:not(.add, .begin), .toggle, [data-index]");
+  const held = event.target.closest(".block:not(.add, .begin), .toggle, [data-index], [data-song]");
   if (!held || carried || !event.isPrimary || event.button || state.read_only) return;
   const isAlone = strip === $("pieces") && look === "board"; // the only card there
   if (strip === $("preset-list") ? isDeleting : moving || isAlone) return;
   pressed = {
-    strip, node: held.closest(".block, .piece, .slot-tile"), epoch: state.epoch,
+    strip, node: held.closest(".block, .piece, .slot-tile, .song"), epoch: state.epoch,
     pointer: event.pointerId, mouse: event.pointerType === "mouse", x: event.clientX, y: event.clientY,
   };
   if (!pressed.mouse) pressed.timer = setTimeout(lift, HOLD);
@@ -73,11 +74,16 @@ function letGo() {
 function lift() {
   const { strip, node, pointer, x, y, epoch } = pressed;
   letGo();
+  if (!node.isConnected) { // the list was drawn again under the finger, and what is there now was not chosen
+    swallow = true;
+    return;
+  }
   if (epoch !== state.epoch || state.read_only) return;
-  const upright = strip === $("pieces");
+  const isSong = strip === $("song-list");
+  const upright = isSong || strip === $("pieces");
   const listed = strip === $("preset-list");
   const wraps = strip.classList.contains("wraps");
-  const tiles = listed ? slotsIn(strip) : placesIn(strip);
+  const tiles = listed ? slotsIn(strip) : isSong ? songsIn(strip) : placesIn(strip);
   const from = tiles.find((tile) => tile.nodes.includes(node));
   const box = node.getBoundingClientRect();
   const ghost = upright ? headsOf(from) : listed ? element("div", { className: "bank" }, node.cloneNode(true))
@@ -91,7 +97,7 @@ function lift() {
   const inX = x - box.x + (upright ? part.offsetLeft : 0);
   const inY = upright ? part.offsetTop + Math.min(y - box.y, part.offsetHeight) : y - box.y;
   carried = {
-    strip, upright, listed, wraps, pointer, epoch, tiles, from, to: from, ghost, startX: x, startY: y, inX, inY,
+    strip, upright, listed, isSong, wraps, pointer, epoch, tiles, from, to: from, ghost, startX: x, startY: y, inX, inY,
   };
   swallow = true;
   strip.classList.add("carrying");
@@ -131,9 +137,19 @@ function slotsIn(list) {
   });
 }
 
-/** What is carried of a card: its name and switch, and those of a cab that comes along. */
+/** Every song in the set list. */
+function songsIn(list) {
+  const start = list.getBoundingClientRect();
+  return [...list.children].map((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { id: Number(node.firstChild.dataset.song), nodes: [node], x: x - start.x, y: y - start.y, width, height };
+  });
+}
+
+/** What is carried of a song, or of a card: its name and switch, and those of a cab that comes along. */
 function headsOf(tile) {
-  const heads = element("div", { className: "pieces" }, ...tile.nodes.map((node) => node.cloneNode(true)));
+  const { className } = tile.nodes[0].parentNode;
+  const heads = element("div", { className }, ...tile.nodes.map((node) => node.cloneNode(true)));
   for (const extra of heads.querySelectorAll(".piece > [id], .actions > :not(.switch)")) extra.remove();
   return heads;
 }
@@ -225,7 +241,7 @@ function creep() {
   const row = strip.getBoundingClientRect();
   const isDown = upright || listed || wraps;
   const top = listed ? Math.max($("presets-head").getBoundingClientRect().bottom, 0) : 0;
-  const [at, start, first, last] = isDown ? [y, startY, top + EDGE, $("tabs").getBoundingClientRect().top - EDGE]
+  const [at, start, first, last] = isDown ? [y, startY, top + EDGE, $("bottom-bar").getBoundingClientRect().top - EDGE]
     : [x, startX, Math.max(row.left, 0) + EDGE, Math.min(row.right, innerWidth) - EDGE];
   let past = Math.min(at - first, 0) + Math.max(at - last, 0);
   // The page goes on beyond them, but there is nowhere to go there.
@@ -241,7 +257,7 @@ function creep() {
 
 /** Let go of what is carried. It goes back unless it is to `keep` its new place. */
 function putDown(keep) {
-  const { from, to, epoch, ghost, listed } = carried;
+  const { tiles, from, to, epoch, ghost, listed, isSong } = carried;
   if (!keep || to === from || listed) {
     stopCarrying();
     if (keep && to !== from) askToMove(from.id, to.id);
@@ -252,17 +268,18 @@ function putDown(keep) {
   carried.timer = setTimeout(stopCarrying, ANSWER);
   ghost.remove();
   for (const node of from.nodes) node.classList.remove("lifted");
-  send({ type: "move_block", epoch, block: from.id, to: to.id });
+  if (isSong) send({ type: "move_song", setlist: shownList, song: from.id, to: tiles.indexOf(to) });
+  else send({ type: "move_block", epoch, block: from.id, to: to.id });
 }
 
 /** Put everything back as the pedal last said. */
 function stopCarrying() {
   letGo();
   if (!carried) return;
-  const { strip, ghost, tiles, from, timer, dropped } = carried;
+  const { strip, ghost, tiles, from, timer, dropped, isSong } = carried;
   carried = null;
   clearTimeout(timer);
-  if (dropped) open.clear(); // the pedal numbers blocks by their place
+  if (dropped && !isSong) open.clear(); // the pedal numbers blocks by their place
   ghost.remove();
   strip.classList.remove("carrying");
   for (const node of from.nodes) node.classList.remove("lifted");

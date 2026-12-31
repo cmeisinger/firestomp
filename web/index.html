@@ -78,6 +78,19 @@
             </button>
           </header>
 
+          <section id="set-now" class="set-now" aria-label="Set list" hidden>
+            <button id="set-back" type="button" aria-label="Previous song">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <button id="open-set" type="button">
+              <span id="set-song">Set list</span>
+              <span id="set-next" class="what"></span>
+            </button>
+            <button id="set-on" type="button" aria-label="Next song">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </section>
+
           <button id="open-note" class="note-now" aria-haspopup="dialog" hidden></button>
 
           <section class="scenes" aria-label="Snapshots">
@@ -250,6 +263,26 @@
       </div>
     </section>
 
+    <section id="setlists" class="page backups" aria-labelledby="setlists-title" hidden>
+      <h1 id="setlists-title">Set lists</h1>
+      <p id="setlists-note"></p>
+      <div id="setlist-list" class="backup-list"></div>
+      <button id="new-setlist" type="button" aria-haspopup="dialog">New set list…</button>
+    </section>
+
+    <section id="setlist" class="page backups" aria-labelledby="setlist-title" hidden>
+      <a class="back" href="#setlists"><span aria-hidden="true">‹</span> Set lists</a>
+      <h1 id="setlist-title">Set list</h1>
+      <p id="setlist-note"></p>
+      <div id="song-list" class="backup-list"></div>
+      <button id="add-songs" type="button" aria-haspopup="dialog">Add songs…</button>
+      <button id="stop-set" type="button" hidden>Stop playing this set list</button>
+      <div id="change-setlist" class="pair">
+        <button id="rename-setlist" type="button" aria-haspopup="dialog">Rename…</button>
+        <button id="delete-setlist" type="button" aria-haspopup="dialog">Delete…</button>
+      </div>
+    </section>
+
     <section id="tuner" class="page tuner" aria-labelledby="tuner-title" hidden>
       <h1 id="tuner-title">Tuner</h1>
       <div class="face">
@@ -390,8 +423,8 @@
       <form id="remote-form" class="settings">
         <label>Copy to S3
           <span class="what">The backups, which have all presets, settings, IRs and favorite blocks. Also starred
-            presets, notes, kept blocks, backing tracks and the Pi's own setup, without keys, passwords or
-            certificates. Nothing is deleted there, except old backups if you chose how many to keep.</span>
+            presets, notes, kept blocks, set lists, backing tracks and the Pi's own setup, without keys, passwords
+            or certificates. Nothing is deleted there, except old backups if you chose how many to keep.</span>
           <span id="remote-left-out" class="what" hidden></span>
           <select id="remote-enabled" class="search">
             <option value="no">Off</option>
@@ -432,7 +465,7 @@
       <div class="backup-now">
         <h2>Restore</h2>
         <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets,
-          notes and kept blocks. Nothing here is replaced, and nothing on the pedal changes.</p>
+          notes, kept blocks and set lists. Nothing here is replaced, and nothing on the pedal changes.</p>
         <p id="restore-setup" hidden>It does not set up the Pi. On a new one, run the installer first.</p>
         <button id="restore-remote">Restore from S3</button>
         <p id="remote-restored" role="status"></p>
@@ -814,32 +847,25 @@
     </section>
   </main>
 
-  <nav id="tabs" class="tabs" aria-label="Pages" hidden>
-    <button id="to-start" class="if-wide" type="button" aria-label="Start page">
+  <div id="bottom-bar" class="bottom-bar" hidden>
+    <button id="to-start" type="button" aria-label="Start page">
       <img src="/logo.svg" alt="" width="32" height="32">
     </button>
-    <a id="tab-sound" href="#sound">Live</a>
-    <a id="tab-presets" href="#presets">Presets</a>
-    <a id="tab-tracks" href="#tracks">Tracks</a>
-    <a id="tab-tuner" href="#tuner">Tuner</a>
-    <a id="tab-gear" class="if-wide" href="#gear" hidden>Gear</a>
-    <a id="tab-system" class="if-wide" href="#system">Settings</a>
-    <button id="open-menu" type="button" aria-expanded="false" aria-controls="menu">
+    <button id="open-menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu">
       <span class="lines" aria-hidden="true"></span>
-      <span id="menu-name">Menu</span>
     </button>
-  </nav>
+  </div>
 
-  <!-- A new page needs only a link here. "in-bar" is for what is also a tab where there is room for all of them. With
-       more than a few, put an <h2> before each group: Play, Sounds and App. If all
-       below it is "in-bar", so is the heading. -->
   <div id="menu-back" class="menu-back" hidden></div>
-  <nav id="menu" class="menu" aria-label="More pages" hidden>
-    <a id="menu-gear" class="in-bar" href="#gear" hidden>Gear</a>
-    <a id="menu-system" class="in-bar" href="#system">Settings</a>
-    <button id="menu-start" class="in-bar" type="button">
-      <img src="/logo.svg" alt="" width="28" height="28">Start page
-    </button>
+  <!-- A new page needs only a link here. -->
+  <nav id="menu" class="menu" aria-label="Pages" hidden>
+    <a id="menu-sound" href="#sound">Live</a>
+    <a id="menu-presets" href="#presets">Presets</a>
+    <a id="menu-tracks" href="#tracks">Tracks</a>
+    <a id="menu-tuner" href="#tuner">Tuner</a>
+    <a id="menu-setlists" href="#setlists">Set lists</a>
+    <a id="menu-gear" href="#gear" hidden>Gear</a>
+    <a id="menu-system" href="#system">Settings</a>
   </nav>
 
   <div id="offline" class="offline-bar" hidden>
@@ -1187,6 +1213,59 @@
       <button id="cancel-untrack">Cancel</button>
       <button id="confirm-untrack" class="danger">Delete</button>
     </div>
+  </dialog>
+
+  <dialog id="name-setlist" class="ask" aria-labelledby="name-setlist-title">
+    <form id="name-setlist-form">
+      <h2 id="name-setlist-title"></h2>
+      <input id="setlist-name" class="search" aria-label="Name" maxlength="40" required autocomplete="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div class="pair">
+        <button id="cancel-name-setlist" type="button">Cancel</button>
+        <button id="confirm-name-setlist" class="go">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="take-out" class="ask" aria-labelledby="take-out-title">
+    <h2 id="take-out-title"></h2>
+    <p id="take-out-text"></p>
+    <div class="pair">
+      <button id="cancel-take-out">Cancel</button>
+      <button id="confirm-take-out" class="danger">Remove</button>
+    </div>
+  </dialog>
+
+  <dialog id="add-song" class="ask" aria-labelledby="add-song-title">
+    <form id="add-song-form">
+      <h2 id="add-song-title">Add songs</h2>
+      <div class="stack">
+        <label>Preset <select id="new-song-preset" class="search"></select></label>
+        <label>Song's name, if not the preset's
+          <input id="new-song-name" class="search" maxlength="40" autocomplete="off"
+                                                   autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+      </div>
+      <p id="add-song-status" role="status"></p>
+      <div class="pair">
+        <button id="close-add-song" type="button">Done</button>
+        <button id="confirm-add-song" class="go">Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="song" class="ask" aria-labelledby="song-title">
+    <form id="song-form">
+      <h2 id="song-title"></h2>
+      <div class="stack">
+        <label>Preset <select id="song-preset" class="search"></select></label>
+        <label>Song's name, if not the preset's <input id="song-name" class="search" maxlength="40" autocomplete="off"
+                                                   autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+        <label>Place in the list <select id="song-place" class="search"></select></label>
+        <button id="save-song" class="go">Save</button>
+        <button id="remove-song" type="button">Remove…</button>
+        <button id="close-song" type="button" autofocus>Cancel</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="unload" class="ask" aria-labelledby="unload-title">

@@ -40,9 +40,9 @@ function keepFocus(list) {
   const { activeElement: focused } = document;
   const at = before.indexOf(focused);
   if (at < 0) return () => {};
-  const { star, index } = focused.dataset;
+  const own = ["star", "index", "song", "change", "list"].find((key) => key in focused.dataset);
   return () => {
-    const same = star ? `[data-star="${star}"]` : index && `[data-index="${index}"]`;
+    const same = own && `[data-${own}="${focused.dataset[own]}"]`;
     const now = [...list.querySelectorAll("button")];
     ((same && list.querySelector(same)) || now[Math.min(at, now.length - 1)])?.focus({ preventScroll: true });
   };

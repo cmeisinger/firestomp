@@ -85,7 +85,7 @@ function connect() {
 /** A phone that just woke up needs a moment. Longer than this is a lost connection. */
 const PATIENCE = 3000;
 // The last of each from the server.
-const heard = { presets: null, favorites: null, notes: null, tracks: null, player: null, state: null };
+const heard = { presets: null, favorites: null, notes: null, setlists: null, tracks: null, player: null, state: null };
 let isOnline = false;
 let lostTimer = 0;
 const WAY_BACK_LASTS = 15 * 60 * 1000;
@@ -198,7 +198,7 @@ function toApp() {
   started = true;
   left = null;
   $("start").hidden = true;
-  $("app").hidden = $("tabs").hidden = false;
+  $("app").hidden = $("bottom-bar").hidden = false;
   drawConnection();
   showPage();
 }
@@ -212,7 +212,7 @@ function toStart() {
   stopCarrying();
   showMenu(false);
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
-  $("app").hidden = $("tabs").hidden = true;
+  $("app").hidden = $("bottom-bar").hidden = true;
   $("start").hidden = Boolean($("sign-in"));
   drawConnection();
   showUptime();

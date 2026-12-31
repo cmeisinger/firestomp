@@ -24,6 +24,7 @@ responses
 firmware
 installation
 tracks
+setlists
 remote
 wifi
 usage

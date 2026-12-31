@@ -28,17 +28,18 @@ function tellDropped() {
 }
 
 /**
- * Load a preset, and `look` at it on the Live page once it is there, or start the `track` with this ID. Says whether
- * the pedal was asked already.
+ * Load a preset, and `look` at it on the Live page once it is there, start the `track` with this ID, or have the `song`
+ * of a set list on. Says whether the pedal was asked already.
  */
-function load(index, look = false, track = null) {
-  steps = toPlay = null;
+function load(index, look = false, track = null, song = null) {
+  steps = toPlay = null; // a song that the pedal was asked for still comes, whatever is answered below
   const go = (more) => {
     toShow = look ? index : null;
     const { preset: from, epoch } = state;
     const since = Date.now();
-    requested = more?.discard ? null : { index, look, track, from, epoch, since };
+    requested = more?.discard ? null : { index, look, track, song, from, epoch, since };
     toPlay = track && { index, track, from, epoch, since };
+    songNext = song && { ...song, preset: index, epoch, since };
     return send({ type: "select_preset", index, ...more });
   };
   if (state.edited) {
@@ -66,13 +67,13 @@ function load(index, look = false, track = null) {
  */
 function askAfterAll() {
   if (!requested) return;
-  const { index, look, track, from, epoch, since } = requested;
+  const { index, look, track, song, from, epoch, since } = requested;
   const isOver = state.problem || Date.now() - since > ANSWER;
   if (!isOver && !state.edited && state.epoch === epoch) return;
   requested = null;
   if (isOver || !state.edited || state.preset !== from) return;
   $("message").hidden = true; // the question says it too
-  load(index, look, track);
+  load(index, look, track, song);
 }
 
 /** Start the track that waits for its preset, now that the pedal has loaded that one. */

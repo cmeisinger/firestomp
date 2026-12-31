@@ -198,11 +198,13 @@ $("loop-off").onclick = () => {
 };
 $("stereo").onclick = () => send({ type: "set_track_stereo", stereo: !tracks.stereo });
 
+/** The presets to choose from in a menu, by slot. An unused slot is only there if it was `chosen`. */
+const presetOptions = (chosen) => presets.filter((preset) => !isNew(preset) || preset.index === chosen)
+  .map((preset) => element("option", { value: preset.index, textContent: presetInWords(preset) }));
+
 /** Offer the presets that a track can be for, by slot. */
 function listSounds(select, chosen) {
-  select.replaceChildren(element("option", { value: "", textContent: "Whatever is on" }),
-    ...presets.filter((preset) => !isNew(preset))
-      .map((preset) => element("option", { value: preset.index, textContent: presetInWords(preset) })));
+  select.replaceChildren(element("option", { value: "", textContent: "Whatever is on" }), ...presetOptions());
   select.value = chosen ?? "";
 }
 
