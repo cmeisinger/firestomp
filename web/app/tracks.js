@@ -1,10 +1,11 @@
 /* The Tracks page, and the player on the Live page. */
 
 const PART_OF_SONG = 1024 * 1024; // as much of it as the server takes at once, in bytes
+const TRAINER = { from: 60, step: 5 }; // what the speed trainer begins with, in percent
 const TRIES = 5; // for each part, as Wi-Fi can be gone for a moment
 
 let tracks = { tracks: [], stereo: false, may_play: true }; // what the server keeps
-let player = { id: null, playing: false, at: 0, problem: null, since: 0 }; // what is on there
+let player = { id: null, playing: false, at: 0, tempo: null, problem: null, since: 0 }; // what is on there
 let shownTrack = null; // the one that the player on the page was made for, with its sliders
 let listedTracks = null; // what the list on screen was drawn from
 let isAdding = false;
@@ -21,7 +22,7 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seco
 function trackPlace() {
   const track = trackNow();
   const gone = player.playing ? (performance.now() - player.since) / 1000 : 0;
-  const at = player.at + gone * (track.tempo / 100);
+  const at = player.at + gone * (player.tempo / 100);
   const [from, to] = track.loop ?? [0, Infinity];
   return player.at < to && at >= to ? from + ((at - from) % (to - from)) : Math.min(at, track.seconds);
 }
@@ -64,7 +65,34 @@ function drawPlayer(track) {
   write("track-problem", player.problem ?? "");
   $("loop-now").hidden = !track.loop;
   if (track.loop) write("loop-text", `Loops from ${track.loop.map(clock).join(" to ")}`);
+  drawTrainer(track);
   if (player.playing && !document.hidden) clockTimer = setTimeout(() => drawTracks(), 250);
+}
+
+/** The loop that gets faster, up to the tempo of the slider. */
+function drawTrainer({ loop: part, trainer, tempo }) {
+  $("trainer").hidden = !part;
+  $("trainer-on").ariaChecked = String(Boolean(trainer));
+  write("trainer-state", trainer ? "On" : "Off");
+  $("trainer-choices").hidden = !trainer;
+  if (!trainer) return;
+  $("trainer-from").value = trainer.from;
+  $("trainer-step").value = trainer.step;
+  write("trainer-text", trainer.from < tempo ? `Now ${player.tempo}%, and up to ${tempo}%, the tempo above.`
+    : "Set the tempo above higher than where it begins.");
+}
+
+/** Change how the loop gets faster. It begins again from there. */
+function train(trainer) {
+  send({ type: "train_track", id: player.id, trainer });
+}
+$("trainer-on").onclick = () => train(trackNow().trainer ? null : TRAINER);
+for (const [name, least, most, step, sign] of [["from", 50, 115, 5, ""], ["step", 1, 10, 1, "+"]]) {
+  const select = $(`trainer-${name}`);
+  for (let value = least; value <= most; value += step) {
+    select.append(element("option", { value, textContent: `${sign}${value}%` }));
+  }
+  select.onchange = () => train({ ...trackNow().trainer, [name]: Number(select.value) });
 }
 
 /** The sliders for a track. */

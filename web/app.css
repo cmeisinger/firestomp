@@ -2019,6 +2019,15 @@ dialog p.message.good {
   gap: 12px;
 }
 
+.trainer {
+  display: grid;
+  gap: 12px;
+}
+
+.trainer p {
+  margin: 0;
+}
+
 .track-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 56px;

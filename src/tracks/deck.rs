@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::shelf::Track;
+use super::shelf::{Track, Trainer};
 use super::sound::{RATE, Sound};
 use super::tempo::{AHEAD, Stretch};
 
@@ -36,6 +36,9 @@ pub(super) struct Loaded {
     /// How fast it plays, where 1 is as it was recorded.
     tempo: f64,
     repeat: Option<(usize, usize)>,
+    trainer: Option<Trainer>,
+    /// How often it went round, for the trainer.
+    rounds: usize,
 }
 
 impl Loaded {
@@ -48,6 +51,8 @@ impl Loaded {
             volume: 0.0,
             tempo: 1.0,
             repeat: None,
+            trainer: None,
+            rounds: 0,
         };
         loaded.follow(track);
         loaded.at = loaded.repeat.map_or(0, |(from, _)| from);
@@ -59,7 +64,34 @@ impl Loaded {
         // Half way is about half as loud to the ear, which is far less than half of the signal.
         self.volume = (f32::from(track.volume) / 100.0).powi(3);
         self.tempo = f64::from(track.tempo) / 100.0;
-        self.repeat = track.repeat.map(|[from, to]| (samples(from), samples(to)));
+        let repeat = track.repeat.map(|[from, to]| (samples(from), samples(to)));
+        if (repeat, track.trainer) != (self.repeat, self.trainer) {
+            self.rounds = 0;
+        }
+        (self.repeat, self.trainer) = (repeat, track.trainer);
+    }
+
+    /// How fast it plays here, with the trainer.
+    pub fn pace(&self) -> f64 {
+        let is_in_loop = self.repeat.is_some_and(|(_, to)| self.at < to);
+        let Some(Trainer { from, step }) = self.trainer.filter(|_| is_in_loop) else {
+            return self.tempo;
+        };
+        let percent = usize::from(from) + usize::from(step).saturating_mul(self.rounds);
+        self.tempo.min(percent as f64 / 100.0)
+    }
+
+    /// Whoever goes to the start of the loop, or before it, begins slowly again.
+    fn begin_anew(&mut self, at: usize) {
+        if self.repeat.is_some_and(|(from, _)| at <= from) {
+            self.rounds = 0;
+        }
+    }
+
+    /// The end of the loop leads to its start.
+    fn go_round(&mut self, from: usize) {
+        self.at = from;
+        self.rounds += 1;
     }
 }
 
@@ -101,7 +133,7 @@ impl Deck {
             (Some(next), ..) => next.at,
             (None, _, Some(jump)) => jump,
             (None, Some(now), None) if self.is_running => {
-                let delay = (DELAY as f64 * now.tempo) as usize + self.stretch.ahead();
+                let delay = (DELAY as f64 * now.pace()) as usize + self.stretch.ahead();
                 now.at.saturating_sub(self.since.min(delay))
             }
             (None, Some(now), None) => now.at,
@@ -112,6 +144,9 @@ impl Deck {
 
     pub fn go_to(&mut self, seconds: f64) {
         let to = samples(seconds.max(0.0));
+        if let Some(song) = self.song() {
+            song.begin_anew(to);
+        }
         if let Some(next) = &mut self.next {
             next.at = to.min(next.length);
         } else if let Some(now) = &mut self.now {
@@ -197,13 +232,16 @@ impl Deck {
 
     /// Fill a piece. Says whether the song is over.
     fn fill(&mut self, piece: &mut Vec<[f32; 2]>) -> bool {
-        let tempo = self.now.as_ref().map_or(1.0, |now| now.tempo);
+        let pace = |now: &Option<Loaded>| now.as_ref().map_or(1.0, Loaded::pace);
+        let mut tempo = pace(&self.now);
         let mut more = More::Yes;
         while piece.len() < PIECE && more == More::Yes {
-            match self.stretch.next(tempo) {
-                Some(frame) => piece.push(frame),
-                None => more = self.take(),
+            if let Some(frame) = self.stretch.next(tempo) {
+                piece.push(frame);
+                continue;
             }
+            more = self.take();
+            tempo = pace(&self.now); // it may have gone round
         }
         piece.resize(PIECE, [0.0; 2]);
         more == More::Never
@@ -226,7 +264,7 @@ impl Deck {
                 return More::NotYet; // the rest has not been read
             }
             if let Some((from, _)) = repeat.filter(|(from, _)| *from < now.at) {
-                now.at = from;
+                now.go_round(from);
                 self.since = 0;
                 return More::Yes;
             }
@@ -256,7 +294,7 @@ impl Deck {
         if let Some((from, to)) = repeat
             && now.at >= to
         {
-            now.at = from;
+            now.go_round(from);
             self.since = 0;
         }
         More::Yes
@@ -285,6 +323,7 @@ mod tests {
             tempo: 100,
             repeat,
             preset: None,
+            trainer: None,
         };
         Loaded::new(&track, sound)
     }
@@ -402,6 +441,51 @@ mod tests {
         while deck.wants_to_play {
             deck.play();
         }
+    }
+
+    #[test]
+    fn a_loop_gets_faster_each_time_around() {
+        let mut deck = playing(song("trainer", 5.0, 100, Some([1.0, 2.0003])));
+        let now = deck.now.as_mut().unwrap();
+        now.trainer = Some(Trainer { from: 50, step: 20 });
+        now.tempo = 0.8;
+        // How many pieces each time around takes, and how fast it is.
+        let mut rounds = vec![];
+        let mut sound = vec![];
+        for _ in 0..5 {
+            let pace = deck.now.as_ref().unwrap().pace();
+            let round = deck.now.as_ref().unwrap().rounds;
+            let mut count = 0_usize;
+            while deck.now.as_ref().unwrap().rounds == round {
+                sound.extend(deck.play().0);
+                count += 1;
+            }
+            rounds.push((pace, count));
+        }
+        for ((pace, count), (wanted, pieces)) in
+            rounds
+                .iter()
+                .zip([(0.5, 100), (0.7, 71), (0.8, 62), (0.8, 62), (0.8, 62)])
+        {
+            assert!(
+                (pace - wanted).abs() < 1e-9 && count.abs_diff(pieces) < 10,
+                "{rounds:?}"
+            );
+        }
+        assert!(largest_step(&sound) < 0.05, "no click");
+        // Elsewhere in the loop it stays as fast, past it the song has its own tempo, and at its start it is
+        // slow again.
+        for (to, wanted) in [(1.5, 0.8), (3.0, 0.8), (1.0, 0.5)] {
+            deck.go_to(to);
+            deck.play();
+            assert!(
+                (deck.now.as_ref().unwrap().pace() - wanted).abs() < 1e-9,
+                "{to}"
+            );
+        }
+        // It never gets faster than the song.
+        deck.now.as_mut().unwrap().tempo = 0.4;
+        assert!((deck.now.as_ref().unwrap().pace() - 0.4).abs() < 1e-9);
     }
 
     #[test]
