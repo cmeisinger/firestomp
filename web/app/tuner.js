@@ -38,10 +38,13 @@ function nearestNote(hz) {
 function takeRings(news) {
   if (!news) rings = [];
   if (!news || $("tuner").dataset.view !== "strobe") return;
+  const last = rings.at(-1);
+  if (news.note === last?.note && news.ms === last.ms) return; // such as when only the muting has changed
   // With another note, or another connection, it begins anew.
-  if (rings.length && (news.note !== rings.at(-1).note || news.ms < rings.at(-1).ms)) rings = [];
+  if (last && (news.note !== last.note || news.ms < last.ms)) rings = [];
   const late = performance.now() - news.ms;
-  ringsLate = rings.length ? Math.min(late, ringsLate) : late;
+  // A little is added each time, so that it finds its way back after some of the sound was lost.
+  ringsLate = rings.length ? Math.min(late, ringsLate + 0.5) : late;
   rings.push(news);
   stripesFrame ||= requestAnimationFrame(drawRings);
 }
@@ -63,7 +66,10 @@ function drawRings(now) {
     }
   }
   const isOver = !rings.length || at > rings.at(-1).ms + NEWS_GAP;
-  if (isOver) rings = [];
+  if (isOver) {
+    rings = [];
+    for (const ring of $("stripes").children) ring.removeAttribute("style");
+  }
   stripesFrame = isOver ? 0 : requestAnimationFrame(drawRings);
 }
 

@@ -7261,6 +7261,29 @@ test("the rings of the strobe move as far as the string gains on its note", asyn
   assert.deepEqual((await look([10, 20, 40])).map((ring) => ring[1]), [0.1, 0.1, 0.1], "too fast to be seen");
   assert.deepEqual((await look([0, 0, 0], [1, 0.5, 0])).map((ring) => ring[2]), [1, 0.5, 0], "as bright as its tone");
 
+  const seen = await page.run(() => {
+    pluck([10, 0, 0], [0.5, 1, 1]);
+    const news = rings.at(-1);
+    takeRings({ ...news }); // the same once more, as when somebody mutes the pedal
+    lookAfter(200);
+    const ring = $("stripes").firstElementChild;
+    return [getComputedStyle(ring).opacity, getComputedStyle(ring, "::after").opacity].map(Number);
+  });
+  assert.deepEqual(seen, [0.5, 0.1], "a fast ring never gets sharp, as it would flicker");
+
+  const late = await page.run(() => {
+    const now = performance.now();
+    const news = (ms, late) => {
+      performance.now = () => now + ms + late;
+      takeRings({ note: 50, ms, gained: [0, 0, 0], bright: [1, 1, 1] });
+      return Math.round((ringsLate - now) * 10) / 10;
+    };
+    const all = [news(0, 30), news(40, 90), news(80, 10), news(120, 200)];
+    delete performance.now;
+    return all;
+  });
+  assert.deepEqual(late, [30, 30.5, 10, 10.5], "news that comes late does not hold it up");
+
   const places = await page.run(() => {
     pluck([1, 1, 1]);
     const at = (after) => {
@@ -7283,12 +7306,12 @@ test("the rings of the strobe move as far as the string gains on its note", asyn
     return counts;
   });
   assert.deepEqual(left, [true, 1, 2, 1, 0, 0], "another note or connection begins anew, other views need none of it");
-  assert.equal(await page.run(() => {
+  assert.deepEqual(await page.run(() => {
     chooseTunerView("strobe");
     pluck([0, 0, 0]);
     lookAfter(1000);
-    return stripesFrame;
-  }), 0, "it rests when there is no more news");
+    return [stripesFrame, $("stripes").firstElementChild.style.length];
+  }), [0, 0], "it rests when there is no more news");
 });
 
 test("the strobe shows what the server hears", async () => {

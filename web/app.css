@@ -2203,7 +2203,8 @@ dialog p.message.good {
   display: none;
 }
 
-/* The rings of a strobe: the string's own tone, and those one and two octaves above. The narrow ones move the most. */
+/* The rings of a strobe: the string's own tone, and those one and two octaves above. All move equally far, so more of
+   the narrow ones go by. */
 .strobe {
   height: 120px;
   margin: 8px 0 16px;
@@ -2263,14 +2264,6 @@ dialog p.message.good {
 
 .unheard .stripes {
   color: var(--line);
-}
-
-.unheard .stripes span {
-  opacity: 1;
-}
-
-.unheard .stripes span::after {
-  opacity: 1;
 }
 
 /* Like the pedal's own screen: ten boxes, and six small ones above the middle for the last bit. */
