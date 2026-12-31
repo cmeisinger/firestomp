@@ -232,7 +232,10 @@ function show(message) {
       goOnStepping();
       playAwaited();
       arriveAtSong();
-      if (isNumbered() !== wasNumbered && onPresets()) drawPresetList();
+      if (isNumbered() !== wasNumbered) {
+        if (onPresets()) drawPresetList();
+        drawSetlists();
+      }
       break;
     }
     case "error":

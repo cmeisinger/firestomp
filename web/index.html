@@ -465,7 +465,7 @@
       <div class="backup-now">
         <h2>Restore</h2>
         <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets,
-          notes and kept blocks. Nothing here is replaced, and nothing on the pedal changes.</p>
+          notes, kept blocks and set lists. Nothing here is replaced, and nothing on the pedal changes.</p>
         <p id="restore-setup" hidden>It does not set up the Pi. On a new one, run the installer first.</p>
         <button id="restore-remote">Restore from S3</button>
         <p id="remote-restored" role="status"></p>
@@ -1241,7 +1241,8 @@
       <h2 id="add-song-title">Add songs</h2>
       <div class="stack">
         <label>Preset <select id="new-song-preset" class="search"></select></label>
-        <label>Song, if it has another name <input id="new-song-name" class="search" maxlength="40" autocomplete="off"
+        <label>Song's name, if not the preset's
+          <input id="new-song-name" class="search" maxlength="40" autocomplete="off"
                                                    autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
       </div>
       <p id="add-song-status" role="status"></p>
@@ -1257,7 +1258,7 @@
       <h2 id="song-title"></h2>
       <div class="stack">
         <label>Preset <select id="song-preset" class="search"></select></label>
-        <label>Song, if it has another name <input id="song-name" class="search" maxlength="40" autocomplete="off"
+        <label>Song's name, if not the preset's <input id="song-name" class="search" maxlength="40" autocomplete="off"
                                                    autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
         <label>Place in the list <select id="song-place" class="search"></select></label>
         <button id="save-song" class="go">Save</button>

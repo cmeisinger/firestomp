@@ -74,6 +74,10 @@ function letGo() {
 function lift() {
   const { strip, node, pointer, x, y, epoch } = pressed;
   letGo();
+  if (!node.isConnected) { // the list was drawn again under the finger, and what is there now was not chosen
+    swallow = true;
+    return;
+  }
   if (epoch !== state.epoch || state.read_only) return;
   const isSong = strip === $("song-list");
   const upright = isSong || strip === $("pieces");

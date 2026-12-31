@@ -1409,7 +1409,7 @@ test("what was changed just before a tap on another preset is asked about", asyn
   const other = await browser.phone();
   await other.enter(server.address);
   /** Change something elsewhere, and tap here before the news of it has arrived. */
-  const race = async (value) => {
+  const race = async (value, arrow = "#next", isRefusedFirst = true) => {
     await page.run(() => {
       window.late = [];
       window.hear = socket.onmessage;
@@ -1418,17 +1418,17 @@ test("what was changed just before a tap on another preset is asked about", asyn
     await other.until("up to date", (epoch) => state.epoch === epoch, await page.run(() => state.epoch));
     await other.run((v) => edit({ type: "set_param", block: 0, param: 0, value: v }), value);
     await other.until("changed", (v) => state.edited && state.blocks[0].params[0].value === v, value);
-    await page.tap("#next");
+    await page.tap(arrow);
     assert.equal(await page.shown("#discard"), false, "it does not know yet");
     await page.until("refused", () => window.late.some(({ data }) => JSON.parse(data).type === "error"));
-    // The refusal comes first, as the pedal is read after that.
-    await page.run(() => {
+    // Either can come first.
+    await page.run((isFirst) => {
       const isRefusal = ({ data }) => JSON.parse(data).type === "error";
       socket.onmessage = window.hear;
-      window.late.sort((a, b) => isRefusal(b) - isRefusal(a)).forEach(window.hear);
-    });
+      window.late.sort((a, b) => (isRefusal(b) - isRefusal(a)) * (isFirst ? 1 : -1)).forEach(window.hear);
+    }, isRefusedFirst);
     assert.equal(await page.shown("#discard"), true);
-    assert.equal(await page.shown("#message"), false, "the question is enough");
+    if (isRefusedFirst) assert.equal(await page.shown("#message"), false, "the question is enough");
     assert.match(await page.text("#discard-text"), /If you load 01B .+ without saving, they are lost\.$/);
     assert.equal((await state()).preset, 0);
   };
@@ -1443,6 +1443,21 @@ test("what was changed just before a tap on another preset is asked about", asyn
   await race(0.75);
   await page.tap("#save-first");
   await page.until("saved and loaded", () => state.preset === 1 && !state.edited);
+
+  // The next song of a set list is on after that, whichever comes first.
+  await page.run(() => send({ type: "add_setlist", name: "Friday" }));
+  await page.until("the list", () => setlists.length);
+  await page.run(() => [0, 1].forEach((preset) => {
+    send({ type: "add_song", setlist: setlists[0].id, name: "", preset });
+  }));
+  await page.until("both songs", () => setlists[0].songs.length === 2);
+  for (const [value, isRefusedFirst] of [[0.35, true], [0.65, false]]) {
+    await page.run(() => playSong(setlists[0], setlists[0].songs[0]));
+    await page.until("the first song", () => state.preset === 0 && $("set-song").textContent.startsWith("1 of 2"));
+    await race(value, "#set-on", isRefusedFirst);
+    await page.tap("#lose");
+    await page.until("the second song", () => state.preset === 1 && $("set-song").textContent.startsWith("2 of 2"));
+  }
   await other.close();
 
   // An answer that never came is no reason to ask much later.
@@ -4654,9 +4669,10 @@ test("songs are played in order from the Live page", async () => {
   await page.tap("#set-on");
   await page.tap("#lose");
   await page.until("the third", () => state.preset === 3 && $("set-song").textContent === "3 of 4: Velvet Room");
-  await page.tap("#set-on");
+  await page.run(() => { $("set-on").focus(); $("set-on").click(); });
   await page.until("the last", () => state.preset === 2 && $("set-on").disabled);
-  assert.deepEqual(await strip(), ["4 of 4: Encore", "The last song of Friday"]);
+  assert.equal(await page.run(() => document.activeElement.id), "open-set", "the arrow can no longer be used");
+  assert.deepEqual(await strip(), ["4 of 4: Encore", "Last song of Friday"]);
 
   // Quick taps count from where those before them lead.
   await page.run(() => { $("set-back").click(); $("set-back").click(); });
@@ -4670,6 +4686,7 @@ test("songs are played in order from the Live page", async () => {
   await page.tap("#open-set");
   await page.until("its page", () => !$("setlist").hidden);
   assert.deepEqual(await texts("#song-list [aria-current]"), ["2. Brick House\n01B Brick House"]);
+  assert.deepEqual(await texts("#menu [aria-current]"), ["Set lists"]);
   await page.tap(".back[href='#setlists']");
   assert.deepEqual(await texts("#setlist-list button"), ["Friday\nPlaying · 4 songs"]);
   await page.tap("#setlist-list button");
@@ -4702,10 +4719,27 @@ test("a song waits for its preset, also if the question comes late", async () =>
   await page.tap("#lose");
   await page.tell({ epoch: 52, preset: 1, edited: false });
   assert.equal(await place(), 1);
-  // Refused, so a later load of that preset is about something else.
+  // Turned down or never answered: whoever loads that preset later means something else.
+  await page.tell({ epoch: 52, preset: 1, edited: true });
+  await page.tap("#set-on");
+  await page.tap("#keep");
+  await page.tell({ epoch: 53, preset: 2, edited: false });
+  assert.equal(await place(), 1);
+  await page.tell({ epoch: 54, preset: 1 });
+  await page.tap("#set-on");
+  await page.run(() => { songNext.since -= ANSWER + 1; });
+  await page.tell({ epoch: 55, preset: 2 });
+  assert.equal(await place(), 1);
+  // The same preset as before, but no news of a load.
+  await page.tell({ epoch: 56, preset: 1 });
+  await page.tap("#set-on");
+  await page.tell({ epoch: 56, preset: 2 });
+  assert.equal(await place(), 1);
+  await page.tell({ epoch: 57, preset: 1 });
+  // Refused.
   await page.tap("#set-on");
   await page.run(() => receive({ type: "error", message: "The pedal refused." }));
-  await page.tell({ epoch: 53, preset: 2 });
+  await page.tell({ epoch: 58, preset: 2 });
   assert.equal(await place(), 1);
   await page.run(() => remember("song-now", "{"));
   assert.equal(await page.run(() => recallSong()), null, "nonsense does no harm");
@@ -4745,6 +4779,46 @@ test("a song is dragged to another place", async () => {
   // Its preset goes to another slot, and the song with it.
   await page.run(() => send({ type: "move_preset", from: 0, to: 5, swap: true, name: "Glass Morning" }));
   await page.until("it went along", () => $("song-list").innerText.includes("3. One\n02B Glass Morning"));
+  // The list is drawn again while a finger waits for a song to lift: nothing lifts, and nothing is played.
+  await page.run(() => scrollTo(0, 0));
+  const top = await at(1);
+  await page.touch("touchStart", top);
+  await page.run(() => send({ type: "add_song", setlist: shownList, name: "Five", preset: 3 }));
+  await page.until("the fifth", () => $("song-list").children.length === 5);
+  await page.until("it would have lifted", () => pressed === null);
+  await drop();
+  assert.deepEqual([await count(".ghost, .lifted, .carrying"), await page.shown("#setlist")], [0, true]);
+  assert.equal(await page.run(() => songNow), null);
+
+  // The keyboard stays on its song, or on the button beside it, when somebody else changes the order.
+  for (const button of ["first-child", "last-child"]) {
+    const says = () => page.run(() => document.activeElement.parentNode.innerText.split("\n")[0].slice(3));
+    await page.run((which) => document.querySelector(`.song:nth-child(2) button:${which}`).focus(), button);
+    const before = await says();
+    await page.run(() => {
+      window.last = setlistOf(shownList).songs.at(-1).id;
+      send({ type: "move_song", setlist: shownList, song: window.last, to: 0 });
+    });
+    await page.until("moved to the top", () => Number(document.querySelector("[data-song]").dataset.song) === last);
+    assert.equal(await says(), before);
+  }
+
+  // Its preset is moved while its dialog is open: another name does not undo that.
+  const glass = await page.run(() => setlistOf(shownList).songs.findIndex((song) => song.name === "One") + 1);
+  await page.tap(`.song:nth-child(${glass}) button:last-child`);
+  await page.run(() => send({ type: "move_preset", from: 5, to: 0, swap: true, name: "Glass Morning" }));
+  await page.until("it went back", () => setlistOf(shownList).songs.some((s) => s.name === "One" && s.preset === 0));
+  await page.type("#song-name", "First");
+  await page.tap("#save-song");
+  await page.until("only the name", () => $("song-list").innerText.includes("First\n01A Glass Morning"));
+  // And if the song is gone by then, it says so.
+  await page.tap(".song:nth-child(1) button:last-child");
+  await page.run(() => send({ type: "remove_song", setlist: shownList, song: setlistOf(shownList).songs[0].id }));
+  await page.until("it is gone", () => $("song-list").children.length === 4);
+  await page.type("#song-name", "Too late");
+  await page.tap("#save-song");
+  await page.until("why", () => $("message").textContent === "That song is no longer in the set list.");
+
   // Without a connection, nothing says that a song was added.
   await page.run(() => { send = () => false; });
   await page.tap("#add-songs");

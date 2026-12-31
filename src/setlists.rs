@@ -1,7 +1,7 @@
 //! Set lists: songs in the order they are played, each with its preset. The pedal knows nothing of them. They are kept
 //! here instead of on a phone, so that every phone has the same ones.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -101,7 +101,7 @@ impl Setlists {
     pub fn load(file: Option<PathBuf>) -> Self {
         let read = file
             .as_ref()
-            .and_then(|file| or_put_aside(file, read_kept(file)));
+            .and_then(|file| or_put_aside(file, read_sound(file)));
         let lists: Vec<Setlist> = read.unwrap_or_default();
         let (send, news) = watch::channel(message(&lists));
         Self {
@@ -203,6 +203,16 @@ impl Setlists {
         self.inner.send.send_replace(message(&wanted));
         *current = wanted;
         Ok(true)
+    }
+}
+
+/// What is in this file, unless something in it is out of bounds.
+fn read_sound(file: &Path) -> Result<Option<Vec<Setlist>>, String> {
+    let lists: Option<Vec<Setlist>> = read_kept(file)?;
+    if lists.iter().flatten().all(makes_sense) {
+        Ok(lists)
+    } else {
+        Err(format!("{}: something in it cannot be", file.display()))
     }
 }
 
@@ -389,6 +399,23 @@ mod tests {
         assert_eq!(now(&again)[0].name, "Friday");
         assert_eq!(now(&again)[0].songs[0].name, "Encore");
         std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn a_file_with_nonsense_is_put_aside() {
+        let folder =
+            std::env::temp_dir().join(format!("firewalker-odd-sets-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(SETLISTS);
+        for odd in [list(1, "Friday", 250), list(u64::MAX, "Friday", 1)] {
+            keep(&file, &[odd]).unwrap();
+            let lists = Setlists::load(Some(file.clone()));
+            assert_eq!(now(&lists), []);
+            assert!(!file.exists(), "it is still there under another name");
+            wish(&lists, json!({"type": "add_setlist", "name": "New"})).unwrap();
+        }
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 3);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

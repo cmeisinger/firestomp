@@ -3,7 +3,7 @@
 let setlists = []; // what the server has
 let shownList = Number(recall("shown-set-list")) || null; // the one whose page was opened last
 let songNow = recallSong(); // the song that is on, and the list it is played from
-let songNext = null; // the song that was tapped, until the pedal has loaded its preset
+let songNext = null; // the song whose preset the pedal was asked for, until it plays
 let newList = null; // the name of the list that was asked for, to open it once it is there
 let drawnList = null; // what the songs on screen were drawn from
 
@@ -58,18 +58,20 @@ function drawSetlists() {
 
 /** Every set list, by name. */
 function drawListOfLists() {
-  const none = "No set lists yet. A set list has songs in the order you play them, each with its preset.";
+  const none = "No set lists yet. Make one, and add songs in the order you play them, each with its preset.";
   write("setlists-note", offline ? "Set lists do not work offline." : setlists.length ? "" : none);
   $("new-setlist").hidden = Boolean(offline);
   const giveBack = keepFocus($("setlist-list"));
   const sorted = offline ? [] : setlists.toSorted((a, b) => alphabetically(a.name, b.name));
   $("setlist-list").replaceChildren(...sorted.map(({ id, name, songs }) => {
     const isOn = placeInSet(songNow ?? undefined)?.list.id === id;
-    return element("button", { type: "button", onclick: () => openList(id) },
+    const open = element("button", { type: "button", onclick: () => openList(id) },
       element("span", { textContent: name }),
       element("span", {
         className: isOn ? "playing" : "what", textContent: `${isOn ? "Playing · " : ""}${plural(songs.length, "song")}`,
       }));
+    open.dataset.list = id;
+    return open;
   }));
   giveBack();
 }
@@ -94,9 +96,8 @@ function drawSongs() {
     write("setlist-note", offline ? "Set lists do not work offline." : "This set list is no longer there.");
     return;
   }
-  const note = list.songs.length ? "Tap a song to play from there. Press one for a moment to drag it to another place."
-    : "No songs yet. Add the first one.";
-  write("setlist-note", state?.read_only ? "" : note);
+  const note = "Tap a song to play from there. Press one for a moment to drag it to another place.";
+  write("setlist-note", !list.songs.length ? "No songs yet. Add the first one." : state?.read_only ? "" : note);
   const drawnFrom = JSON.stringify([list, isOn && on.at, state?.read_only,
     list.songs.map(({ preset }) => presets[preset]?.name), isNumbered()]);
   if (drawnFrom === drawnList) return;
@@ -117,40 +118,40 @@ function songRow(list, song, at, isOn) {
   }, element("span", { textContent: `${at + 1}. ${songInWords(song)}` }),
   element("span", { className: isOn ? "playing" : "what", textContent: sound }));
   play.dataset.song = song.id;
-  return element("div", { className: "track-row song" }, play,
-    element("button", {
-      type: "button", textContent: "…", ariaLabel: `Change or remove ${songInWords(song)}`,
-      onclick: () => openSong(list, song),
-    }));
+  const more = element("button", {
+    type: "button", textContent: "…", ariaLabel: `Change or remove ${songInWords(song)}`,
+    onclick: () => openSong(list, song),
+  });
+  more.dataset.change = song.id;
+  return element("div", { className: "track-row song" }, play, more);
 }
 
 /* ---------- Playing ---------- */
 
 /** Whether the pedal is still on its way to another preset. */
-const isUnderWay = () => Boolean(steps) || Boolean(songNext?.isAsked && Date.now() - songNext.since < ANSWER);
+const isUnderWay = () => Boolean(steps) || Boolean(songNext && Date.now() - songNext.since < ANSWER);
 
 /** Play a song from a list: load its preset, unless that is on, and `look` at it on the Live page. */
 function playSong(list, song, look = false) {
-  const next = {
-    list: list.id, song: song.id, preset: song.preset, epoch: state.epoch, since: Date.now(), isAsked: false,
-  };
+  const next = { list: list.id, song: song.id };
   if (song.preset === state.preset && !isUnderWay()) {
     setSong(next);
     if (look) openPage("sound");
     return;
   }
-  const isAsked = load(song.preset, look);
-  songNext = { ...next, isAsked };
+  load(song.preset, look, null, next);
 }
 
 /** The song that was tapped is on once the pedal has its preset. Until then, and without it, the last one stays. */
 function arriveAtSong() {
-  if (songNext && state.epoch !== songNext.epoch && state.preset === songNext.preset) setSong(songNext);
+  if (!songNext) return;
+  if (Date.now() - songNext.since > ANSWER) songNext = null; // whoever loads that preset now means something else
+  else if (state.epoch !== songNext.epoch && state.preset === songNext.preset) setSong(songNext);
 }
 
 /** Go to the next song or the one before. Quick taps count from where those before them lead. */
 function stepSong(by) {
-  const now = placeInSet(songNext?.isAsked && isUnderWay() ? songNext : songNow);
+  const now = placeInSet(songNext && isUnderWay() ? songNext : songNow);
   const song = now?.list.songs[now.at + by];
   if (song) playSong(now.list, song);
 }
@@ -173,9 +174,13 @@ function drawSet() {
   const { list: { songs, name }, at } = now;
   const [before, after] = [songs[at - 1], songs[at + 1]];
   write("set-song", `${at + 1} of ${songs.length}: ${songInWords(songs[at])}`);
-  write("set-next", after ? `Next: ${songInWords(after)}` : `The last song of ${name}`);
+  write("set-next", after ? `Next: ${songInWords(after)}` : `Last song of ${name}`);
+  // At either end, an arrow can no longer be used. What the keyboard was on must not get lost with it.
+  const isAtEnd = (!before && document.activeElement === $("set-back"))
+    || (!after && document.activeElement === $("set-on"));
   $("set-back").disabled = !before;
   $("set-on").disabled = !after;
+  if (isAtEnd) $("open-set").focus({ preventScroll: true });
   $("set-back").ariaLabel = before ? `Previous song: ${songInWords(before)}` : "Previous song";
   $("set-on").ariaLabel = after ? `Next song: ${songInWords(after)}` : "Next song";
 }
@@ -216,7 +221,7 @@ function askToTakeOut(title, text, button, go) {
 $("cancel-take-out").onclick = () => $("take-out").close();
 $("delete-setlist").onclick = () => {
   const { id, name } = setlistOf(shownList);
-  const text = "It is deleted for every phone. The presets in it stay as they are.";
+  const text = "This deletes it on every phone. The presets in it stay as they are.";
   askToTakeOut(`Delete ${name}?`, text, "Delete", () => {
     if (send({ type: "delete_setlist", id })) openPage("setlists");
   });
@@ -258,13 +263,19 @@ function openSong(list, song) {
     event.preventDefault();
     $("song").close();
     const [name, preset] = [$("song-name").value.trim(), Number($("song-preset").value)];
-    if (name !== song.name || preset !== song.preset) send({ type: "change_song", ...which, name, preset });
+    // What was not changed here may have been elsewhere meanwhile, such as by moving the preset.
+    const now = setlistOf(list.id)?.songs.find(({ id }) => id === song.id) ?? song;
+    const wish = {
+      name: name === song.name ? now.name : name, preset: preset === song.preset ? now.preset : preset,
+    };
+    if (wish.name !== now.name || wish.preset !== now.preset) send({ type: "change_song", ...which, ...wish });
     const to = Number($("song-place").value);
     if (to !== place) send({ type: "move_song", ...which, to });
   };
   $("remove-song").onclick = () => {
     $("song").close();
-    askToTakeOut(`Remove ${title}?`, `It goes from ${list.name}. Its preset stays as it is.`, "Remove",
+    const text = `This removes it from ${list.name} on every phone. Its preset stays as it is.`;
+    askToTakeOut(`Remove ${title}?`, text, "Remove",
       () => send({ type: "remove_song", ...which }));
   };
   $("song").showModal();

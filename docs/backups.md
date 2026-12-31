@@ -100,16 +100,17 @@ address before starting the server. The choices, and what was copied, are in
 `remote-storage.json`.
 
 **Restore from S3**, on the same page, brings everything back to the running server, such as after moving it to another
-computer. It fetches the backups and backing tracks that are missing here, and adds the starred presets, notes and kept
-blocks to those here. A kept block with a name that is here already is left out. It replaces and deletes nothing here,
-and changes nothing on the pedal. For that, open one of the backups under Settings > Backups. A file counts only once it
-has arrived whole, and names that would lead elsewhere are skipped.
+computer. It fetches the backups and backing tracks that are missing here, and adds the starred presets, notes, kept
+blocks and set lists to those here. A kept block with a name that is here already is left out. So is a set list that is
+still here, even if it was changed since. Another one with the same name gets a number, such as "Friday (2)". It
+replaces and deletes nothing here, and changes nothing on the pedal. For that, open one of the backups under Settings >
+Backups. A file counts only once it has arrived whole, and names that would lead elsewhere are skipped.
 
-The lists of stars, notes, kept blocks and tracks change, so the newest replaces the one on S3. A server that finds
-lists of another one there, such as of the one it replaces, first puts those aside under `earlier/`, and **Restore from
-S3** looks there too. The same happens after a list here was damaged. So it does not matter if a new server is used
-before its restore. A star, note, kept block or track that was removed here only comes back if one of those earlier
-lists has it.
+The files with the stars, notes, kept blocks, set lists and tracks change, so the newest replaces the one on S3. A
+server that finds files of another one there, such as of the one it replaces, first puts those aside under `earlier/`,
+and **Restore from S3** looks there too. The same happens after a file here was damaged. So it does not matter if a new
+server is used before its restore. A star, note, kept block, set list or track that was removed here only comes back if
+one of those earlier files has it.
 
 Restoring from a real S3 bucket has only been tried out as follows, which changes nothing. To know beforehand that it
 would work for you, do the same:

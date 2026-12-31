@@ -4,11 +4,11 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
-- **Set lists** are new: put songs in the order you play them, each with its preset. Tap one, and the Live page has a
-  row that says which song is on and which comes next, with an arrow to go there. Drag songs to change their order. If
-  you move a preset, its songs go along. Set lists are copied to S3 too
-- The bar at the bottom now only has the flame on the left, which goes to the start page, and three lines on the right.
-  They open a menu with all the pages. It is the same on a phone, a tablet and a computer
+- **Set lists** are new: put songs in the order you play them, each with its preset. Tap a song to load its
+  preset. A row on the Live page then says which song is on and which comes next, with arrows to go from song to song.
+  Drag songs to change their order. If you move a preset, its songs go along. Set lists are copied to S3 too
+- The bar at the bottom now has only two buttons, on a phone, a tablet and a computer alike: the flame on the left goes
+  to the start page, and the three lines on the right open a menu with all the other pages
 - The tuner has two more views to choose from: **Strobe**, which compares the vibration of the string with the exact
   note, as a real strobe tuner does, and **Like the pedal**, with boxes and arrows as on the pedal's own tuner
 - If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier

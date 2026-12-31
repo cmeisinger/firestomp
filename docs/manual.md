@@ -56,8 +56,8 @@ then the app shows **Edited** beside the slot. If you load another preset, the a
    passcode, the server keeps it in the file `passcode.txt`. If it says that [one thing is missing](#line-6s-files), do
    that first.
 3. **Wait for the pedal.** The start page says when it is connected. Tap **Continue**.
-4. **Make a backup first.** Open the menu, the three lines at the bottom right, and tap **Settings**, then **Backups**,
-   then **Full system backup**. Leave the pedal alone until it is done.
+4. **Make a backup first.** Tap the three lines at the bottom right to open the menu. Then tap **Settings**,
+   **Backups** and **Full system backup**. Leave the pedal alone until it is done.
 5. **Play.** On **Live**, the arrows beside the name go to the next preset and back. S1 to S4 are its snapshots.
 6. **Turn a knob.** Tap an amp in the list to open its card, and drag one of its bars. You hear it at once.
 7. **Take it back** with the round arrow at the bottom, or keep it with **Save…**.
@@ -69,10 +69,10 @@ to Home screen** in the menu. It then opens with an icon, and without the browse
 
 ## Finding your way
 
-<img src="manual/menu.jpg" alt="The menu with all the pages, open above the bar" width="230">
+<img src="manual/menu.jpg" alt="The menu, open above the bar" width="230">
 
-The bar at the bottom has two buttons: the flame on the left goes to the start page, and the three lines on the right
-open the **menu**, which leads to all the pages.
+The bar at the bottom has two buttons. The flame on the left goes to the start page. The three lines on the right open
+the **menu**, which has all the other pages:
 
 | Page | What it is for |
 |---|---|
@@ -84,7 +84,7 @@ open the **menu**, which leads to all the pages.
 | **Gear** | All amps, effects and microphones, what they are, and which of your presets have them |
 | **Settings** | Backups, copies on S3, files, the pedal's own settings, looks, Wi-Fi and updates |
 
-Where this manual says **Settings**, or the name of another page, open the menu first.
+Where this manual sends you to one of these pages, such as **Settings**, open the menu first.
 
 **The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry
 Pi how long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it
@@ -337,8 +337,9 @@ Choose one under **Settings**, then **Look**. Each phone or tablet remembers its
 - **Favorites:** tap the star. **Favorites** at the top shows only those, and the Stage look has a button for each.
 - **Move:** press a preset for a moment until it lifts, and drag it to another slot. Or tap **Move…**, the preset, and
   then the slot. The app asks what to do with the ones in the way: **Make room** moves all in between by one slot, and
-  **Swap** only changes the two. For the slot right beside it, there is just **Move**. Stars, notes and set lists go
-  along. On a real pedal it takes a moment, and the app says how far it is. Leave the pedal alone meanwhile.
+  **Swap** only changes the two. For the slot right beside it, there is just **Move**. Stars and notes go along, and
+  so do the songs in your [set lists](#set-lists). On a real pedal it takes a moment, and the app says how far it is.
+  Leave the pedal alone meanwhile.
 - **Delete:** tap **Delete…**, then the preset. A copy is kept on the server. Tap **Done** to stop.
 - **Unused slots** are hidden. **Show … New Presets** at the end of the list shows them.
 
@@ -409,24 +410,27 @@ can also take up to a quarter of a second longer to show in the app while a trac
 <img src="manual/set-list.jpg" alt="A set list with four songs, each with its preset" width="230">
 
 A set list has songs in the order you play them, each with its preset. Use one for an evening with friends, or for what
-you practice each day. Set lists are kept on the server, so every phone has the same ones. The pedal knows nothing of
-them.
+you practice each day. Set lists are kept on the server, not on the pedal, so every phone has the same ones.
 
 - **Make one:** tap **New set list…** and give it a name.
-- **Add songs:** tap **Add songs…**, choose a preset, and tap **Add**. Type the song's name if it is not the same as the
-  preset's. The question stays open for the next song until you tap **Done**. A preset can be in a list more than once.
-- **Change the order:** press a song for a moment until it lifts, and drag it. Or tap **…** beside it and choose its
-  **Place in the list**. The **…** is also for another name or preset, and for removing the song.
+- **Add songs:** tap **Add songs…**, choose a preset, and tap **Add**. If the song has another name
+  than the preset, type that first. You can go on adding songs until you tap **Done**. A preset can be in a list more
+  than once.
+- **Change the order:** press a song for a moment until it lifts, and drag it. Or tap **…** beside it, choose its
+  **Place in the list**, and tap **Save**.
+- **Change or remove a song:** tap **…** beside it. There you can give it another name or preset, or tap **Remove…**.
 - **Play:** tap a song. The app loads its preset and goes to the Live page. There, a row above the snapshots says which
-  song is on and which comes next, with an arrow to each side for the song before and the next one.
+  song is on and which comes next. Its arrows go to the song before and to the next one.
 - **Stop:** tap the name of the song on the Live page, and then **Stop playing this set list**.
+- **Rename or delete a list:** open it, and tap **Rename…** or **Delete…** at the end. Its presets stay as they are.
 
-If the next song has the same preset, that is not loaded again, so your changes stay. For another preset, the app asks
-about unsaved changes as always. The arrows beside the preset's name still go from slot to slot, and the set list keeps
-its place meanwhile. In the Stage look, the arrows of the set list take the place of **Previous** and **Next**.
+If the next song has the same preset, the app does not load it again, so your changes stay. Before it loads another
+preset, it asks about unsaved changes as always. The arrows beside the preset's name still go from slot to slot, and the
+set list keeps its place meanwhile. In the Stage look, the arrows of the set list replace **Previous** and **Next**.
+Each phone remembers for itself which song is on.
 
-If you move or rename a preset in the app, its songs stay with it. If you delete it, they stay in the list with the
-slot, which is then empty.
+If you move or rename a preset in the app, its songs stay with it. If you delete it, its songs stay in the list, but
+their slot is then empty. Tap **…** beside each to choose another preset.
 
 What HX Edit calls a setlist is something else: all 128 presets of the pedal, in the order of their slots. To save that
 as a file, see [Files](#files).
@@ -667,17 +671,17 @@ off. Networks with a page to sign in on, as in many hotels, do not work.
 ## Without the pedal: Offline
 
 **Offline** on the start page opens the app with a copy of your own presets, as they are in the newest
-[backup](backups.md), so you can look at them while the pedal is off or somewhere else. The start page and the bar at
-the bottom say which day the copy is from. Later changes on the pedal are not in it. If there is no backup yet, or you
-use the pretend pedal, you see placeholder presets instead, to look around or to learn the app.
+[backup](backups.md), so you can look at them while the pedal is off or somewhere else. The start page and the line
+above the bottom bar say which day the copy is from. Later changes on the pedal are not in it. If there is no backup
+yet, or you use the pretend pedal, you see placeholder presets instead, to look around or to learn the app.
 
 Another snapshot switches blocks on and off here too, but its knobs do not move: they stay as they were in the snapshot
 that the preset was saved with. Favorites and notes only show for presets that are still in the same slot.
 
 Most things on the Live and Presets pages can be tried, also if the server only lets you look. Adding blocks, a second
 path, backups, tracks, set lists and the tuner need the pedal. Nothing reaches your pedal, and all changes are forgotten
-when you leave Offline. Tap **Start page** at the bottom to leave. The app has to be open already if the server is
-switched off: it cannot load without it.
+when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open already if the
+server is switched off: it cannot load without it.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
 `/etc/firewalker.conf` on the Raspberry Pi and start it again.
@@ -747,7 +751,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | Tracks or tuner say that the server cannot | They need a Raspberry Pi. An update with `install.sh` adds what is missing there |
 | Presets have numbers instead of 01A | **Settings**, **Device settings**, **Presets and IRs**, **Preset numbering** |
 | Gear has only a few amps | The pretend pedal is in use. Switch the Raspberry Pi off and on, and copy [Line 6's files](#line-6s-files) |
-| "Firewalker could not read …" on the Live page | One of the server's own files was damaged, such as by a power cut. The presets on your pedal are not in it. The notice says what is missing and what to do. If you copy to S3, **Restore from S3** under **Remote storage** brings back favorites, notes and tracks. Otherwise add them again. The damaged list stays in the server's folder, with `.damaged` in its name |
+| "Firewalker could not read …" on the Live page | One of the server's own files was damaged, such as by a power cut. The presets on your pedal are not in it. The notice says what is missing and what to do. If you copy to S3, **Restore from S3** under **Remote storage** brings back favorites, notes, kept blocks, set lists and tracks. Otherwise add them again. The damaged list stays in the server's folder, with `.damaged` in its name |
 | "Backups have stopped" on the Live page | Tap it: the page says why. Then tap **Full system backup** |
 | The phone goes dark while playing | **Keep the screen on** needs an `https` address. Or change it in the phone's own settings |
 | The app looks odd after an update | Load the page again |
@@ -758,8 +762,8 @@ first and leave out what is private, and do not send Line 6's files along.
 ## Good to know
 
 - **Your sounds are on the pedal**, not in the app. Without the app, the pedal works as always.
-- **Stars, notes and kept blocks** are on the server, so every phone shows the same. Looks, colors, and whether gear
-  goes by its real name are on each phone.
+- **Stars, notes, kept blocks and set lists** are on the server, so every phone shows the same. Looks, colors, and
+  whether gear goes by its real name are on each phone.
 - **Everybody in your network** can use the app on a Raspberry Pi, unless you switch the passcode on. Do not make it
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.
