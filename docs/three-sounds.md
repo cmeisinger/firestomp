@@ -103,8 +103,8 @@ snapshot of the crunch will do, and it changes without a gap.
 5. **A little louder.** In S2, set **Level** on the delay's card to 3.0 dB, or less if the solo jumps out. The delay is
    off in S1, so that one stays as loud as it was. Why not on the Tube Screamer? It is before the amp, where more level
    mostly gives more distortion. Behind the amp, more level is simply louder.
-6. **Keep it.** With S2 playing, tap **Rename snapshot…** at the end of the page, and call it "Lead". Then tap **S1**, and
-   call that "Rhythm". Tap **Save…** while S1 plays, as the preset opens with the snapshot that you saved it in.
+6. **Keep it.** With S2 playing, tap **Rename snapshot…** at the end of the page, and call it "Lead". Then tap **S1**,
+   and call that "Rhythm". Tap **Save…** while S1 plays, as the preset opens with the snapshot that you saved it in.
 
 **Try next:** put the delay on a footswitch, for solos with and without echo. Without it, the solo is also a little
 softer, as the delay's Level goes with it.
