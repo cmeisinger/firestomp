@@ -18,8 +18,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   under **Kept blocks**, at the top of the list when you add or change a block. Kept blocks are copied to S3 too
 - **Keep this as a try** at the end of the Live page keeps a sound while you work on another. A row of numbers under the
   snapshots then switches between up to six tries of the preset, and **…** beside them shows how they differ
-- A new guide, [Three sounds to build](docs/three-sounds.md), goes from an empty preset to a clean sound, a crunch and a
-  lead, and explains the words on the way
+- A new guide, [Three sounds to build](docs/three-sounds.md), leads from an empty preset to a clean sound and a crunch,
+  adds a lead to the crunch, and explains the words on the way
 - **Surprise me** at the end of the Live page puts a random amp, drive and reverb in the preset that is playing. One
   **Undo** brings your sound back
 - There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every
