@@ -78,8 +78,8 @@ function drawVersions() {
 /** What the list of versions says about itself. */
 function versionsInWords(versions) {
   if (!versions) return "They could not be loaded. Try again.";
-  const kept = "The server keeps one when you save here, drop changes or make a backup, and not when you save on the pedal"
-    + " itself.";
+  const kept = "The server keeps one when you save here, drop changes or make a backup, and not when you save"
+    + " on the pedal itself.";
   // A copy is made right before a save, so its time is that of the save which replaced it.
   const unsaved = versions.some((version) => version.unsaved) ? " One that was never saved is how it was then." : "";
   return versions.length
