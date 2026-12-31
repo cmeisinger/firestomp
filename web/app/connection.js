@@ -145,7 +145,7 @@ function drawConnection() {
   write("link", isOnline ? "Waiting for the server…" : "Reconnecting to the server…");
   $("app").inert = !isOnline && !offline;
   $("offline").hidden = !offline;
-  write("offline-text", isConnected() ? "Offline. Your pedal is connected." : "Offline: placeholder presets");
+  write("offline-text", offlineInWords());
   drawStart();
   keepAwake();
   tune();

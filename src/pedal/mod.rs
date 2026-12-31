@@ -6,6 +6,7 @@
 //! `link` has the requests a pedal can be sent, `layout` and `values` make sense
 //! of a preset, `changes` and `assigning` alter one, and `building` puts one together from a file.
 //! `undoing` takes changes back, and compares them with what is saved.
+//! `known` describes a backup for a phone without the pedal.
 //! `following` keeps up with the pedal, and `copying`, `keeping` and `restoring` are backups.
 
 mod assigning;
@@ -15,6 +16,7 @@ mod copying;
 mod following;
 mod jobs;
 mod keeping;
+mod known;
 mod layout;
 mod link;
 mod responses;
@@ -61,6 +63,7 @@ use crate::settings::{NOT_A_CHOICE, Settings, has_choice};
 use crate::undo::{History, Turning, Way};
 
 pub use self::assigning::{assignments_of, footswitches_of};
+pub use self::known::{Known, known};
 pub use self::layout::{blocks_of, fork_of, has_blocks, spots_of};
 pub use self::link::{Connect, Reached, within_limits};
 pub use self::values::can_turn;

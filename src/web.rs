@@ -2,8 +2,9 @@
 
 use std::borrow::Borrow;
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::pin::pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes, to_bytes};
@@ -31,6 +32,7 @@ use crate::firmware::Newest;
 use crate::keeping::Home;
 use crate::models::Models;
 use crate::passcode::{Guess, Passcode};
+use crate::pedal::known;
 use crate::ready::{self, Ready};
 use crate::releases::Releases;
 use crate::remote::{self, Remote};
@@ -97,6 +99,7 @@ pub fn router(
     let to_find = models.clone();
     let to_open = library.clone();
     let keeping = library.clone();
+    let to_browse = library.clone();
     let models_to_read = models.clone();
     let to_show = models.clone();
     let to_dress = models.clone();
@@ -145,6 +148,7 @@ pub fn router(
             }),
         )
         .route("/placeholder", always(Ready::json(&placeholder)))
+        .route("/own-presets", own_presets(to_browse, models.clone()))
         .route("/settings", get(|| async { Json(SHOWN) }))
         .route("/firmware", get(move || newest_firmware(newest)))
         .route("/uptime", get(uptime))
@@ -221,6 +225,33 @@ pub fn router(
         .merge(private)
         .merge(way_in(passcode))
         .layer(middleware::from_fn(guard))
+}
+
+/// The presets in the newest backup, to look through while the pedal is away. `null` if there is none.
+fn own_presets<S: Clone + Send + Sync + 'static>(
+    library: Option<Library>,
+    models: Option<Arc<Models>>,
+) -> MethodRouter<S> {
+    // Every phone asks for it, and a small computer takes a while to put it together.
+    let last: Arc<Mutex<Option<(PathBuf, Ready)>>> = Arc::default();
+    let find = move || {
+        let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+        let (folder, contents) = library.as_ref()?.latest()?;
+        if let Some((from, ready)) = &*last
+            && *from == folder
+        {
+            return Some(ready.clone());
+        }
+        let known = known(&folder, &contents, models.as_ref()?);
+        let ready = Ready::json(&known);
+        // A file that cannot be read may be there the next time.
+        *last = known.is_whole().then(|| (folder, ready.clone()));
+        Some(ready)
+    };
+    get(move |asked: HeaderMap| async move {
+        let found = from_disk(find).await;
+        found.unwrap_or_else(|| Ready::json(&())).answer(&asked)
+    })
 }
 
 /// How many backups to keep.

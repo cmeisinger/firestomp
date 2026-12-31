@@ -97,9 +97,11 @@ let deletingEpoch = null; // the preset load the question is about, if it is abo
 function askToDelete({ index, label, name }) {
   const loses = state.edited && index === state.preset;
   $("delete-title").textContent = `Delete ${asOnPedal(label)} ${name}?`;
-  $("delete-text").textContent = (state.simulated
-    ? "The pretend pedal has it again when the server restarts, or Offline is opened again."
-    : "This empties the slot on the pedal. A copy is kept on the server first, so you can put it back from Backups.")
+  const onServer = state.simulated
+    ? "The pretend pedal has it again when the server restarts."
+    : "This empties the slot on the pedal. A copy is kept on the server first, so you can put it back from Backups.";
+  $("delete-text").textContent = (offline
+    ? "This only changes the copy that you see offline, not your pedal." : onServer)
     + (loses ? " Your unsaved changes to it are lost." : "");
   $("confirm-delete").onclick = () => {
     $("delete").close();
