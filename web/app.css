@@ -2344,6 +2344,21 @@ dialog p.message.good {
   display: none;
 }
 
+/* A small phone, upright. The switch to mute has to stay in sight. */
+@media (max-height: 700px) and (min-height: 481px) {
+  .tuner .tone {
+    font-size: 88px;
+  }
+
+  .tuner .strobe {
+    height: 72px;
+  }
+
+  .tuner .coarse {
+    height: 52px;
+  }
+}
+
 .tuner .choices {
   margin: 0;
 }

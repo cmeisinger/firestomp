@@ -7107,6 +7107,8 @@ test("the tuner has three views, and the phone remembers which", async () => {
     .filter((name) => document.querySelector(`#tuner ${name}`).offsetParent).join(" "));
   const chosen = () => page.run(() => document.querySelector('#tuner-views [aria-pressed="true"]').textContent);
   assert.deepEqual([await chosen(), await shown()], ["Needle", ".scale"]);
+  await page.run(() => $("tuner-views").click());
+  assert.equal(await chosen(), "Needle", "a tap between the buttons chooses nothing");
 
   await page.tap('[data-view="strobe"]');
   assert.deepEqual([await chosen(), await shown()], ["Strobe", ".strobe"]);
@@ -7140,21 +7142,22 @@ test("the tuner has three views, and the phone remembers which", async () => {
   await page.run(() => drawPitch(null, NO_NOTE));
   assert.equal(await page.shown("#tuner .coarse .light"), false);
 
-  for (const [width, height] of [[320, 568], [568, 320], [820, 1180]]) {
+  for (const [width, height] of [[320, 568], [375, 667], [568, 320], [820, 1180]]) {
     await page.size(width, height);
     for (const view of ["needle", "strobe", "pedal"]) {
       await page.run((view) => { chooseTunerView(view); play(-5); }, view);
       const isWide = await page.run(() => document.documentElement.scrollWidth > innerWidth);
       assert.equal(isWide, false, `${view} fits ${width} pixels`);
       const canMute = await page.run(() => {
-        const { x, y, width, height } = $("mute").getBoundingClientRect();
-        return Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest("#mute"));
+        const { x, bottom, width } = $("mute").getBoundingClientRect();
+        return Boolean(document.elementFromPoint(x + width / 2, bottom - 4)?.closest("#mute"));
       });
       assert.ok(canMute || height === 568, `${view} leaves the switch in sight at ${width} by ${height}`);
     }
   }
   await page.size(375, 812);
-  assert.equal(await page.run(() => recall("tuner-view")), "pedal");
+  await page.open(server.address);
+  assert.equal(await page.run(() => $("tuner").dataset.view), "pedal", "it is as it was when the app opens again");
   await page.run(() => chooseTunerView("something else"));
   assert.equal(await chosen(), "Needle", "a view that there is not");
 });
