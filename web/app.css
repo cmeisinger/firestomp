@@ -2288,6 +2288,13 @@ dialog::backdrop {
   font-weight: 650;
 }
 
+/* Two lines at most, also with wide letters: the page below leaves no room for more. */
+@media (max-width: 360px) {
+  .offline-bar {
+    font-size: 15px;
+  }
+}
+
 body:has(.offline-bar:not([hidden])) {
   padding-bottom: 58px;
 }

@@ -7463,6 +7463,8 @@ test("the own presets fit small phones offline", async () => {
     for (const problem of ["Plug the pedal in.", null]) {
       await page.tell({ simulated: false, problem });
       await page.tap("#go-offline");
+      // Phones have letters of different widths.
+      await page.run(() => { $("offline-text").style.letterSpacing = "0.5px"; });
       const { bar, words, wide } = await page.run(() => ({
         bar: $("offline").getBoundingClientRect().height,
         words: $("offline-text").scrollWidth - $("offline-text").clientWidth,
