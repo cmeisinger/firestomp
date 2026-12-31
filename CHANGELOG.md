@@ -8,8 +8,12 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still lost
 - **Earlier versions…** shows what would change if you put a version back, such as "Drive 7.0 → 5.0"
 - A track can have its own preset: tap **…** beside the track and choose one. Starting the track on the Tracks page then
-  loads that preset first, and asks before that if you have unsaved changes. If you go back to version 1.2.2, the tracks
-  stay, but they forget their presets as soon as something about a track changes there
+  loads that preset first, and asks before that if you have unsaved changes
+- **Speed trainer** on the Tracks page helps you practice a hard part: a loop begins slower, and gets a little faster
+  each time around until it is at the track's tempo. You choose where it begins and how much faster it gets. The notes
+  stay as high as they are
+- If you go back to version 1.2.2, the tracks stay, but they forget their presets and what you set for the speed trainer
+  as soon as something about a track changes there
 - There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every
   Raspberry Pi. It passes the same tests as the 64-bit one, but nobody has tried it on a real Raspberry Pi yet. If your
   Pi can run the 64-bit system, that is the better choice. An update from the app keeps to the system you have
