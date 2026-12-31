@@ -9,6 +9,23 @@ let toShow = null; // the preset tapped in the list, until the pedal has loaded 
 let requested = null; // the preset that the pedal was asked for, until it plays or that was refused
 let steps = null; // where taps on Next and Previous lead, until the pedal is there
 
+/** Where changes go that somebody drops. */
+const keptIn = () => ` under Earlier versions of ${asOnPedal(presets[state.preset].label)}`;
+
+/** What happens to unsaved changes that go when somebody says yes, as one more sentence. */
+const droppedInWords = () => ` Your unsaved changes to the preset that is playing ${state.backups
+  ? `are kept${keptIn()}` : "will be lost"}.`;
+
+let dropping = null; // the preset load whose changes were dropped, and how many the server had kept by then
+
+/** Say so if the server could not keep what was dropped. Whoever dropped it was told otherwise. */
+function tellDropped() {
+  if (!dropping || (state.epoch === dropping.epoch && state.edited && !state.problem)) return;
+  const isKept = state.backups?.dropped !== dropping.count;
+  dropping = null;
+  if (!isKept && !state.problem) say("Your changes could not be kept. Look whether the server's disk is full.");
+}
+
 /** Load a preset, and `look` at it on the Live page once it is there. Says whether the pedal was asked already. */
 function load(index, look = false) {
   steps = null;
@@ -23,7 +40,7 @@ function load(index, look = false) {
     wantedEpoch = state.epoch;
     const { label, name } = presets[index];
     $("discard-text").textContent = `“${presets[state.preset].name}” has changes that are not saved. `
-      + `Loading ${asOnPedal(label)} ${name} loses them.`;
+      + `Loading ${asOnPedal(label)} ${name} ${state.backups ? "drops them. They are kept" + keptIn() : "loses them"}.`;
     // With the list open, a small screen has no room for the words above, so the buttons say which one comes next.
     $("save-first").textContent = `Save, then load ${asOnPedal(label)}`;
     $("lose").textContent = `Load ${asOnPedal(label)} without saving`;

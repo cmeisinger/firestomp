@@ -31,19 +31,19 @@ function blockChanges(old, block, isMovedBySnapshot) {
 }
 
 /** What is different in a snapshot that does not play now. */
-function changesElsewhere({ snapshot, switched, has_more: hasMore }) {
+function changesElsewhere({ snapshot, switched, has_more: hasMore }, now = state) {
   const blocks = switched.flatMap(([id, isOn]) => {
-    const block = state.blocks.find((b) => b.id === id);
+    const block = now.blocks.find((b) => b.id === id);
     return block ? [`${title(block)} ${isOn ? "on" : "off"}`] : [];
   });
   const isUnnamed = hasMore || !blocks.length;
   return [`In snapshot ${snapshot + 1}`, [...blocks, ...isUnnamed ? ["some settings changed"] : []].join(", ")];
 }
 
-/** What is different from the saved version: of what, and how. */
-function changesSince(saved) {
+/** What is different from the saved version, or between any two: of what, and how. */
+function changesSince(saved, now = state) {
   const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const pairs = pairUp(saved.blocks, state.blocks);
+  const pairs = pairUp(saved.blocks, now.blocks);
   const staying = pairs.filter(([old, block]) => old && block);
   // In the order they are in now, their places before have to go up too. Moving one makes others make room.
   const order = (side) => staying.map((pair) => pair[side])
@@ -51,7 +51,7 @@ function changesSince(saved) {
     .map((block) => staying.findIndex((pair) => pair[side] === block));
   const lanes = (side) => staying.map((pair) => pair[side].lane);
   // Which snapshot is playing says nothing about what was changed.
-  const isMovedBySnapshot = (block) => (param) => saved.snapshot !== state.snapshot && state.assignments
+  const isMovedBySnapshot = (block) => (param) => saved.snapshot !== now.snapshot && now.assignments
     .some((a) => a.block === block.id && a.param === param.id && a.controller.kind === "snapshots");
   const assigned = ({ assignments }, side) => assignments.flatMap((assignment) => {
     const at = staying.findIndex((pair) => pair[side].id === assignment.block);
@@ -60,22 +60,23 @@ function changesSince(saved) {
   // How many come before the paths part and meet. Their places also change when a block is added.
   const divided = ({ fork }, side) => [fork.split, fork.join]
     .map((end) => staying.filter((pair) => pair[side].lane === 0 && pair[side].position < end).length);
-  const isDividedAnew = saved.fork && state.fork && !isSame(divided(saved, 0), divided(state, 1));
-  const [wasSplit, isSplit] = [saved, state].map(({ blocks }) => blocks.some((block) => block.lane > 0));
+  const isDividedAnew = saved.fork && now.fork && !isSame(divided(saved, 0), divided(now, 1));
+  const [wasSplit, isSplit] = [saved, now].map(({ blocks }) => blocks.some((block) => block.lane > 0));
   let places = "in other places";
   if (wasSplit !== isSplit) places = isSplit ? "now on two paths" : "now on one path";
   const isMoved = !isSame(order(0), order(1)) || !isSame(lanes(0), lanes(1)) || isDividedAnew;
-  const tempos = [saved, state].map((s) => Number(s.tempo.toFixed(1)));
+  const tempos = [saved, now].map((s) => Number(s.tempo.toFixed(1)));
   return [
-    ...saved.tempo === state.tempo ? [] : [["Tempo", tempos.join(" → ")]],
+    ...saved.tempo === now.tempo ? [] : [["Tempo", tempos.join(" → ")]],
     ...pairs.map(([old, block]) =>
       [title(block ?? old), blockChanges(old, block, isMovedBySnapshot(block)).join(", ")]).filter(([, how]) => how),
     ...isMoved || wasSplit !== isSplit ? [["Blocks", places]] : [],
-    ...isSame(assigned(saved, 0), assigned(state, 1)) && isSame(saved.footswitches, state.footswitches)
+    ...isSame(assigned(saved, 0), assigned(now, 1)) && isSame(saved.footswitches, now.footswitches)
       ? [] : [["Footswitches and pedals", "do something else"]],
-    ...state.snapshots.flatMap((name, i) =>
+    ...now.snapshots.flatMap((name, i) =>
       (name === saved.snapshots[i] ? [] : [[`Snapshot ${i + 1}`, `${saved.snapshots[i]} → ${name}`]])),
-    ...saved.elsewhere.filter(({ snapshot }) => snapshot !== state.snapshot).map(changesElsewhere),
+    ...saved.elsewhere.filter(({ snapshot }) => snapshot !== now.snapshot)
+      .map((found) => changesElsewhere(found, now)),
   ];
 }
 
@@ -100,13 +101,16 @@ function readSaved() {
   return Promise.race([ask("/saved"), new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK); })]);
 }
 
+/** Such changes, as a list. */
+const listOf = (changes) => changes.map(([what, how]) => element("li", {},
+  element("b", { textContent: what }), element("span", { textContent: how })));
+
 /** List what is not saved in a question, `save` or `discard`, if the saved version is known. */
 function drawChanges(question) {
   const changes = savedVersion ? changesSince(savedVersion) : [];
   if (JSON.stringify(changes) === listedChanges) return;
   listedChanges = JSON.stringify(changes);
-  $(`${question}-changes`).replaceChildren(...changes.map(([what, how]) => element("li", {},
-    element("b", { textContent: what }), element("span", { textContent: how }))));
+  $(`${question}-changes`).replaceChildren(...listOf(changes));
   $(`${question}-note`).textContent = savedVersion ? comparedInWords(changes.length)
     : "What changed cannot be shown right now. You can still save.";
 }

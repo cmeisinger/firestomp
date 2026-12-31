@@ -46,7 +46,7 @@ I…?](#how-do-i).
 | **New Preset** | What the pedal calls a slot that nobody uses |
 
 **Unsaved changes.** As on the pedal itself, what you turn is heard at once, but is only kept when you save it. Until
-then the app shows **Edited** beside the slot. Loading another preset loses it, and the app asks first.
+then the app shows **Edited** beside the slot. Loading another preset drops it, and the app asks first.
 
 ## The first ten minutes
 
@@ -243,7 +243,11 @@ go back to that one.
 - **Put back** saves it in the slot. What was there is copied first. **Undo** then plays your sound from before again.
   To keep that one, save it.
 
-The server keeps a version when you save in the app or make a backup. It cannot know what you save on the pedal
+Each one also says what putting it back would change, from what is saved in the slot now. Tap it to see the whole
+list.
+
+The server keeps a version when you save in the app or make a backup, and when you drop unsaved changes in the app,
+such as with **Load 01B without saving**. Those say **Never saved**. The server cannot know what you save on the pedal
 itself. The list goes by the slot, so after moving presets it can also have versions of another one. Its name is shown
 with each.
 

@@ -150,6 +150,7 @@ pub fn router(
         .route("/uptime", get(uptime))
         .route("/saved", get(saved))
         .route("/versions/{index}", get(versions))
+        .route("/versions/{index}/{backup}", get(compared))
         .route("/live", get(live))
         .route("/tuner", get(tuner))
         .with_state(Shared {
@@ -412,6 +413,17 @@ async fn presets_with(models: Option<Arc<Models>>, shared: Shared, id: String) -
 async fn versions(State(shared): State<Shared>, Path(index): Path<usize>) -> Response {
     match shared.engine.earlier(index).await {
         Ok(versions) => Json(versions).into_response(),
+        Err(problem) => (StatusCode::NOT_FOUND, problem).into_response(),
+    }
+}
+
+/// One of them beside what the slot has now.
+async fn compared(
+    State(shared): State<Shared>,
+    Path((index, backup)): Path<(usize, String)>,
+) -> Response {
+    match shared.engine.compared(index, backup).await {
+        Ok(compared) => Json(compared).into_response(),
         Err(problem) => (StatusCode::NOT_FOUND, problem).into_response(),
     }
 }

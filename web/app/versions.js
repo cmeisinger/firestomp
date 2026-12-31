@@ -25,9 +25,43 @@ async function listVersions() {
   const versions = await ask(`/versions/${index}`);
   if (!$("versions").open || versionsOf !== index) return;
   $("versions-text").textContent = versionsInWords(versions);
+  differences.clear();
+  comparer.disconnect();
   $("version-list").replaceChildren(...(versions ?? []).map((version) => versionRow(presets[index], version)));
+  for (const row of $("version-list").children) comparer.observe(row);
   drawVersions();
 }
+
+const differences = new Map(); // what putting a version back would change, by its id, once somebody saw it
+
+/** That of one version, from what the slot has now to how it was, or `null` if it cannot be told. */
+function differenceOf(id) {
+  if (!differences.has(id)) {
+    const both = ask(`/versions/${versionsOf}/${encodeURIComponent(id)}`);
+    differences.set(id, both.then((found) => found && changesSince(found.now, found.then)));
+  }
+  return differences.get(id);
+}
+
+/** The first of these changes, as a row has no room for all. */
+function changesInShort(changes) {
+  if (!changes) return "";
+  if (!changes.length) return "No difference found";
+  const left = changes.length - 2;
+  const first = changes.slice(0, 2).map(([what, how]) => `${what}: ${how}`).join("; ");
+  return left > 0 ? `${first}; and ${left} more` : first;
+}
+
+/** Compares only what is on the screen, as each one makes the server ask the pedal. */
+const comparer = new IntersectionObserver((seen) => {
+  for (const { target: row, isIntersecting } of seen) {
+    if (!isIntersecting) continue;
+    comparer.unobserve(row);
+    differenceOf(row.dataset.version).then((changes) => {
+      row.querySelector(".how").textContent = changesInShort(changes);
+    });
+  }
+});
 
 /** Mark the version that is playing, and say so if somebody asked for it. */
 function drawVersions() {
@@ -44,12 +78,13 @@ function drawVersions() {
 /** What the list of versions says about itself. */
 function versionsInWords(versions) {
   if (!versions) return "They could not be loaded. Try again.";
-  const kept = "The server keeps one when you save here or make a backup, and not when you save on the pedal"
+  const kept = "The server keeps one when you save here, drop changes or make a backup, and not when you save on the pedal"
     + " itself.";
   // A copy is made right before a save, so its time is that of the save which replaced it.
   const unsaved = versions.some((version) => version.unsaved) ? " One that was never saved is how it was then." : "";
   return versions.length
-    ? `Tap one to hear it or put it back. Each is how it was just before that time.${unsaved} ${kept}`
+    ? `Tap one to hear it or put it back. Each is how it was just before that time.${unsaved} Below it is what would`
+      + ` change from what is saved now. ${kept}`
     : `There are none yet. ${kept}`;
 }
 
@@ -62,12 +97,16 @@ function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
     wantedVersion = { id, then };
     edit({ type: "hear_version", backup: id });
   };
-  const row = element("button", {
-    type: "button",
-    onclick: () => confirmRestore(then, `“Put back” saves “${name}” in ${place}, in place of “${now}”.`,
-      { index, id, hear }),
-  }, element("span", { textContent: when(taken) }),
+  const ask = async () => {
+    const late = new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK, null); });
+    const changes = await Promise.race([differenceOf(id), late]);
+    if (!$("versions").open || !row.isConnected) return;
+    confirmRestore(then, `“Put back” saves “${name}” in ${place}, in place of “${now}”.`,
+      { index, id, hear, changes: changes ?? [] });
+  };
+  const row = element("button", { type: "button", onclick: ask }, element("span", { textContent: when(taken) }),
   element("span", { className: "what", textContent: unsaved ? `${name} · Never saved` : name }),
+  element("span", { className: "what how" }),
   element("span", { className: "playing", textContent: "Playing now", hidden: true }));
   row.dataset.version = id;
   return row;

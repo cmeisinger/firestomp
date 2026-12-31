@@ -282,14 +282,19 @@ function storedRow(preset, now) {
 
 $("close-backup").onclick = () => $("backup").close();
 
-/** Ask before putting back one slot, or all of these parts if there is no index. `hear` plays it instead, if it can. */
+/**
+ * Ask before putting back one slot, or all of these parts if there is no index. `hear` plays it instead, if it can.
+ * `changes` is what it changes.
+ */
 function confirmRestore(question, consequences,
-  { index = null, parts = ["presets"], id = opened.id, hear = null } = {}) {
+  { index = null, parts = ["presets"], id = opened.id, hear = null, changes = [] } = {}) {
   const loses = state.edited && parts.includes("presets") && (index === null || index === state.preset);
   $("restore-title").textContent = question;
   $("restore-text").textContent = `${consequences} What is replaced is copied to the server first, so you can`
     + " put it back from here."
-    + (loses ? " Your unsaved changes to the preset that is playing will be lost." : "");
+    + (loses ? droppedInWords() : "");
+  $("restore-changes").replaceChildren(...listOf(changes));
+  $("restore-changes").hidden = !changes.length;
   $("hear-version").hidden = $("hear-text").hidden = !hear;
   $("hear-version").disabled = state.comparing;
   $("hear-version").onclick = hear;

@@ -4,6 +4,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
+- Unsaved changes that you drop in the app are no longer gone: they are kept under **Earlier versions…** of their
+  preset. What you drop on the pedal itself is not
+- **Earlier versions…** says what putting each one back would change, such as "Drive 7.0 → 5.0"
 - There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every
   Raspberry Pi. It passes the same tests as the 64-bit one, but nobody has tried it on a real Raspberry Pi yet. If your
   Pi can run the 64-bit system, that is the better choice. An update from the app keeps to the system you have

@@ -117,6 +117,9 @@ function send(command, again = null) {
     return true;
   }
   if (socket?.readyState === WebSocket.OPEN) {
+    if (command.discard && state.edited && state.backups) {
+      dropping = { epoch: state.epoch, count: state.backups.dropped };
+    }
     socket.send(JSON.stringify(command));
     return true;
   }
@@ -133,7 +136,7 @@ function send(command, again = null) {
 function forgetAnswers() {
   saving = bringing = leaving = false;
   noted = null;
-  goOn = savedAs = null;
+  goOn = savedAs = dropping = null;
   stepping = awaited = toShow = requested = steps = swapping = wantedVersion = null;
 }
 

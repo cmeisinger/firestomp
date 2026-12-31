@@ -29,7 +29,8 @@ the same. Saving them, or loading another preset, removes the file. It is not co
 
 **Earlier versions…** on the Live page lists how the preset in that slot once was, from these copies and from every
 backup, each version only once. **Hear it** plays one as a change that is not saved, so Undo takes it back. Unsaved
-changes that were playing join the list first. **Put back** saves it, and first copies what is there. The list goes by
+changes that were playing join the list first, and so do those that somebody drops in the app. Those dropped on the
+pedal itself do not. **Put back** saves it, and first copies what is there. The list goes by
 the slot, so after a move it can have another preset's versions. It shows the name of each.
 
 **Keep at most** on the Backups page says how many backups there may be. As long as it says **All of them**, only
