@@ -134,7 +134,7 @@ function forgetAnswers() {
   saving = bringing = leaving = false;
   noted = null;
   goOn = savedAs = null;
-  stepping = awaited = toShow = requested = steps = swapping = wantedVersion = null;
+  stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = null;
 }
 
 /** Send an edit to the preset that is on screen now. */
@@ -190,6 +190,7 @@ function show(message) {
         drawName();
         drawStage();
         if ($("save-as").open) fillSaveAs();
+        drawTracks(); // some say which preset they are for
       }
       if (onPresets()) drawPresetList();
       break;
@@ -217,6 +218,7 @@ function show(message) {
       draw();
       askAfterAll();
       goOnStepping();
+      playAwaited();
       if (isNumbered() !== wasNumbered && onPresets()) drawPresetList();
       break;
     }
@@ -225,7 +227,7 @@ function show(message) {
       goOn = stepping = savedAs = wantedVersion = null;
       bringing = leaving = false;
       noted = null;
-      awaited = toShow = askedAt = steps = null;
+      awaited = toShow = toPlay = askedAt = steps = null;
       if (carried?.dropped) stopCarrying();
       nameAgain();
       say(swapping ? notSwapped(message.message) : message.message);

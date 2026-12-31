@@ -898,10 +898,17 @@ async fn handle(
     };
     let errors = errors.clone();
     let notes = shared.favorites.notes.clone();
+    let tracks = tracks.cloned();
     tokio::spawn(async move {
         let outcome = match (answer.await, deleted) {
-            // The note was about what is gone.
-            (Ok(Ok(())), Some(index)) => in_the_back(move || notes.set(index, "")).await,
+            // The note was about what is gone, and the tracks were for it.
+            (Ok(Ok(())), Some(index)) => {
+                in_the_back(move || {
+                    let forgotten = tracks.map_or(Ok(()), |tracks| tracks.forget_preset(index));
+                    notes.set(index, "").and(forgotten)
+                })
+                .await
+            }
             (Ok(outcome), _) => outcome,
             (Err(_), _) => Ok(()),
         };

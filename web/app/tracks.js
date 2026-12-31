@@ -83,9 +83,18 @@ function makePlayer({ id, seconds, volume, tempo }) {
   return { id, place, volume: loud, tempo: speed };
 }
 
+/** The preset that a track is for, if there is still one in that slot. */
+function soundOf(track) {
+  const preset = presets[track.preset];
+  return preset && !isNew(preset) ? preset : null;
+}
+
+const presetInWords = ({ label, name }) => `${asOnPedal(label)} ${name}`;
+
 /** All of them, by name. */
 function drawTrackList() {
-  const drawnFrom = JSON.stringify([tracks, player.id, player.playing]);
+  const sounds = tracks.tracks.map(soundOf).map((sound) => sound && presetInWords(sound));
+  const drawnFrom = JSON.stringify([tracks, sounds, player.id, player.playing]);
   if (drawnFrom === listedTracks) return;
   listedTracks = drawnFrom;
   const giveBack = keepFocus($("track-list"));
@@ -93,22 +102,34 @@ function drawTrackList() {
   $("track-list").replaceChildren(...sorted.map((track) => {
     const isOn = track.id === player.id;
     const now = player.playing ? "Playing" : "Paused";
+    const sound = soundOf(track);
+    const more = sound ? ` · ${presetInWords(sound)}` : "";
     return element("div", { className: "track-row" },
       element("button", { type: "button", disabled: !tracks.may_play, onclick: () => toggleTrack(track.id) },
         element("span", { textContent: track.name }),
-        element("span", { className: isOn ? "playing" : "what", textContent: isOn ? now : clock(track.seconds) })),
+        element("span", {
+          className: isOn ? "playing" : "what", textContent: (isOn ? now : clock(track.seconds)) + more,
+        })),
       element("button", {
-        type: "button", textContent: "…", ariaLabel: `Rename or delete ${track.name}`, onclick: () => openTrack(track),
+        type: "button", textContent: "…", ariaLabel: `Change or delete ${track.name}`, onclick: () => openTrack(track),
       }));
   }));
   giveBack();
 }
 
-/** Play a track, or pause it if it plays. */
+/** Play a track, or pause it if it plays. Its own preset comes first, but not on the Live page, where somebody has
+ *  just chosen one. */
 function toggleTrack(id) {
   const isPause = id === player.id && player.playing;
-  isPutAway = isPause && pageNow() === "tracks";
-  if (isPause) send({ type: "pause_track" });
+  const isHere = pageNow() === "tracks";
+  isPutAway = isPause && isHere;
+  toPlay = null;
+  if (isPause) {
+    send({ type: "pause_track" });
+    return;
+  }
+  const sound = isHere ? soundOf(tracks.tracks.find((track) => track.id === id)) : null;
+  if (sound && sound.index !== state.preset) load(sound.index, false, id);
   else send({ type: "play_track", id });
 }
 $("play-track").onclick = () => toggleTrack(player.id);
@@ -143,8 +164,19 @@ $("loop-off").onclick = () => {
 };
 $("stereo").onclick = () => send({ type: "set_track_stereo", stereo: !tracks.stereo });
 
+/** Offer the presets that a track can be for, by slot. */
+function listSounds(select, chosen) {
+  select.replaceChildren(element("option", { value: "", textContent: "Whatever is on" }),
+    ...presets.filter((preset) => !isNew(preset))
+      .map((preset) => element("option", { value: preset.index, textContent: presetInWords(preset) })));
+  select.value = chosen ?? "";
+}
+
 /** Offer what can be done with a track. */
-function openTrack({ id, name }) {
+function openTrack(track) {
+  const { id, name } = track;
+  const before = soundOf(track)?.index ?? null;
+  listSounds($("track-sound"), before);
   $("track-title").textContent = name;
   $("track-new-name").value = name;
   $("track-form").onsubmit = (event) => {
@@ -152,6 +184,9 @@ function openTrack({ id, name }) {
     $("track").close();
     const now = $("track-new-name").value.trim();
     if (now && now !== name) send({ type: "rename_track", id, name: now });
+    const { value } = $("track-sound");
+    const preset = value ? Number(value) : null;
+    if (preset !== before) send({ type: "set_track_preset", id, preset });
   };
   $("delete-track").onclick = () => {
     $("track").close();

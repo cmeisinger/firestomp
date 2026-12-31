@@ -3069,6 +3069,10 @@ test("presets are listed, found and loaded", async () => {
   assert.equal(await page.text("#no-match"), "Only New Presets match, and they are hidden.");
   await page.type("#search", "zzz");
   assert.equal(await page.text("#no-match"), "No presets match.");
+  for (const typed of ["house brick", "BRICK", "1b hou"]) {
+    await page.type("#search", typed);
+    assert.deepEqual(await texts(".bank .title"), ["Brick House"], typed);
+  }
   await page.type("#search", "velvet");
   await page.tap("[data-index='3']");
   await page.until("it is on the Live page", () => !$("sound").hidden);
@@ -4114,10 +4118,10 @@ test("songs are added, renamed and deleted", async () => {
   await page.tap(".track-row:nth-child(2) button:last-child");
   assert.equal(await page.text("#track-title"), "Track 9");
   await page.type("#track-new-name", "Bossa in C");
-  await page.tap("#rename-track");
+  await page.tap("#save-track");
   await page.until("the new name", () => $("track-list").textContent.startsWith("Bossa in C"));
   await page.tap(".track-row:nth-child(1) button:last-child");
-  await page.tap("#rename-track"); // the same name, so nothing happens
+  await page.tap("#save-track"); // the same name, so nothing happens
   await page.tap(".track-row:nth-child(1) button:last-child");
   await page.tap("#close-track");
   for (const answer of ["cancel", "confirm"]) {
@@ -4284,6 +4288,144 @@ test("a track goes on while somebody plays, and can be paused there", async () =
   await page.until("a pause", () => !player.playing);
   await visit("sound");
   assert.equal(await page.shown("#live-track"), false);
+});
+
+test("a track loads its own preset when it starts, and never loses changes", async () => {
+  await enter();
+  await visit("tracks");
+  await pickSongs({ "Blues.wav": 30, "Funk.wav": 30 });
+  await added();
+  const choose = async (row, preset) => {
+    await page.tap(`.track-row:nth-child(${row}) button:last-child`);
+    await page.choose("#track-sound", preset);
+    await page.tap("#save-track");
+  };
+  await page.tap(".track-row button:last-child");
+  assert.deepEqual(await texts("#track-sound option"),
+    ["Whatever is on", "01A Glass Morning", "01B Brick House", "01C Two Amps", "01D Velvet Room"]);
+  await page.tap("#close-track");
+  await choose(1, "2");
+  await page.until("it is in the list", () => tracks.tracks.some((track) => track.preset === 2));
+  assert.deepEqual(await rows(), ["Blues\n0:30 · 01C Two Amps", "Funk\n0:30"]);
+
+  await page.tap(".track-row button:last-child");
+  assert.equal(await page.run(() => $("track-sound").value), "2");
+  await page.tap("#close-track");
+
+  await page.tap(".track-row button");
+  await page.until("it plays with its preset", () => player.playing && state.preset === 2);
+  assert.equal(await page.shown("#tracks"), true, "the page stays");
+  assert.equal((await rows())[0], "Blues\nPlaying · 01C Two Amps");
+
+  // With changes, the same question as anywhere. Without a yes, nothing starts.
+  await page.tap("#play-track");
+  await page.until("a pause", () => !player.playing);
+  await visit("sound");
+  await page.tap("#next");
+  await page.until("another preset", () => state.preset === 3);
+  await page.tap(".piece .switch");
+  await page.until("edited", () => state.edited);
+  await visit("tracks");
+  await page.run(() => {
+    window.sent = [];
+    const real = send;
+    send = (command, again) => { window.sent.push(command.type); return real(command, again); };
+  });
+  await page.tap("#play-track");
+  assert.match(await page.text("#discard-text"), /Loading 01C Two Amps loses them\.$/);
+  await page.tap("#keep");
+  await page.tell({});
+  assert.deepEqual(await page.run(() => [window.sent, player.playing, state.preset, state.edited]),
+    [[], false, 3, true]);
+  await page.tap("#play-track");
+  await page.tap("#save-first");
+  await page.until("saved, loaded and playing", () => player.playing && state.preset === 2);
+  assert.deepEqual(await page.run(() => window.sent), ["save", "select_preset", "play_track"]);
+
+  // Changes to its own preset stay, as that is on already.
+  await page.tap("#play-track");
+  await page.until("a pause", () => !player.playing);
+  await page.run(() => edit({ type: "set_enabled", block: state.blocks[0].id, enabled: !state.blocks[0].enabled }));
+  await page.until("edited", () => state.edited);
+  await page.tap("#play-track");
+  await page.until("it plays", () => player.playing);
+  assert.equal(await page.run(() => state.edited), true);
+
+  // Another track, without saving.
+  await choose(2, "0");
+  await page.until("the other one has one", () => tracks.tracks.some((track) => track.preset === 0));
+  await page.tap(".track-row:nth-child(2) button");
+  await page.tap("#lose");
+  await page.until("the other one plays", () => trackNow()?.name === "Funk" && player.playing && state.preset === 0);
+
+  await choose(2, "");
+  await page.until("it has none again", () => tracks.tracks.filter((track) => "preset" in track).length === 1);
+
+  // On the Live page, the preset there is the one that somebody wants.
+  await page.tap("#play-track");
+  await page.until("a pause", () => !player.playing);
+  await page.run(() => { isPutAway = false; });
+  await visit("sound");
+  await page.tap("#next");
+  await page.until("another preset", () => state.preset === 1);
+  await page.tap("#live-track");
+  await page.until("it goes on", () => player.playing);
+  assert.equal(await page.run(() => state.preset), 1);
+});
+
+test("a track stays with its preset when that is moved, renamed or deleted", async () => {
+  await enter();
+  await visit("tracks");
+  await pickSongs({ "Blues.wav": 30 });
+  await added();
+  await page.run(() => send({ type: "set_track_preset", id: tracks.tracks[0].id, preset: 2 }));
+  await page.until("in the list", () => $("track-list").textContent.includes("01C Two Amps"));
+  await page.run(() => send({ type: "move_preset", from: 2, to: 0, swap: false, name: "Two Amps" }));
+  await page.until("it went along", () => $("track-list").textContent.includes("01A Two Amps"));
+  await page.run(() => send({ type: "delete_preset", index: 0, name: "Two Amps", discard: true }));
+  await page.until("it is for none", () => (tracks.tracks[0].preset ?? null) === null);
+  await page.until("nor in the list", () => $("track-list").textContent.startsWith("Blues0:30…"));
+  // One that was deleted on the pedal itself is not loaded either.
+  await page.run(() => {
+    receive({ ...tracks, tracks: [{ ...tracks.tracks[0], preset: 9 }] });
+    window.sent = [];
+    send = (command) => { window.sent.push(command.type); return true; };
+  });
+  await page.tap(".track-row button");
+  assert.deepEqual(await page.run(() => window.sent), ["play_track"]);
+});
+
+test("a track does not start if its preset does not come, or another one does", async () => {
+  await enter();
+  await visit("tracks");
+  await page.run(() => {
+    window.sent = [];
+    send = (command) => { window.sent.push(command.type); return true; };
+    const track = { id: "a", name: "Blues", seconds: 9, volume: 30, tempo: 100, loop: null, preset: 2 };
+    receive({ ...tracks, tracks: [track] });
+  });
+  const start = () => page.run(() => { window.sent = []; toggleTrack("a"); });
+  const sent = () => page.run(() => window.sent);
+  await start();
+  await page.tell({ epoch: 50 }); // it loads, and does not say yet which one
+  assert.deepEqual(await sent(), ["select_preset"]);
+  await page.tell({ epoch: 50, preset: 1 }); // somebody was faster
+  await page.tell({ epoch: 51, preset: 2 });
+  assert.deepEqual(await sent(), ["select_preset"]);
+  await page.tell({ epoch: 52, preset: 1 });
+  await start();
+  await page.run(() => receive({ type: "error", message: "The pedal refused." }));
+  await page.tell({ epoch: 53, preset: 2 });
+  assert.deepEqual(await sent(), ["select_preset"]);
+  // A knob was turned on the pedal just before: nothing was loaded, so the question comes now.
+  await page.tell({ epoch: 54, preset: 1 });
+  await start();
+  await page.tell({ epoch: 54, preset: 1, edited: true });
+  assert.equal(await page.shown("#discard"), true);
+  assert.deepEqual(await sent(), ["select_preset"]);
+  await page.tap("#lose");
+  await page.tell({ epoch: 55, preset: 2 });
+  assert.deepEqual(await sent(), ["select_preset", "select_preset", "play_track"]);
 });
 
 test("offline or on a server that only looks, no track can be played", async () => {

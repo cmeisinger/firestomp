@@ -2661,7 +2661,8 @@ body:has(.offline-bar:not([hidden])) .afloat {
 }
 
 .ask h2 + .search,
-.ask h2 + .named {
+.ask h2 + .named,
+.ask form h2 + .stack {
   margin-top: 12px;
 }
 
