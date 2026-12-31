@@ -216,6 +216,20 @@
         </div>
         <div id="track-volume"></div>
         <div id="track-tempo"></div>
+        <div id="trainer" class="trainer" hidden>
+          <button id="trainer-on" class="option-row" type="button" role="switch">
+            <span>Speed trainer
+              <span class="what">The loop begins slower and gets faster each time around.</span></span>
+            <span id="trainer-state" class="on-off" aria-hidden="true"></span>
+          </button>
+          <div id="trainer-choices" class="stack">
+            <div class="pair">
+              <label>Begins at <select id="trainer-from" class="search"></select></label>
+              <label>Each time <select id="trainer-step" class="search"></select></label>
+            </div>
+            <p id="trainer-text"></p>
+          </div>
+        </div>
       </div>
       <div id="track-list" class="backup-list"></div>
       <div id="add-tracks" class="backup-now">
@@ -991,6 +1005,7 @@
     <h2 id="restore-title"></h2>
     <p id="hear-text" hidden></p>
     <p id="restore-text"></p>
+    <ul id="restore-changes" class="changes" aria-label="What it changes" hidden></ul>
     <div class="pair">
       <button id="cancel-restore">Cancel</button>
       <button id="hear-version" hidden>Hear it</button>

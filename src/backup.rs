@@ -806,6 +806,13 @@ impl Library {
 
     /// Open one to restore, which only its own kind of pedal can take.
     fn open_for(&self, id: &str, device: &str) -> Result<(PathBuf, Contents)> {
+        let found = self.look_into(id, device)?;
+        self.care().opened = Some(id.into());
+        Ok(found)
+    }
+
+    /// The same, only to look at it.
+    fn look_into(&self, id: &str, device: &str) -> Result<(PathBuf, Contents)> {
         let (folder, contents) = self.open(id).ok_or("That backup is no longer there.")?;
         if contents.device != device {
             return Err(format!(
@@ -813,7 +820,6 @@ impl Library {
                 contents.device
             ));
         }
-        self.care().opened = Some(id.into());
         Ok((folder, contents))
     }
 
@@ -845,6 +851,14 @@ impl Library {
             }
         }
         Ok(pieces)
+    }
+
+    /// Read what a backup has for one slot, only to look at it.
+    pub fn peek(&self, id: &str, device: &str, index: usize) -> Result<Option<Vec<u8>>> {
+        let (folder, contents) = self.look_into(id, device)?;
+        let entry = contents.presets.into_iter().find(|p| p.index == index);
+        let file = entry.and_then(|entry| entry.file);
+        file.map(|file| own_file(&folder, &file)).transpose()
     }
 
     /// Read what a backup has for one slot, or for all of them.

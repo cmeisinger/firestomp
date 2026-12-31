@@ -46,7 +46,7 @@ I…?](#how-do-i).
 | **New Preset** | What the pedal calls a slot that nobody uses |
 
 **Unsaved changes.** As on the pedal itself, what you turn is heard at once, but is only kept when you save it. Until
-then the app shows **Edited** beside the slot. Loading another preset loses it, and the app asks first.
+then the app shows **Edited** beside the slot. If you load another preset, the app asks first what to do with it.
 
 ## The first ten minutes
 
@@ -115,9 +115,10 @@ that this manual calls "at the end of the page", are then on the left, under the
 What you do on the pedal itself shows in the app right away.
 
 **If you have changed something** and go to another preset, the app asks first: save your changes and then load it, load
-it without saving, or stay. The buttons say which slot comes next. **Show what changed** lists every difference from the
-saved version, such as "Gain 5.0 → 6.2". The app cannot ask if you change presets on the pedal itself: your changes are
-then lost, as they are without the app.
+it without saving, or stay. The buttons say which slot comes next. Without saving, your changes are kept under
+[Earlier versions](#earlier-versions). **Show what changed** lists the differences from the saved version, such as
+"Gain 5.0 → 6.2". The app cannot ask if you change presets on the pedal itself: your changes are then lost, as they are
+without the app.
 
 ## Live: changing a sound
 
@@ -243,9 +244,12 @@ go back to that one.
 - **Put back** saves it in the slot. What was there is copied first. **Undo** then plays your sound from before again.
   To keep that one, save it.
 
-The server keeps a version when you save in the app or make a backup. It cannot know what you save on the pedal
-itself. The list goes by the slot, so after moving presets it can also have versions of another one. Its name is shown
-with each.
+Below each version is what would change in the slot if you put it back. Tap the version to see more.
+
+The server keeps a version when you save in the app, when you make a backup, and when you let go of unsaved changes in
+the app, such as with **Load 01B without saving**. Those changes are marked **Never saved**. The server cannot know what
+you save on the pedal itself, and does not keep changes that you leave behind there. The list goes by the slot, so after
+moving presets it can also have versions of another one. Its name is shown with each.
 
 ### Changes from before the pedal was switched off
 
@@ -340,6 +344,9 @@ Three drum tracks to start with are in [backing-tracks](../backing-tracks/).
   repeats until you tap **Remove loop**.
 - **Track volume:** each track has its own, and begins low. Set the pedal and amp for your guitar first, then this.
 - **Tempo:** from 50 to 120%. The notes stay as high as they are, so a fast solo can be learned slowly.
+- **Speed trainer:** shows once a track has a loop. Switch it on, and the loop begins slower, then gets faster each time
+  around until it is at the **Tempo** above. **Begins at** is the tempo of the first time, and **Each time** is how much
+  is added. **From the start** goes back to the slow beginning, and so does changing the loop or one of these two.
 
 A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause it.
 The **…** beside a track is for changing its name, choosing a preset for it, and deleting it.
@@ -633,7 +640,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | have a louder solo | Choose another snapshot, switch on a boost, and save |
 | switch two effects with one footswitch | Give both the same footswitch under **Footswitches and pedals** |
 | use an expression pedal as a volume or wah pedal | Open that block's card, **Footswitches and pedals**, and give the knob under **Controls** to EXP 1 |
-| practice a hard part | **Tracks:** loop it, and set the tempo to 60% |
+| practice a hard part | **Tracks:** loop it, and switch on the **Speed trainer** |
 | have the right preset for a song | **Tracks:** tap **…** beside the track, and choose one under **Preset** |
 | give a sound to a friend | **Settings**, **Files**, **Export this preset** |
 | sort my presets | Drag them on the **Presets** page, and star the best |

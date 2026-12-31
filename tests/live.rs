@@ -537,7 +537,10 @@ async fn the_own_presets_can_be_looked_through_without_a_pedal() {
     let passcode = Some(Passcode::new("12345678", "test-key"));
     let locked = serve_with(pedal, None, Some(library.clone()), passcode).await;
     let (head, _) = fetch(locked, "/own-presets").await;
-    assert!(head.starts_with("http/1.1 401"), "they are not for everyone");
+    assert!(
+        head.starts_with("http/1.1 401"),
+        "they are not for everyone"
+    );
 
     let pedal = SimulatedPedal::with_models(models.clone());
     let address = serve_with(pedal, Some(models), Some(library.clone()), None).await;

@@ -163,7 +163,7 @@ function tellWhere() {
       + " are emptied."
     : `This replaces “${presets[slot].name}” in ${asOnPedal(presets[slot].label)}.`;
   $("place-text").textContent = `${consequences} What is replaced is copied to the server first, so you can put it`
-    + ` back from Backups.${losesEdits() ? " Your unsaved changes to the preset that is playing will be lost." : ""}`;
+    + ` back from Backups.${losesEdits() ? droppedInWords() : ""}`;
 }
 $("place-slot").onchange = tellWhere;
 $("cancel-place").onclick = () => $("place").close();

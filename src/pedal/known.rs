@@ -57,9 +57,7 @@ struct Snapshot {
 
 /// Describe the presets of the backup in this `folder`.
 pub fn known(folder: &Path, contents: &Contents, models: &Models) -> Known {
-    let mut stored: Vec<Whole> = (0..PRESETS)
-        .map(|_| empty("New Preset", false))
-        .collect();
+    let mut stored: Vec<Whole> = (0..PRESETS).map(|_| empty("New Preset", false)).collect();
     for entry in &contents.presets {
         // Whatever somebody may have written in its list.
         if let Some(place) = stored.get_mut(entry.index) {

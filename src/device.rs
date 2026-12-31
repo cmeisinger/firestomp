@@ -180,6 +180,15 @@ pub trait Device: Send {
         Err("Only a real pedal can be backed up.".into())
     }
 
+    /// One of them, and what is stored in the slot now.
+    fn compared(&mut self, _index: usize, _backup: &str) -> Result<Compared> {
+        Err("Only a real pedal can be backed up.".into())
+    }
+
+    /// Unsaved changes are about to be lost, and somebody agreed to that. Keep them anyway, among the
+    /// earlier versions of their preset, if there are any.
+    fn keep_dropped(&mut self) {}
+
     /// Play one of them in the preset that is playing, as a change that is not saved.
     fn hear_version(&mut self, _backup: &str) -> Result<()> {
         Err("Only a real pedal can be backed up.".into())
@@ -522,6 +531,15 @@ pub struct Saved {
     pub elsewhere: Vec<Elsewhere>,
 }
 
+/// An earlier version of a preset beside what its slot has now, to tell what putting it back would change.
+/// Both are as in the snapshot that the earlier one would play.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Compared {
+    /// With what is different `elsewhere` in the earlier version.
+    pub now: Saved,
+    pub then: Saved,
+}
+
 /// What is different from the saved version in a snapshot that does not play now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Elsewhere {
@@ -551,6 +569,9 @@ pub struct Backups {
     pub restored: Option<String>,
     /// Goes up when there is another one to list.
     pub version: u64,
+    /// How often unsaved changes were let go of and are kept among the earlier versions. Not part of
+    /// `version`, which also says that something that was asked for is done.
+    pub dropped: usize,
 }
 
 /// An empty place in the chain. Its lane and position are as for a block.
