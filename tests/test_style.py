@@ -89,6 +89,15 @@ class Style(unittest.TestCase):
             ]
         )
 
+    def test_no_name_of_the_app_is_used_twice(self):
+        """Its files become one script. There, a second function of a name silently takes the place of the first."""
+        found = {}
+        for path in sorted((ROOT / "web" / "app").glob("*.js")):
+            text = path.read_text(encoding="utf-8")
+            for name in re.findall(r"^(?:(?:async )?function|const|let) (\w+)", text, re.M):
+                found.setdefault(name, []).append(path.name)
+        self.none([f"{name} is in {' and '.join(places)}" for name, places in found.items() if len(places) > 1])
+
     def test_every_function_of_the_app_is_described(self):
         self.none(
             [

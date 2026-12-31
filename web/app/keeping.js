@@ -19,7 +19,9 @@ function keptFor(place, type, search) {
 function keptRow(kept) {
   const m = gearOf(kept);
   // An amp comes back with a cab or without, as it was. Which side of an effect was in use cannot be seen.
-  const ways = (m?.choices ?? []).filter((choice) => !isAmp(kept) || (choice.cab !== null) === Boolean(kept.cab));
+  const all = m?.choices ?? [];
+  const alike = all.filter((choice) => !isAmp(kept) || (choice.cab !== null) === Boolean(kept.cab));
+  const ways = alike.length ? alike : all;
   const buttons = ways.map((choice) => {
     const label = ways.length > 1 ? choice.label : "Use";
     return element("button", {

@@ -137,7 +137,7 @@ function forgetAnswers() {
   saving = bringing = leaving = false;
   noted = null;
   goOn = savedAs = dropping = null;
-  stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = null;
+  stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = surprise = null;
 }
 
 /** Send an edit to the preset that is on screen now. */
@@ -230,7 +230,7 @@ function show(message) {
     }
     case "error":
       saving = false;
-      goOn = stepping = savedAs = wantedVersion = dropping = waitingFor = null;
+      goOn = stepping = savedAs = wantedVersion = dropping = waitingFor = surprise = null;
       bringing = leaving = false;
       noted = null;
       awaited = toShow = toPlay = askedAt = steps = null;

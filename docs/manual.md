@@ -170,6 +170,15 @@ every phone. Presets that use it stay as they are.
 
 Kept blocks are on the server. They are not the pedal's own favorite blocks, which the app only backs up and restores.
 
+### Surprise me
+
+**Surprise me** at the end of the page puts a random amp, drive and reverb in the preset that is playing, each with its
+own settings. They take the place of the first amp, drive and reverb there, and all else stays. If there is none, one is
+added. A bass amp makes way for another bass amp. The message says what you hear, and one Undo brings your sound back.
+Nothing is saved. The pedal can be too busy for all three, and then one of them stays as it was.
+
+Turn the volume down a little first, as another amp can be louder.
+
 ### Adding, moving and removing blocks
 
 - **Add:** tap a **+** in the row, choose a type or search by name, then tap **Add**, or the kind you want, such as

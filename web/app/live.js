@@ -42,6 +42,7 @@ function draw() {
   if (state.preset !== versionsOf) $("versions").close();
   drawVersions();
   drawTries();
+  tellSurprise();
   if (state.preset !== copyOf) $("copy").close();
   tellOutcome();
   tellDropped();

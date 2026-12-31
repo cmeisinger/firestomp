@@ -35,6 +35,22 @@ const BROKEN: &str = "Something went wrong in Firewalker, and it has to start ag
 const CHANGED_BEFORE: &str = "The preset changed before that edit arrived, so it was not applied.";
 const HEARING_SAVED: &str = "This is the saved version. Go back to your changes first.";
 
+/// How many can be put in at once.
+const MOST_PARTS: usize = 3;
+
+/// One of several models to put in: where a `block` is, or in a free place, at the end or `before` another block.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewPart {
+    #[serde(default)]
+    block: Option<u32>,
+    #[serde(default)]
+    before: Option<u32>,
+    model: u32,
+    #[serde(default)]
+    cab: Option<u32>,
+}
+
 /// What a phone can ask for. One with an `epoch` edits the preset load of that number.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -183,6 +199,11 @@ pub enum Command {
         epoch: u64,
         backup: String,
     },
+    /// Put all of these in, as one change.
+    PutIn {
+        epoch: u64,
+        parts: Vec<NewPart>,
+    },
     /// Keep what is playing as one of several tries.
     KeepTry {
         epoch: u64,
@@ -313,6 +334,7 @@ impl Command {
             | Command::Compare { epoch, .. }
             | Command::SaveAs { epoch, .. }
             | Command::HearVersion { epoch, .. }
+            | Command::PutIn { epoch, .. }
             | Command::KeepTry { epoch }
             | Command::HearTry { epoch, .. }
             | Command::DropTry { epoch, .. }
@@ -934,6 +956,63 @@ fn turn_like(
     }
 }
 
+/// Put several models in. The pedal may have no power left for all of them, and one that it refuses is left out: the
+/// app sees what is there.
+fn put_in(device: &mut dyn Device, parts: &[NewPart]) -> Result<()> {
+    if parts.len() > MOST_PARTS {
+        return Err("That is too much at once.".into());
+    }
+    let preset = device.state().preset;
+    let mut is_done = false;
+    let mut first_problem = None;
+    for part in parts {
+        device.settle();
+        if device.state().preset != preset {
+            break; // somebody chose another one on the pedal
+        }
+        match put_one_in(device, part) {
+            Ok(()) => is_done = true,
+            Err(problem) => {
+                log::warn(format_args!("One of several was not put in: {problem}"));
+                first_problem.get_or_insert(problem);
+            }
+        }
+    }
+    if is_done {
+        return Ok(());
+    }
+    Err(first_problem.unwrap_or_else(|| CHANGED_BEFORE.into()))
+}
+
+fn put_one_in(device: &mut dyn Device, part: &NewPart) -> Result<()> {
+    let &NewPart {
+        block,
+        before,
+        model,
+        cab,
+    } = part;
+    if let Some(block) = block {
+        return device.change_block(block, model, cab);
+    }
+    let spots = device.state().spots.into_iter().filter(|s| s.lane == 0);
+    let last = spots.max_by_key(|s| s.position);
+    let spot = last.ok_or("There is no room for more.")?.id;
+    device.add_block(spot, model, cab)?;
+    if let Some(first) = before {
+        go_before(device, spot, first);
+    }
+    Ok(())
+}
+
+/// Move a block that was just added before another one. It is there, which can be undone. So a problem with this is no
+/// reason to say that it is not.
+fn go_before(device: &mut dyn Device, block: u32, first: u32) {
+    device.settle();
+    if let Err(problem) = device.move_block(block, first) {
+        log::warn(format_args!("The new block stays at the end: {problem}"));
+    }
+}
+
 /// The cab to take instead of this one, if the pedal still has the one that was paired with the amp.
 fn pair(device: &dyn Device, usual: Option<u32>, paired: Option<&str>) -> Option<u32> {
     let usual = usual?;
@@ -1006,11 +1085,7 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
             device.add_block(spot, model, cab)?;
             turn_to(device, spot, &knobs, paired.as_deref());
             if let Some(first) = before {
-                device.settle();
-                // It was added, which can be undone. So this is no reason to say that it was not.
-                if let Err(problem) = device.move_block(spot, first) {
-                    log::warn(format_args!("The new block stays at the end: {problem}"));
-                }
+                go_before(device, spot, first);
             }
             Ok(())
         }
@@ -1077,6 +1152,7 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
         Command::Redo { .. } => device.step(Way::Forth),
         Command::Compare { saved, .. } => device.compare(saved),
         Command::HearVersion { backup, .. } => device.hear_version(&backup),
+        Command::PutIn { parts, .. } => put_in(device, &parts),
         Command::KeepTry { .. } => device.keep_try(),
         Command::HearTry { number, .. } => device.hear_try(number),
         Command::DropTry { number, .. } => {
@@ -1166,6 +1242,7 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device::Category;
     use crate::files::Recipe;
     use crate::sim::SimulatedPedal;
 
@@ -1266,6 +1343,103 @@ mod tests {
 
     /// Its own cab comes back, with its knobs. If the pedal has it no more, the usual one stays as it is.
     #[test]
+    fn several_are_put_in_as_one_change() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
+        let models = Arc::new(crate::models::Models::load(&folder).unwrap());
+        let mut pedal = SimulatedPedal::with_models(models.clone());
+        let one = |kind| {
+            let mut found = models.list().iter().filter(|m| m.kind == kind);
+            found.find_map(|m| m.choices.first()).unwrap().clone()
+        };
+        let names = |pedal: &SimulatedPedal| -> Vec<String> {
+            let mut blocks = pedal.state().blocks;
+            blocks.retain(|b| b.part_of.is_none() && b.lane == 0);
+            blocks.sort_by_key(|b| b.position);
+            blocks.into_iter().map(|b| b.name).collect()
+        };
+        let put = |pedal: &mut SimulatedPedal, parts| {
+            let epoch = pedal.state().epoch;
+            apply(pedal, Command::PutIn { epoch, parts })
+        };
+        let part = |block, before, choice: &crate::models::Choice| NewPart {
+            block,
+            before,
+            model: choice.model,
+            cab: choice.cab,
+        };
+        let were = names(&pedal);
+        let (drive, reverb) = (one(Category::Drive), one(Category::Reverb));
+        let called = |choice: &crate::models::Choice| models.new_block(choice.model).name;
+        let nonsense = NewPart {
+            model: u32::MAX,
+            ..part(None, None, &drive)
+        };
+        // One that cannot be had is left out, and the others come.
+        let first = pedal
+            .state()
+            .blocks
+            .iter()
+            .find(|b| b.position == 0)
+            .unwrap()
+            .id;
+        let parts = vec![nonsense.clone(), part(Some(first), None, &reverb)];
+        put(&mut pedal, parts).unwrap();
+        let now = names(&pedal);
+        assert_eq!((&now[0], &now[1..]), (&called(&reverb), &were[1..]));
+        let epoch = pedal.state().epoch;
+        apply(&mut pedal, Command::Undo { epoch }).unwrap();
+        assert_eq!(names(&pedal), were);
+
+        assert!(put(&mut pedal, vec![nonsense.clone()]).is_err());
+        assert!(put(&mut pedal, vec![nonsense; 4]).is_err());
+        assert_eq!(names(&pedal), were);
+    }
+
+    #[test]
+    fn new_ones_go_to_the_end_or_before_another() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
+        let models = Arc::new(crate::models::Models::load(&folder).unwrap());
+        let mut pedal = SimulatedPedal::with_models(models.clone());
+        let slots = pedal.presets().len();
+        let roomy = (0..slots).find(|slot| {
+            pedal.select_preset(*slot).unwrap();
+            let state = pedal.state();
+            let is_plain = state.fork.is_none() && state.blocks.iter().all(|b| b.lane == 0);
+            is_plain && (1..6).contains(&state.blocks.len())
+        });
+        roomy.unwrap();
+        let drive = models
+            .list()
+            .iter()
+            .find(|m| m.kind == Category::Drive)
+            .unwrap();
+        let model = drive.choices[0].model;
+        let in_order = |pedal: &SimulatedPedal| {
+            let mut blocks = pedal.state().blocks;
+            blocks.retain(|b| b.part_of.is_none());
+            blocks.sort_by_key(|b| b.position);
+            blocks
+        };
+        let first = in_order(&pedal)[0].id;
+        let part = |before| NewPart {
+            block: None,
+            before,
+            model,
+            cab: None,
+        };
+        let parts = vec![part(None), part(Some(first))];
+        let epoch = pedal.state().epoch;
+        let had = in_order(&pedal).len();
+        apply(&mut pedal, Command::PutIn { epoch, parts }).unwrap();
+        let now = in_order(&pedal);
+        assert_eq!(now.len(), had + 2);
+        assert_eq!(
+            (&now[0].name, &now[had + 1].name),
+            (&drive.name, &drive.name)
+        );
+    }
+
+    #[test]
     fn a_kept_amp_comes_back_with_the_cab_it_had() {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
         let models = Arc::new(crate::models::Models::load(&folder).unwrap());
@@ -1273,10 +1447,7 @@ mod tests {
         let mut choices = models.list().iter().flat_map(|m| &m.choices);
         let choice = choices.find(|c| c.cab.is_some()).unwrap();
         let usual = models.new_block(choice.cab.unwrap());
-        let cabs = models
-            .list()
-            .iter()
-            .filter(|m| m.kind == crate::device::Category::Cab);
+        let cabs = models.list().iter().filter(|m| m.kind == Category::Cab);
         let mut cabs = cabs.flat_map(|m| &m.choices);
         let mut cabs = cabs.by_ref().map(|c| models.new_block(c.model));
         let other = cabs.find(|cab| cab.model != usual.model && !cab.params.is_empty());
@@ -1285,7 +1456,7 @@ mod tests {
             .state()
             .blocks
             .iter()
-            .find(|b| b.category == crate::device::Category::Amp)
+            .find(|b| b.category == Category::Amp)
             .unwrap()
             .id;
         let amp = models.new_block(choice.model);

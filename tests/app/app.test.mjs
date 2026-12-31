@@ -948,6 +948,16 @@ test("a kept amp brings its cab, and a kept effect can be mono or stereo", async
   assert.deepEqual(await names(), ["With its cab"]);
   await page.tap("#close-models");
 
+  // An amp that is only to be had without a cab comes without one.
+  await page.run(() => {
+    const m = models.find(({ kind }) => kind === "amp");
+    m.choices = m.choices.filter((choice) => choice.cab === null);
+    takeKept([{ name: "Alone", gear: m.name, category: "amp", cab: "a cab", knobs: [] }]);
+    openModels({ spot: state.spots[0].id, epoch: state.epoch });
+  });
+  assert.deepEqual(await texts("#model-list .kept button"), ["Use", "Delete"]);
+  await page.tap("#close-models");
+
   // Another preset has other blocks, so the question goes.
   await page.run((block) => askToKeep(state.blocks.find((b) => b.id === block)), id);
   await page.run(() => send({ type: "select_preset", index: 5, discard: true }));
@@ -2896,6 +2906,67 @@ test("several tries are kept, played and compared", async () => {
     await page.until("deleted", (count) => state.tries.length === count, left);
   }
   assert.deepEqual([await page.shown("#tries"), await page.run(() => $("compare-tries").open)], [false, false]);
+});
+
+test("a surprise is another amp, drive and reverb, and one undo takes it back", async () => {
+  await enter();
+  const names = () => page.run(() => wholeBlocks().sort((a, b) => a.position - b.position).map((b) => b.name));
+  const kinds = () => page.run(() => ["amp", "drive", "reverb"]
+    .map((kind) => state.blocks.find((b) => b.category === kind)?.name));
+  for (const preset of [0, 3]) {
+    await page.run((index) => send({ type: "select_preset", index, discard: true }), preset);
+    await page.until("there", (index) => state.preset === index, preset);
+    const before = await names();
+    const were = await kinds();
+    await page.run(() => { $("message").textContent = ""; });
+    await page.tap("#surprise");
+    await page.until("a surprise", () => /^Surprise: .+ Undo brings/.test($("message").textContent));
+    const now = await kinds();
+    now.forEach((name, i) => assert.ok(name && name !== were[i], `${name} instead of ${were[i]}`));
+    await page.tap("#undo");
+    await page.until("as before", (list) => JSON.stringify(list) === JSON.stringify(
+      wholeBlocks().sort((a, b) => a.position - b.position).map((b) => b.name),
+    ), before);
+  }
+});
+
+test("a surprise fits what is there", async () => {
+  await enter();
+  await page.intercept();
+  const amp = await page.run(() => structuredClone(state.blocks.find((b) => b.category === "amp")));
+  const asked = async (blocks) => {
+    await page.tell({ blocks, epoch: Math.floor(Math.random() * 1e9) });
+    await page.run(() => { stepping = null; $("surprise").disabled = false; $("surprise").click(); });
+    return (await page.asked()).at(-1).parts;
+  };
+  const cabOf = (parts) => page.run(({ model, cab }) => {
+    const m = models.find(({ choices }) => choices.some((c) => c.model === model));
+    return { kind: m.kind, hasCab: cab !== null, shelves: m.subtypes };
+  }, parts.find((part) => part.isAmp ?? true));
+
+  // Nothing there: an amp with its cab, a reverb and a drive, none of them in place of another.
+  const all = await asked([]);
+  assert.deepEqual(all.map(({ block, before }) => [block, before]), [[null, null], [null, null], [null, null]]);
+  assert.deepEqual((await cabOf(all)).hasCab, true);
+
+  // An amp without a cab stays without one, and the drive goes right before it.
+  const front = { ...amp, id: 1, position: 1, category: "eq", name: "Front" };
+  const [other, reverb, drive] = await asked([front, { ...amp, id: 2, position: 2 }]);
+  assert.deepEqual([other.block, other.cab], [2, null]);
+  assert.deepEqual([reverb.block, reverb.before, drive.block, drive.before], [null, null, null, 2]);
+
+  // A bass amp makes way for another one.
+  const bass = await page.run(() => models.find((m) => m.kind === "amp" && m.subtypes.includes("Bass")));
+  const [another] = await asked([{ ...amp, id: 2, model: bass.id, name: bass.name }]);
+  assert.ok((await cabOf([another])).shelves.includes("Bass"));
+
+  // It makes do with what there is: no reverb, and an amp that is only to be had without its cab.
+  await page.run(() => {
+    models = models.filter((m) => m.kind !== "reverb").map((m) =>
+      ({ ...m, choices: m.kind === "amp" ? m.choices.filter((choice) => choice.cab === null) : m.choices }));
+  });
+  const less = await asked([]);
+  assert.deepEqual([less.length, less[0].cab], [2, null]);
 });
 
 test("dropped changes are kept, and it says so if they are not", async () => {
