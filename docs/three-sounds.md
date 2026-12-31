@@ -20,6 +20,8 @@ sounds wrong to you, please say so in an issue.
 The app shows gear by its real name, with Line 6's name for it below. That name is in brackets here, as some real amps
 are in the list more than once. If you chose **Line 6 names** on the Gear page, search for the name in brackets.
 
+Where this guide says **Mono** or **Stereo** and there is only one button, **Add**, take that.
+
 **Undo** takes back one step at a time. Nothing is kept until you tap **Save…**.
 
 ## 1. A clean sound
@@ -69,7 +71,8 @@ For rock rhythm: rough, but you can still tell which chord it is. Begin with ano
 3. **A little room.** Add the reverb **Dynamic Room** in **Stereo** at the end, with **Mix** at 15%.
 4. **Is there noise when you do not play?** Put a **Noise Gate** at the beginning, and set **Threshold** to -70 dB. Turn
    it up slowly, only until the noise stops. Any further, and it cuts off notes that ring out.
-5. Set the loudness with **Ch Vol**, compare it with your clean sound, then save it and give it a name as before.
+5. Set the loudness with **Ch Vol**, save it and give it a name as before. Then compare it with your clean sound, and
+   change Ch Vol again if one is much louder.
 
 **Try next:** the arrows **‹** and **›** on the amp's card play one amp after another. **Keep this as a try** at the end
 of the page keeps those you like, to compare them.
@@ -100,7 +103,8 @@ snapshot of the crunch will do, and it changes without a gap.
 5. **A little louder.** In S2, set **Level** on the delay's card to 3.0 dB, or less if the solo jumps out. The delay is
    off in S1, so that one stays as loud as it was. Why not on the Tube Screamer? It is before the amp, where more level
    mostly gives more distortion. Behind the amp, more level is simply louder.
-6. Under **Rename snapshot…** at the end of the page, call S1 "Rhythm" and S2 "Lead". Save.
+6. **Keep it.** With S2 playing, tap **Rename snapshot…** at the end of the page, and call it "Lead". Then tap **S1**, and
+   call that "Rhythm". Tap **Save…** while S1 plays, as the preset opens with the snapshot that you saved it in.
 
 **Try next:** put the delay on a footswitch, for solos with and without echo. Without it, the solo is also a little
 softer, as the delay's Level goes with it.
