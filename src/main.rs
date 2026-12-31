@@ -144,13 +144,6 @@ async fn main() -> ExitCode {
     let file = (!options.simulate).then(|| home.join("favorites.json"));
     let favorites = Favorites::load(file);
     let stars = favorites.clone();
-    let engine = Engine::start_with(pedal, move |going| {
-        if let Err(problem) = stars.follow(going) {
-            log::error(format_args!(
-                "The stars are not with their presets: {problem}"
-            ));
-        }
-    });
     let tuner = if options.simulate {
         Tuner::pretend(!options.view_only)
     } else {
@@ -162,13 +155,25 @@ async fn main() -> ExitCode {
             Ok(tracks) => tracks,
             Err(error) => {
                 eprintln!("The backing tracks have no place to be kept. {error}");
-                engine.stop();
                 return ExitCode::FAILURE;
             }
         }
     } else {
         Tracks::of_the_pedal(home.clone(), tuner.turn(), !options.view_only, reader, calm)
     };
+    let along = tracks.clone();
+    let engine = Engine::start_with(pedal, move |going| {
+        if let Err(problem) = stars.follow(going) {
+            log::error(format_args!(
+                "The stars are not with their presets: {problem}"
+            ));
+        }
+        if let Err(problem) = along.follow_move(going) {
+            log::error(format_args!(
+                "The tracks are not with their presets: {problem}"
+            ));
+        }
+    });
     let to_copy = (!options.simulate).then(|| home.clone());
     let on_pedal = engine.clone();
     let keep = move || on_pedal.keep_responses();
