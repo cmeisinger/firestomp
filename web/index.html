@@ -255,7 +255,17 @@
       <div class="face">
         <p id="tuner-note" class="tone" aria-hidden="true"></p>
         <div id="tuner-scale" class="scale" aria-hidden="true"><span class="needle"></span></div>
+        <div class="strobe" aria-hidden="true">
+          <div id="stripes" class="stripes"><span></span><span></span><span></span></div>
+        </div>
+        <div class="boxes fine" aria-hidden="true"><span class="light"></span></div>
+        <div class="boxes coarse" aria-hidden="true"><span class="light"></span></div>
         <p id="tuner-words" class="how" role="status"></p>
+      </div>
+      <div id="tuner-views" class="choices" role="group" aria-label="How the tuner looks">
+        <button type="button" data-view="needle">Needle</button>
+        <button type="button" data-view="strobe">Strobe</button>
+        <button type="button" data-view="pedal">Like the pedal</button>
       </div>
       <button id="mute" class="option-row" type="button" role="switch">
         <span>Mute the pedal <span class="what">Opens the pedal's own tuner, which silences it.</span></span>

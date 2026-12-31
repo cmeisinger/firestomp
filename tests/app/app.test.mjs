@@ -7094,6 +7094,74 @@ test("every note has its name, and what is wrong is said", async () => {
   await page.until("and connects again", () => hearing !== dead && $("tuner-words").textContent.startsWith("E"));
 });
 
+test("the tuner has three views, and the phone remembers which", async () => {
+  await enter();
+  await visit("tuner");
+  await page.until("it is connected", () => hearing?.readyState === WebSocket.OPEN);
+  await page.run(() => {
+    hearing.onmessage = null; // the test says what is played
+    clearTimeout(newsTimer);
+    window.play = (off) => takePitch({ hz: off === null ? null : 110 * 2 ** (off / 1200) });
+  });
+  const shown = () => page.run(() => [".scale", ".strobe", ".fine", ".coarse"]
+    .filter((name) => document.querySelector(`#tuner ${name}`).offsetParent).join(" "));
+  const chosen = () => page.run(() => document.querySelector('#tuner-views [aria-pressed="true"]').textContent);
+  assert.deepEqual([await chosen(), await shown()], ["Needle", ".scale"]);
+  await page.run(() => $("tuner-views").click());
+  assert.equal(await chosen(), "Needle", "a tap between the buttons chooses nothing");
+
+  await page.tap('[data-view="strobe"]');
+  assert.deepEqual([await chosen(), await shown()], ["Strobe", ".strobe"]);
+  // To the right if it is too high, to the left if too low, faster if it is further off, and never too fast.
+  const speeds = await page.run(() => [10, 2, 0, -10, 49, -49].map((off) => { play(off); return Math.round(drift); }));
+  assert.deepEqual(speeds, [40, 8, 0, -40, 96, -96]);
+  await page.run(() => { play(10); window.stripesWere = stripesAt; });
+  await page.until("the stripes move", () => stripesAt !== stripesWere);
+  await page.run(() => play(0));
+  await page.until("they stand still", () => !stripesFrame);
+  await page.run(() => { play(-20); drawPitch(null, NO_NOTE); });
+  await page.until("they stand still when it is quiet", () => !stripesFrame);
+
+  await page.tap('[data-view="pedal"]');
+  assert.deepEqual([await chosen(), await shown()], ["Like the pedal", ".fine .coarse"]);
+  const lit = (off) => page.run((off) => {
+    play(off);
+    const tone = $("tuner-note");
+    const isLit = (which) => getComputedStyle(tone, which).borderTopColor === getComputedStyle(tone).color;
+    const place = (name) => {
+      const [box, light] = [name, `${name} .light`].map((what) => document.querySelector(what).getBoundingClientRect());
+      return light.width ? Math.round((light.x + light.width / 2 - box.x) / box.width * 100) : null;
+    };
+    const arrows = (isLit("::before") ? ">" : "") + (isLit("::after") ? "<" : "");
+    return [arrows, $("tuner").dataset.distance, place(".coarse"), place(".fine")];
+  }, off);
+  assert.deepEqual(await lit(-40), [">", "far", 12, null], "well too low: red, on the left");
+  assert.deepEqual(await lit(20), ["<", "off", 69, null], "too high: yellow, on the right");
+  assert.deepEqual(await lit(-5), [">", "near", 45, 12], "close: the small boxes say the rest");
+  assert.deepEqual(await lit(0), ["><", "near", 50, 50], "right: both arrows");
+  await page.run(() => drawPitch(null, NO_NOTE));
+  assert.equal(await page.shown("#tuner .coarse .light"), false);
+
+  for (const [width, height] of [[320, 568], [375, 667], [568, 320], [820, 1180]]) {
+    await page.size(width, height);
+    for (const view of ["needle", "strobe", "pedal"]) {
+      await page.run((view) => { chooseTunerView(view); play(-5); }, view);
+      const isWide = await page.run(() => document.documentElement.scrollWidth > innerWidth);
+      assert.equal(isWide, false, `${view} fits ${width} pixels`);
+      const canMute = await page.run(() => {
+        const { x, bottom, width } = $("mute").getBoundingClientRect();
+        return Boolean(document.elementFromPoint(x + width / 2, bottom - 4)?.closest("#mute"));
+      });
+      assert.ok(canMute || height === 568, `${view} leaves the switch in sight at ${width} by ${height}`);
+    }
+  }
+  await page.size(375, 812);
+  await page.open(server.address);
+  assert.equal(await page.run(() => $("tuner").dataset.view), "pedal", "it is as it was when the app opens again");
+  await page.run(() => chooseTunerView("something else"));
+  assert.equal(await chosen(), "Needle", "a view that there is not");
+});
+
 test("the pedal can be muted while tuning", async () => {
   await enter();
   await visit("tuner");
