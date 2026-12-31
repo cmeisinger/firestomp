@@ -228,7 +228,7 @@ try {
     const on = all.find((track) => track.name.startsWith("Slow"));
     on.loop = [72, 96];
     receive({ ...tracks, type: "tracks", tracks: all });
-    receive({ type: "player", id: on.id, playing: true, at: 80, problem: null });
+    receive({ type: "player", id: on.id, playing: true, at: 80, tempo: 100, problem: null });
     $("tracks-status").textContent = "";
     clearTimeout(clockTimer);
   });

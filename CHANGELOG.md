@@ -8,8 +8,12 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still lost
 - **Earlier versions…** shows what would change if you put a version back, such as "Drive 7.0 → 5.0"
 - A track can have its own preset: tap **…** beside the track and choose one. Starting the track on the Tracks page then
-  loads that preset first, and asks before that if you have unsaved changes. If you go back to version 1.2.2, the tracks
-  stay, but they forget their presets as soon as something about a track changes there
+  loads that preset first, and asks before that if you have unsaved changes
+- **Speed trainer** on the Tracks page helps you practice a hard part: a loop begins slower, and gets a little faster
+  each time around until it is at the track's tempo. You choose where it begins and how much faster it gets. The notes
+  stay as high as they are
+- If you go back to version 1.2.2, the tracks stay, but they forget their presets and what you set for the speed trainer
+  as soon as something about a track changes there
 - **Keep for other presets…** on the card of an amp or effect keeps that block with its knobs as they are. It is then
   under **Kept blocks**, at the top of the list when you add or change a block. Kept blocks are copied to S3 too
 - **Keep this as a try** at the end of the Live page keeps a sound while you work on another. A row of numbers under the

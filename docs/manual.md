@@ -378,6 +378,9 @@ Three drum tracks to start with are in [backing-tracks](../backing-tracks/).
   repeats until you tap **Remove loop**.
 - **Track volume:** each track has its own, and begins low. Set the pedal and amp for your guitar first, then this.
 - **Tempo:** from 50 to 120%. The notes stay as high as they are, so a fast solo can be learned slowly.
+- **Speed trainer:** shows once a track has a loop. Switch it on, and the loop begins slower, then gets faster each time
+  around until it is at the **Tempo** above. **Begins at** is the tempo of the first time, and **Each time** is how much
+  is added. **From the start** goes back to the slow beginning, and so does changing the loop or one of these two.
 
 A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause it.
 The **…** beside a track is for changing its name, choosing a preset for it, and deleting it.
@@ -663,7 +666,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | have a louder solo | Choose another snapshot, switch on a boost, and save |
 | switch two effects with one footswitch | Give both the same footswitch under **Footswitches and pedals** |
 | use an expression pedal as a volume or wah pedal | Open that block's card, **Footswitches and pedals**, and give the knob under **Controls** to EXP 1 |
-| practice a hard part | **Tracks:** loop it, and set the tempo to 60% |
+| practice a hard part | **Tracks:** loop it, and switch on the **Speed trainer** |
 | have the right preset for a song | **Tracks:** tap **…** beside the track, and choose one under **Preset** |
 | give a sound to a friend | **Settings**, **Files**, **Export this preset** |
 | sort my presets | Drag them on the **Presets** page, and star the best |

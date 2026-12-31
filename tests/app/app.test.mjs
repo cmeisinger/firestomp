@@ -2913,7 +2913,7 @@ test("a surprise is another amp, drive and reverb, and one undo takes it back", 
   const names = () => page.run(() => wholeBlocks().sort((a, b) => a.position - b.position).map((b) => b.name));
   const kinds = () => page.run(() => ["amp", "drive", "reverb"]
     .map((kind) => state.blocks.find((b) => b.category === kind)?.name));
-  for (const preset of [0, 3]) {
+  for (const preset of [3, 0]) { // the first one plays already, so there would be nothing to wait for
     await page.run((index) => send({ type: "select_preset", index, discard: true }), preset);
     await page.until("there", (index) => state.preset === index, preset);
     const before = await names();
@@ -4608,6 +4608,52 @@ test("a track plays, goes elsewhere, repeats a part and gets louder", async () =
   }), "The pedal is gone.");
 });
 
+test("a loop gets faster each time around", async () => {
+  await enter();
+  await visit("tracks");
+  await pickSongs({ "Blues.wav": 60 });
+  await added();
+  await page.tap(".track-row button");
+  await page.until("it plays", () => player.playing);
+  assert.equal(await page.shown("#trainer"), false, "only a loop can get faster");
+  await page.run(() => send({ type: "loop_track", id: player.id, part: [0, 1.5] }));
+  await page.until("a loop", () => !$("trainer").hidden);
+  assert.equal(await page.run(() => $("trainer-on").ariaChecked), "false");
+  assert.equal(await page.shown("#trainer-choices"), false);
+
+  await page.tap("#trainer-on");
+  await page.until("slower", () => player.tempo === 60);
+  assert.equal(await page.text("#trainer-text"), "Now at 60%. It goes up to 100%, the tempo above.");
+  const took = await page.run(async () => {
+    const before = player.at;
+    player.since = performance.now() - 1000;
+    return trackPlace() - before;
+  });
+  assert.ok(took > 0.55 && took < 0.7, `the page counts as fast as it plays: ${took}`);
+  const choose = (name, value) => page.run((n, v) => {
+    $(`trainer-${n}`).value = v;
+    $(`trainer-${n}`).dispatchEvent(new Event("change"));
+  }, name, value);
+  await choose("step", "10");
+  await page.until("larger steps", () => trackNow().trainer.step === 10);
+  await page.until("faster", () => player.tempo === 70);
+  await page.until("faster still", () => $("trainer-text").textContent.startsWith("Now at 80%"));
+  await page.until("at the tempo", () => $("trainer-text").textContent === "Now at 100%, the tempo above.");
+  await page.tap("#restart-track");
+  await page.until("slow again", () => player.tempo === 60);
+
+  await choose("from", "100");
+  await page.until("no slower than the song", () => trackNow().trainer.from === 100);
+  assert.equal(await page.text("#trainer-text"),
+    "To get faster, the loop has to begin below the tempo above, which is 100%.");
+  assert.equal(await page.run(() => player.tempo), 100);
+  await page.tap("#trainer-on");
+  await page.until("off", () => !trackNow().trainer);
+  assert.equal(await page.text("#trainer-state"), "Off");
+  await page.tap("#loop-off");
+  await page.until("no loop", () => $("trainer").hidden);
+});
+
 test("a track goes on while somebody plays, and can be paused there", async () => {
   await enter();
   assert.equal(await page.shown("#live-track"), false);
@@ -4718,10 +4764,9 @@ test("a track loads its own preset when it starts, and never loses changes", asy
   await page.until("it has none again", () => tracks.tracks.filter((track) => "preset" in track).length === 1);
 
   // On the Live page, the preset there is the one that somebody wants.
-  await page.tap("#play-track");
-  await page.until("a pause", () => !player.playing);
-  await page.run(() => { isPutAway = false; });
   await visit("sound");
+  await page.tap("#live-track");
+  await page.until("a pause", () => !player.playing);
   await page.tap("#next");
   await page.until("another preset", () => state.preset === 1);
   await page.tap("#live-track");

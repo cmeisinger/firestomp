@@ -1708,7 +1708,9 @@ mod tests {
         assert_eq!(state.tempo, 101.0);
         let (_, state) = run(r#"{"type":"drop_try","epoch":EPOCH,"number":2}"#);
         assert_eq!((state.tries, state.trying), (vec![1, 3, 4, 5, 6], None));
-        run(r#"{"type":"drop_try","epoch":EPOCH,"number":6}"#);
+        run(r#"{"type":"drop_try","epoch":EPOCH,"number":6}"#)
+            .0
+            .unwrap();
         let (_, state) = run(keep);
         assert_eq!(
             state.tries,

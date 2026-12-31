@@ -23,9 +23,9 @@ use crate::card::Turn;
 use crate::device::Move;
 
 use deck::{Deck, Loaded};
-pub use shelf::Track;
 pub(crate) use shelf::{FOLDER, Kept, LARGEST, LIST};
 use shelf::{Piece, Shelf};
+pub use shelf::{Track, Trainer};
 use sound::Sound;
 use speaker::{Nowhere, Speaker, ThePedal};
 pub use uploads::router;
@@ -34,7 +34,8 @@ pub use uploads::router;
 const FORGET: Duration = Duration::from_mins(5);
 /// How long to wait before the volume or the tempo is written down, as it may change again.
 const SETTLED: Duration = Duration::from_secs(1);
-/// After how many pieces of sound the phones hear where the song is. They count on by themselves meanwhile.
+/// After how many pieces of sound the phones hear where the song is. They count on by themselves meanwhile, so
+/// they also hear when it gets faster.
 const OFTEN: usize = 50;
 /// How often to look whether the tuner is closed, before giving up. It needs a moment for that.
 const TRIES: usize = 60;
@@ -71,6 +72,11 @@ pub enum Order {
     LoopTrack {
         id: String,
         part: Option<[f64; 2]>,
+    },
+    /// Have the loop get faster each time around, or no longer.
+    TrainTrack {
+        id: String,
+        trainer: Option<Trainer>,
     },
     /// The slot of the preset to play it with. The phones load that, as they ask about unsaved changes first.
     SetTrackPreset {
@@ -240,6 +246,11 @@ impl Tracks {
                 }
                 Ok(())
             }
+            Order::TrainTrack { id, trainer } => {
+                inner.change(&id, |shelf| shelf.train(&id, trainer))?;
+                inner.tell_player(&mut lock(&inner.deck));
+                Ok(())
+            }
             Order::RenameTrack { id, name } => inner.change(&id, |shelf| shelf.rename(&id, &name)),
             Order::SetTrackPreset { id, preset } => {
                 inner.change(&id, |shelf| shelf.set_preset(&id, preset))
@@ -313,11 +324,13 @@ impl Inner {
 
     fn tell_player(&self, deck: &mut Deck) {
         let at = deck.place();
+        let tempo = deck.song().map(|song| (song.pace() * 100.0).round());
         let player = serde_json::json!({
             "type": "player",
             "id": deck.song().map(|song| song.id.clone()).filter(|id| !id.is_empty()),
             "playing": deck.wants_to_play,
             "at": at,
+            "tempo": tempo,
             "problem": deck.problem,
         });
         self.tell_player.send_replace(player.to_string().into());
@@ -457,8 +470,10 @@ impl Inner {
                 if self.turn.is_tuner_waiting() {
                     deck.wants_to_play = false;
                 }
+                let pace = deck.now.as_ref().map(Loaded::pace);
                 let played = deck.play();
-                if number.is_multiple_of(OFTEN) {
+                let is_changed = deck.now.as_ref().map(Loaded::pace) != pace;
+                if is_changed || number.is_multiple_of(OFTEN) {
                     self.tell_player(&mut deck);
                 }
                 played
@@ -727,6 +742,19 @@ mod tests {
         room.tracks.follow(order).unwrap();
         thread::sleep(Duration::from_millis(300));
         assert!(room.player()["at"].as_f64() <= Some(2.0));
+        // The loop gets faster by itself, and the phones hear how fast it is.
+        let train = |from, step| Order::TrainTrack {
+            id: id.clone(),
+            trainer: Some(Trainer { from, step }),
+        };
+        assert!(room.tracks.follow(train(60, 0)).is_err());
+        room.tracks.follow(train(60, 5)).unwrap();
+        assert_eq!(room.player()["tempo"], 60.0);
+        let trainer = serde_json::json!({ "from": 60, "step": 5 });
+        assert_eq!(room.list()["tracks"][0]["trainer"], trainer);
+        for faster in [65.0, 75.0] {
+            room.until("faster", |room| room.player()["tempo"] == faster);
+        }
         // What is written down is what was set last.
         room.until("stored", |room| !*lock(&room.tracks.inner.is_unsaved));
         let home = lock(&room.tracks.inner.shelf).home().to_path_buf();

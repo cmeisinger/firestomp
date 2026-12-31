@@ -37,6 +37,8 @@ const QUIET: u8 = 30;
 /// How slow and how fast a song can go, in percent. Further away, it sounds bad.
 const SLOWEST: u8 = 50;
 const FASTEST: u8 = 120;
+/// How much faster a loop can get each time around, in percent.
+const LARGEST_STEP: u8 = 20;
 /// The shortest part that can be repeated, in seconds.
 const SHORTEST: f64 = 0.5;
 
@@ -63,6 +65,22 @@ pub struct Track {
     /// The slot of the preset to play it with. Older versions can still read the list, but forget this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<u8>,
+    /// Begin the loop slower, and get faster each time around. Older versions forget this too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trainer: Option<Trainer>,
+}
+
+/// How a loop gets faster, until it is at the tempo of its song. Both are in percent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trainer {
+    pub from: u8,
+    pub step: u8,
+}
+
+impl Trainer {
+    fn is_fine(self) -> bool {
+        (SLOWEST..=FASTEST).contains(&self.from) && (1..=LARGEST_STEP).contains(&self.step)
+    }
 }
 
 fn as_recorded() -> u8 {
@@ -83,6 +101,7 @@ impl Track {
             && (SLOWEST..=FASTEST).contains(&self.tempo)
             && self.repeat.is_none_or(|part| self.has(part))
             && self.preset.is_none_or(is_slot)
+            && self.trainer.is_none_or(Trainer::is_fine)
     }
 
     fn has(&self, [from, to]: [f64; 2]) -> bool {
@@ -242,6 +261,17 @@ impl Shelf {
                 return Err("A loop has to be at least half a second long.".into());
             }
             track.repeat = part;
+            Ok(())
+        })
+    }
+
+    /// Have its loop get faster each time around, or no longer.
+    pub fn train(&mut self, id: &str, trainer: Option<Trainer>) -> Result<(), String> {
+        if !trainer.is_none_or(Trainer::is_fine) {
+            return Err("A loop cannot get faster like that.".into());
+        }
+        self.change_one(id, |track| {
+            track.trainer = trainer;
             Ok(())
         })
     }
@@ -421,6 +451,7 @@ impl Shelf {
             tempo: as_recorded(),
             repeat: None,
             preset: None,
+            trainer: None,
         };
         let result = fs::rename(self.part(id), self.file(id))
             .map_err(|_| NOT_STORED.into())
@@ -652,6 +683,14 @@ mod tests {
             },
             Track {
                 preset: Some(128),
+                ..good.clone()
+            },
+            Track {
+                trainer: Some(Trainer { from: 60, step: 0 }),
+                ..good.clone()
+            },
+            Track {
+                trainer: Some(Trainer { from: 40, step: 5 }),
                 ..good.clone()
             },
         ];
