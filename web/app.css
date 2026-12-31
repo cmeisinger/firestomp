@@ -1676,6 +1676,14 @@ progress::-webkit-progress-value {
   font-size: 15px;
 }
 
+/* Not all of a long one, as the question after a tap has the rest. */
+.backup-list .how {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 .backup-list .playing {
   color: var(--signal);
   font-weight: 600;
@@ -2682,18 +2690,21 @@ body:has(.offline-bar:not([hidden])) .afloat {
 
 /* A long list gives way, so that the buttons stay on the screen */
 #save[open],
-#discard[open] {
+#discard[open],
+#restore[open] {
   display: flex;
   flex-direction: column;
 }
 
 #save > *,
-#discard > * {
+#discard > *,
+#restore > * {
   flex: none;
 }
 
 #save > .changes,
-#discard > .changes {
+#discard > .changes,
+#restore > .changes {
   flex: 0 1 auto;
   min-height: 48px;
 }

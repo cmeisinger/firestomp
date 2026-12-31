@@ -173,16 +173,45 @@ impl Pedal {
 
     /// Put changes with the earlier versions of their preset. False if that failed.
     fn put_away(&mut self, changes: &Unsaved) -> bool {
+        let is_kept = self.add_to_versions(changes);
+        if is_kept {
+            self.backups().version += 1;
+        }
+        is_kept
+    }
+
+    /// The same, without telling the app that something new is there.
+    fn add_to_versions(&self, changes: &Unsaved) -> bool {
         let Unsaved { index, name, .. } = changes;
         let kept = self
             .library
             .keep_unsaved(*index, name, &changes.changed.0, changes.taken);
         if let Err(problem) = &kept {
             log::error(format_args!("Unsaved changes were not put away: {problem}"));
-            return false;
         }
-        self.backups().version += 1;
-        true
+        kept.is_ok()
+    }
+
+    /// Somebody lets go of what is not saved, but may want it back later. If it cannot be kept, they
+    /// still get what they asked for: `dropped` then stays as it is, which tells the app.
+    pub(super) fn keep_what_is_dropped(&mut self) {
+        let index = self.state.preset;
+        let playing = self.aside.clone().or_else(|| {
+            // A knob may have been turned since this last looked.
+            let playing = self.ask(|link| {
+                let playing = link.loaded_preset()?;
+                Ok((link.info()?.preset == index).then(|| Arc::new(playing)))
+            });
+            playing.ok().flatten().or_else(|| self.loaded.clone())
+        });
+        let Some(playing) = playing else {
+            return;
+        };
+        // An earlier version that somebody only listened to is there already.
+        let is_there = self.version_like(&playing).is_some();
+        if is_there || self.add_to_versions(&self.unsaved_now(&playing, None)) {
+            self.backups().dropped += 1;
+        }
     }
 
     /// Offer the changes from before, if their slot still has what they were made to. Otherwise

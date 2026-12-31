@@ -14,7 +14,7 @@ use super::link::Link;
 use super::values::Knob;
 use super::{LOADS_AGAIN, Pedal, RESTORING, Result};
 use crate::assignments::Assignment;
-use crate::device::{Elsewhere, NOT_EDITED, NOTHING_SAVED, Saved, with_cab};
+use crate::device::{Block, Compared, Elsewhere, NOT_EDITED, NOTHING_SAVED, Saved, with_cab};
 use crate::edits::{active_snapshot, elsewhere, is_same, recalled};
 use crate::undo::{NOTHING_THERE, Turning, Way};
 
@@ -155,47 +155,74 @@ impl Pedal {
         let preset = self.state.preset;
         let stored = self.ask(|link| link.stored_preset(preset))?;
         let stored = stored.ok_or(NOTHING_SAVED)?;
-        let snapshot = active_snapshot(&stored);
-        let mut blocks = blocks_of(&stored, &self.models);
-        if let Some(recalled) = recalled(&stored, self.state.snapshot) {
+        let loaded = self.loaded.clone();
+        let playing = loaded.as_deref().map(|p| (p, &self.state.blocks[..]));
+        Ok(self.described(&stored, self.state.snapshot, playing))
+    }
+
+    /// An earlier version of what is in a slot, and what the slot has now.
+    pub(super) fn compare_with_now(&mut self, index: usize, backup: &str) -> Result<Compared> {
+        if self.restoring.is_some() {
+            return Err(RESTORING.into());
+        }
+        let then = match self.library.read_copy(backup, index, &self.names)? {
+            Some(copy) => copy.bytes,
+            None => self.library.peek(backup, &self.state.device, index)?,
+        };
+        let then = then.and_then(|bytes| Preset::parse(&bytes));
+        let then = then.ok_or("That version is damaged.")?;
+        let now = self.ask(|link| link.stored_preset(index))?;
+        let now = now.ok_or(NOTHING_SAVED)?;
+        let snapshot = active_snapshot(&then);
+        let then_blocks = blocks_of(&then, &self.models);
+        Ok(Compared {
+            now: self.described(&now, snapshot, Some((&then, &then_blocks))),
+            then: self.described(&then, snapshot, None),
+        })
+    }
+
+    /// A version, with its blocks switched as in this snapshot, and what is different `elsewhere` in
+    /// another version, which has these blocks.
+    fn described(
+        &self,
+        version: &Preset,
+        snapshot: usize,
+        other: Option<(&Preset, &[Block])>,
+    ) -> Saved {
+        let mut blocks = blocks_of(version, &self.models);
+        if let Some(recalled) = recalled(version, snapshot) {
             for block in &mut blocks {
                 let slot = Knob::new(block.id, 0).slot;
                 let switch = recalled.get(slot).copied();
                 block.enabled = switch.flatten().unwrap_or(block.enabled);
             }
         }
-        let differences = self
-            .loaded
-            .as_ref()
-            .map_or_else(Vec::new, |loaded| elsewhere(loaded, &stored));
         let id_at = |place: usize| {
-            let mut blocks = self.state.blocks.iter().filter(|b| b.part_of.is_none());
-            blocks
-                .find(|b| Knob::new(b.id, 0).slot == place)
-                .map(|b| b.id)
+            let others = other.map_or(&[][..], |(_, blocks)| blocks);
+            let mut others = others.iter().filter(|b| b.part_of.is_none());
+            let block = others.find(|b| Knob::new(b.id, 0).slot == place);
+            block.map(|b| b.id)
         };
-        let elsewhere = differences
-            .into_iter()
-            .map(|found| Elsewhere {
-                snapshot: found.snapshot,
-                has_more: found.has_more,
-                switched: found
-                    .switched
-                    .into_iter()
-                    .filter_map(|(place, on)| Some((id_at(place)?, on)))
-                    .collect(),
-            })
-            .collect();
-        Ok(Saved {
-            tempo: stored.tempo().unwrap_or(120.0),
-            snapshot,
-            snapshots: stored.snapshots(),
+        let differences = other.map_or_else(Vec::new, |(other, _)| elsewhere(other, version));
+        let elsewhere = differences.into_iter().map(|found| Elsewhere {
+            snapshot: found.snapshot,
+            has_more: found.has_more,
+            switched: found
+                .switched
+                .into_iter()
+                .filter_map(|(place, on)| Some((id_at(place)?, on)))
+                .collect(),
+        });
+        Saved {
+            tempo: version.tempo().unwrap_or(120.0),
+            snapshot: active_snapshot(version),
+            snapshots: version.snapshots(),
             blocks,
-            fork: fork_of(&stored),
-            assignments: in_words(&stored, &self.models),
-            footswitches: footswitches_of(&stored),
-            elsewhere,
-        })
+            fork: fork_of(version),
+            assignments: in_words(version, &self.models),
+            footswitches: footswitches_of(version),
+            elsewhere: elsewhere.collect(),
+        }
     }
 
     /// Have the pedal change to that version.

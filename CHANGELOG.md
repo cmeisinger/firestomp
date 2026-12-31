@@ -4,6 +4,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
+- If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier
+  versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still lost
+- **Earlier versions…** shows what would change if you put a version back, such as "Drive 7.0 → 5.0"
 - A track can have its own preset: tap **…** beside the track and choose one. Starting the track on the Tracks page then
   loads that preset first, and asks before that if you have unsaved changes. If you go back to version 1.2.2, the tracks
   stay, but they forget their presets as soon as something about a track changes there

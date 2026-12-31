@@ -48,9 +48,9 @@ use crate::assignments::{Assignment, Controller, End, Footswitch, NO_TRAVEL, WIT
 use crate::backup::{Kept, Kind, Library, Piece, Version};
 use crate::calm::Calm;
 use crate::device::{
-    Backups, Block, Device, Gear, Move, NOT_THAT_COPY, NOT_THERE, Param, Part, Paths, PresetEntry,
-    RELEASED, Result, Saved, State, in_use, is_unnamed, new_name, preset_name, slot_label,
-    snapshot_name,
+    Backups, Block, Compared, Device, Gear, Move, NOT_THAT_COPY, NOT_THERE, Param, Part, Paths,
+    PresetEntry, RELEASED, Result, Saved, State, in_use, is_unnamed, new_name, preset_name,
+    slot_label, snapshot_name,
 };
 use crate::edits::Edits;
 use crate::files::{Incoming, Sound};
@@ -1062,6 +1062,14 @@ impl Device for Pedal {
         let device = &self.state.device;
         let now = now.as_deref();
         Ok(self.library.earlier(index, device, now, &self.names))
+    }
+
+    fn compared(&mut self, index: usize, backup: &str) -> Result<Compared> {
+        self.compare_with_now(index, backup)
+    }
+
+    fn keep_dropped(&mut self) {
+        self.keep_what_is_dropped();
     }
 
     fn hear_version(&mut self, backup: &str) -> Result<()> {

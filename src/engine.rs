@@ -13,8 +13,8 @@ use tokio::sync::{oneshot, watch};
 use crate::assignments::{Controller, End, Footswitch};
 use crate::backup::{Kept, Version};
 use crate::device::{
-    Block, Device, Gear, Move, PanelAction, Param, Part, Paths, PresetEntry, Result, Saved, State,
-    in_use,
+    Block, Compared, Device, Gear, Move, PanelAction, Param, Part, Paths, PresetEntry, Result,
+    Saved, State, in_use,
 };
 use crate::files::{Incoming, Sound};
 use crate::log;
@@ -401,6 +401,8 @@ enum Request {
     Saved(oneshot::Sender<Result<Saved>>),
     /// List the earlier versions of what is in a slot.
     Earlier(usize, oneshot::Sender<Result<Vec<Version>>>),
+    /// Compare one of them with what is in the slot now.
+    Compared(usize, String, oneshot::Sender<Result<Compared>>),
     /// Say what is in each slot.
     Inside(oneshot::Sender<Vec<Option<Vec<Gear>>>>),
     /// Start writing presets. The flag is as for loading: the person agreed to
@@ -547,6 +549,13 @@ impl Engine {
         answer.await.unwrap_or_else(|_| Err(STOPPED.into()))
     }
 
+    /// One of those versions, to tell what is different from what the slot has now.
+    pub async fn compared(&self, index: usize, backup: String) -> Result<Compared> {
+        let (reply, answer) = oneshot::channel();
+        self.queue(Request::Compared(index, backup, reply))?;
+        answer.await.unwrap_or_else(|_| Err(STOPPED.into()))
+    }
+
     /// What each slot has in it, or nothing where that is not known yet.
     pub async fn inside(&self) -> Result<Vec<Option<Vec<Gear>>>> {
         let (reply, answer) = oneshot::channel();
@@ -684,6 +693,11 @@ fn run(
                                 let _ = reply.send(device.earlier(index));
                             }
                         }
+                        Request::Compared(index, backup, reply) => {
+                            if !reply.is_closed() {
+                                let _ = reply.send(device.compared(index, &backup));
+                            }
+                        }
                         Request::Inside(reply) => {
                             let _ = reply.send(device.inside());
                         }
@@ -733,14 +747,18 @@ fn would_lose(
     discard: bool,
     is_replaced: impl Fn(&State) -> bool,
 ) -> Result<bool> {
-    if discard {
-        return Ok(false);
-    }
     if !device.state().edited {
-        device.hear_edits()?;
+        let heard = device.hear_edits();
+        if !discard {
+            heard?;
+        }
     }
     let state = device.state();
-    Ok(state.edited && is_replaced(&state))
+    let is_lost = state.edited && is_replaced(&state);
+    if is_lost && discard {
+        device.keep_dropped();
+    }
+    Ok(is_lost && !discard)
 }
 
 /// Write presets from a file, unless that would lose unsaved changes nobody agreed
@@ -1065,6 +1083,8 @@ mod tests {
         pedal: SimulatedPedal,
         released: Arc<AtomicBool>,
         is_pressed: Arc<AtomicBool>,
+        /// Whether it was told to keep changes that somebody dropped.
+        has_kept: Arc<AtomicBool>,
     }
     impl Drop for Held {
         fn drop(&mut self) {
@@ -1132,6 +1152,9 @@ mod tests {
         fn set_connected(&mut self, connected: bool) -> Result<()> {
             self.pedal.set_connected(connected)
         }
+        fn keep_dropped(&mut self) {
+            self.has_kept.store(true, Ordering::Relaxed);
+        }
         fn poll(&mut self) -> Result<bool> {
             if self.is_pressed.swap(false, Ordering::Relaxed) {
                 self.pedal.select_preset(1)?;
@@ -1148,6 +1171,7 @@ mod tests {
             pedal: SimulatedPedal::new(),
             released: released.clone(),
             is_pressed: Arc::default(),
+            has_kept: Arc::default(),
         }));
         let _a_phone = engine.clone();
         engine.stop();
@@ -1194,6 +1218,7 @@ mod tests {
             pedal: SimulatedPedal::new(),
             released: Arc::default(),
             is_pressed: is_pressed.clone(),
+            has_kept: Arc::default(),
         }));
         assert_eq!(engine.told()["preset"], 0);
         is_pressed.store(true, Ordering::Relaxed);
@@ -1307,6 +1332,25 @@ mod tests {
         assert!(refusal(0, Sound::Empty, true).contains("real pedal"));
         assert!(refusal(5, recipe(), true).contains("real pedal"));
         assert!(refusal(5, Sound::Empty, false).contains("real pedal"));
+    }
+
+    #[test]
+    fn only_changes_that_are_dropped_are_kept() {
+        let has_kept = Arc::new(AtomicBool::new(false));
+        let mut pedal = Held {
+            pedal: SimulatedPedal::new(),
+            released: Arc::default(),
+            is_pressed: Arc::default(),
+            has_kept: has_kept.clone(),
+        };
+        let load = |discard| Command::SelectPreset { index: 1, discard };
+        carry_out(&mut pedal, load(true)).unwrap();
+        assert!(!has_kept.load(Ordering::Relaxed), "nothing was changed");
+        pedal.set_tempo(99.0).unwrap();
+        assert!(carry_out(&mut pedal, load(false)).is_err());
+        assert!(!has_kept.load(Ordering::Relaxed), "it still plays");
+        carry_out(&mut pedal, load(true)).unwrap();
+        assert!(has_kept.load(Ordering::Relaxed));
     }
 
     #[test]

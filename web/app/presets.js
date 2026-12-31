@@ -100,7 +100,7 @@ function askToDelete({ index, label, name }) {
   $("delete-text").textContent = (state.simulated
     ? "The pretend pedal has it again when the server restarts, or Offline is opened again."
     : "This empties the slot on the pedal. A copy is kept on the server first, so you can put it back from Backups.")
-    + (loses ? " Your unsaved changes to it are lost." : "");
+    + (loses ? droppedInWords() : "");
   $("confirm-delete").onclick = () => {
     $("delete").close();
     send({ type: "delete_preset", index, name, discard: loses });
@@ -176,8 +176,8 @@ function askToMove(from, to) {
   if (!state.simulated) {
     words.push("What is replaced is copied to the server first, so you can put it back from Backups.");
   }
-  if (loses(true)) words.push("Your unsaved changes to the preset that is playing will be lost.");
-  else if (loses(false)) words.push("Making room loses your unsaved changes to the preset that is playing.");
+  if (loses(true)) words.push(droppedInWords().trim());
+  else if (loses(false)) words.push(`If you make room:${droppedInWords()}`);
   $("move-title").textContent = `Move ${label(from)} ${name} to ${label(to)}?`;
   $("move-text").textContent = words.join(" ");
   $("confirm-move").textContent = isNext ? "Move" : "Make room";
