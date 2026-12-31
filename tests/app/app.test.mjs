@@ -61,6 +61,8 @@ const visit = async (where) => {
   else await page.tab(where);
   await page.until(`the ${where} page`, (w) => !$(w).hidden, where);
 };
+/** Whether Gear is a tab, and whether it is in the menu. */
+const gearShown = () => page.run(() => ["tab-gear", "menu-gear"].map((id) => !$(id).hidden));
 const openCard = (id) => page.tap(`${card(id)} .toggle`);
 
 /* ---------- Before there is an app ---------- */
@@ -4350,10 +4352,10 @@ test("gear that arrives after the pedal's news can be added too", async () => {
   await page.until("the blocks", () => document.querySelector("#chain .block"));
   const places = () => page.run(() => document.querySelectorAll("#chain .add").length);
   assert.equal(await places(), 0, "nothing to add yet");
-  assert.equal(await page.run(() => !$("tab-gear").hidden && !$("menu-gear").hidden), false);
+  assert.deepEqual(await gearShown(), [false, false]);
   await page.run(() => window.sendGear());
   await page.until("the places", () => document.querySelector("#chain .add"));
-  assert.equal(await page.run(() => !$("tab-gear").hidden && !$("menu-gear").hidden), true);
+  assert.deepEqual(await gearShown(), [true, true]);
 });
 
 test("gear that could not be fetched is asked for again", async () => {
@@ -4376,7 +4378,7 @@ test("without Line 6's data there is no gear, and the rest works", async () => {
   await server.stop();
   server = await startServer({ bare: true });
   await enter("#presets");
-  assert.equal(await page.run(() => !$("tab-gear").hidden && !$("menu-gear").hidden), false);
+  assert.deepEqual(await gearShown(), [false, false]);
   assert.equal((await texts(".bank .title"))[0], "Glass Morning");
   await visit("sound");
   assert.equal(await page.shown("#chain .add"), false, "nothing to add");
@@ -4443,8 +4445,18 @@ test("the menu has the pages that are not in the bar, and says where one is", as
   await page.tap("#open-menu");
   assert.deepEqual(await texts("#menu > *"), ["Gear", "Settings", "Start page"]);
   assert.deepEqual(await button(), ["Menu", "true"]);
+  const colors = await page.run(() => ["open-menu", "menu-gear"].map((id) => getComputedStyle($(id)).color));
+  assert.equal(colors[0], colors[1], "its button is as bright as what is in it");
   assert.equal(await page.run(() => document.activeElement.id), "menu-gear");
   assert.equal(await page.run(() => $("app").inert), true, "nothing behind it can be used");
+  await page.run(() => { setOnline(false); setOnline(true); });
+  assert.equal(await page.run(() => $("app").inert), true, "nor when the connection comes back");
+  await page.run(() => say("Something to read."));
+  const isClear = () => page.run(() => {
+    const [message, menu] = ["message", "menu"].map((id) => $(id).getBoundingClientRect());
+    return message.height > 0 && message.bottom < menu.top;
+  });
+  assert.equal(await isClear(), true, "a message does not cover it");
   await page.tap("#menu-gear");
   await page.until("the gear", () => !$("gear").hidden && $("menu").hidden && !$("app").inert);
   assert.deepEqual(await button(), ["Menu, now on Gear", "false"]);
@@ -4468,15 +4480,22 @@ test("the menu closes in every way one would try", async () => {
     await work();
     await page.until(`closed: ${how}`, () => $("menu").hidden && $("menu-back").hidden && !$("app").inert);
   };
+  const isKept = async () => assert.equal(await page.run(() => document.activeElement.id), "open-menu");
   await closes("its button", () => page.tap("#open-menu"));
   await closes("a tap beside it", () => page.mouse("mousePressed", { x: 100, y: 100 })
     .then(() => page.mouse("mouseReleased", { x: 100, y: 100 })));
+  await isKept();
   assert.equal(await page.shown("#sound"), true, "and that tap does nothing else");
   assert.equal(await page.run(() => state.edited), false);
   await closes("Escape", () => page.key("Escape"));
-  assert.equal(await page.run(() => document.activeElement.id), "open-menu");
+  await isKept();
   await page.key("Escape");
   await closes("the tab of the page that is open", () => page.tab("sound"));
+  await visit("gear");
+  assert.equal(await page.run(() => document.activeElement.textContent), "Amps and effects", "a new page has it");
+  await closes("the page in it that is open", () => page.tap("#menu-gear"));
+  await isKept();
+  await visit("sound");
   await visit("presets");
   await closes("going back", () => page.run(() => history.back()));
   await page.until("where it was", () => !$("sound").hidden);
@@ -4518,9 +4537,17 @@ test("the menu fits, also with many more pages", async () => {
     const more = Array.from({ length: 9 }, (_, i) => element("a", { href: "#sound", textContent: `Page ${i + 1}` }));
     $("menu").prepend(element("h2", { textContent: "Play" }), ...more, element("h2", { textContent: "App" }));
   });
+  await page.run(() => openPage("gear"));
+  const name = () => page.text("#menu-name");
+  assert.equal(await name(), "Menu", "Gear is a tab here");
+  await page.size(375, 812);
+  await page.until("Gear is in the menu here", () => $("menu-name").textContent === "Gear");
+  await page.size(1180, 820);
+  await page.until("and a tab again", () => $("menu-name").textContent === "Menu");
   for (const [width, height] of [[1180, 820], [820, 1180], [667, 375], [375, 812], [320, 568]]) {
     await page.size(width, height);
     await page.tap("#open-menu");
+    assert.equal(await page.run(() => $("menu").contains(document.activeElement)), true, `the focus at ${width}`);
     assert.deepEqual(await wrong(), [], `many, ${width} by ${height}`);
     const { top, bottom } = await page.run(() => $("menu").getBoundingClientRect().toJSON());
     const bar = await page.run(() => $("tabs").getBoundingClientRect().top);

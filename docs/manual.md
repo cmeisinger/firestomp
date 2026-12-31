@@ -55,8 +55,8 @@ then the app shows **Edited** beside the slot. If you load another preset, the a
    passcode, the server keeps it in the file `passcode.txt`. If it says that [one thing is missing](#line-6s-files), do
    that first.
 3. **Wait for the pedal.** The start page says when it is connected. Tap **Continue**.
-4. **Make a backup first.** Tap **Settings**, then **Backups**, then **Full system backup**. Leave the pedal alone
-   until it is done.
+4. **Make a backup first.** Tap **Settings** (on a phone, **Menu** first), then **Backups**, then **Full system
+   backup**. Leave the pedal alone until it is done.
 5. **Play.** On **Live**, the arrows beside the name go to the next preset and back. S1 to S4 are its snapshots.
 6. **Turn a knob.** Tap an amp in the list to open its card, and drag one of its bars. You hear it at once.
 7. **Take it back** with the round arrow at the bottom, or keep it with **Save…**.
@@ -68,9 +68,9 @@ to Home screen** in the menu. It then opens with an icon, and without the browse
 
 ## Finding your way
 
-The bar at the bottom leads to everything. On a phone it has the four pages for playing, and **Menu** opens the others.
-While you are on one of those, the button has its name, such as **Gear**. On an iPad, a computer or a wide phone on its
-side, all pages are in the bar.
+The bar at the bottom leads to everything. On a phone, it has the four pages for playing, and **Menu** opens the others.
+While you are on one of those, the Menu button shows its name, such as **Gear**. On a tablet, a computer or a large
+phone on its side, there is room for all pages in the bar.
 
 | Page | What it is for |
 |---|---|
@@ -80,7 +80,9 @@ side, all pages are in the bar.
 | **Tuner** | A tuner for guitar and bass |
 | **Gear** (on a phone under **Menu**) | All amps, effects and microphones, what they are, and which of your presets have them |
 | **Settings** (on a phone under **Menu**) | Backups, copies on S3, files, the pedal's own settings, looks, Wi-Fi and updates |
-| **Start page** (on a phone under **Menu**, else the flame) | Is the pedal there, disconnect it, or go offline |
+| **Start page** (on a phone under **Menu**, otherwise the flame) | Is the pedal there, disconnect it, or go offline |
+
+Where this manual says **Settings** or **Gear**, tap **Menu** first on a phone.
 
 **The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry
 Pi how long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it
@@ -639,8 +641,8 @@ that the preset was saved with. Favorites and notes only show for presets that a
 
 Most things on the Live and Presets pages can be tried, also if the server only lets you look. Adding blocks, a second
 path, backups, tracks and the tuner need the pedal. Nothing reaches your pedal, and all changes are forgotten when you
-leave Offline. Tap **Start page** at the bottom to leave. The app has to be open already if the server is
-switched off: it cannot load without it.
+leave Offline. Tap **Start page** at the bottom to leave. The app has to be open already if the server is switched off:
+it cannot load without it.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
 `/etc/firewalker.conf` on the Raspberry Pi and start it again.
@@ -649,7 +651,7 @@ For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-
 
 Only one program at a time can use the pedal.
 
-1. Go to the start page, then tap **Disconnect**.
+1. Go to the start page, and tap **Disconnect**.
 2. If the pedal is plugged into a Raspberry Pi, move the cable to the computer with HX Edit.
 3. When you are done, close HX Edit, move the cable back, and tap **Reconnect**.
 

@@ -15,9 +15,12 @@ function soundFirst() {
 }
 soundFirst();
 
+const wide = matchMedia("(min-width: 660px)"); // the bar has room for what is "in-bar" in the menu
+
 /** Nothing on the page can be used without a connection, or behind the menu. */
 function holdPage() {
   $("app").inert = (!isOnline && !offline) || !$("menu").hidden;
+  $("offline").inert = !$("menu").hidden; // that is over it
 }
 
 /** Open or close the menu. The tabs beside its button can be used meanwhile. */
@@ -27,18 +30,25 @@ function showMenu(isOpen) {
   $("open-menu").ariaExpanded = String(isOpen);
   holdPage();
   // Those who go by keyboard or by ear are in it at once. Whoever tapped sees no frame around the first one.
-  const first = $("menu").querySelector("[aria-current]") ?? $("menu").querySelector(":is(a, button):not([hidden])");
-  if (isOpen) first.focus({ focusVisible: false });
+  const shown = [...$("menu").querySelectorAll("a, button")].filter((item) => item.checkVisibility());
+  (shown.find((item) => item.ariaCurrent) ?? shown[0])?.focus({ focusVisible: false });
 }
-$("open-menu").onclick = () => showMenu($("menu").hidden);
-$("menu-back").onclick = () => showMenu(false);
-addEventListener("keydown", ({ key }) => {
-  if (key !== "Escape" || $("menu").hidden) return;
+
+/** Close the menu and stay on the page. The keyboard is then where it was before. */
+function leaveMenu() {
+  if ($("menu").hidden) return;
   showMenu(false);
   $("open-menu").focus();
+}
+$("open-menu").onclick = () => ($("menu").hidden ? showMenu(true) : leaveMenu());
+$("menu-back").onclick = leaveMenu;
+addEventListener("keydown", ({ key }) => {
+  if (key === "Escape" && !document.querySelector("dialog[open]")) leaveMenu(); // one thing at a time
 });
-// On a screen that has just become wide, most of it is in the bar.
-matchMedia("(min-width: 660px)").onchange = () => showMenu(false);
+wide.onchange = () => {
+  showMenu(false);
+  drawTabs();
+};
 
 /** Mark the tab that a page belongs to. If that is in the menu, its button has the name. */
 function drawTabs() {
@@ -46,7 +56,7 @@ function drawTabs() {
   for (const link of document.querySelectorAll("#tabs a, #menu a")) {
     link.ariaCurrent = link.hash === `#${tab}` ? "page" : null;
   }
-  const inMenu = $("menu").querySelector("[aria-current]")?.textContent;
+  const inMenu = $("menu").querySelector(`[aria-current]${wide.matches ? ":not(.in-bar)" : ""}`)?.textContent;
   $("open-menu").classList.toggle("here", Boolean(inMenu));
   $("open-menu").ariaLabel = inMenu ? `Menu, now on ${inMenu}` : "Menu";
   $("menu-name").textContent = inMenu ?? "Menu";
@@ -111,7 +121,10 @@ addEventListener("hashchange", showPage); // going back, or an address typed in
 /** Open a page. Setting `location.hash` or following a link would do, but Safari on
  *  an iPhone (seen with 27.2) then loads the whole app again, a moment later. */
 function openPage(page) {
-  if (page === pageNow()) return;
+  if (page === pageNow()) {
+    leaveMenu();
+    return;
+  }
   history.pushState(null, "", `#${page}`);
   showPage();
 }
@@ -121,7 +134,6 @@ document.addEventListener("click", (event) => {
   const link = event.target.closest('a[href^="#"]');
   if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
-  showMenu(false); // also if that page is open already
   openPage(link.hash.slice(1));
 });
 $("open-presets").onclick = () => openPage("presets");

@@ -2581,7 +2581,7 @@ body:has(.offline-bar:not([hidden])) .afloat {
   line-height: 1.1;
 }
 
-.tabs [aria-expanded="true"] {
+.tabs #open-menu[aria-expanded="true"] {
   background: var(--lifted);
   color: var(--text);
 }
@@ -2618,6 +2618,12 @@ body:has(.offline-bar:not([hidden])) .afloat {
 
 .menu[hidden] {
   display: none;
+}
+
+/* A message goes where it does not cover the menu. */
+body:has(.menu:not([hidden])) .message {
+  top: max(16px, env(safe-area-inset-top));
+  bottom: auto;
 }
 
 .menu h2 {
