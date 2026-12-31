@@ -658,6 +658,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 |---|---|
 | make a sound louder | Open the amp's card and turn **Ch Vol**, which does not change how it distorts. **Drive** and **Master** do |
 | try an idea without risk | Just turn things. Undo takes them back, and nothing is kept until you save |
+| build a sound from nothing | Follow [Three sounds to build](three-sounds.md) |
 | compare several ideas | **Keep this as a try** at the end of the Live page, then change something and tap **+** |
 | start from a sound I like | **Copy to…** at the end of the Live page, or change it and choose **Save as new…** |
 | get an old version back | **Earlier versions…** at the end of the Live page |

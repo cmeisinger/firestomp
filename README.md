@@ -90,6 +90,7 @@ here. You can install later versions [from the app](docs/manual.md#updates).
 | If you want to… | Read |
 |---|---|
 | use the app, or something does not work | [The manual](docs/manual.md) |
+| learn how a sound is built | [Three sounds to build](docs/three-sounds.md) |
 | look after the Pi, add HTTPS, or give it a Wi-Fi of its own | [On the Raspberry Pi](docs/raspberry-pi.md) |
 | know where backups go, or copy them to S3 | [Backups, S3 and files](docs/backups.md) |
 | correct a name, or add your own photos | [Names, notes and pictures](docs/gear.md) |
