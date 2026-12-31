@@ -2726,6 +2726,46 @@ test("the question is about the version that was tapped last", async () => {
   assert.match(await page.text("#restore-changes"), /^Hall/);
 });
 
+test("several tries are kept, played and compared", async () => {
+  await enter();
+  assert.equal(await page.shown("#tries"), false);
+  await page.tap("#keep-first");
+  await page.until("the first", () => !$("tries").hidden && state.trying === 1);
+  assert.equal(await page.shown("#keep-first"), false);
+  assert.equal(await page.run(() => $("keep-try").disabled), true, "it is one already");
+  await page.run(() => edit({ type: "set_tempo", bpm: 99 }));
+  await page.until("another sound", () => state.trying === null && state.tempo === 99);
+  await page.tap("#keep-try");
+  await page.until("the second", () => state.trying === 2);
+  assert.deepEqual(await texts("#try-list button"), ["1", "2"]);
+
+  // A tap plays the other one. Until it does, more taps do nothing.
+  await page.run(() => {
+    const [first] = $("try-list").children;
+    first.click();
+    first.click();
+  });
+  await page.until("the first again", () => state.trying === 1 && state.tempo === 92);
+  assert.deepEqual(await texts("#try-list [aria-pressed=true]"), ["1"]);
+  await page.tap("#undo");
+  await page.until("back", () => state.trying === 2);
+
+  await page.tap("#open-tries");
+  await page.until("compared", () => $("tries-compared").textContent.includes("→"));
+  const rows = () => texts("#tries-compared .what");
+  assert.deepEqual(await rows(), ["Tempo: 99 → 92", "Playing now"]);
+  await page.tap("#tries-compared button");
+  await page.until("the other way round", () => $("tries-compared").textContent.includes("Tempo: 92 → 99"));
+  assert.deepEqual(await rows(), ["Playing now", "Tempo: 92 → 99"]);
+
+  // There is nothing to compare after the last one is deleted.
+  for (const left of [1, 0]) {
+    await page.tap("#tries-compared [aria-label^=Delete]");
+    await page.until("deleted", (count) => state.tries.length === count, left);
+  }
+  assert.deepEqual([await page.shown("#tries"), await page.run(() => $("compare-tries").open)], [false, false]);
+});
+
 test("dropped changes are kept, and it says so if they are not", async () => {
   await enter();
   await page.run(() => { socket.send = () => {}; });

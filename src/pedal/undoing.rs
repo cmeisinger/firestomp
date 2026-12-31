@@ -97,6 +97,8 @@ impl Pedal {
         self.replaced.clear();
         self.aside = None;
         self.heard.clear();
+        self.tries.clear();
+        self.state.trying = None;
     }
 
     /// The pedal was connected anew, or loaded the preset again, while the saved version was
@@ -173,12 +175,17 @@ impl Pedal {
         let then = then.ok_or("That version is damaged.")?;
         let now = self.ask(|link| link.stored_preset(index))?;
         let now = now.ok_or(NOTHING_SAVED)?;
-        let snapshot = active_snapshot(&then);
-        let then_blocks = blocks_of(&then, &self.models);
-        Ok(Compared {
-            now: self.described(&now, snapshot, Some((&then, &then_blocks))),
-            then: self.described(&then, snapshot, None),
-        })
+        Ok(self.both(&now, &then))
+    }
+
+    /// Two versions of a preset, each with its blocks switched as in the snapshot that `then` has.
+    fn both(&self, now: &Preset, then: &Preset) -> Compared {
+        let snapshot = active_snapshot(then);
+        let then_blocks = blocks_of(then, &self.models);
+        Compared {
+            now: self.described(now, snapshot, Some((then, &then_blocks))),
+            then: self.described(then, snapshot, None),
+        }
     }
 
     /// A version, with its blocks switched as in this snapshot, and what is different `elsewhere` in
@@ -291,7 +298,16 @@ impl Pedal {
         };
         let wanted = kept.and_then(|kept| Preset::parse(&kept.bytes?));
         let wanted = wanted.ok_or("That version is damaged. Nothing was changed.")?;
-        // Somebody may have turned a knob on the pedal, or loaded another preset, in the same moment.
+        self.play_another(&wanted)?;
+        self.heard.retain(|(id, _)| id != backup);
+        self.heard.push((backup.into(), wanted));
+        Ok(())
+    }
+
+    /// What is playing right now, and whether it is saved nowhere. Somebody may have turned a knob on the
+    /// pedal, or loaded another preset, in the same moment.
+    fn playing_right_now(&mut self) -> Result<(Preset, bool)> {
+        let index = self.state.preset;
         self.hear_what_is_new()?;
         let playing = self.ask(|link| {
             let playing = link.loaded_preset()?;
@@ -300,20 +316,73 @@ impl Pedal {
         let playing = playing.ok_or(CHANGING)?;
         let is_new = |last: &Arc<Preset>| !is_same(last, &playing);
         let is_unsaved = self.state.edited || self.loaded.as_ref().is_some_and(is_new);
-        if is_unsaved && self.version_like(&playing).is_none() {
-            let name = self.names.get(index).ok_or("There is no such slot.")?;
-            let now = Local::now().timestamp();
-            self.library
-                .keep_unsaved(index, name, &playing.encode(), now)?;
-            self.backups().version += 1;
+        Ok((playing, is_unsaved))
+    }
+
+    /// Put this among the earlier versions of the preset.
+    fn keep_as_version(&mut self, playing: &Preset) -> Result<()> {
+        let index = self.state.preset;
+        let name = self.names.get(index).ok_or("There is no such slot.")?;
+        let now = Local::now().timestamp();
+        self.library
+            .keep_unsaved(index, name, &playing.encode(), now)?;
+        self.backups().version += 1;
+        Ok(())
+    }
+
+    /// Play this instead of what is playing, which is kept first if it is nowhere yet.
+    fn play_another(&mut self, wanted: &Preset) -> Result<()> {
+        let (playing, is_unsaved) = self.playing_right_now()?;
+        let is_kept = self.version_like(&playing).is_some() || self.try_like(&playing).is_some();
+        if is_unsaved && !is_kept {
+            self.keep_as_version(&playing)?;
         }
         self.replaced.clear();
-        let mut was = self.play_instead(index, &wanted)?;
+        let mut was = self.play_instead(self.state.preset, wanted)?;
         was.unsaved |= is_unsaved;
         self.history.begin(Some(was));
-        self.heard.retain(|(id, _)| id != backup);
-        self.heard.push((backup.into(), wanted));
         Ok(())
+    }
+
+    /// Keep what is playing as a try, and among the earlier versions too. The tries themselves are gone with
+    /// the next preset.
+    pub(super) fn keep_playing_as_try(&mut self) -> Result<()> {
+        self.check_free()?;
+        let (playing, is_unsaved) = self.playing_right_now()?;
+        let playing = Arc::new(playing);
+        let is_version = self.version_like(&playing).is_some();
+        let number = self
+            .tries
+            .add(playing.clone(), |kept| is_same(kept, &playing))?;
+        if is_unsaved
+            && !is_version
+            && let Err(problem) = self.keep_as_version(&playing)
+        {
+            self.tries.remove(number);
+            return Err(problem);
+        }
+        self.state.trying = Some(number);
+        Ok(())
+    }
+
+    pub(super) fn play_try(&mut self, number: u32) -> Result<()> {
+        self.check_free()?;
+        let wanted = self.tries.get(number)?.clone();
+        self.play_another(&wanted)?;
+        self.state.trying = Some(number);
+        Ok(())
+    }
+
+    /// What is playing, and a try.
+    pub(super) fn compare_with_try(&mut self, number: u32) -> Result<Compared> {
+        let then = self.tries.get(number)?;
+        let now = self.loaded.as_ref().ok_or(CHANGING)?;
+        Ok(self.both(now, then))
+    }
+
+    /// Which of the tries this is.
+    pub(super) fn try_like(&self, playing: &Preset) -> Option<u32> {
+        self.tries.number_of(|kept| is_same(kept, playing))
     }
 
     /// Which of the versions that were heard this is.

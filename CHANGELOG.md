@@ -7,6 +7,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier
   versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still lost
 - **Earlier versions…** shows what would change if you put a version back, such as "Drive 7.0 → 5.0"
+- **Keep this as a try** at the end of the Live page holds on to a sound while you try something else. Numbers under the
+  snapshots then switch between up to six tries of the preset, and **…** beside them says how they differ
 - There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every
   Raspberry Pi. It passes the same tests as the 64-bit one, but nobody has tried it on a real Raspberry Pi yet. If your
   Pi can run the 64-bit system, that is the better choice. An update from the app keeps to the system you have

@@ -218,6 +218,16 @@ As soon as something is changed, a bar appears at the bottom: **Undo**, **A/B**,
 - **A/B** plays the saved version, in the same snapshot. Tap **Back to your changes** to have yours again. While you
   hear the saved version, nothing can be changed or saved.
 
+### Several tries
+
+To choose between more than two sounds, tap **Keep this as a try** at the end of the page. A row called **Tries** then
+appears under the snapshots. Change something, and tap **+** there to keep that too, up to six in all. Tap a number to
+hear that try. Undo goes back to the one before.
+
+**…** at the end of the row lists them, each with what would change from what is playing now, and **×** deletes one.
+**Save…** saves the one that is playing. When you load another preset, the row goes. Tries that were never saved are
+then still under [Earlier versions](#earlier-versions).
+
 ### Save
 
 <img src="manual/save.jpg" alt="The question before saving, with a list of what was changed" width="230">

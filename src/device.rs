@@ -189,6 +189,24 @@ pub trait Device: Send {
     /// earlier versions of their preset, if there are any.
     fn keep_dropped(&mut self) {}
 
+    /// Keep what is playing as one of several tries, to switch between them.
+    fn keep_try(&mut self) -> Result<()> {
+        Err(NO_SUCH_TRY.into())
+    }
+
+    /// Play the try with this number, as a change that is not saved.
+    fn hear_try(&mut self, _number: u32) -> Result<()> {
+        Err(NO_SUCH_TRY.into())
+    }
+
+    /// Take one off the list.
+    fn drop_try(&mut self, _number: u32) {}
+
+    /// What is playing, and the try with this number, to tell what is different.
+    fn compared_try(&mut self, _number: u32) -> Result<Compared> {
+        Err(NO_SUCH_TRY.into())
+    }
+
     /// Play one of them in the preset that is playing, as a change that is not saved.
     fn hear_version(&mut self, _backup: &str) -> Result<()> {
         Err("Only a real pedal can be backed up.".into())
@@ -341,6 +359,62 @@ impl Move {
     }
 }
 
+/// More tries than this are hard to tell apart, and to fit on a phone.
+pub const MOST_TRIES: usize = 6;
+
+/// Why a try cannot be played.
+pub const NO_SUCH_TRY: &str = "That try is not there any more.";
+
+/// Several sounds that somebody made of the preset that is playing, each with its number.
+#[derive(Debug, Clone)]
+pub struct Tries<T>(Vec<(u32, T)>);
+
+impl<T> Default for Tries<T> {
+    fn default() -> Self {
+        Self(vec![])
+    }
+}
+
+impl<T> Tries<T> {
+    pub fn numbers(&self) -> Vec<u32> {
+        self.0.iter().map(|(number, _)| *number).collect()
+    }
+
+    pub fn get(&self, number: u32) -> Result<&T> {
+        let found = self.0.iter().find(|(n, _)| *n == number);
+        found.map(|(_, it)| it).ok_or_else(|| NO_SUCH_TRY.into())
+    }
+
+    /// The number of the first one that `is_it`.
+    pub fn number_of(&self, is_it: impl Fn(&T) -> bool) -> Option<u32> {
+        self.0.iter().find(|(_, it)| is_it(it)).map(|(n, _)| *n)
+    }
+
+    /// Keep another one, unless there `is_it` already. Numbers are not used again while others are there, so that
+    /// nobody takes one for another.
+    pub fn add(&mut self, new: T, is_it: impl Fn(&T) -> bool) -> Result<u32> {
+        if let Some(number) = self.number_of(is_it) {
+            return Err(format!("This is try {number} already."));
+        }
+        if self.0.len() >= MOST_TRIES {
+            return Err(format!(
+                "There are {MOST_TRIES} tries already. Delete one first."
+            ));
+        }
+        let number = self.0.last().map_or(1, |(last, _)| last + 1);
+        self.0.push((number, new));
+        Ok(number)
+    }
+
+    pub fn remove(&mut self, number: u32) {
+        self.0.retain(|(n, _)| *n != number);
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+}
+
 /// Why there is nothing to compare with.
 pub const NOTHING_SAVED: &str = "There is no saved version to compare with.";
 
@@ -483,6 +557,10 @@ pub struct State {
     pub unsaved: Option<UnsavedChanges>,
     /// The earlier version that is playing just as it was, as `Version::id`.
     pub version: Option<String>,
+    /// The numbers of the tries that were kept of this preset.
+    pub tries: Vec<u32>,
+    /// The one of them that is playing just as it was kept.
+    pub trying: Option<u32>,
     pub tempo: f32,
     pub snapshot: usize,
     pub snapshots: Vec<String>,

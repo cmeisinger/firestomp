@@ -40,6 +40,7 @@ function draw() {
   $("open-copy").disabled = isNew(preset) && !state.blocks.length; // nothing to copy
   if (state.preset !== versionsOf) $("versions").close();
   drawVersions();
+  drawTries();
   if (state.preset !== copyOf) $("copy").close();
   tellOutcome();
   tellDropped();

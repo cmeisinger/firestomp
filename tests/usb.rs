@@ -2796,6 +2796,65 @@ fn dropped_changes_are_among_the_earlier_versions() {
     assert_eq!(dropped(&rig), 2);
 }
 
+/// Each comes back just as it was, and is still to be found once the tries themselves are gone.
+#[test]
+fn several_tries_are_kept_and_played_again() {
+    let mut rig = Rig::new("tries");
+    let turn = |rig: &mut Rig, to| {
+        rig.pedal.set_param(1, 0, to).unwrap();
+        rig.settle();
+    };
+    let unsaved = |rig: &mut Rig| {
+        let versions = rig.pedal.earlier(0).unwrap();
+        versions.into_iter().filter(|v| v.unsaved).count()
+    };
+    let stored = rig.xl().stored.clone();
+    let original = first_knob(&rig.pedal.state());
+    rig.pedal.keep_try().unwrap();
+    assert_eq!(unsaved(&mut rig), 0, "that one is saved already");
+    for to in [0.75, 0.25] {
+        turn(&mut rig, to);
+        rig.pedal.keep_try().unwrap();
+        let state = rig.pedal.state();
+        assert_eq!(state.trying, state.tries.last().copied());
+    }
+    let again = rig.pedal.keep_try().unwrap_err();
+    assert_eq!(again, "This is try 3 already.");
+    assert_eq!(unsaved(&mut rig), 2);
+
+    for (number, knob) in [(2, 0.75), (1, original), (3, 0.25)] {
+        rig.pedal.hear_try(number).unwrap();
+        let state = rig.settle();
+        assert_eq!((state.trying, first_knob(&state)), (Some(number), knob));
+        assert_eq!(state.edited, number != 1);
+    }
+    assert_eq!(unsaved(&mut rig), 2, "all of them are there already");
+
+    // What is playing is another one now, and is kept before a try takes its place.
+    turn(&mut rig, 0.5);
+    assert_eq!(rig.pedal.state().trying, None);
+    let knob = |saved: &firewalker::device::Saved| saved.blocks[0].params[0].value;
+    let compared = rig.pedal.compared_try(2).unwrap();
+    assert_eq!((knob(&compared.now), knob(&compared.then)), (0.5, 0.75));
+    rig.pedal.before_change(None);
+    rig.pedal.hear_try(2).unwrap();
+    rig.pedal.after_change(true);
+    rig.settle();
+    assert_eq!(unsaved(&mut rig), 3);
+    rig.pedal.step(Way::Back).unwrap();
+    assert_eq!(first_knob(&rig.settle()), 0.5);
+
+    rig.pedal.drop_try(2);
+    assert_eq!(rig.pedal.state().tries, [1, 3]);
+    assert!(rig.pedal.hear_try(2).is_err() && rig.pedal.compared_try(2).is_err());
+    assert_eq!(rig.xl().stored, stored, "nothing was saved");
+    rig.pedal.select_preset(1).unwrap();
+    assert_eq!(rig.settle().tries, [0u32; 0]);
+    rig.pedal.select_preset(0).unwrap();
+    rig.settle();
+    assert_eq!(unsaved(&mut rig), 3);
+}
+
 /// The one that plays may be all the same.
 #[test]
 fn a_version_that_differs_in_another_snapshot_is_not_saved() {

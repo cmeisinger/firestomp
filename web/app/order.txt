@@ -17,6 +17,7 @@ paths
 backups
 damaged
 versions
+tries
 files
 device
 responses

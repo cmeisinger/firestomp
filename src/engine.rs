@@ -170,6 +170,19 @@ pub enum Command {
         epoch: u64,
         backup: String,
     },
+    /// Keep what is playing as one of several tries.
+    KeepTry {
+        epoch: u64,
+    },
+    /// Play one of them.
+    HearTry {
+        epoch: u64,
+        number: u32,
+    },
+    DropTry {
+        epoch: u64,
+        number: u32,
+    },
     /// Store what is playing over the preset it was loaded from.
     Save {
         epoch: u64,
@@ -287,6 +300,9 @@ impl Command {
             | Command::Compare { epoch, .. }
             | Command::SaveAs { epoch, .. }
             | Command::HearVersion { epoch, .. }
+            | Command::KeepTry { epoch }
+            | Command::HearTry { epoch, .. }
+            | Command::DropTry { epoch, .. }
             | Command::Save { epoch } => Some(*epoch),
             Command::SelectPreset { .. }
             | Command::DeletePreset { .. }
@@ -314,6 +330,8 @@ impl Command {
                 | Command::Undo { .. }
                 | Command::Redo { .. }
                 | Command::Compare { .. }
+                | Command::KeepTry { .. }
+                | Command::DropTry { .. }
                 | Command::Save { .. }
                 | Command::SaveAs { .. }
         );
@@ -326,6 +344,7 @@ impl Command {
             self,
             Command::Undo { .. }
                 | Command::Redo { .. }
+                | Command::KeepTry { .. }
                 | Command::Save { .. }
                 | Command::SaveAs { .. }
                 | Command::SetConnected { connected: false }
@@ -403,6 +422,7 @@ enum Request {
     Earlier(usize, oneshot::Sender<Result<Vec<Version>>>),
     /// Compare one of them with what is in the slot now.
     Compared(usize, String, oneshot::Sender<Result<Compared>>),
+    ComparedTry(u32, oneshot::Sender<Result<Compared>>),
     /// Say what is in each slot.
     Inside(oneshot::Sender<Vec<Option<Vec<Gear>>>>),
     /// Start writing presets. The flag is as for loading: the person agreed to
@@ -556,6 +576,13 @@ impl Engine {
         answer.await.unwrap_or_else(|_| Err(STOPPED.into()))
     }
 
+    /// One of the tries, to tell what is different from what is playing.
+    pub async fn compared_try(&self, number: u32) -> Result<Compared> {
+        let (reply, answer) = oneshot::channel();
+        self.queue(Request::ComparedTry(number, reply))?;
+        answer.await.unwrap_or_else(|_| Err(STOPPED.into()))
+    }
+
     /// What each slot has in it, or nothing where that is not known yet.
     pub async fn inside(&self) -> Result<Vec<Option<Vec<Gear>>>> {
         let (reply, answer) = oneshot::channel();
@@ -696,6 +723,11 @@ fn run(
                         Request::Compared(index, backup, reply) => {
                             if !reply.is_closed() {
                                 let _ = reply.send(device.compared(index, &backup));
+                            }
+                        }
+                        Request::ComparedTry(number, reply) => {
+                            if !reply.is_closed() {
+                                let _ = reply.send(device.compared_try(number));
                             }
                         }
                         Request::Inside(reply) => {
@@ -983,6 +1015,12 @@ fn carry_out(device: &mut dyn Device, command: Command) -> Result<()> {
         Command::Redo { .. } => device.step(Way::Forth),
         Command::Compare { saved, .. } => device.compare(saved),
         Command::HearVersion { backup, .. } => device.hear_version(&backup),
+        Command::KeepTry { .. } => device.keep_try(),
+        Command::HearTry { number, .. } => device.hear_try(number),
+        Command::DropTry { number, .. } => {
+            device.drop_try(number);
+            Ok(())
+        }
         Command::Save { .. } => device.save(),
         Command::SaveAs { to, name, .. } => {
             if to >= PRESETS {
@@ -1332,6 +1370,48 @@ mod tests {
         assert!(refusal(0, Sound::Empty, true).contains("real pedal"));
         assert!(refusal(5, recipe(), true).contains("real pedal"));
         assert!(refusal(5, Sound::Empty, false).contains("real pedal"));
+    }
+
+    #[test]
+    fn tries_are_switched_between_and_undone() {
+        let mut pedal = SimulatedPedal::new();
+        let mut run = |command: &str| {
+            let epoch = pedal.state().epoch;
+            let command = command.replace("EPOCH", &epoch.to_string());
+            let done = apply(&mut pedal, serde_json::from_str(&command).unwrap());
+            (done, pedal.state())
+        };
+        let keep = r#"{"type":"keep_try","epoch":EPOCH}"#;
+        let tempo = |bpm| format!(r#"{{"type":"set_tempo","epoch":EPOCH,"bpm":{bpm}}}"#);
+        let hear = |number| format!(r#"{{"type":"hear_try","epoch":EPOCH,"number":{number}}}"#);
+        run(keep).0.unwrap();
+        for bpm in [101, 102, 103, 104, 105] {
+            run(&tempo(bpm)).0.unwrap();
+            run(keep).0.unwrap();
+        }
+        run(&tempo(106)).0.unwrap();
+        let (full, state) = run(keep);
+        assert_eq!(
+            full.unwrap_err(),
+            "There are 6 tries already. Delete one first."
+        );
+        assert_eq!((state.tries.len(), state.trying), (6, None));
+        let (done, state) = run(&hear(2));
+        done.unwrap();
+        assert_eq!(
+            (state.tempo, state.trying, state.edited),
+            (101.0, Some(2), true)
+        );
+        let (_, state) = run(&hear(1));
+        assert!(!state.edited, "the first one is as it is saved");
+        let (_, state) = run(r#"{"type":"undo","epoch":EPOCH}"#);
+        assert_eq!(state.tempo, 101.0);
+        let (_, state) = run(r#"{"type":"drop_try","epoch":EPOCH,"number":2}"#);
+        assert_eq!((state.tries, state.trying), (vec![1, 3, 4, 5, 6], None));
+        assert_eq!(
+            run(&hear(2)).0.unwrap_err(),
+            "That try is not there any more."
+        );
     }
 
     #[test]

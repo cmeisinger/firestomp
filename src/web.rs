@@ -23,7 +23,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::backup::{self, Library};
 use crate::connections::{Limits, Seats, Watched};
-use crate::device::Gear;
+use crate::device::{Compared, Gear};
 use crate::engine::{Command, Engine};
 use crate::exchange::{self, Files, Import, Install};
 use crate::favorites::Favorites;
@@ -151,6 +151,7 @@ pub fn router(
         .route("/saved", get(saved))
         .route("/versions/{index}", get(versions))
         .route("/versions/{index}/{backup}", get(compared))
+        .route("/tries/{number}", get(compared_try))
         .route("/live", get(live))
         .route("/tuner", get(tuner))
         .with_state(Shared {
@@ -422,7 +423,16 @@ async fn compared(
     State(shared): State<Shared>,
     Path((index, backup)): Path<(usize, String)>,
 ) -> Response {
-    match shared.engine.compared(index, backup).await {
+    both(shared.engine.compared(index, backup).await)
+}
+
+/// One of the tries beside what is playing.
+async fn compared_try(State(shared): State<Shared>, Path(number): Path<u32>) -> Response {
+    both(shared.engine.compared_try(number).await)
+}
+
+fn both(compared: Result<Compared, String>) -> Response {
+    match compared {
         Ok(compared) => Json(compared).into_response(),
         Err(problem) => (StatusCode::NOT_FOUND, problem).into_response(),
     }
@@ -597,7 +607,7 @@ async fn picture(models: Option<Arc<Models>>, name: String, asked: HeaderMap) ->
 /// What makes the pedal or the backups be read. A page elsewhere could not see the answer, but could
 /// ask again and again. Browsers let no other site send a header like this one, and say where a
 /// request comes from only with HTTPS.
-const KEEP_BUSY: [&str; 4] = ["/setlist", "/presets/", "/saved", "/versions/"];
+const KEEP_BUSY: [&str; 5] = ["/setlist", "/presets/", "/saved", "/versions/", "/tries/"];
 const OWN_MARK: &str = "x-firewalker";
 
 /// Turn away requests addressed to a public name. A hostile web page can point

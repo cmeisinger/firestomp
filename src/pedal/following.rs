@@ -131,6 +131,7 @@ impl Pedal {
             self.state.snapshot = active_snapshot(preset);
         }
         self.state.version = preset.as_ref().and_then(|p| self.version_like(p));
+        self.state.trying = preset.as_ref().and_then(|p| self.try_like(p));
         self.loaded = preset.map(Arc::new);
         self.missed = false;
         self.is_news = false;
