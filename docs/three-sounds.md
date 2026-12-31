@@ -20,7 +20,7 @@ sounds wrong to you, please say so in an issue.
 The app shows gear by its real name, with Line 6's name for it below. That name is in brackets here, as some real amps
 are in the list more than once. If you chose **Line 6 names** on the Gear page, search for the name in brackets.
 
-Where this guide says **Mono** or **Stereo** and there is only one button, **Add**, take that.
+Where this guide says **Mono** or **Stereo** and there is only one button, **Add**, tap that.
 
 **Undo** takes back one step at a time. Nothing is kept until you tap **Save…**.
 
@@ -71,8 +71,8 @@ For rock rhythm: rough, but you can still tell which chord it is. Begin with ano
 3. **A little room.** Add the reverb **Dynamic Room** in **Stereo** at the end, with **Mix** at 15%.
 4. **Is there noise when you do not play?** Put a **Noise Gate** at the beginning, and set **Threshold** to -70 dB. Turn
    it up slowly, only until the noise stops. Any further, and it cuts off notes that ring out.
-5. Set the loudness with **Ch Vol**, save it and give it a name as before. Then compare it with your clean sound, and
-   change Ch Vol again if one is much louder.
+5. Set the loudness with **Ch Vol**, then save it and give it a name as before. Compare it with your clean sound. If one
+   is much louder, change its Ch Vol, and save again.
 
 **Try next:** the arrows **‹** and **›** on the amp's card play one amp after another. **Keep this as a try** at the end
 of the page keeps those you like, to compare them.
