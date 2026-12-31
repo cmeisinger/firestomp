@@ -84,6 +84,13 @@
             <div id="snapshots" class="snapshots"></div>
           </section>
 
+          <section id="tries" class="tries" aria-labelledby="tries-name" hidden>
+            <span id="tries-name">Tries</span>
+            <div id="try-list"></div>
+            <button id="keep-try" aria-label="Keep this as another try">+</button>
+            <button id="open-tries" aria-haspopup="dialog" aria-label="Compare the tries">…</button>
+          </section>
+
           <section class="tempo" aria-label="Tempo">
             <div id="tempo"></div>
           </section>
@@ -93,6 +100,8 @@
             <button id="open-delete" aria-haspopup="dialog" aria-label="Delete this preset">Delete…</button>
           </div>
           <div class="more">
+            <button id="keep-first">Keep this as a try</button>
+            <button id="surprise">Surprise me</button>
             <button id="open-versions" aria-haspopup="dialog">Earlier versions…</button>
             <button id="open-copy" aria-haspopup="dialog" aria-label="Copy to another slot">Copy to…</button>
             <button id="open-snapshot" aria-haspopup="dialog" aria-label="Rename snapshot, or copy it">Rename
@@ -371,8 +380,8 @@
       <form id="remote-form" class="settings">
         <label>Copy to S3
           <span class="what">The backups, which have all presets, settings, IRs and favorite blocks. Also starred
-            presets, notes, backing tracks and the Pi's own setup, without keys, passwords or certificates. Nothing
-            is deleted there, except old backups if you chose how many to keep.</span>
+            presets, notes, kept blocks, backing tracks and the Pi's own setup, without keys, passwords or
+            certificates. Nothing is deleted there, except old backups if you chose how many to keep.</span>
           <span id="remote-left-out" class="what" hidden></span>
           <select id="remote-enabled" class="search">
             <option value="no">Off</option>
@@ -412,8 +421,8 @@
       </div>
       <div class="backup-now">
         <h2>Restore</h2>
-        <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets and notes.
-          Nothing here is replaced, and nothing on the pedal changes.</p>
+        <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets,
+          notes and kept blocks. Nothing here is replaced, and nothing on the pedal changes.</p>
         <p id="restore-setup" hidden>It does not set up the Pi. On a new one, run the installer first.</p>
         <button id="restore-remote">Restore from S3</button>
         <p id="remote-restored" role="status"></p>
@@ -885,6 +894,16 @@
     <div id="version-list" class="list backup-list"></div>
   </dialog>
 
+  <dialog id="compare-tries" class="sheet" aria-labelledby="compare-title">
+    <div class="sheet-head">
+      <h2 id="compare-title">Compare the tries</h2>
+      <button id="close-tries">Done</button>
+    </div>
+    <p>Tap one to hear it. Below each is what would change from what is playing now. When you load another preset, this
+      list is emptied. Tries that were never saved are then still under Earlier versions.</p>
+    <div id="tries-compared" class="list backup-list"></div>
+  </dialog>
+
   <dialog id="credits" class="sheet credits" aria-labelledby="credits-title">
     <div class="sheet-head">
       <h2 id="credits-title">Photo credits</h2>
@@ -1030,6 +1049,29 @@
     <div class="pair">
       <button id="cancel-copy">Cancel</button>
       <button id="confirm-copy" class="go">Copy</button>
+    </div>
+  </dialog>
+
+  <dialog id="keep-block" class="ask" aria-labelledby="keep-block-title">
+    <form id="keep-block-form">
+      <h2 id="keep-block-title"></h2>
+      <p>You will find it under “Kept blocks”, at the top of the list when you add or change a block. This preset stays
+        as it is.</p>
+      <input id="keep-block-name" class="search" aria-label="Name" maxlength="40" required autocomplete="off"
+             autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div class="pair">
+        <button id="cancel-keep-block" type="button">Cancel</button>
+        <button id="confirm-keep-block" class="go">Keep</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="forget-block" class="ask" aria-labelledby="forget-block-title">
+    <h2 id="forget-block-title"></h2>
+    <p>This removes it from “Kept blocks” on every phone. Presets that use it stay as they are.</p>
+    <div class="pair">
+      <button id="cancel-forget-block">Cancel</button>
+      <button id="confirm-forget-block" class="danger">Delete</button>
     </div>
   </dialog>
 

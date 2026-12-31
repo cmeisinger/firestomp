@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::favorites::{Favorites, NOTES};
 use crate::keeping::{is_aside, keep, or_put_aside};
+use crate::kept_blocks::BLOCKS;
 use crate::log;
 use crate::s3::{self, Access, Bucket, Keys};
 use crate::tracks::{self, Tracks};
@@ -586,6 +587,7 @@ fn files_in(home: &Path) -> Vec<(String, Version)> {
     let places = [
         "favorites.json",
         NOTES,
+        BLOCKS,
         "backups",
         tracks::LIST,
         tracks::FOLDER,

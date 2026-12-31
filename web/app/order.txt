@@ -17,6 +17,7 @@ paths
 backups
 damaged
 versions
+tries
 files
 device
 responses
@@ -30,5 +31,7 @@ pages
 presets
 gear
 adding
+keeping
+surprise
 look
 start

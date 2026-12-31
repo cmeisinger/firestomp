@@ -2796,6 +2796,86 @@ fn dropped_changes_are_among_the_earlier_versions() {
     assert_eq!(dropped(&rig), 2);
 }
 
+/// Each comes back just as it was, and is still to be found once the tries themselves are gone.
+#[test]
+fn several_tries_are_kept_and_played_again() {
+    let mut rig = Rig::new("tries");
+    let turn = |rig: &mut Rig, to| {
+        rig.pedal.set_param(1, 0, to).unwrap();
+        rig.settle();
+    };
+    let unsaved = |rig: &mut Rig| {
+        let versions = rig.pedal.earlier(0).unwrap();
+        versions.into_iter().filter(|v| v.unsaved).count()
+    };
+    let stored = rig.xl().stored.clone();
+    let original = first_knob(&rig.pedal.state());
+    rig.pedal.keep_try().unwrap();
+    assert_eq!(unsaved(&mut rig), 0, "that one is saved already");
+    for to in [0.75, 0.25] {
+        turn(&mut rig, to);
+        rig.pedal.keep_try().unwrap();
+        let state = rig.pedal.state();
+        assert_eq!(state.trying, state.tries.last().copied());
+    }
+    let again = rig.pedal.keep_try().unwrap_err();
+    assert_eq!(again, "This is already try 3.");
+    assert_eq!(unsaved(&mut rig), 2);
+
+    for (number, knob) in [(2, 0.75), (1, original), (3, 0.25)] {
+        rig.pedal.hear_try(number).unwrap();
+        let state = rig.settle();
+        assert_eq!((state.trying, first_knob(&state)), (Some(number), knob));
+        assert_eq!(state.edited, number != 1);
+    }
+    assert_eq!(unsaved(&mut rig), 2, "all of them are there already");
+
+    // What is playing is another one now, and is kept before a try takes its place.
+    turn(&mut rig, 0.5);
+    assert_eq!(rig.pedal.state().trying, None);
+    let knob = |saved: &firewalker::device::Saved| saved.blocks[0].params[0].value;
+    let compared = rig.pedal.compared_try(2).unwrap();
+    assert_eq!((knob(&compared.now), knob(&compared.then)), (0.5, 0.75));
+    rig.pedal.before_change(None);
+    rig.pedal.hear_try(2).unwrap();
+    rig.pedal.after_change(true);
+    rig.settle();
+    assert_eq!(unsaved(&mut rig), 3);
+    rig.pedal.step(Way::Back).unwrap();
+    assert_eq!(first_knob(&rig.settle()), 0.5);
+
+    rig.pedal.drop_try(2);
+    assert_eq!(rig.pedal.state().tries, [1, 3]);
+    assert!(rig.pedal.hear_try(2).is_err() && rig.pedal.compared_try(2).is_err());
+    assert_eq!(rig.xl().stored, stored, "nothing was saved");
+    rig.pedal.select_preset(1).unwrap();
+    assert_eq!(rig.settle().tries, [0u32; 0]);
+    rig.pedal.select_preset(0).unwrap();
+    rig.settle();
+    assert_eq!(unsaved(&mut rig), 3);
+}
+
+/// The pedal itself keeps no earlier version when it saves, so a try can be all there is of a sound.
+#[test]
+fn a_try_that_was_saved_is_not_lost_after_another_save() {
+    let mut rig = Rig::new("tries-saved");
+    rig.pedal.keep_try().unwrap();
+    rig.pedal.set_param(1, 0, 0.75).unwrap();
+    rig.settle();
+    {
+        let mut xl = rig.xl();
+        let saved = xl.sound().encode();
+        xl.stored[0].1 = Some(saved);
+    }
+    rig.pedal.keep_try().unwrap();
+    for number in [1, 2, 1, 2] {
+        rig.pedal.hear_try(number).unwrap();
+        rig.settle();
+    }
+    let versions = rig.pedal.earlier(0).unwrap();
+    assert_eq!(versions.into_iter().filter(|v| v.unsaved).count(), 1);
+}
+
 /// The one that plays may be all the same.
 #[test]
 fn a_version_that_differs_in_another_snapshot_is_not_saved() {
@@ -3457,6 +3537,8 @@ fn an_arrow_does_not_replace_what_was_just_put_there_on_the_pedal() {
         cab,
         keep: true,
         step: true,
+        knobs: vec![],
+        paired: None,
     });
     let refusal = outcome.unwrap().blocking_recv().unwrap().unwrap_err();
     assert!(refusal.contains("changed before"), "{refusal}");
@@ -3550,6 +3632,8 @@ fn an_arrow_brings_an_amp_back_as_it_was_left() {
             cab: cab.filter(|_| has_cab),
             keep: false,
             step: true,
+            knobs: vec![],
+            paired: None,
         };
         send(command, name, is_on);
     };
@@ -3578,6 +3662,8 @@ fn an_arrow_brings_an_amp_back_as_it_was_left() {
         cab: cab.filter(|_| has_cab),
         keep: false,
         step: true,
+        knobs: vec![],
+        paired: None,
     });
     outcome.unwrap().blocking_recv().unwrap().unwrap_err();
     rig.xl().refuse.clear();
@@ -3644,6 +3730,8 @@ fn a_cab_does_not_get_the_controls_of_another_one() {
             cab,
             keep: false,
             step: true,
+            knobs: vec![],
+            paired: None,
         });
         done.unwrap().blocking_recv().unwrap().unwrap();
         let give_up = Instant::now() + Duration::from_secs(5);

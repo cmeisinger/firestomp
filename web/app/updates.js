@@ -137,7 +137,7 @@ function forgetAnswers() {
   saving = bringing = leaving = false;
   noted = null;
   goOn = savedAs = dropping = null;
-  stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = null;
+  stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = surprise = null;
 }
 
 /** Send an edit to the preset that is on screen now. */
@@ -208,6 +208,9 @@ function show(message) {
       named = null; // it was taken, so no later problem is about it
       if (state) drawNote();
       break;
+    case "kept_blocks":
+      takeKept(message.blocks);
+      break;
     case "tracks":
       tracks = message;
       drawTracks();
@@ -228,7 +231,7 @@ function show(message) {
     }
     case "error":
       saving = false;
-      goOn = stepping = savedAs = wantedVersion = dropping = null;
+      goOn = stepping = savedAs = wantedVersion = dropping = waitingFor = surprise = null;
       bringing = leaving = false;
       noted = null;
       awaited = toShow = toPlay = askedAt = steps = null;

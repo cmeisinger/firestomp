@@ -776,6 +776,31 @@ select:disabled {
   font-weight: 650;
 }
 
+/* Numbers and two buttons, in one row on the narrowest phone too. */
+.tries,
+.tries > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.tries[hidden] {
+  display: none;
+}
+
+.tries button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px;
+}
+
+.tries [aria-pressed="true"] {
+  background: var(--text);
+  color: var(--ground);
+  font-weight: 650;
+}
+
 .named {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -157,6 +157,28 @@ goes on to the one after it.
 To change an effect for another of its kind, open its card and tap **Change to another**. The new one starts with its
 own settings.
 
+### Keeping a block for other presets
+
+**Keep for other presets…** near the end of a card keeps that amp or effect with all its knobs, under a name of your
+choice. You then find it under **Kept blocks**, at the top of the list when you add or change a block. Tap **Use**, or
+the kind you want, such as **Mono** or **Stereo**, to put it in with its knobs as they were. Undo takes that back. An
+amp brings its cab along. What a footswitch or pedal did with the block does not come along, and neither do its settings
+in other snapshots.
+
+When you change a block, only kept blocks of its kind are listed. **Delete** beside one removes it from the list, on
+every phone. Presets that use it stay as they are.
+
+Kept blocks are on the server. They are not the pedal's own favorite blocks, which the app only backs up and restores.
+
+### Surprise me
+
+**Turn the volume down a little first,** as another amp can be louder.
+
+**Surprise me** at the end of the page puts a random amp, drive and reverb in the preset that is playing, each with its
+own settings. They replace the first amp, drive and reverb there, and everything else stays. If the preset has none of
+a kind, one is added. A bass amp is replaced by another bass amp. A message says what you hear, and one **Undo** brings
+your sound back. Nothing is saved. If the pedal has no power left for all three, the app puts in what fits.
+
 ### Adding, moving and removing blocks
 
 - **Add:** tap a **+** in the row, choose a type or search by name, then tap **Add**, or the kind you want, such as
@@ -218,6 +240,16 @@ As soon as something is changed, a bar appears at the bottom: **Undo**, **A/B**,
 - **A/B** plays the saved version, in the same snapshot. Tap **Back to your changes** to have yours again. While you
   hear the saved version, nothing can be changed or saved.
 
+### Several tries
+
+Use this to compare several sounds of one preset. Tap **Keep this as a try** at the end of the page. A row called
+**Tries** then appears under the snapshots. Change something, and tap **+** there to keep that as well, up to six in
+all. Tap a number to hear that try. **Undo** goes back to what you heard before.
+
+**…** at the end of the row lists the tries. Below each is what would change from what is playing now, and **×** deletes
+it. **Save…** saves what is playing. When you load another preset, the row disappears. Tries that were never saved are
+then still under [Earlier versions](#earlier-versions).
+
 ### Save
 
 <img src="manual/save.jpg" alt="The question before saving, with a list of what was changed" width="230">
@@ -268,6 +300,8 @@ a few seconds before the pedal went off.
 | **Earlier versions…** | As above |
 | **Rename snapshot…** | Renames a snapshot or copies it over another |
 | **Split paths…** | Two signal paths side by side |
+| **Keep this as a try** | Keeps this sound to compare it with others. See [Several tries](#several-tries) |
+| **Surprise me** | A random amp, drive and reverb. See [Surprise me](#surprise-me) |
 | **Add a note…** | A note of up to 200 letters. It is kept on the server, not on the pedal, and moves with the preset |
 
 ## Three looks for the Live page
@@ -410,10 +444,10 @@ not HX Edit's kind: each program can only restore its own.
 
 ### Remote storage
 
-Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background:
-backups, stars, notes, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is deleted there,
-except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says how to make
-the bucket and its key.
+Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background: backups,
+stars, notes, kept blocks, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is deleted
+there, except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says how to
+make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
@@ -633,6 +667,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 |---|---|
 | make a sound louder | Open the amp's card and turn **Ch Vol**, which does not change how it distorts. **Drive** and **Master** do |
 | try an idea without risk | Just turn things. Undo takes them back, and nothing is kept until you save |
+| compare several ideas | **Keep this as a try** at the end of the Live page, then change something and tap **+** |
 | start from a sound I like | **Copy to…** at the end of the Live page, or change it and choose **Save as new…** |
 | get an old version back | **Earlier versions…** at the end of the Live page |
 | get a deleted preset back | **Settings**, **Backups**, the newest "Replaced or deleted" with its slot, then the preset |
@@ -674,8 +709,8 @@ first and leave out what is private, and do not send Line 6's files along.
 ## Good to know
 
 - **Your sounds are on the pedal**, not in the app. Without the app, the pedal works as always.
-- **Stars and notes** are on the server, so every phone shows the same. Looks, colors, and whether gear goes by its
-  real name are on each phone.
+- **Stars, notes and kept blocks** are on the server, so every phone shows the same. Looks, colors, and whether gear
+  goes by its real name are on each phone.
 - **Everybody in your network** can use the app on a Raspberry Pi, unless you switch the passcode on. Do not make it
   reachable from the internet.
 - **Saving on the pedal itself** works as always, but keeps no earlier version.

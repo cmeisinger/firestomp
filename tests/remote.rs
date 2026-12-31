@@ -504,15 +504,18 @@ async fn a_damaged_list_does_not_replace_the_one_there() {
     let tracks = |name: &str| format!(r#"{{"tracks":[{}]}}"#, track(id, name));
     home.put("favorites.json", "[3,9]", 60);
     home.put("notes.json", r#"{"3":"Neck pickup"}"#, 60);
+    let block = r#"[{"name":"Lead","gear":"Brit Plexi","category":"amp","knobs":[]}]"#;
+    home.put("blocks.json", block, 60);
     home.put("tracks.json", &tracks("Blues in A"), 60);
     home.put(&format!("tracks/{id}"), "song1", 60);
     let remote = start(&home.0, address);
     remote.choose(choice("bucket")).unwrap();
-    assert_eq!(done(&remote).await.copied, 4);
+    assert_eq!(done(&remote).await.copied, 5);
 
     // The power went. Before anybody noticed that, there is a new star.
     home.put("favorites.json", "", 40);
     home.put("notes.json", "{", 40);
+    home.put("blocks.json", "[", 40);
     let list = tracks("Blues in A").replace(id, "../x");
     home.put("tracks.json", &list, 40);
     let access = move || Access {
@@ -559,6 +562,7 @@ async fn a_damaged_list_does_not_replace_the_one_there() {
     assert_eq!(done(&remote).await.restore_problem, None);
     assert!(phone.news.borrow().contains("[1,3,9]"));
     assert!(phone.notes.news.borrow().contains("Neck pickup"));
+    assert!(phone.blocks.news.borrow().contains("Lead"));
     let list = fs::read_to_string(home.0.join("tracks.json")).unwrap();
     assert!(list.contains("Blues in A"));
 }

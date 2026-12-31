@@ -43,7 +43,7 @@ use self::following::explain;
 use self::keeping::Keeping;
 use self::link::{Link, plugged_in};
 use self::restoring::{Restoring, Source, favorite_document};
-use self::undoing::Kept as Moment;
+use self::undoing::{Kept as Moment, Try};
 use self::unsaved::Notebook;
 use self::values::{Knob, SECOND_HALF, in_kind, stored_value};
 use crate::assignments::{Assignment, Controller, End, Footswitch, NO_TRAVEL, WITH_ITS_AMP};
@@ -51,7 +51,7 @@ use crate::backup::{Kept, Kind, Library, Piece, Version};
 use crate::calm::Calm;
 use crate::device::{
     Backups, Block, Compared, Device, Gear, Move, NOT_THAT_COPY, NOT_THERE, Param, Part, Paths,
-    PresetEntry, RELEASED, Result, Saved, State, in_use, is_unnamed, new_name, preset_name,
+    PresetEntry, RELEASED, Result, Saved, State, Tries, in_use, is_unnamed, new_name, preset_name,
     slot_label, snapshot_name,
 };
 use crate::edits::Edits;
@@ -159,6 +159,8 @@ pub struct Pedal {
     notebook: Notebook,
     /// The earlier versions of this preset that were played, and their names in the library.
     heard: Vec<(String, Preset)>,
+    /// What somebody kept to choose from.
+    tries: Tries<Try>,
     /// The app changed something since the pedal was last read, so what is new is no surprise.
     ours: bool,
     /// The preset as it was last read.
@@ -246,6 +248,8 @@ impl Pedal {
                 can_redo: false,
                 unsaved: None,
                 version: None,
+                tries: vec![],
+                trying: None,
                 tempo: 120.0,
                 snapshot: 0,
                 snapshots: vec![],
@@ -267,6 +271,7 @@ impl Pedal {
             aside: None,
             notebook: Notebook::default(),
             heard: vec![],
+            tries: Tries::default(),
             replaced: vec![],
             ours: false,
             loaded: None,
@@ -463,6 +468,7 @@ impl Device for Pedal {
             comparing: self.aside.is_some(),
             can_undo: self.history.can(Way::Back),
             can_redo: self.history.can(Way::Forth),
+            tries: self.tries.numbers(),
             ..self.state.clone()
         }
     }
@@ -598,6 +604,10 @@ impl Device for Pedal {
         }
         self.keep_replaced(block);
         self.rebuild(block as usize, (Some(model), cab))
+    }
+
+    fn cab_called(&self, id: &str) -> Option<u32> {
+        self.models.cab_called(id)
     }
 
     fn remove_block(&mut self, block: u32) -> Result<()> {
@@ -1073,6 +1083,23 @@ impl Device for Pedal {
 
     fn keep_dropped(&mut self) {
         self.keep_what_is_dropped();
+    }
+
+    fn keep_try(&mut self) -> Result<()> {
+        self.keep_playing_as_try()
+    }
+
+    fn hear_try(&mut self, number: u32) -> Result<()> {
+        self.play_try(number)
+    }
+
+    fn drop_try(&mut self, number: u32) {
+        self.tries.remove(number);
+        self.state.trying = self.state.trying.filter(|playing| *playing != number);
+    }
+
+    fn compared_try(&mut self, number: u32) -> Result<Compared> {
+        self.compare_with_try(number)
     }
 
     fn hear_version(&mut self, backup: &str) -> Result<()> {
