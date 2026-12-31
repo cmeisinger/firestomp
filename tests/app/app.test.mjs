@@ -2877,6 +2877,15 @@ test("several tries are kept, played and compared", async () => {
   await page.until("compared", () => $("tries-compared").textContent.includes("→"));
   const rows = () => texts("#tries-compared .what");
   assert.deepEqual(await rows(), ["Tempo: 99 → 92", "Playing now"]);
+  // Other news from the pedal does not make the list anew, and opening it again does.
+  await page.run(() => { $("tries-compared").firstElementChild.dataset.same = "yes"; });
+  const isSame = () => page.run(() => Boolean(document.querySelector("#tries-compared [data-same]")));
+  await page.tell({});
+  assert.equal(await isSame(), true);
+  await page.tap("#close-tries");
+  assert.equal(await page.run(() => $("compare-tries").open), false);
+  await page.tap("#open-tries");
+  assert.equal(await isSame(), false);
   await page.tap("#tries-compared button");
   await page.until("the other way round", () => $("tries-compared").textContent.includes("Tempo: 92 → 99"));
   assert.deepEqual(await rows(), ["Playing now", "Tempo: 92 → 99"]);
