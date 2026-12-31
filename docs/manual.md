@@ -342,7 +342,13 @@ Three drum tracks to start with are in [backing-tracks](../backing-tracks/).
 - **Tempo:** from 50 to 120%. The notes stay as high as they are, so a fast solo can be learned slowly.
 
 A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause
-it. The **…** beside a track renames or deletes it.
+it. The **…** beside a track is for its name and its sound, and to delete it.
+
+**Its sound** is the preset that you play the track with. Once you have chosen one, starting the track on the Tracks
+page loads that preset first. If the one that is playing has unsaved changes, the app asks as always, and if you cancel,
+the track does not start. If its preset is on already, nothing is loaded, so your changes stay. The button on the Live
+page never loads another preset. A track stays with its preset when you move or rename that one in the app. Delete the
+preset, and the track plays with whatever is on.
 
 **Tracks in stereo** under Settings is for headphones or two speakers. Leave it off with one amp or speaker, or you
 may miss half of the song.
@@ -619,6 +625,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | switch two effects with one footswitch | Give both the same footswitch under **Footswitches and pedals** |
 | use an expression pedal as a volume or wah pedal | Open that block's card, **Footswitches and pedals**, and give the knob under **Controls** to EXP 1 |
 | practice a hard part | **Tracks:** loop it, and set the tempo to 60% |
+| have the right sound for a song | **Tracks:** tap **…** beside it, and choose a preset under **Its sound** |
 | give a sound to a friend | **Settings**, **Files**, **Export this preset** |
 | sort my presets | Drag them on the **Presets** page, and star the best |
 | see what I changed | **Save…**, look at the list, then **Cancel** |

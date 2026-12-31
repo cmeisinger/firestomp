@@ -8,9 +8,11 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::device::Move;
 use crate::keeping::{keep, or_put_aside, put_aside, read_kept};
 use crate::log;
 use crate::pitch::RATE;
+use crate::xl::PRESETS;
 
 use super::sound::LONGEST;
 
@@ -58,6 +60,9 @@ pub struct Track {
     /// The part to repeat, from one second to another.
     #[serde(rename = "loop")]
     pub repeat: Option<[f64; 2]>,
+    /// The slot of the preset to play it with. Older versions can still read the list, but forget this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<u8>,
 }
 
 fn as_recorded() -> u8 {
@@ -77,11 +82,16 @@ impl Track {
             && self.volume <= 100
             && (SLOWEST..=FASTEST).contains(&self.tempo)
             && self.repeat.is_none_or(|part| self.has(part))
+            && self.preset.is_none_or(is_slot)
     }
 
     fn has(&self, [from, to]: [f64; 2]) -> bool {
         from >= 0.0 && to - from >= SHORTEST && to <= self.seconds
     }
+}
+
+fn is_slot(preset: u8) -> bool {
+    usize::from(preset) < PRESETS
 }
 
 /// What is in the list's file.
@@ -236,6 +246,42 @@ impl Shelf {
         })
     }
 
+    /// Play it with the preset in this slot from now on, or with whatever is on.
+    pub fn set_preset(&mut self, id: &str, preset: Option<u8>) -> Result<(), String> {
+        if !preset.is_none_or(is_slot) {
+            return Err("There is no such preset.".into());
+        }
+        self.change_one(id, |track| {
+            track.preset = preset;
+            Ok(())
+        })
+    }
+
+    /// Presets were moved, or one is gone: `now` says where the one in each slot is. Whether that changed anything.
+    fn follow(&mut self, now: impl Fn(u8) -> Option<u8>) -> Result<bool, String> {
+        let is_same = |track: &Track| track.preset.and_then(&now) == track.preset;
+        if self.kept.tracks.iter().all(is_same) {
+            return Ok(false);
+        }
+        self.change(|kept| {
+            for track in &mut kept.tracks {
+                track.preset = track.preset.and_then(&now);
+            }
+            Ok(())
+        })?;
+        Ok(true)
+    }
+
+    /// A preset was moved, so the tracks go on with it, and so do those of the ones that made room.
+    pub fn follow_move(&mut self, going: Move) -> Result<bool, String> {
+        self.follow(|slot| u8::try_from(going.now_in(slot.into())).ok())
+    }
+
+    /// The preset in this slot is gone.
+    pub fn forget_preset(&mut self, gone: u8) -> Result<bool, String> {
+        self.follow(|slot| (slot != gone).then_some(slot))
+    }
+
     pub fn set_stereo(&mut self, stereo: bool) -> Result<(), String> {
         self.change(|kept| {
             kept.stereo = stereo;
@@ -374,6 +420,7 @@ impl Shelf {
             volume: QUIET,
             tempo: as_recorded(),
             repeat: None,
+            preset: None,
         };
         let result = fs::rename(self.part(id), self.file(id))
             .map_err(|_| NOT_STORED.into())
@@ -513,6 +560,33 @@ mod tests {
     }
 
     #[test]
+    fn a_track_goes_where_its_preset_goes() {
+        let mut shelf = shelf("presets");
+        let ids = ["One", "Two", "Three"].map(|name| put(&mut shelf, name));
+        assert!(!shelf.forget_preset(0).unwrap(), "none has one yet");
+        shelf.set_preset(&ids[0], Some(1)).unwrap();
+        shelf.set_preset(&ids[1], Some(3)).unwrap();
+        assert!(shelf.set_preset(&ids[2], Some(128)).is_err());
+        assert!(shelf.set_preset("gone", Some(1)).is_err());
+        let slots = |shelf: &Shelf| [0, 1, 2].map(|at| shelf.kept.tracks[at].preset);
+        let going = |from, to, swap| Move { from, to, swap };
+        assert!(shelf.follow_move(going(1, 3, false)).unwrap());
+        assert_eq!(slots(&shelf), [Some(3), Some(2), None]);
+        assert!(shelf.follow_move(going(3, 127, true)).unwrap());
+        assert!(!shelf.follow_move(going(50, 60, false)).unwrap());
+        assert_eq!(slots(&shelf), [Some(127), Some(2), None]);
+        assert!(shelf.forget_preset(2).unwrap());
+        let again = Shelf::load(shelf.home.clone());
+        assert_eq!(slots(&again), [Some(127), None, None]);
+        // Lists stay as they were for whoever does not use this.
+        let list = fs::read_to_string(shelf.home.join(LIST)).unwrap();
+        assert_eq!(list.matches("preset").count(), 1, "{list}");
+        shelf.set_preset(&ids[0], None).unwrap();
+        assert_eq!(slots(&shelf), [None; 3]);
+        fs::remove_dir_all(&shelf.home).unwrap();
+    }
+
+    #[test]
     fn there_is_only_so_much_room() {
         let mut shelf = shelf("room");
         let ids: Vec<_> = (0..MOST_COMING)
@@ -574,6 +648,10 @@ mod tests {
             },
             Track {
                 repeat: Some([5.0, 90.0]),
+                ..good.clone()
+            },
+            Track {
+                preset: Some(128),
                 ..good.clone()
             },
         ];

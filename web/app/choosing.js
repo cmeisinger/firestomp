@@ -7,15 +7,21 @@ let listings = 0; // how often that list was asked for or closed, as an answer o
 let removingEpoch = null; // the one with the block that is asked about
 let toShow = null; // the preset tapped in the list, until the pedal has loaded it
 let requested = null; // the preset that the pedal was asked for, until it plays or that was refused
+let toPlay = null; // the track to start, once the pedal has loaded the preset for it
 let steps = null; // where taps on Next and Previous lead, until the pedal is there
 
-/** Load a preset, and `look` at it on the Live page once it is there. Says whether the pedal was asked already. */
-function load(index, look = false) {
-  steps = null;
+/**
+ * Load a preset, and `look` at it on the Live page once it is there, or start the `track` with this ID. Says whether
+ * the pedal was asked already.
+ */
+function load(index, look = false, track = null) {
+  steps = toPlay = null;
   const go = (more) => {
     toShow = look ? index : null;
     const { preset: from, epoch } = state;
-    requested = more?.discard ? null : { index, look, from, epoch, since: Date.now() };
+    const since = Date.now();
+    requested = more?.discard ? null : { index, look, track, from, epoch, since };
+    toPlay = track && { index, track, from, epoch, since };
     return send({ type: "select_preset", index, ...more });
   };
   if (state.edited) {
@@ -42,13 +48,25 @@ function load(index, look = false) {
  */
 function askAfterAll() {
   if (!requested) return;
-  const { index, look, from, epoch, since } = requested;
+  const { index, look, track, from, epoch, since } = requested;
   const isOver = state.problem || Date.now() - since > ANSWER;
   if (!isOver && !state.edited && state.epoch === epoch) return;
   requested = null;
   if (isOver || !state.edited || state.preset !== from) return;
   $("message").hidden = true; // the question says it too
-  load(index, look);
+  load(index, look, track);
+}
+
+/** Start the track that waits for its preset, now that the pedal has loaded that one. */
+function playAwaited() {
+  if (!toPlay) return;
+  const { index, track, from, epoch, since } = toPlay;
+  const isOver = state.problem || Date.now() - since > ANSWER;
+  // A busy pedal says at first that it loads, and only then which one.
+  if (!isOver && (state.epoch === epoch || state.preset === from)) return;
+  toPlay = null;
+  // If it is another one, somebody else has chosen it.
+  if (!isOver && state.preset === index) send({ type: "play_track", id: track });
 }
 
 /**

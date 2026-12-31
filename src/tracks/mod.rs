@@ -20,6 +20,7 @@ use tokio::sync::watch;
 
 use crate::calm::Calm;
 use crate::card::Turn;
+use crate::device::Move;
 
 use deck::{Deck, Loaded};
 pub use shelf::Track;
@@ -70,6 +71,11 @@ pub enum Order {
     LoopTrack {
         id: String,
         part: Option<[f64; 2]>,
+    },
+    /// The slot of the preset to play it with. The phones load that, as they ask about unsaved changes first.
+    SetTrackPreset {
+        id: String,
+        preset: Option<u8>,
     },
     SetTrackStereo {
         stereo: bool,
@@ -235,6 +241,9 @@ impl Tracks {
                 Ok(())
             }
             Order::RenameTrack { id, name } => inner.change(&id, |shelf| shelf.rename(&id, &name)),
+            Order::SetTrackPreset { id, preset } => {
+                inner.change(&id, |shelf| shelf.set_preset(&id, preset))
+            }
             Order::SetTrackStereo { stereo } => {
                 lock(&inner.shelf).set_stereo(stereo)?;
                 lock(&inner.deck).stereo = stereo;
@@ -243,6 +252,22 @@ impl Tracks {
             }
             Order::DeleteTrack { id } => inner.delete(&id),
         }
+    }
+
+    /// A preset was moved, and its tracks go along.
+    pub fn follow_move(&self, going: Move) -> Result<(), String> {
+        if lock(&self.inner.shelf).follow_move(going)? {
+            self.inner.tell_list();
+        }
+        Ok(())
+    }
+
+    /// The preset in this slot was deleted, so no track is for it any more.
+    pub(crate) fn forget_preset(&self, gone: u8) -> Result<(), String> {
+        if lock(&self.inner.shelf).forget_preset(gone)? {
+            self.inner.tell_list();
+        }
+        Ok(())
     }
 
     /// Which of these are not here, and whether some would not fit.

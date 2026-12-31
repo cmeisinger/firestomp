@@ -42,6 +42,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - The messages about a missing pedal and a full disk no longer say "this computer". That sounded like the device in
   your hand
 - A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
+- A track can have its own sound: tap **…** beside it and choose a preset. Starting the track on the Tracks page then
+  loads that preset first. Unsaved changes are never lost without a question. If you go back to version 1.2.2, the
+  tracks stay, but they forget their presets as soon as something about a track changes there
 
 ## 1.2.2 – 2026-12-28
 
