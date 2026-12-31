@@ -2,6 +2,8 @@
 
 use std::collections::VecDeque;
 
+use crate::strobe::{Rings, Strobe};
+
 /// Samples per second that come in, as the pedal sends them.
 pub const RATE: usize = 48_000;
 /// Only every so many samples count. The highest string of a guitar still has 18 of those left per wave.
@@ -11,6 +13,10 @@ const SLOW: f32 = (RATE / STEP) as f32;
 const WINDOW: usize = 2048;
 /// How many new samples there are between two looks, so there are about 12 a second.
 const HOP: usize = 512;
+/// How many new samples there are between two looks of the strobe, so a hundred a second.
+const LOOK: u64 = 60;
+/// After so many looks without a string, the strobe lets go of its note: a second.
+const GONE: usize = 12;
 /// The lowest and highest pitch it knows, in waves per second: below the A of a bass tuned down, and
 /// the 12th fret of a guitar's highest string.
 const RANGE: (f32, f32) = (25.0, 700.0);
@@ -35,6 +41,9 @@ pub struct Listener {
     new: usize,
     /// What the last looks found, for leaving out one that is wrong.
     last: VecDeque<Option<f32>>,
+    strobe: Strobe,
+    /// How many looks there were since a string was heard.
+    quiet: usize,
 }
 
 impl Default for Listener {
@@ -46,6 +55,8 @@ impl Default for Listener {
             slow: VecDeque::with_capacity(WINDOW),
             new: 0,
             last: VecDeque::new(),
+            strobe: Strobe::new(f64::from(SLOW), LOOK),
+            quiet: 0,
         }
     }
 }
@@ -66,6 +77,7 @@ impl Listener {
             self.slow.pop_front();
         }
         self.slow.push_back(filtered);
+        self.strobe.hear(&self.slow);
         self.new += 1;
         if self.new < HOP || self.slow.len() < WINDOW {
             return None;
@@ -76,7 +88,17 @@ impl Listener {
             self.last.pop_front();
         }
         self.last.push_back(found);
-        Some(self.agreed())
+        let agreed = self.agreed();
+        self.quiet = if agreed.is_some() { 0 } else { self.quiet + 1 };
+        if agreed.is_some() || self.quiet > GONE {
+            self.strobe.follow(agreed);
+        }
+        Some(agreed)
+    }
+
+    /// The string compared with the note it is nearest to, for the strobe.
+    pub fn rings(&self) -> Option<Rings> {
+        self.strobe.rings()
     }
 
     /// The middle one of the last three looks. A single one can be wrong, above all when a string is hit.

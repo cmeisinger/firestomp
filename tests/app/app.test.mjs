@@ -7227,6 +7227,104 @@ test("every note has its name, and what is wrong is said", async () => {
   await page.until("and connects again", () => hearing !== dead && $("tuner-words").textContent.startsWith("E"));
 });
 
+test("the rings of the strobe move as far as the string gains on its note", async () => {
+  await enter();
+  await visit("tuner");
+  await page.until("it is connected", () => hearing?.readyState === WebSocket.OPEN);
+  await page.run(() => {
+    hearing.onmessage = null; // the test says what is played
+    clearTimeout(newsTimer);
+    chooseTunerView("strobe");
+    cancelAnimationFrame(stripesFrame);
+    window.requestAnimationFrame = () => 1; // and when the next picture is due
+    // A second of a string that gains so many waves on its note, heard until now.
+    window.pluck = (gained, bright = [1, 1, 1], note = 45) => {
+      const now = performance.now();
+      rings = [];
+      stripesFrame = 0;
+      for (let ms = 0; ms <= 1000; ms += 40) {
+        takeRings({ note, ms, gained: gained.map((all) => all * ms / 1000), bright });
+      }
+      ringsLate = now - 1000;
+      window.lookAfter = (after) => {
+        drawRings(now + after);
+        return [...$("stripes").children].map((ring) => ["--at", "--sharp", "--bright"]
+          .map((name) => Math.round(ring.style.getPropertyValue(name) * 100) / 100));
+      };
+    };
+  });
+  const look = (...plucked) => page.run((...plucked) => { pluck(...plucked); return lookAfter(0); }, ...plucked);
+
+  // What is seen was heard 0.12 seconds ago, so 0.88 of the second have gone by.
+  assert.deepEqual(await look([0.5, 1, 2]), [[0.44, 1, 1], [0.88, 1, 1], [0.76, 0.67, 1]], "to the right if too high");
+  assert.deepEqual(await look([-0.5, -1, 0]), [[0.56, 1, 1], [0.12, 1, 1], [0, 1, 1]], "to the left if too low");
+  assert.deepEqual((await look([10, 20, 40])).map((ring) => ring[1]), [0.1, 0.1, 0.1], "too fast to be seen");
+  assert.deepEqual((await look([0, 0, 0], [1, 0.5, 0])).map((ring) => ring[2]), [1, 0.5, 0], "as bright as its tone");
+
+  const seen = await page.run(() => {
+    pluck([10, 0, 0], [0.5, 1, 1]);
+    const news = rings.at(-1);
+    takeRings({ ...news }); // the same once more, as when somebody mutes the pedal
+    lookAfter(200);
+    const ring = $("stripes").firstElementChild;
+    return [getComputedStyle(ring).opacity, getComputedStyle(ring, "::after").opacity].map(Number);
+  });
+  assert.deepEqual(seen, [0.5, 0.1], "a fast ring never gets sharp, as it would flicker");
+
+  const late = await page.run(() => {
+    const now = performance.now();
+    const news = (ms, late) => {
+      performance.now = () => now + ms + late;
+      takeRings({ note: 50, ms, gained: [0, 0, 0], bright: [1, 1, 1] });
+      return Math.round((ringsLate - now) * 10) / 10;
+    };
+    const all = [news(0, 30), news(40, 90), news(80, 10), news(120, 200)];
+    delete performance.now;
+    return all;
+  });
+  assert.deepEqual(late, [30, 30.5, 10, 10.5], "news that comes late does not hold it up");
+
+  const places = await page.run(() => {
+    pluck([1, 1, 1]);
+    const at = (after) => {
+      lookAfter(after);
+      return new DOMMatrix(getComputedStyle($("stripes").firstElementChild, "::after").transform).m41;
+    };
+    return [at(0), at(50), at(120), at(400)].map(Math.round);
+  });
+  assert.deepEqual(places, [113, 119, 0, 0], "it moves between two pieces of news, and waits at the last one");
+
+  const left = await page.run(() => {
+    const news = (note, ms) => { takeRings({ note, ms, gained: [0, 0, 0], bright: [1, 1, 1] }); return rings.length; };
+    pluck([0, 0, 0]);
+    const counts = [news(45, 1040) > 20, news(46, 1080), news(46, 1120), news(46, 40)];
+    takeRings(null);
+    counts.push(rings.length);
+    chooseTunerView("needle");
+    counts.push(news(45, 80));
+    pluck([0, 0, 0]);
+    return counts;
+  });
+  assert.deepEqual(left, [true, 1, 2, 1, 0, 0], "another note or connection begins anew, other views need none of it");
+  assert.deepEqual(await page.run(() => {
+    chooseTunerView("strobe");
+    pluck([0, 0, 0]);
+    lookAfter(1000);
+    return [stripesFrame, $("stripes").firstElementChild.style.length];
+  }), [0, 0], "it rests when there is no more news");
+});
+
+test("the strobe shows what the server hears", async () => {
+  await enter();
+  await visit("tuner");
+  await page.tap('[data-view="strobe"]');
+  await page.until("a low string drifts to the left, the second ring twice as fast", () => {
+    const [first, last] = [rings[0], rings.at(-1)];
+    const gained = last?.gained.map((all, i) => all - first.gained[i]);
+    return gained && gained[0] < -0.02 && Math.abs(gained[1] / gained[0] - 2) < 0.2;
+  });
+});
+
 test("the tuner has three views, and the phone remembers which", async () => {
   await enter();
   await visit("tuner");
@@ -7245,16 +7343,7 @@ test("the tuner has three views, and the phone remembers which", async () => {
   assert.deepEqual([await chosen(), await shown()], ["Strobe", ".strobe"]);
   await page.run(() => $("tuner-views").click());
   assert.equal(await chosen(), "Strobe", "a tap between the buttons chooses nothing");
-  // To the right if it is too high, to the left if too low, faster if it is further off, and never too fast.
-  const speeds = await page.run(() => [10, 2, 0, -10, 49, -49].map((off) => { play(off); return Math.round(drift); }));
-  assert.deepEqual(speeds, [40, 8, 0, -40, 96, -96]);
-  await page.run(() => { play(10); window.stripesWere = stripesAt; });
-  await page.until("the stripes move", () => stripesAt !== stripesWere);
   await page.run(() => play(0));
-  await page.until("they stand still", () => !stripesFrame);
-  await page.run(() => { play(-20); drawPitch(null, NO_NOTE); });
-  await page.until("they stand still when it is quiet", () => !stripesFrame);
-
   await page.tap('[data-view="pedal"]');
   assert.deepEqual([await chosen(), await shown()], ["Like the pedal", ".fine .coarse"]);
   const lit = (off) => page.run((off) => {

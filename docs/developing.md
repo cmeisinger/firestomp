@@ -172,7 +172,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/notes.rs` | Notes about presets, kept in `notes.json` |
 | `src/kept_blocks.rs` | Amps and effects that somebody kept with their knobs, in `blocks.json` |
 | `src/tracks/` | Backing tracks: takes in songs, keeps them, and plays them through the pedal at any tempo |
-| `src/tuner.rs`, `src/pitch.rs`, `src/mute.rs` | The tuner: listens to the string, finds its note, and mutes the pedal |
+| `src/tuner.rs`, `src/pitch.rs`, `src/strobe.rs`, `src/mute.rs` | The tuner: listens to the string, finds its note, compares the two for the strobe, and mutes the pedal |
 | `src/card.rs` | The pedal as a sound card, and whether the tuner or a track has it |
 | `src/calm.rs` | Slows a Raspberry Pi 3 down while a track plays, so that less of the sound is lost |
 | `src/wifi.rs` | Shows which Wi-Fi the Raspberry Pi is on, and asks `pi/wifi.sh` for another |

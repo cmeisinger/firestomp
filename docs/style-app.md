@@ -91,8 +91,8 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 - Pages come from the side their tab is on, and presets from the side of their arrow. Dialogs come from
   below, and questions from where they are.
 - Only what waits repeats, such as the dot while the pedal is looked for.
-- The drifting stripes of the strobe tuner are a reading, not decoration, so they move even with reduced motion. No more
-  than three of them pass one place in a second, as faster ones would flicker.
+- The drifting stripes of the strobe tuner are a reading, not decoration, so they move even with reduced motion. The
+  faster they pass, the more they blur. From three a second on, only a trace of them is left, as they would flicker.
 - With reduced motion, or with **Transitions** off under Settings, then Look, there is none, and nothing is missing.
   It all goes in the part of `app.css` for movement, or through `slideIn`, `resize` and `blend` in
   `web/app/base.js`, which see to that.

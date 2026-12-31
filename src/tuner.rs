@@ -17,12 +17,15 @@ use tokio::sync::watch;
 use crate::card::{CARDS, Card, SAMPLE, Turn, find_card, run, stop};
 use crate::mute::{Mute, Muting};
 use crate::pitch::{Listener, RATE};
+use crate::strobe::Rings;
 use crate::xl::{DRY, SOUND, SWITCH_TUNER};
 
 /// Quieter than this is the pedal's tuner. The noise of a real one is a thousand times as loud, even at rest.
 const SILENT: f32 = 1e-7;
 /// How many samples of a channel are looked at together.
 const PIECE: usize = RATE / 50;
+/// After how many pieces there is news for the strobe, so that it moves evenly: 25 times a second.
+const EVERY: usize = 2;
 /// How long to wait when the program stops, in steps of 20 ms. A piece of sound is as long.
 const STOPPING: usize = LEAVING + 10;
 /// For how many pieces of sound to listen for the pedal to be heard again when everybody has gone.
@@ -40,6 +43,8 @@ const NO_PROGRAM: &str =
 pub struct Heard {
     /// How high the string sounds, in waves per second. Nothing if none is played.
     pub hz: Option<f32>,
+    /// The same string on a strobe. It goes on for a moment after the string has rung out.
+    pub strobe: Option<Rings>,
     /// Why nothing can be heard at all.
     pub problem: Option<&'static str>,
     /// Whether the pedal is muted meanwhile.
@@ -188,6 +193,7 @@ impl Tuner {
         let mut muting = Muting::default();
         let mut listener = Listener::default();
         let mut result = Ok(());
+        let (mut hz, mut pieces) = (None, 0);
         while !self.is_done(sender) {
             let (samples, is_silent) = match source.next() {
                 Ok(piece) => piece,
@@ -208,9 +214,18 @@ impl Tuner {
                 }
                 sender.send_modify(|heard| heard.mute = mute);
             }
-            for hz in samples.into_iter().filter_map(|s| listener.hear(s)) {
-                let problem = None;
-                sender.send_replace(Heard { hz, problem, mute });
+            let looks = samples.into_iter().filter_map(|s| listener.hear(s));
+            let look = looks.last();
+            hz = look.unwrap_or(hz);
+            pieces += 1;
+            let strobe = listener.rings();
+            if look.is_some() || (strobe.is_some() && pieces % EVERY == 0) {
+                sender.send_replace(Heard {
+                    hz,
+                    strobe,
+                    problem: None,
+                    mute,
+                });
             }
         }
         // Nobody is told any more, but the pedal has to be heard again.
@@ -273,7 +288,8 @@ impl Source for Pretend {
         };
         let samples = (0..PIECE).map(|_| {
             self.at += hz / RATE as f64;
-            (((self.at * TAU).sin() + (self.at * 2.0 * TAU).sin()) * loud) as f32
+            let tones = [1.0, 2.0, 4.0].map(|n| (self.at * n * TAU).sin());
+            (tones.iter().sum::<f64>() * loud) as f32
         });
         let samples = samples.collect();
         self.part += 1;
