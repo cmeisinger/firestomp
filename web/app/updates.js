@@ -138,6 +138,7 @@ function forgetAnswers() {
   noted = null;
   goOn = savedAs = dropping = null;
   stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = surprise = null;
+  songNext = newList = null;
 }
 
 /** Send an edit to the preset that is on screen now. */
@@ -195,6 +196,7 @@ function show(message) {
         drawStage();
         if ($("save-as").open) fillSaveAs();
         drawTracks(); // some say which preset they are for
+        drawSetlists();
       }
       if (onPresets()) drawPresetList();
       break;
@@ -211,6 +213,9 @@ function show(message) {
     case "kept_blocks":
       takeKept(message.blocks);
       break;
+    case "setlists":
+      takeSetlists(message.setlists);
+      break;
     case "tracks":
       tracks = message;
       drawTracks();
@@ -226,6 +231,7 @@ function show(message) {
       askAfterAll();
       goOnStepping();
       playAwaited();
+      arriveAtSong();
       if (isNumbered() !== wasNumbered && onPresets()) drawPresetList();
       break;
     }
@@ -234,7 +240,8 @@ function show(message) {
       goOn = stepping = savedAs = wantedVersion = dropping = waitingFor = surprise = null;
       bringing = leaving = false;
       noted = null;
-      awaited = toShow = toPlay = askedAt = steps = null;
+      awaited = toShow = toPlay = askedAt = steps = songNext = newList = null;
+      write("add-song-status", "");
       if (carried?.dropped) stopCarrying();
       nameAgain();
       say(swapping ? notSwapped(message.message) : message.message);

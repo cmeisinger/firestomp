@@ -171,6 +171,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/favorites.rs` | Starred presets, kept in `favorites.json` |
 | `src/notes.rs` | Notes about presets, kept in `notes.json` |
 | `src/kept_blocks.rs` | Amps and effects that somebody kept with their knobs, in `blocks.json` |
+| `src/setlists.rs` | Set lists: songs in order, each with the slot of its preset, in `setlists.json` |
 | `src/tracks/` | Backing tracks: takes in songs, keeps them, and plays them through the pedal at any tempo |
 | `src/tuner.rs`, `src/pitch.rs`, `src/strobe.rs`, `src/mute.rs` | The tuner: listens to the string, finds its note, compares the two for the strobe, and mutes the pedal |
 | `src/card.rs` | The pedal as a sound card, and whether the tuner or a track has it |

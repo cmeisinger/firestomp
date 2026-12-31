@@ -31,6 +31,7 @@ pub mod releases;
 pub mod remote;
 pub mod responses;
 pub mod s3;
+pub mod setlists;
 pub mod settings;
 pub mod sim;
 pub mod strobe;

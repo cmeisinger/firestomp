@@ -32,7 +32,7 @@ function tellDropped() {
  * the pedal was asked already.
  */
 function load(index, look = false, track = null) {
-  steps = toPlay = null;
+  steps = toPlay = songNext = null;
   const go = (more) => {
     toShow = look ? index : null;
     const { preset: from, epoch } = state;
@@ -72,7 +72,9 @@ function askAfterAll() {
   requested = null;
   if (isOver || !state.edited || state.preset !== from) return;
   $("message").hidden = true; // the question says it too
+  const song = songNext;
   load(index, look, track);
+  songNext = song && { ...song, isAsked: false };
 }
 
 /** Start the track that waits for its preset, now that the pedal has loaded that one. */

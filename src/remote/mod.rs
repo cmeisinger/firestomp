@@ -26,6 +26,7 @@ use crate::keeping::{is_aside, keep, or_put_aside};
 use crate::kept_blocks::BLOCKS;
 use crate::log;
 use crate::s3::{self, Access, Bucket, Keys};
+use crate::setlists::SETLISTS;
 use crate::tracks::{self, Tracks};
 use crate::web::{in_the_back, is_own_page};
 
@@ -588,6 +589,7 @@ fn files_in(home: &Path) -> Vec<(String, Version)> {
         "favorites.json",
         NOTES,
         BLOCKS,
+        SETLISTS,
         "backups",
         tracks::LIST,
         tracks::FOLDER,

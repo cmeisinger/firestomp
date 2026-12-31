@@ -1,5 +1,6 @@
 //! Brings what is in S3 back to the running server: the backups that are missing
-//! here, the starred presets, the notes and the backing tracks. Nothing that is here is replaced or deleted.
+//! here, the starred presets, the notes, the set lists and the backing tracks. Nothing that is here is replaced or
+//! deleted.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -16,11 +17,12 @@ use crate::kept_blocks::{BLOCKS, KeptBlock};
 use crate::log;
 use crate::notes::ByPreset;
 use crate::s3::{Bucket, Found};
+use crate::setlists::{SETLISTS, Setlist};
 use crate::tracks;
 use std::time::SystemTime;
 
 /// The lists that change, and so are replaced there.
-pub(super) const LISTS: [&str; 4] = ["favorites.json", NOTES, BLOCKS, tracks::LIST];
+pub(super) const LISTS: [&str; 5] = ["favorites.json", NOTES, BLOCKS, SETLISTS, tracks::LIST];
 /// Where the lists of earlier servers are put aside there, each in a folder called by the time.
 const EARLIER: &str = "earlier";
 /// How many of those are looked at, from the newest on.
@@ -63,7 +65,7 @@ impl Inner {
         }
         // A backup counts from when its index is there, so those come last.
         missing.sort_by_key(|name| (name.ends_with(INDEX), name.clone()));
-        let [starred, noted, blocks, listed] =
+        let [starred, noted, blocks, setlists, listed] =
             lists_there(&bucket, &choice, self.tracks.is_some())?;
         self.now().waiting = missing.len();
 
@@ -94,6 +96,12 @@ impl Inner {
                 match fetch_kept::<Vec<KeptBlock>>(&arriving, &bucket, name, "blocks")? {
                     Some(blocks) => files += usize::from(self.favorites.blocks.add(blocks)?),
                     None => damaged.push("The copy of your kept blocks is damaged."),
+                }
+            }
+            for name in &setlists {
+                match fetch_kept::<Vec<Setlist>>(&arriving, &bucket, name, "setlists")? {
+                    Some(lists) => files += usize::from(self.favorites.setlists.add(lists)?),
+                    None => damaged.push("The copy of the set lists is damaged."),
                 }
             }
             let (songs, trouble) = self.fetch_tracks(&origin, &listed)?;
@@ -230,7 +238,7 @@ fn lists_there(
     bucket: &Bucket,
     choice: &Choice,
     wants_earlier: bool,
-) -> Result<[Vec<String>; 4], String> {
+) -> Result<[Vec<String>; LISTS.len()], String> {
     let mut earlier = vec![];
     if wants_earlier {
         earlier = bucket.list(&(there(choice, EARLIER) + "/"))?;
@@ -244,7 +252,7 @@ fn lists_there(
     earlier.retain(|file| put_aside_at(file).is_some());
     // By the number: as text, 9 comes after 1700000000.
     earlier.sort_by_key(|file| Reverse(put_aside_at(file)));
-    let mut found = [const { vec![] }; 4];
+    let mut found = [const { vec![] }; LISTS.len()];
     for (place, list) in LISTS.iter().enumerate() {
         let now = there(choice, list);
         let is_there = bucket.list(&now)?.iter().any(|file| file.name == now);
@@ -315,6 +323,7 @@ pub(super) fn is_readable(home: &Path, name: &str) -> bool {
     match name {
         NOTES => reads::<ByPreset>(&file),
         BLOCKS => reads::<Vec<KeptBlock>>(&file),
+        SETLISTS => reads::<Vec<Setlist>>(&file),
         tracks::LIST => reads::<tracks::Kept>(&file),
         _ => reads::<BTreeSet<u8>>(&file),
     }

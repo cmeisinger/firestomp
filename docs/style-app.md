@@ -74,7 +74,7 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 - With a mouse, what can be clicked gets lighter under it, and what scrolls sideways has a scroll bar. This is only in
   the part of `app.css` for the mouse, as on a phone it would stay after a tap.
 - Nothing moves under a finger: a redraw keeps buttons in place, and the list keeps its position. What
-  comes and goes, such as the button to save, floats above the tabs.
+  comes and goes, such as the button to save, floats above the bar.
 
 ## Looks
 
@@ -88,8 +88,8 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 - It says something: where a page lies, which way the next preset was, what a tap opened. Never for show.
 - It is short: `--quick` (0.15 s) for a color or a press, `--smooth` (0.26 s) for a page, a card or a dialog.
 - Nobody waits for it. The app can be used while it moves, and a knob follows the finger at once.
-- Pages come from the side their tab is on, and presets from the side of their arrow. Dialogs come from
-  below, and questions from where they are.
+- Pages come from the right if they are further down the menu, and else from the left. Presets come from the side of
+  their arrow. Dialogs come from below, and questions from where they are.
 - Only what waits repeats, such as the dot while the pedal is looked for.
 - The drifting stripes of the strobe tuner are a reading, not decoration, so they move even with reduced motion. The
   faster they pass, the more they blur. From three a second on, only a trace of them is left, as they would flicker.
@@ -107,12 +107,10 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 
 ## Pages and dialogs
 
-- The Live page (`#sound` in the code) comes first. The four pages for playing are tabs at the bottom, the other pages
-  are in **Menu**, and what is set up once is under Settings. From a width of 660 px on, the pages in the menu are tabs
-  too. **Menu** is then only there if it has a page that is not a tab.
-- A new page goes into the menu: add a link to `#menu` in `web/index.html`, and its name to `PAGES` in
-  `web/app/pages.js`. Once there are more than a few, group them under the headings Play, Sounds and App. A name longer
-  than "Settings" does not fit on the Menu button of a small phone, so it needs a shorter form there.
+- The Live page (`#sound` in the code) comes first. The bar at the bottom only has the flame for the start page on the
+  left, and the button for the menu on the right, on every screen. What is set up once is under Settings.
+- The menu is a plain list with square corners, one page to a line, and no wider than its longest name. A new page is a
+  link in `#menu` in `web/index.html`, and a name in `PAGES` in `web/app/pages.js`, in the same order.
 - The address says which page is open, so going back works. Open one with `openPage` or a plain link,
   never with `location.hash`: Safari on an iPhone then loads the whole app again.
 - A dialog asks one thing, or shows one thing. The safe button comes first, the one that changes

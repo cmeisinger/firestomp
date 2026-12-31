@@ -329,10 +329,9 @@ class Page {
     return this.run((s) => document.querySelector(s)?.checkVisibility() ?? false, selector);
   }
 
-  /** Go to a page by its tab, or from the menu where that has it. "start" is the start page. */
-  async tab(where) {
-    const inBar = where === "start" ? "#to-start" : `#tab-${where}`;
-    if (await this.shown(inBar)) return this.tap(inBar);
+  /** Go to a page from the menu. "start" is the start page. */
+  async goTo(where) {
+    if (where === "start") return this.tap("#to-start");
     if (!await this.shown("#menu")) await this.tap("#open-menu");
     return this.tap(`#menu-${where}`);
   }

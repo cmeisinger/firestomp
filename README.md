@@ -79,8 +79,8 @@ Below, the Pi is called `firewalker`, and `you` is your login there.
 5. **Copy Line 6's files.** On the PC or Mac that has HX Edit, open `http://firewalker.local` in a browser. The page
    there asks for HX Edit's folder and copies what it needs. These files belong to Line 6, and HX Edit's own license
    applies: read it first, and do not pass them on.
-6. **Plug the pedal into the Pi,** and open `http://firewalker.local` on your phone. Go to **Settings** (on a phone, tap
-   **Menu** first), then **Backups**, and make a **Full system backup**.
+6. **Plug the pedal into the Pi,** and open `http://firewalker.local` on your phone. Tap the three lines
+   at the bottom right, **Settings**, then **Backups**, and make a **Full system backup**.
 
 That's it. Pick up your guitar! [The first ten minutes](docs/manual.md#the-first-ten-minutes) in the manual go on from
 here. You can install later versions [from the app](docs/manual.md#updates).

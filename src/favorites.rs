@@ -11,6 +11,7 @@ use crate::device::Move;
 use crate::keeping::{keep, or_put_aside, read_kept};
 use crate::kept_blocks::{BLOCKS, KeptBlocks};
 use crate::notes::Notes;
+use crate::setlists::{SETLISTS, Setlists};
 use crate::xl::PRESETS;
 
 /// The file with the notes.
@@ -26,6 +27,8 @@ pub struct Favorites {
     pub notes: Notes,
     /// Amps and effects with their knobs, for any preset.
     pub blocks: KeptBlocks,
+    /// Songs in the order they are played. Their presets can be moved too.
+    pub setlists: Setlists,
 }
 
 struct Inner {
@@ -36,11 +39,12 @@ struct Inner {
 }
 
 impl Favorites {
-    /// Read them from a file, if it is there, and the notes and blocks from those beside it. `None`
-    /// keeps none.
+    /// Read them from a file, if it is there, and the notes, blocks and set lists from those
+    /// beside it. `None` keeps none.
     pub fn load(file: Option<PathBuf>) -> Self {
         let notes = Notes::load(file.as_ref().map(|file| file.with_file_name(NOTES)));
         let blocks = KeptBlocks::load(file.as_ref().map(|file| file.with_file_name(BLOCKS)));
+        let setlists = Setlists::load(file.as_ref().map(|file| file.with_file_name(SETLISTS)));
         let read = file
             .as_ref()
             .and_then(|file| or_put_aside(file, read_kept(file)));
@@ -55,6 +59,7 @@ impl Favorites {
             news,
             notes,
             blocks,
+            setlists,
         }
     }
 
@@ -84,9 +89,10 @@ impl Favorites {
         })
     }
 
-    /// A preset was moved, so its star and note go along, and so do those of the ones that made room.
+    /// A preset was moved, so its star, note and songs go along, and so do those of the ones that made room.
     pub fn follow(&self, going: Move) -> Result<(), String> {
         self.notes.follow(going)?;
+        self.setlists.follow(going)?;
         self.change(|wanted| {
             let now = wanted.iter().map(|&index| {
                 let slot = going.now_in(index.into());

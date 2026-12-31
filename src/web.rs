@@ -774,6 +774,7 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Track
     let (mut engine, mut favorites) = (shared.engine.clone(), shared.favorites.clone());
     let mut notes = favorites.notes.news.clone();
     let mut blocks = favorites.blocks.news.clone();
+    let mut setlists = favorites.setlists.news.clone();
     let mut songs = tracks.as_ref().map(|tracks| tracks.list.clone());
     let mut player = tracks.as_ref().map(|tracks| tracks.player.clone());
     let (errors_tx, mut errors) = mpsc::channel::<String>(16);
@@ -781,6 +782,7 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Track
     favorites.news.mark_changed();
     notes.mark_changed();
     blocks.mark_changed();
+    setlists.mark_changed();
     engine.presets.mark_changed();
     engine.state.mark_changed();
     for news in [&mut songs, &mut player].into_iter().flatten() {
@@ -800,6 +802,10 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Track
             },
             changed = blocks.changed() => match changed {
                 Ok(()) => latest(&mut blocks),
+                Err(_) => return,
+            },
+            changed = setlists.changed() => match changed {
+                Ok(()) => latest(&mut setlists),
                 Err(_) => return,
             },
             changed = engine.presets.changed() => match changed {
@@ -936,6 +942,10 @@ async fn handle(
     if let (Some(tracks), Ok(order)) = (tracks, serde_json::from_str::<Order>(text)) {
         let tracks = tracks.clone();
         return in_the_back(move || tracks.follow(order)).await;
+    }
+    if let Ok(wish) = serde_json::from_str(text) {
+        let setlists = shared.favorites.setlists.clone();
+        return in_the_back(move || setlists.follow_wish(wish)).await;
     }
     let mut deleted = None;
     let answer = match serde_json::from_str(text) {

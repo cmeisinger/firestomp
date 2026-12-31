@@ -10,8 +10,9 @@ function drawStage() {
   const isPlaying = isStage && !isEditing;
   $("live").classList.toggle("playing", isPlaying);
   $("live").classList.toggle("has-stage", isStage);
-  $("steps").hidden = !isPlaying || state.read_only;
+  $("steps").hidden = !isPlaying || state.read_only || Boolean(setOnLive()); // that has its own
   $("quick").hidden = !isPlaying || state.read_only;
+  drawSet();
   if (!isStage) return;
   $("switch-stage").textContent = isPlaying ? "Edit sound" : "Back to stage";
   $("tap-tempo").hidden = !isPlaying || state.read_only;

@@ -242,7 +242,7 @@
 }
 
 html {
-  /* So that what the keyboard goes to is not under the tabs. */
+  /* So that what the keyboard goes to is not under the bar. */
   scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom));
   --quick: .15s;
   --smooth: .26s;
@@ -604,7 +604,8 @@ select:disabled {
   place-items: center;
 }
 
-.step svg {
+.step svg,
+.set-now svg {
   width: 26px;
   fill: none;
   stroke: currentColor;
@@ -677,7 +678,7 @@ select:disabled {
   margin-top: 20px;
 }
 
-/* Only there with something to save or to undo. It comes last and floats above the tabs, so
+/* Only there with something to save or to undo. It comes last and floats above the bar, so
    that nothing moves under the finger that makes the first change. */
 .afloat {
   position: sticky;
@@ -991,7 +992,8 @@ select:disabled {
 /* Holding one lifts it, so a phone should not offer to save its picture. */
 .block,
 .toggle,
-.slot-tile {
+.slot-tile,
+.song {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
@@ -1023,7 +1025,8 @@ select:disabled {
   border-radius: 12px;
 }
 
-.pieces.ghost {
+.pieces.ghost,
+.backup-list.ghost {
   scale: 1.02;
   border-radius: 16px;
 }
@@ -2081,6 +2084,47 @@ dialog p.message.good {
   text-align: center;
 }
 
+/* The song that is on, and the way to the next one */
+.set-now {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  gap: 8px;
+}
+
+.set-now[hidden] {
+  display: none;
+}
+
+.set-now button {
+  min-height: 56px;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+
+.set-now span {
+  display: block;
+}
+
+.set-now :disabled svg {
+  opacity: .35;
+}
+
+.set-now .what {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.playing .set-now {
+  grid-template-columns: 84px minmax(0, 1fr) 84px;
+  gap: 12px;
+}
+
+.playing .set-now button {
+  min-height: 84px;
+  border-radius: 18px;
+}
+
 /* The tuner is read from a step away, with both hands on the guitar. */
 .tuner {
   text-align: center;
@@ -2541,44 +2585,25 @@ body:has(.offline-bar:not([hidden])) .afloat {
   gap: 20px;
 }
 
-/* Four pages for playing and the menu, as many as a thumb can tell apart. Where there is room, all are here. */
-.tabs {
+/* The way to the start page on the left, and the menu with all pages on the right */
+.bottom-bar {
   position: fixed;
   z-index: 4; /* over the menu, so that it works while that is open */
   inset: auto 0 0;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  display: flex;
+  justify-content: space-between;
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--raised);
   border-top: 1px solid var(--line);
 }
 
-.tabs a,
-.tabs #open-menu {
-  position: relative;
-  font-size: clamp(13px, 3.8vw, 17px);
+.bottom-bar[hidden] {
+  display: none;
+}
+
+.bottom-bar button {
+  width: 56px;
   min-height: 56px;
-  display: grid;
-  place-items: center;
-  color: var(--muted);
-  text-decoration: none;
-  font-weight: 650;
-  border-top: 3px solid transparent;
-}
-
-.tabs a::before,
-.tabs #open-menu::before {
-  content: "";
-  position: absolute;
-  inset: -3px 0 auto;
-  height: 3px;
-  background: var(--signal);
-  scale: 0 1;
-}
-
-.tabs button {
-  min-height: 0;
   padding: 0;
   display: grid;
   place-items: center;
@@ -2586,34 +2611,21 @@ body:has(.offline-bar:not([hidden])) .afloat {
   border-radius: 0;
 }
 
-.tabs img {
+.bottom-bar :focus-visible {
+  outline-offset: -3px;
+}
+
+.bottom-bar img {
   border-radius: 8px;
 }
 
-.tabs [aria-current],
-.tabs #open-menu.here {
-  color: var(--text);
-}
-
-.tabs [aria-current]::before,
-.tabs #open-menu.here::before {
-  scale: 1;
-}
-
-.tabs #open-menu {
-  align-content: center;
-  gap: 5px;
-  line-height: 1.1;
-}
-
-.tabs #open-menu[aria-expanded="true"] {
+.bottom-bar [aria-expanded="true"] {
   background: var(--lifted);
-  color: var(--text);
 }
 
 .lines {
-  width: 18px;
-  height: 12px;
+  width: 28px;
+  height: 18px;
   border-block: 2px solid;
   background: linear-gradient(currentcolor, currentcolor) center / 100% 2px no-repeat;
 }
@@ -2625,20 +2637,18 @@ body:has(.offline-bar:not([hidden])) .afloat {
   background: rgb(0 0 0 / .6);
 }
 
+/* A plain list, only as wide as its longest line. */
 .menu {
   position: fixed;
   z-index: 3;
-  inset: auto 0 calc(57px + env(safe-area-inset-bottom));
+  inset: auto 0 calc(56px + env(safe-area-inset-bottom)) auto;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  max-width: 100%;
   max-height: calc(100dvh - 97px - env(safe-area-inset-bottom)); /* some of the page stays in sight, to tap on */
-  padding: 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: 1px solid var(--line);
-  border-radius: 16px 16px 0 0;
-  background: var(--ground);
+  border: 1px solid var(--line);
+  background: var(--raised);
 }
 
 .menu[hidden] {
@@ -2651,67 +2661,26 @@ body:has(.menu:not([hidden])) .message {
   bottom: auto;
 }
 
-.menu h2 {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
-}
-
-.menu :is(a, button):not([hidden]) {
+.menu a:not([hidden]) {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 6px 14px;
-  border-radius: 12px;
-  background: var(--raised);
+  min-height: 48px;
+  padding: 6px 20px;
+  border-radius: 0;
+  background: none;
   color: var(--text);
   font-size: 17px;
   font-weight: 600;
   text-align: left;
   text-decoration: none;
-  overflow-wrap: anywhere;
+}
+
+.menu :focus-visible {
+  outline-offset: -3px; /* or the edge of the menu would cut it off */
 }
 
 .menu [aria-current] {
-  box-shadow: inset 0 0 0 2px var(--signal);
-}
-
-.menu img {
-  border-radius: 7px;
-}
-
-@media (max-width: 659px) {
-  .tabs .if-wide {
-    display: none;
-  }
-}
-
-@media (min-width: 660px) {
-  .tabs {
-    grid-template-columns: 44px;
-    grid-auto-columns: minmax(min-content, 200px);
-    justify-content: center;
-  }
-
-  .menu {
-    left: auto;
-    right: max(16px, 50vw - 560px);
-    bottom: calc(69px + env(safe-area-inset-bottom));
-    width: 380px;
-    border: 1px solid var(--line);
-    border-radius: 16px;
-  }
-
-  .menu .in-bar:not([hidden]) {
-    display: none;
-  }
-
-  /* Only with something in the menu that is not in the bar. */
-  body:not(:has(.menu > :is(a, button):not(.in-bar))) #open-menu {
-    display: none;
-  }
+  box-shadow: inset 4px 0 0 var(--signal);
 }
 
 .presets-head {
@@ -3200,7 +3169,7 @@ body:has(.menu:not([hidden])) .message {
     animation: arrive var(--smooth) var(--settle);
   }
 
-  /* The pages are in the order of their tabs. */
+  /* The pages are in the order of the menu. */
   main[data-way="on"] .page {
     --from: 28px 0;
   }
@@ -3254,17 +3223,13 @@ body:has(.menu:not([hidden])) .message {
   }
 
   .carrying .block,
-  .carrying .piece {
+  .carrying .piece,
+  .carrying .song {
     transition: translate var(--quick);
   }
 
   .toggle::before {
     transition: transform var(--smooth) var(--settle);
-  }
-
-  .tabs :is(a, #open-menu),
-  .tabs :is(a, #open-menu)::before {
-    transition: color var(--quick), scale var(--smooth) var(--settle);
   }
 
   main {
@@ -3918,17 +3883,12 @@ body:has(.menu:not([hidden])) .message {
     scroll-margin-top: 12px;
   }
 
-  .tabs a,
-  .tabs #open-menu {
+  .bottom-bar button {
     min-height: 44px;
   }
 
-  .tabs #open-menu {
-    gap: 3px;
-  }
-
   .menu {
-    bottom: calc(45px + env(safe-area-inset-bottom));
+    bottom: calc(44px + env(safe-area-inset-bottom));
     max-height: calc(100dvh - 65px - env(safe-area-inset-bottom));
   }
 
@@ -4054,12 +4014,12 @@ body:has(.menu:not([hidden])) .message {
   background: var(--lifted);
 }
 
-/* A strip of tape above the tabs, and under the title of a page. */
-[data-palette^="striped"] .tabs {
+/* A strip of tape above the bar, and under the title of a page. */
+[data-palette^="striped"] .bottom-bar {
   border-top: 0;
 }
 
-[data-palette^="striped"] .tabs::before {
+[data-palette^="striped"] .bottom-bar::before {
   content: "";
   position: absolute;
   inset: -8px 0 auto;
@@ -4067,9 +4027,8 @@ body:has(.menu:not([hidden])) .message {
   background: var(--art);
 }
 
-/* Below the tape, where it can be told apart. */
-[data-palette^="striped"] .tabs :is(a, #open-menu)::before {
-  inset: 0 0 auto;
+[data-palette^="striped"] .menu {
+  margin-bottom: 8px; /* above the tape */
 }
 
 [data-palette^="striped"] .page h1::after {
@@ -4089,7 +4048,7 @@ body:has(.menu:not([hidden])) .message {
     cursor: pointer;
   }
 
-  :root:not(:has(.carrying)) :is(button, select, .option-row, .tabs a, .menu a):not(:disabled):hover {
+  :root:not(:has(.carrying)) :is(button, select, .option-row, .menu a):not(:disabled):hover {
     --glow: color-mix(in srgb, var(--text) 8%, transparent);
     background-image: linear-gradient(var(--glow), var(--glow));
   }
