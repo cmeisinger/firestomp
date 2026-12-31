@@ -4433,10 +4433,9 @@ test("the gear is narrowed by type, then by subtype", async () => {
 /* ---------- Backing tracks ---------- */
 
 /** Choose songs of so many seconds, as the app would get them. One of none is not a song. */
-const pickSongs = (songs) => page.run((all) => {
+const pickSongs = (songs, samplesPerSecond = 8000) => page.run((all, rate) => {
   const files = new DataTransfer();
   for (const [name, seconds] of Object.entries(all)) {
-    const rate = 8000;
     const bytes = new DataView(new ArrayBuffer(44 + seconds * rate * 2));
     const write = (at, words) => [...words].forEach((letter, i) => bytes.setUint8(at + i, letter.charCodeAt(0)));
     if (seconds) write(0, "RIFF");
@@ -4449,8 +4448,9 @@ const pickSongs = (songs) => page.run((all) => {
   }
   $("track-files").files = files.files;
   $("track-files").dispatchEvent(new Event("change"));
-}, songs);
-const added = () => page.until("they are added", () => !isAdding);
+}, songs, samplesPerSecond);
+// The server hears each song in full, and a busy computer needs many seconds for one of a minute.
+const added = () => until("they are added", () => page.run(() => !isAdding), 60000);
 const rows = () => texts("#track-list .track-row button:first-child");
 
 test("songs are added, renamed and deleted", async () => {
@@ -4502,18 +4502,23 @@ test("a song that cannot be added says why, and a short gap in the connection do
       if (window.gaps !== -2) return answer;
       return new Response('{"is_checking":true}'); // a long song keeps the server busy for a while
     };
+    const wait = window.setTimeout;
+    window.waits = 0;
+    window.setTimeout = (work, time, ...more) => { // no need to wait a second each time
+      if (time === 1000) window.waits += 1;
+      return wait(work, time === 1000 ? 0 : time, ...more);
+    };
   });
-  await pickSongs({ "Long one.wav": 80 });
+  // Two parts, but few seconds: the server hears the whole song, and that is what takes long.
+  await pickSongs({ "Big one.wav": 6 }, 96000);
   await added();
   assert.equal(await page.text("#tracks-status"), "1 track added.");
+  assert.ok(await page.run(() => window.waits) >= 3, "it waits after both gaps, and while the song is checked");
   await pickSongs({ "Letter.mp3": 0 });
   await added();
   assert.match(await page.text("#tracks-status"), /^Letter\.mp3: That file is not a song that can be played/);
   page.mistakes = page.mistakes.filter((words) => !words.includes("422"));
-  await page.run(() => {
-    window.gaps = 99;
-    window.setTimeout = (work) => queueMicrotask(work); // no need to wait each time
-  });
+  await page.run(() => { window.gaps = 99; });
   await pickSongs({ "Lost.wav": 1 });
   await added();
   assert.equal(await page.text("#tracks-status"), "Lost.wav: The server did not answer. Try again.");
