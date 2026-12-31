@@ -71,6 +71,12 @@ function offlineInWords() {
   return offline?.isOwn ? `Offline: your copy from ${dayOf(offline.from)}` : "Offline: placeholder presets";
 }
 
+// The page leaves as much room as the bar takes, which depends on the phone's letters.
+new ResizeObserver(() => {
+  const height = $("offline").offsetHeight;
+  if (height) document.body.style.setProperty("--offline-bar", `${height}px`);
+}).observe($("offline"));
+
 /** Go back to choose between the pedal and the placeholder. */
 $("leave-offline").onclick = $("to-start").onclick = () => {
   soundFirst();

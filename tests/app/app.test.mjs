@@ -7463,15 +7463,19 @@ test("the own presets fit small phones offline", async () => {
     for (const problem of ["Plug the pedal in.", null]) {
       await page.tell({ simulated: false, problem });
       await page.tap("#go-offline");
-      // Phones have letters of different widths.
-      await page.run(() => { $("offline-text").style.letterSpacing = "0.5px"; });
-      const { bar, words, wide } = await page.run(() => ({
-        bar: $("offline").getBoundingClientRect().height,
+      const { words, wide } = await page.run(() => ({
         words: $("offline-text").scrollWidth - $("offline-text").clientWidth,
         wide: document.documentElement.scrollWidth - innerWidth,
       }));
-      assert.ok(bar <= 60, `${bar} is more than there is room for`);
       assert.ok(words <= 0 && wide <= 0);
+      // Phones have letters of different widths, and the page makes room for the bar with any of them.
+      for (const spacing of ["0px", "10px"]) {
+        await page.run((space) => { $("offline-text").style.letterSpacing = space; }, spacing);
+        await page.until("room for the bar", () =>
+          getComputedStyle(document.body).paddingBottom === `${$("offline").offsetHeight}px`);
+      }
+      assert.ok(await page.run(() => $("offline").offsetHeight > 60), "that was more than two lines");
+      await page.run(() => { $("offline-text").style.letterSpacing = ""; });
       await page.tap("#leave-offline");
     }
   }
