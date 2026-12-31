@@ -225,7 +225,7 @@ function show(message) {
     }
     case "error":
       saving = false;
-      goOn = stepping = savedAs = wantedVersion = null;
+      goOn = stepping = savedAs = wantedVersion = waitingFor = null;
       bringing = leaving = false;
       noted = null;
       awaited = toShow = askedAt = steps = null;

@@ -1893,9 +1893,8 @@ async fn notes_reach_every_phone_and_go_with_what_is_deleted() {
         .await;
 }
 
-/// It comes back with its knobs, in another preset.
 #[tokio::test]
-async fn a_kept_block_is_put_in_another_preset() {
+async fn a_block_is_kept_once_and_forgotten() {
     let (mut phone, state) = Phone::join(server().await).await;
     let block = &state["blocks"][0];
     let knob = &block["params"][0];

@@ -696,6 +696,10 @@ impl Device for SimulatedPedal {
         Ok(())
     }
 
+    fn cab_called(&self, id: &str) -> Option<u32> {
+        self.models.as_ref()?.cab_called(id)
+    }
+
     fn remove_block(&mut self, block: u32) -> Result<()> {
         self.check()?;
         let i = self.block_index(block)?;

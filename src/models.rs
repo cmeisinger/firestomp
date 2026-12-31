@@ -435,12 +435,27 @@ impl Models {
         }
     }
 
-    /// Whether this is something the list offers to add.
+    /// The number of a cab by its id, to pair it with an amp.
+    pub fn cab_called(&self, id: &str) -> Option<u32> {
+        let (number, _) = *self.numbers(id).first()?;
+        (self.category(id) == Category::Cab).then_some(number)
+    }
+
+    /// Whether this is a cab that can share a block with an amp.
+    fn is_cab(&self, number: u32) -> bool {
+        let model = self.catalog.model_number(number);
+        model.is_some_and(|m| self.cab_called(&m.id) == Some(number))
+    }
+
+    /// Whether this is something the list offers to add, or that with another cab, as somebody had it.
     pub fn can_add(&self, model: u32, cab: Option<u32>) -> bool {
         self.list
             .iter()
             .flat_map(|listed| &listed.choices)
-            .any(|c| c.model == model && c.cab == cab)
+            .any(|c| {
+                let is_paired = c.cab.is_some() && cab.is_some_and(|cab| self.is_cab(cab));
+                c.model == model && (c.cab == cab || is_paired)
+            })
     }
 
     /// Whether a block can be this. That is more than the list offers to add, such

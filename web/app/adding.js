@@ -172,7 +172,7 @@ function modelRow(m) {
 }
 
 /** Put a model in the place that was tapped, or where the block to change is, with its `knobs` where they were kept. */
-function add({ model, cab }, name, knobs = []) {
+function add({ model, cab }, name, { knobs = [], cab: paired = null } = {}) {
   const { spot, before, block, epoch } = adding;
   leaveModels(name);
   const had = state.blocks.length;
@@ -191,8 +191,8 @@ function add({ model, cab }, name, knobs = []) {
     };
   }
   const keep = !knobs.length && canKeepKnobs();
-  if (block) send({ type: "change_block", epoch, block: block.id, model, cab, keep, knobs });
-  else send({ type: "add_block", epoch, spot, before, model, cab, knobs });
+  if (block) send({ type: "change_block", epoch, block: block.id, model, cab, keep, knobs, paired });
+  else send({ type: "add_block", epoch, spot, before, model, cab, knobs, paired });
 }
 
 /** Show only the amps for guitar or for bass, starting with the kind that the block is. */

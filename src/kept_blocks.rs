@@ -20,7 +20,6 @@ const MOST_KNOBS: usize = 100;
 
 /// A control, and where it is to stand.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Knob {
     pub id: u32,
     /// What it is called, as another firmware could count them in another way.
@@ -34,11 +33,11 @@ pub struct Knob {
 /// A block, by the names that the pedal has for what is in it. Which numbers belong to
 /// those is looked up when it is used.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct KeptBlock {
     pub name: String,
     pub gear: String,
     pub category: String,
+    /// The cab that shares its block, by Line 6's id, as several can have the same name.
     #[serde(default)]
     pub cab: Option<String>,
     pub knobs: Vec<Knob>,

@@ -35,6 +35,7 @@ function draw() {
   if (state.epoch !== wantedEpoch || !state.edited) $("discard").close();
   if ($("discard").open) drawDiscard();
   if (state.epoch !== removingEpoch) $("remove").close();
+  if (state.epoch !== toKeep.epoch) $("keep-block").close();
   if (deletingEpoch !== null && state.epoch !== deletingEpoch) $("delete").close();
   $("open-versions").hidden = !state.backups;
   $("open-copy").disabled = isNew(preset) && !state.blocks.length; // nothing to copy

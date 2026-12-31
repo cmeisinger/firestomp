@@ -1,7 +1,7 @@
 /* Blocks that somebody kept with their knobs, to put them in any preset. */
 
 let keptBlocks = []; // what the server has, in the order they were kept
-let toKeep = null; // the block that is asked about
+let toKeep = { id: null, epoch: null }; // the block that is asked about, and the preset load it is in
 
 /** What it has in it, as the pedal calls it. */
 const gearOf = ({ gear, category }) => models.find((m) => m.name === gear && m.kind === category);
@@ -24,7 +24,7 @@ function keptRow(kept) {
     const label = ways.length > 1 ? choice.label : "Use";
     return element("button", {
       type: "button", textContent: label, ariaLabel: `${label}: ${kept.name}`,
-      onclick: () => add(choice, m.name, kept.knobs),
+      onclick: () => add(choice, m.name, kept),
     });
   });
   const forget = element("button", {
@@ -51,7 +51,7 @@ const canBeKept = (block) => !offline && !state.read_only && block.part_of === n
 
 /** Ask what to call it. */
 function askToKeep(block) {
-  toKeep = block;
+  toKeep = { id: block.id, epoch: state.epoch };
   $("keep-block-title").textContent = `Keep ${title(block)}?`;
   $("keep-block-name").value = title(block).slice(0, $("keep-block-name").maxLength);
   $("keep-block").showModal();
@@ -64,15 +64,11 @@ $("keep-block-form").onsubmit = (event) => {
   const name = $("keep-block-name").value.trim();
   // As it is now, since somebody may have turned a knob while the question was open.
   const block = state.blocks.find(({ id }) => id === toKeep.id);
-  if (block?.name !== toKeep.name) {
-    say("That block is no longer there, so nothing was kept.");
-    return;
-  }
   const [cab] = partsOf(block);
   const knobsOf = (part, isOnCab) => (part?.params ?? [])
     .map(({ id, name: called, value }) => ({ id, name: called, value, on_cab: isOnCab }));
   const kept = {
-    name, gear: block.name, category: block.category, cab: cab?.name ?? null,
+    name, gear: block.name, category: block.category, cab: cab?.model ?? null,
     knobs: [...knobsOf(block, false), ...knobsOf(cab, true)],
   };
   waitingFor = name;

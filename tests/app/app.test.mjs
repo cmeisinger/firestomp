@@ -918,7 +918,7 @@ test("a kept amp brings its cab, and a kept effect can be mono or stereo", async
   await page.tap("#confirm-keep-block");
   await page.until("kept", () => keptBlocks.length === 1);
   const [{ cab, knobs }] = await page.run(() => keptBlocks);
-  assert.equal(cab, await page.run((block) => state.blocks.find((b) => b.part_of === block).name, id));
+  assert.equal(cab, await page.run((block) => state.blocks.find((b) => b.part_of === block).model, id));
   assert.ok(knobs.some((knob) => knob.on_cab) && knobs.some((knob) => !knob.on_cab));
 
   // It comes back with the cab, instead of the same amp without one.
@@ -927,7 +927,7 @@ test("a kept amp brings its cab, and a kept effect can be mono or stereo", async
   await page.run((block) => openModels({ block: state.blocks.find((b) => b.id === block), epoch: state.epoch }), id);
   assert.deepEqual(await texts("#model-list .kept button"), ["Use", "Delete"]);
   await page.tap("#model-list .kept .ways button");
-  await page.until("with the cab", (block, name) => state.blocks.some((b) => b.part_of === block && b.name === name),
+  await page.until("with the cab", (block, name) => state.blocks.some((b) => b.part_of === block && b.model === name),
     id, cab);
 
   // An effect offers what it can be, and they are listed by name and by type.
@@ -948,10 +948,18 @@ test("a kept amp brings its cab, and a kept effect can be mono or stereo", async
   assert.deepEqual(await names(), ["With its cab"]);
   await page.tap("#close-models");
 
-  // Somebody else took the block out while the question was open.
-  await page.run((block) => askToKeep({ ...state.blocks.find((b) => b.id === block), id: 99 }), id);
-  await page.tap("#confirm-keep-block");
-  assert.match(await page.text("#message"), /^That block is no longer there, so nothing was kept\.$/);
+  // Another preset has other blocks, so the question goes.
+  await page.run((block) => askToKeep(state.blocks.find((b) => b.id === block)), id);
+  await page.run(() => send({ type: "select_preset", index: 5, discard: true }));
+  await page.until("gone", () => !$("keep-block").open && state.preset === 5);
+
+  // After a refusal, somebody else's block of that name is no news.
+  await page.run(() => {
+    waitingFor = "Ant";
+    show({ type: "error", message: "No." });
+    show({ type: "kept_blocks", blocks: [{ name: "Ant", gear: "A", category: "eq", cab: null, knobs: [] }] });
+  });
+  assert.equal(await page.text("#message"), "No.");
   assert.equal(await page.run(() => { offline = true; return keptFor({}, "", "").length; }), 0);
 });
 
