@@ -367,55 +367,67 @@ impl Move {
 pub const MOST_TRIES: usize = 6;
 
 /// Why a try cannot be played.
-pub const NO_SUCH_TRY: &str = "That try is not there any more.";
+pub const NO_SUCH_TRY: &str = "That try is no longer there.";
 
 /// Several sounds that somebody made of the preset that is playing, each with its number.
 #[derive(Debug, Clone)]
-pub struct Tries<T>(Vec<(u32, T)>);
+pub struct Tries<T> {
+    all: Vec<(u32, T)>,
+    /// The number of the one before.
+    last: u32,
+}
 
 impl<T> Default for Tries<T> {
     fn default() -> Self {
-        Self(vec![])
+        Self {
+            all: vec![],
+            last: 0,
+        }
     }
 }
 
 impl<T> Tries<T> {
     pub fn numbers(&self) -> Vec<u32> {
-        self.0.iter().map(|(number, _)| *number).collect()
+        self.all.iter().map(|(number, _)| *number).collect()
     }
 
     pub fn get(&self, number: u32) -> Result<&T> {
-        let found = self.0.iter().find(|(n, _)| *n == number);
+        let found = self.all.iter().find(|(n, _)| *n == number);
         found.map(|(_, it)| it).ok_or_else(|| NO_SUCH_TRY.into())
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.all.iter_mut().map(|(_, it)| it)
     }
 
     /// The number of the first one that `is_it`.
     pub fn number_of(&self, is_it: impl Fn(&T) -> bool) -> Option<u32> {
-        self.0.iter().find(|(_, it)| is_it(it)).map(|(n, _)| *n)
+        self.all.iter().find(|(_, it)| is_it(it)).map(|(n, _)| *n)
     }
 
-    /// Keep another one, unless there `is_it` already. Numbers are not used again while others are there, so that
-    /// nobody takes one for another.
+    /// Keep another one, unless there `is_it` already. A number is not used again before all are cleared:
+    /// another phone may still show the one that had it.
     pub fn add(&mut self, new: T, is_it: impl Fn(&T) -> bool) -> Result<u32> {
         if let Some(number) = self.number_of(is_it) {
-            return Err(format!("This is try {number} already."));
+            return Err(format!("This is already try {number}."));
         }
-        if self.0.len() >= MOST_TRIES {
+        if self.all.len() >= MOST_TRIES {
             return Err(format!(
                 "There are {MOST_TRIES} tries already. Delete one first."
             ));
         }
-        let number = self.0.last().map_or(1, |(last, _)| last + 1);
-        self.0.push((number, new));
-        Ok(number)
+        self.last += 1;
+        self.all.push((self.last, new));
+        Ok(self.last)
     }
 
     pub fn remove(&mut self, number: u32) {
-        self.0.retain(|(n, _)| *n != number);
+        self.all.retain(|(n, _)| *n != number);
     }
 
     pub fn clear(&mut self) {
-        self.0.clear();
+        self.all.clear();
+        self.last = 0;
     }
 }
 

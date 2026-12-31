@@ -27,6 +27,13 @@ pub(super) struct Kept {
     pub(super) unsaved: bool,
 }
 
+/// One of several tries.
+pub(super) struct Try {
+    preset: Arc<Preset>,
+    /// It is among the earlier versions too. One that was saved is not.
+    is_version: bool,
+}
+
 impl Kept {
     /// Changes that were set aside.
     fn unsaved(preset: Arc<Preset>) -> Self {
@@ -333,9 +340,16 @@ impl Pedal {
     /// Play this instead of what is playing, which is kept first if it is nowhere yet.
     fn play_another(&mut self, wanted: &Preset) -> Result<()> {
         let (playing, is_unsaved) = self.playing_right_now()?;
-        let is_kept = self.version_like(&playing).is_some() || self.try_like(&playing).is_some();
-        if is_unsaved && !is_kept {
+        let is_kept = {
+            let mut tries = self.tries.iter_mut();
+            tries.any(|t| t.is_version && is_same(&t.preset, &playing))
+        };
+        if is_unsaved && !is_kept && self.version_like(&playing).is_none() {
             self.keep_as_version(&playing)?;
+            // It may be a try that was saved when it was kept, and is not any more.
+            for t in self.tries.iter_mut() {
+                t.is_version |= is_same(&t.preset, &playing);
+            }
         }
         self.replaced.clear();
         let mut was = self.play_instead(self.state.preset, wanted)?;
@@ -349,13 +363,16 @@ impl Pedal {
     pub(super) fn keep_playing_as_try(&mut self) -> Result<()> {
         self.check_free()?;
         let (playing, is_unsaved) = self.playing_right_now()?;
-        let playing = Arc::new(playing);
-        let is_version = self.version_like(&playing).is_some();
-        let number = self
-            .tries
-            .add(playing.clone(), |kept| is_same(kept, &playing))?;
+        let preset = Arc::new(playing);
+        let playing = preset.clone();
+        let was_version = self.version_like(&playing).is_some();
+        let new = Try {
+            preset,
+            is_version: is_unsaved || was_version,
+        };
+        let number = self.tries.add(new, |t| is_same(&t.preset, &playing))?;
         if is_unsaved
-            && !is_version
+            && !was_version
             && let Err(problem) = self.keep_as_version(&playing)
         {
             self.tries.remove(number);
@@ -367,7 +384,7 @@ impl Pedal {
 
     pub(super) fn play_try(&mut self, number: u32) -> Result<()> {
         self.check_free()?;
-        let wanted = self.tries.get(number)?.clone();
+        let wanted = self.tries.get(number)?.preset.clone();
         self.play_another(&wanted)?;
         self.state.trying = Some(number);
         Ok(())
@@ -375,14 +392,14 @@ impl Pedal {
 
     /// What is playing, and a try.
     pub(super) fn compare_with_try(&mut self, number: u32) -> Result<Compared> {
-        let then = self.tries.get(number)?;
+        let then = &self.tries.get(number)?.preset;
         let now = self.loaded.as_ref().ok_or(CHANGING)?;
         Ok(self.both(now, then))
     }
 
     /// Which of the tries this is.
     pub(super) fn try_like(&self, playing: &Preset) -> Option<u32> {
-        self.tries.number_of(|kept| is_same(kept, playing))
+        self.tries.number_of(|t| is_same(&t.preset, playing))
     }
 
     /// Which of the versions that were heard this is.

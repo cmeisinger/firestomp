@@ -41,7 +41,7 @@ use self::following::explain;
 use self::keeping::Keeping;
 use self::link::{Link, plugged_in};
 use self::restoring::{Restoring, Source, favorite_document};
-use self::undoing::Kept as Moment;
+use self::undoing::{Kept as Moment, Try};
 use self::unsaved::Notebook;
 use self::values::{Knob, SECOND_HALF, in_kind, stored_value};
 use crate::assignments::{Assignment, Controller, End, Footswitch, NO_TRAVEL, WITH_ITS_AMP};
@@ -157,7 +157,7 @@ pub struct Pedal {
     /// The earlier versions of this preset that were played, and their names in the library.
     heard: Vec<(String, Preset)>,
     /// What somebody kept to choose from.
-    tries: Tries<Arc<Preset>>,
+    tries: Tries<Try>,
     /// The app changed something since the pedal was last read, so what is new is no surprise.
     ours: bool,
     /// The preset as it was last read.

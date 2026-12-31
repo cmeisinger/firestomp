@@ -2819,7 +2819,7 @@ fn several_tries_are_kept_and_played_again() {
         assert_eq!(state.trying, state.tries.last().copied());
     }
     let again = rig.pedal.keep_try().unwrap_err();
-    assert_eq!(again, "This is try 3 already.");
+    assert_eq!(again, "This is already try 3.");
     assert_eq!(unsaved(&mut rig), 2);
 
     for (number, knob) in [(2, 0.75), (1, original), (3, 0.25)] {
@@ -2853,6 +2853,27 @@ fn several_tries_are_kept_and_played_again() {
     rig.pedal.select_preset(0).unwrap();
     rig.settle();
     assert_eq!(unsaved(&mut rig), 3);
+}
+
+/// The pedal itself keeps no earlier version when it saves, so a try can be all there is of a sound.
+#[test]
+fn a_try_that_was_saved_is_not_lost_after_another_save() {
+    let mut rig = Rig::new("tries-saved");
+    rig.pedal.keep_try().unwrap();
+    rig.pedal.set_param(1, 0, 0.75).unwrap();
+    rig.settle();
+    {
+        let mut xl = rig.xl();
+        let saved = xl.sound().encode();
+        xl.stored[0].1 = Some(saved);
+    }
+    rig.pedal.keep_try().unwrap();
+    for number in [1, 2, 1, 2] {
+        rig.pedal.hear_try(number).unwrap();
+        rig.settle();
+    }
+    let versions = rig.pedal.earlier(0).unwrap();
+    assert_eq!(versions.into_iter().filter(|v| v.unsaved).count(), 1);
 }
 
 /// The one that plays may be all the same.

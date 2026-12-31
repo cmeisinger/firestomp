@@ -172,12 +172,12 @@ Kept blocks are on the server. They are not the pedal's own favorite blocks, whi
 
 ### Surprise me
 
-**Surprise me** at the end of the page puts a random amp, drive and reverb in the preset that is playing, each with its
-own settings. They take the place of the first amp, drive and reverb there, and all else stays. If there is none, one is
-added. A bass amp makes way for another bass amp. The message says what you hear, and one Undo brings your sound back.
-Nothing is saved. The pedal can be too busy for all three, and then one of them stays as it was.
+**Turn the volume down a little first,** as another amp can be louder.
 
-Turn the volume down a little first, as another amp can be louder.
+**Surprise me** at the end of the page puts a random amp, drive and reverb in the preset that is playing, each with its
+own settings. They replace the first amp, drive and reverb there, and everything else stays. If the preset has none of
+a kind, one is added. A bass amp is replaced by another bass amp. A message says what you hear, and one **Undo** brings
+your sound back. Nothing is saved. If the pedal has no power left for all three, the app puts in what fits.
 
 ### Adding, moving and removing blocks
 
@@ -242,12 +242,12 @@ As soon as something is changed, a bar appears at the bottom: **Undo**, **A/B**,
 
 ### Several tries
 
-To choose between more than two sounds, tap **Keep this as a try** at the end of the page. A row called **Tries** then
-appears under the snapshots. Change something, and tap **+** there to keep that too, up to six in all. Tap a number to
-hear that try. Undo goes back to the one before.
+Use this to compare several sounds of one preset. Tap **Keep this as a try** at the end of the page. A row called
+**Tries** then appears under the snapshots. Change something, and tap **+** there to keep that as well, up to six in
+all. Tap a number to hear that try. **Undo** goes back to what you heard before.
 
-**…** at the end of the row lists them, each with what would change from what is playing now, and **×** deletes one.
-**Save…** saves the one that is playing. When you load another preset, the row goes. Tries that were never saved are
+**…** at the end of the row lists the tries. Below each is what would change from what is playing now, and **×** deletes
+it. **Save…** saves what is playing. When you load another preset, the row disappears. Tries that were never saved are
 then still under [Earlier versions](#earlier-versions).
 
 ### Save
@@ -300,6 +300,8 @@ a few seconds before the pedal went off.
 | **Earlier versions…** | As above |
 | **Rename snapshot…** | Renames a snapshot or copies it over another |
 | **Split paths…** | Two signal paths side by side |
+| **Keep this as a try** | Keeps this sound to compare it with others. See [Several tries](#several-tries) |
+| **Surprise me** | A random amp, drive and reverb. See [Surprise me](#surprise-me) |
 | **Add a note…** | A note of up to 200 letters. It is kept on the server, not on the pedal, and moves with the preset |
 
 ## Three looks for the Live page
@@ -653,6 +655,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 |---|---|
 | make a sound louder | Open the amp's card and turn **Ch Vol**, which does not change how it distorts. **Drive** and **Master** do |
 | try an idea without risk | Just turn things. Undo takes them back, and nothing is kept until you save |
+| compare several ideas | **Keep this as a try** at the end of the Live page, then change something and tap **+** |
 | start from a sound I like | **Copy to…** at the end of the Live page, or change it and choose **Save as new…** |
 | get an old version back | **Earlier versions…** at the end of the Live page |
 | get a deleted preset back | **Settings**, **Backups**, the newest "Replaced or deleted" with its slot, then the preset |

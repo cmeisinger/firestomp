@@ -2919,7 +2919,7 @@ test("a surprise is another amp, drive and reverb, and one undo takes it back", 
     const before = await names();
     const were = await kinds();
     await page.run(() => { $("message").textContent = ""; });
-    await page.tap("#surprise");
+    await page.run(() => { $("surprise").click(); $("surprise").click(); }); // two quick taps are one
     await page.until("a surprise", () => /^Surprise: .+ Undo brings/.test($("message").textContent));
     const now = await kinds();
     now.forEach((name, i) => assert.ok(name && name !== were[i], `${name} instead of ${were[i]}`));

@@ -1708,10 +1708,14 @@ mod tests {
         assert_eq!(state.tempo, 101.0);
         let (_, state) = run(r#"{"type":"drop_try","epoch":EPOCH,"number":2}"#);
         assert_eq!((state.tries, state.trying), (vec![1, 3, 4, 5, 6], None));
+        run(r#"{"type":"drop_try","epoch":EPOCH,"number":6}"#);
+        let (_, state) = run(keep);
         assert_eq!(
-            run(&hear(2)).0.unwrap_err(),
-            "That try is not there any more."
+            state.tries,
+            [1, 3, 4, 5, 7],
+            "another phone may still show 6"
         );
+        assert_eq!(run(&hear(2)).0.unwrap_err(), "That try is no longer there.");
     }
 
     #[test]
