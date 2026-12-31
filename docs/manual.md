@@ -46,7 +46,7 @@ I…?](#how-do-i).
 | **New Preset** | What the pedal calls a slot that nobody uses |
 
 **Unsaved changes.** As on the pedal itself, what you turn is heard at once, but is only kept when you save it. Until
-then the app shows **Edited** beside the slot. Loading another preset loses it, and the app asks first.
+then the app shows **Edited** beside the slot. If you load another preset, the app asks first what to do with it.
 
 ## The first ten minutes
 
@@ -115,9 +115,10 @@ that this manual calls "at the end of the page", are then on the left, under the
 What you do on the pedal itself shows in the app right away.
 
 **If you have changed something** and go to another preset, the app asks first: save your changes and then load it, load
-it without saving, or stay. The buttons say which slot comes next. **Show what changed** lists every difference from the
-saved version, such as "Gain 5.0 → 6.2". The app cannot ask if you change presets on the pedal itself: your changes are
-then lost, as they are without the app.
+it without saving, or stay. The buttons say which slot comes next. Without saving, your changes are kept under
+[Earlier versions](#earlier-versions). **Show what changed** lists the differences from the saved version, such as
+"Gain 5.0 → 6.2". The app cannot ask if you change presets on the pedal itself: your changes are then lost, as they are
+without the app.
 
 ## Live: changing a sound
 
@@ -256,9 +257,12 @@ go back to that one.
 - **Put back** saves it in the slot. What was there is copied first. **Undo** then plays your sound from before again.
   To keep that one, save it.
 
-The server keeps a version when you save in the app or make a backup. It cannot know what you save on the pedal
-itself. The list goes by the slot, so after moving presets it can also have versions of another one. Its name is shown
-with each.
+Below each version is what would change in the slot if you put it back. Tap the version to see more.
+
+The server keeps a version when you save in the app, when you make a backup, and when you let go of unsaved changes in
+the app, such as with **Load 01B without saving**. Those changes are marked **Never saved**. The server cannot know what
+you save on the pedal itself, and does not keep changes that you leave behind there. The list goes by the slot, so after
+moving presets it can also have versions of another one. Its name is shown with each.
 
 ### Changes from before the pedal was switched off
 
@@ -354,8 +358,14 @@ Three drum tracks to start with are in [backing-tracks](../backing-tracks/).
 - **Track volume:** each track has its own, and begins low. Set the pedal and amp for your guitar first, then this.
 - **Tempo:** from 50 to 120%. The notes stay as high as they are, so a fast solo can be learned slowly.
 
-A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause
-it. The **…** beside a track renames or deletes it.
+A track goes on when you change presets, look at other pages or lock the phone. The Live page has a button to pause it.
+The **…** beside a track is for changing its name, choosing a preset for it, and deleting it.
+
+**A preset for a track:** choose the one that you play it with. Starting the track on the Tracks page then loads that
+preset first. If you have unsaved changes, the app asks as always, and if you stay, the track does not start. If the
+preset is already playing, it is not loaded again, so your changes stay. The button on the Live page only starts and
+pauses the track. If you move or rename the preset in the app, the track stays with it. If you delete it there, the
+track plays with whatever preset is on.
 
 **Tracks in stereo** under Settings is for headphones or two speakers. Leave it off with one amp or speaker, or you
 may miss half of the song.
@@ -632,6 +642,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | switch two effects with one footswitch | Give both the same footswitch under **Footswitches and pedals** |
 | use an expression pedal as a volume or wah pedal | Open that block's card, **Footswitches and pedals**, and give the knob under **Controls** to EXP 1 |
 | practice a hard part | **Tracks:** loop it, and set the tempo to 60% |
+| have the right preset for a song | **Tracks:** tap **…** beside the track, and choose one under **Preset** |
 | give a sound to a friend | **Settings**, **Files**, **Export this preset** |
 | sort my presets | Drag them on the **Presets** page, and star the best |
 | see what I changed | **Save…**, look at the list, then **Cancel** |

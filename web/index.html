@@ -991,6 +991,7 @@
     <h2 id="restore-title"></h2>
     <p id="hear-text" hidden></p>
     <p id="restore-text"></p>
+    <ul id="restore-changes" class="changes" aria-label="What it changes" hidden></ul>
     <div class="pair">
       <button id="cancel-restore">Cancel</button>
       <button id="hear-version" hidden>Hear it</button>
@@ -1106,12 +1107,14 @@
   <dialog id="track" class="ask" aria-labelledby="track-title">
     <form id="track-form">
       <h2 id="track-title">Track</h2>
-      <div class="named">
-        <input id="track-new-name" class="search" aria-label="Name" maxlength="100" required autocomplete="off"
-               autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <button id="rename-track" class="go">Rename</button>
-      </div>
       <div class="stack">
+        <label>Name <input id="track-new-name" class="search" maxlength="100" required autocomplete="off"
+                           autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+        <label>Preset <select id="track-sound" class="search" aria-describedby="track-sound-note"></select></label>
+      </div>
+      <p id="track-sound-note">If you choose a preset, starting the track on this page loads it first.</p>
+      <div class="stack">
+        <button id="save-track" class="go">Save</button>
         <button id="delete-track" type="button">Delete…</button>
         <button id="close-track" type="button" autofocus>Cancel</button>
       </div>

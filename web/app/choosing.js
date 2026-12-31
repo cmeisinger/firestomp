@@ -7,15 +7,38 @@ let listings = 0; // how often that list was asked for or closed, as an answer o
 let removingEpoch = null; // the one with the block that is asked about
 let toShow = null; // the preset tapped in the list, until the pedal has loaded it
 let requested = null; // the preset that the pedal was asked for, until it plays or that was refused
+let toPlay = null; // the track to start, once the pedal has loaded the preset for it
 let steps = null; // where taps on Next and Previous lead, until the pedal is there
 
-/** Load a preset, and `look` at it on the Live page once it is there. Says whether the pedal was asked already. */
-function load(index, look = false) {
-  steps = null;
+/** Where changes go that somebody drops. */
+const keptIn = () => ` under Earlier versions of ${asOnPedal(presets[state.preset].label)}`;
+
+/** What happens to unsaved changes that go when somebody says yes, as one more sentence. */
+const droppedInWords = () => ` Your unsaved changes to the preset that is playing ${state.backups
+  ? `will only be kept${keptIn()}` : "will be lost"}.`;
+
+let dropping = null; // the preset load whose changes were dropped, and how many the server had kept by then
+
+/** Say so if the server could not keep what was dropped. Whoever dropped it was told otherwise. */
+function tellDropped() {
+  if (!dropping || (state.epoch === dropping.epoch && state.edited && !state.problem)) return;
+  const isKept = state.backups?.dropped !== dropping.count;
+  dropping = null;
+  if (!isKept && !state.problem) say("Your unsaved changes could not be kept. The server's disk may be full.");
+}
+
+/**
+ * Load a preset, and `look` at it on the Live page once it is there, or start the `track` with this ID. Says whether
+ * the pedal was asked already.
+ */
+function load(index, look = false, track = null) {
+  steps = toPlay = null;
   const go = (more) => {
     toShow = look ? index : null;
     const { preset: from, epoch } = state;
-    requested = more?.discard ? null : { index, look, from, epoch, since: Date.now() };
+    const since = Date.now();
+    requested = more?.discard ? null : { index, look, track, from, epoch, since };
+    toPlay = track && { index, track, from, epoch, since };
     return send({ type: "select_preset", index, ...more });
   };
   if (state.edited) {
@@ -23,7 +46,8 @@ function load(index, look = false) {
     wantedEpoch = state.epoch;
     const { label, name } = presets[index];
     $("discard-text").textContent = `“${presets[state.preset].name}” has changes that are not saved. `
-      + `Loading ${asOnPedal(label)} ${name} loses them.`;
+      + `If you load ${asOnPedal(label)} ${name} without saving,`
+      + ` they are ${state.backups ? `kept${keptIn()}` : "lost"}.`;
     // With the list open, a small screen has no room for the words above, so the buttons say which one comes next.
     $("save-first").textContent = `Save, then load ${asOnPedal(label)}`;
     $("lose").textContent = `Load ${asOnPedal(label)} without saving`;
@@ -42,13 +66,25 @@ function load(index, look = false) {
  */
 function askAfterAll() {
   if (!requested) return;
-  const { index, look, from, epoch, since } = requested;
+  const { index, look, track, from, epoch, since } = requested;
   const isOver = state.problem || Date.now() - since > ANSWER;
   if (!isOver && !state.edited && state.epoch === epoch) return;
   requested = null;
   if (isOver || !state.edited || state.preset !== from) return;
   $("message").hidden = true; // the question says it too
-  load(index, look);
+  load(index, look, track);
+}
+
+/** Start the track that waits for its preset, now that the pedal has loaded that one. */
+function playAwaited() {
+  if (!toPlay) return;
+  const { index, track, from, epoch, since } = toPlay;
+  const isOver = state.problem || Date.now() - since > ANSWER;
+  // A busy pedal says at first that it loads, and only then which one.
+  if (!isOver && (state.epoch === epoch || state.preset === from)) return;
+  toPlay = null;
+  // If it is another one, somebody else has chosen it.
+  if (!isOver && state.preset === index) send({ type: "play_track", id: track });
 }
 
 /**

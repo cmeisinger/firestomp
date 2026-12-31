@@ -2747,6 +2747,55 @@ fn hearing_a_version_loses_nothing_that_was_just_turned() {
     assert_eq!(rig.settle().version, None);
 }
 
+#[test]
+fn dropped_changes_are_among_the_earlier_versions() {
+    let mut rig = Rig::new("dropped");
+    let dropped = |rig: &Rig| rig.pedal.state().backups.unwrap().dropped;
+    let unsaved = |rig: &mut Rig| {
+        let versions = rig.pedal.earlier(0).unwrap();
+        let mut ids = versions.into_iter().filter(|v| v.unsaved).map(|v| v.id);
+        (ids.next(), ids.count())
+    };
+    let original = first_knob(&rig.pedal.state());
+    rig.pedal.set_param(1, 0, 0.75).unwrap();
+    rig.settle();
+    // Turned on the pedal a moment ago, so nobody has told the server yet.
+    rig.xl().turn(1, false, 0, Value::F32(0.6));
+    rig.pedal.keep_dropped();
+    rig.pedal.select_preset(1).unwrap();
+    rig.settle();
+    assert_eq!(dropped(&rig), 1);
+    rig.pedal.select_preset(0).unwrap();
+    assert_eq!(first_knob(&rig.settle()), original);
+    let (id, more) = unsaved(&mut rig);
+    let id = id.unwrap();
+    assert_eq!(more, 0);
+
+    // What putting it back would change is known, and looking changes nothing.
+    let stored = rig.xl().stored.clone();
+    let compared = rig.pedal.compared(0, &id).unwrap();
+    let knob = |saved: &firewalker::device::Saved| saved.blocks[0].params[0].value;
+    assert_eq!((knob(&compared.now), knob(&compared.then)), (original, 0.6));
+    assert!(compared.now.elsewhere.is_empty() && compared.then.elsewhere.is_empty());
+    assert!(rig.pedal.compared(0, "no such thing").is_err());
+    assert_eq!(rig.xl().stored, stored);
+
+    // It is there already if somebody only listened to it.
+    hear(&mut rig, &id).unwrap();
+    rig.settle();
+    rig.pedal.keep_dropped();
+    assert_eq!((dropped(&rig), unsaved(&mut rig).1), (2, 0));
+
+    // If there is no room, it is not said to be kept.
+    rig.pedal.set_param(1, 0, 0.9).unwrap();
+    rig.settle();
+    let folder = rig.folder.join("before saving");
+    fs::remove_dir_all(&folder).unwrap();
+    fs::write(&folder, "in the way").unwrap();
+    rig.pedal.keep_dropped();
+    assert_eq!(dropped(&rig), 2);
+}
+
 /// The one that plays may be all the same.
 #[test]
 fn a_version_that_differs_in_another_snapshot_is_not_saved() {

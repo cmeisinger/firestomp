@@ -29,8 +29,10 @@ the same. Saving them, or loading another preset, removes the file. It is not co
 
 **Earlier versions…** on the Live page lists how the preset in that slot once was, from these copies and from every
 backup, each version only once. **Hear it** plays one as a change that is not saved, so Undo takes it back. Unsaved
-changes that were playing join the list first. **Put back** saves it, and first copies what is there. The list goes by
-the slot, so after a move it can have another preset's versions. It shows the name of each.
+changes are added to the list before that, and also when somebody loads another preset in the app without saving, or
+replaces the one that is playing. Changes that are left behind on the pedal itself are not. **Put back** saves the
+version, and first copies what is there. The list goes by the slot, so after a move it can have another preset's
+versions. It shows the name of each.
 
 **Keep at most** on the Backups page says how many backups there may be. As long as it says **All of them**, only
 automatic ones are ever deleted, after about a month, and nothing on S3. With a number, the oldest go, of whatever kind,

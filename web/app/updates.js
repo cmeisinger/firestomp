@@ -117,6 +117,9 @@ function send(command, again = null) {
     return true;
   }
   if (socket?.readyState === WebSocket.OPEN) {
+    if (command.discard && state.edited && state.backups) {
+      dropping = { epoch: state.epoch, count: state.backups.dropped };
+    }
     socket.send(JSON.stringify(command));
     return true;
   }
@@ -133,8 +136,8 @@ function send(command, again = null) {
 function forgetAnswers() {
   saving = bringing = leaving = false;
   noted = null;
-  goOn = savedAs = null;
-  stepping = awaited = toShow = requested = steps = swapping = wantedVersion = null;
+  goOn = savedAs = dropping = null;
+  stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = null;
 }
 
 /** Send an edit to the preset that is on screen now. */
@@ -190,6 +193,7 @@ function show(message) {
         drawName();
         drawStage();
         if ($("save-as").open) fillSaveAs();
+        drawTracks(); // some say which preset they are for
       }
       if (onPresets()) drawPresetList();
       break;
@@ -220,15 +224,16 @@ function show(message) {
       draw();
       askAfterAll();
       goOnStepping();
+      playAwaited();
       if (isNumbered() !== wasNumbered && onPresets()) drawPresetList();
       break;
     }
     case "error":
       saving = false;
-      goOn = stepping = savedAs = wantedVersion = waitingFor = null;
+      goOn = stepping = savedAs = wantedVersion = dropping = waitingFor = null;
       bringing = leaving = false;
       noted = null;
-      awaited = toShow = askedAt = steps = null;
+      awaited = toShow = toPlay = askedAt = steps = null;
       if (carried?.dropped) stopCarrying();
       nameAgain();
       say(swapping ? notSwapped(message.message) : message.message);

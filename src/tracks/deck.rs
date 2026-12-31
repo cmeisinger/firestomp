@@ -284,6 +284,7 @@ mod tests {
             volume,
             tempo: 100,
             repeat,
+            preset: None,
         };
         Loaded::new(&track, sound)
     }

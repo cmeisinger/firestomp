@@ -2313,6 +2313,19 @@ async fn a_song_is_sent_in_pieces_and_played() {
         }
     }
 
+    // It is for a preset, until that is deleted.
+    let sound = |preset: u8| json!({"type": "set_track_preset", "id": id, "preset": preset});
+    phone.send(sound(128)).await;
+    let error = phone.next("error").await;
+    assert_eq!(error["message"], "There is no such preset.");
+    phone.send(sound(1)).await;
+    phone.until(|m| m["tracks"][0]["preset"] == 1).await;
+    let delete = json!({"type": "delete_preset", "index": 1, "name": "Brick House"});
+    phone.send(delete).await;
+    phone
+        .until(|m| m["type"] == "tracks" && m["tracks"][0]["preset"].is_null())
+        .await;
+
     phone.send(json!({"type": "play_track", "id": id})).await;
     phone
         .until(|m| m["type"] == "player" && m["at"].as_f64() > Some(0.5))

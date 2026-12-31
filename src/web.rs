@@ -151,6 +151,7 @@ pub fn router(
         .route("/uptime", get(uptime))
         .route("/saved", get(saved))
         .route("/versions/{index}", get(versions))
+        .route("/versions/{index}/{backup}", get(compared))
         .route("/live", get(live))
         .route("/tuner", get(tuner))
         .with_state(Shared {
@@ -413,6 +414,17 @@ async fn presets_with(models: Option<Arc<Models>>, shared: Shared, id: String) -
 async fn versions(State(shared): State<Shared>, Path(index): Path<usize>) -> Response {
     match shared.engine.earlier(index).await {
         Ok(versions) => Json(versions).into_response(),
+        Err(problem) => (StatusCode::NOT_FOUND, problem).into_response(),
+    }
+}
+
+/// One of them beside what the slot has now.
+async fn compared(
+    State(shared): State<Shared>,
+    Path((index, backup)): Path<(usize, String)>,
+) -> Response {
+    match shared.engine.compared(index, backup).await {
+        Ok(compared) => Json(compared).into_response(),
         Err(problem) => (StatusCode::NOT_FOUND, problem).into_response(),
     }
 }
@@ -915,10 +927,17 @@ async fn handle(
     };
     let errors = errors.clone();
     let notes = shared.favorites.notes.clone();
+    let tracks = tracks.cloned();
     tokio::spawn(async move {
         let outcome = match (answer.await, deleted) {
-            // The note was about what is gone.
-            (Ok(Ok(())), Some(index)) => in_the_back(move || notes.set(index, "")).await,
+            // The note was about what is gone, and the tracks were for it.
+            (Ok(Ok(())), Some(index)) => {
+                in_the_back(move || {
+                    let forgotten = tracks.map_or(Ok(()), |tracks| tracks.forget_preset(index));
+                    notes.set(index, "").and(forgotten)
+                })
+                .await
+            }
             (Ok(outcome), _) => outcome,
             (Err(_), _) => Ok(()),
         };

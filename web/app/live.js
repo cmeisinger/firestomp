@@ -43,6 +43,7 @@ function draw() {
   drawVersions();
   if (state.preset !== copyOf) $("copy").close();
   tellOutcome();
+  tellDropped();
   $("open-delete").disabled = isNew(preset) && !state.blocks.length; // empty already
   if (state.epoch !== asked.epoch || state.snapshot !== asked.snapshot) $("snapshot").close();
   if (state.epoch !== dividing.epoch) $("paths").close();
