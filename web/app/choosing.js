@@ -14,7 +14,7 @@ const keptIn = () => ` under Earlier versions of ${asOnPedal(presets[state.prese
 
 /** What happens to unsaved changes that go when somebody says yes, as one more sentence. */
 const droppedInWords = () => ` Your unsaved changes to the preset that is playing ${state.backups
-  ? `are kept${keptIn()}` : "will be lost"}.`;
+  ? `will only be kept${keptIn()}` : "will be lost"}.`;
 
 let dropping = null; // the preset load whose changes were dropped, and how many the server had kept by then
 
@@ -23,7 +23,7 @@ function tellDropped() {
   if (!dropping || (state.epoch === dropping.epoch && state.edited && !state.problem)) return;
   const isKept = state.backups?.dropped !== dropping.count;
   dropping = null;
-  if (!isKept && !state.problem) say("Your changes could not be kept. Look whether the server's disk is full.");
+  if (!isKept && !state.problem) say("Your unsaved changes could not be kept. The server's disk may be full.");
 }
 
 /** Load a preset, and `look` at it on the Live page once it is there. Says whether the pedal was asked already. */
@@ -40,7 +40,8 @@ function load(index, look = false) {
     wantedEpoch = state.epoch;
     const { label, name } = presets[index];
     $("discard-text").textContent = `“${presets[state.preset].name}” has changes that are not saved. `
-      + `Loading ${asOnPedal(label)} ${name} ${state.backups ? "drops them. They are kept" + keptIn() : "loses them"}.`;
+      + `If you load ${asOnPedal(label)} ${name} without saving,`
+      + ` they are ${state.backups ? `kept${keptIn()}` : "lost"}.`;
     // With the list open, a small screen has no room for the words above, so the buttons say which one comes next.
     $("save-first").textContent = `Save, then load ${asOnPedal(label)}`;
     $("lose").textContent = `Load ${asOnPedal(label)} without saving`;

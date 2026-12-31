@@ -4,6 +4,7 @@
 
 let versionsOf = null; // the slot whose versions are listed
 let wantedVersion = null; // the version that was asked for and does not play yet, and `then`, when it was like that
+let wantedRow = null; // the row of the version that was tapped last, whose question opens once it is compared
 let askedAt = null; // the version of the backups when one was put back or copied from here
 
 /** List how the preset in this slot once was, to put one of those back. */
@@ -38,15 +39,21 @@ const differences = new Map(); // what putting a version back would change, by i
 function differenceOf(id) {
   if (!differences.has(id)) {
     const both = ask(`/versions/${versionsOf}/${encodeURIComponent(id)}`);
-    differences.set(id, both.then((found) => found && changesSince(found.now, found.then)));
+    differences.set(id, both.then((found) => {
+      if (!found) differences.delete(id); // so that the next look asks again
+      return found && changesSince(found.now, found.then);
+    }));
   }
   return differences.get(id);
 }
 
+/** Versions that are the same are not listed, so there is something, such as a knob that snapshots change. */
+const UNNAMED = "Changes that cannot be shown here";
+
 /** The first of these changes, as a row has no room for all. */
 function changesInShort(changes) {
   if (!changes) return "";
-  if (!changes.length) return "No difference found";
+  if (!changes.length) return UNNAMED;
   const left = changes.length - 2;
   const first = changes.slice(0, 2).map(([what, how]) => `${what}: ${how}`).join("; ");
   return left > 0 ? `${first}; and ${left} more` : first;
@@ -78,13 +85,14 @@ function drawVersions() {
 /** What the list of versions says about itself. */
 function versionsInWords(versions) {
   if (!versions) return "They could not be loaded. Try again.";
-  const kept = "The server keeps one when you save here, drop changes or make a backup, and not when you save"
-    + " on the pedal itself.";
+  const kept = "The server keeps one when you save here, make a backup or let go of unsaved changes, but not when you"
+    + " save on the pedal itself.";
   // A copy is made right before a save, so its time is that of the save which replaced it.
-  const unsaved = versions.some((version) => version.unsaved) ? " One that was never saved is how it was then." : "";
+  const unsaved = versions.some((version) => version.unsaved) ? " One that was never saved is how it was at that time."
+    : "";
   return versions.length
-    ? `Tap one to hear it or put it back. Each is how it was just before that time.${unsaved} Below it is what would`
-      + ` change from what is saved now. ${kept}`
+    ? `Tap one to hear it or put it back. Each is how the preset was just before that time.${unsaved} Below each is`
+      + ` what would change if you put it back. ${kept}`
     : `There are none yet. ${kept}`;
 }
 
@@ -98,11 +106,13 @@ function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
     edit({ type: "hear_version", backup: id });
   };
   const ask = async () => {
+    wantedRow = row;
     const late = new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK, null); });
     const changes = await Promise.race([differenceOf(id), late]);
-    if (!$("versions").open || !row.isConnected) return;
+    if (!$("versions").open || !row.isConnected || wantedRow !== row) return;
+    wantedRow = null;
     confirmRestore(then, `“Put back” saves “${name}” in ${place}, in place of “${now}”.`,
-      { index, id, hear, changes: changes ?? [] });
+      { index, id, hear, changes: changes?.length === 0 ? [[UNNAMED, ""]] : changes ?? [] });
   };
   const row = element("button", { type: "button", onclick: ask }, element("span", { textContent: when(taken) }),
   element("span", { className: "what", textContent: unsaved ? `${name} · Never saved` : name }),

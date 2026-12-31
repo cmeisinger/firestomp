@@ -46,7 +46,7 @@ I…?](#how-do-i).
 | **New Preset** | What the pedal calls a slot that nobody uses |
 
 **Unsaved changes.** As on the pedal itself, what you turn is heard at once, but is only kept when you save it. Until
-then the app shows **Edited** beside the slot. Loading another preset drops it, and the app asks first.
+then the app shows **Edited** beside the slot. If you load another preset, the app asks first what to do with it.
 
 ## The first ten minutes
 
@@ -115,9 +115,10 @@ that this manual calls "at the end of the page", are then on the left, under the
 What you do on the pedal itself shows in the app right away.
 
 **If you have changed something** and go to another preset, the app asks first: save your changes and then load it, load
-it without saving, or stay. The buttons say which slot comes next. **Show what changed** lists every difference from the
-saved version, such as "Gain 5.0 → 6.2". The app cannot ask if you change presets on the pedal itself: your changes are
-then lost, as they are without the app.
+it without saving, or stay. The buttons say which slot comes next. Without saving, your changes are kept under
+[Earlier versions](#earlier-versions). **Show what changed** lists the differences from the saved version, such as
+"Gain 5.0 → 6.2". The app cannot ask if you change presets on the pedal itself: your changes are then lost, as they are
+without the app.
 
 ## Live: changing a sound
 
@@ -243,13 +244,12 @@ go back to that one.
 - **Put back** saves it in the slot. What was there is copied first. **Undo** then plays your sound from before again.
   To keep that one, save it.
 
-Each one also says what putting it back would change, from what is saved in the slot now. Tap it to see the whole
-list.
+Below each version is what would change in the slot if you put it back. Tap the version to see more.
 
-The server keeps a version when you save in the app or make a backup, and when you drop unsaved changes in the app,
-such as with **Load 01B without saving**. Those say **Never saved**. The server cannot know what you save on the pedal
-itself. The list goes by the slot, so after moving presets it can also have versions of another one. Its name is shown
-with each.
+The server keeps a version when you save in the app, when you make a backup, and when you let go of unsaved changes in
+the app, such as with **Load 01B without saving**. Those changes are marked **Never saved**. The server cannot know what
+you save on the pedal itself, and does not keep changes that you leave behind there. The list goes by the slot, so after
+moving presets it can also have versions of another one. Its name is shown with each.
 
 ### Changes from before the pedal was switched off
 
