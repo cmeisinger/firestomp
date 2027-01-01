@@ -362,7 +362,7 @@ impl Pedal {
             return changing();
         }
         let copy = || {
-            let mut copy = self.library.begin(&self.state.device, Kind::Replaced)?;
+            let mut copy = self.library.begin(&self.state.device, Kind::Sent)?;
             copy.add(index, &was.name, was.bytes.as_deref())?;
             if !copy.holds(index, &was.name, was.bytes.as_deref())? {
                 return Err("The copy did not come out right.".into());
