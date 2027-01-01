@@ -674,6 +674,9 @@ fn broken(state: &str) -> Arc<str> {
     if let Some(backups) = state["backups"].as_object_mut() {
         let version = backups["version"].as_u64().unwrap_or_default();
         backups.insert("version".into(), (version + 1).into());
+        // Otherwise one that broke off would look as if it had gone well.
+        backups.insert("problem".into(), BROKEN.into());
+        backups.insert("restored".into(), serde_json::Value::Null);
         backups.insert("running".into(), serde_json::Value::Null);
         backups.insert("restoring".into(), serde_json::Value::Null);
     }
@@ -1539,7 +1542,9 @@ mod tests {
         let told =
             broken(r#"{"problem":null,"backups":{"running":40,"restoring":null,"version":3}}"#);
         let told: serde_json::Value = serde_json::from_str(&told).unwrap();
-        let over = serde_json::json!({ "running": null, "restoring": null, "version": 4 });
+        let over = serde_json::json!({
+            "running": null, "restoring": null, "version": 4, "problem": BROKEN, "restored": null
+        });
         assert_eq!(told["backups"], over);
         assert!(broken(r#"{"problem":null,"backups":null}"#).contains(r#""backups":null"#));
     }
