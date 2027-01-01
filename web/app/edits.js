@@ -16,12 +16,17 @@ let keepTimer = 0;
 const isKeptByNewer = () => kept.format !== EDITS_FORMAT;
 /** Whether what is changed offline now stays. Placeholder presets are nobody's, so their changes do not. */
 const keepsEdits = () => Boolean(keeper && offline?.isOwn && !isKeptByNewer());
-/** Whether the preset in this slot is not as the backup has it. */
-const isEditedHere = (index) => keepsEdits() && index in kept.slots;
+/** Whether an edit has something that is not on the pedal yet. What was sent stays until a backup has it. */
+const isPending = (edit) => Boolean(edit && (!edit.sent || edit.playing));
+/** Whether the preset in this slot has changes that are only on this phone. */
+const isEditedHere = (index) => keepsEdits() && isPending(kept.slots[index]);
+/** What the pedal can show in a name. */
+const isShowable = (name) => /^[ -~]*$/.test(name);
+const UNSHOWABLE = "The pedal can only show plain letters, numbers and signs.";
 
 /** How many presets have edits, as the start page says it. */
 function editedInWords() {
-  const count = isKeptByNewer() ? 0 : Object.keys(kept.slots).length;
+  const count = isKeptByNewer() ? 0 : Object.values(kept.slots).filter(isPending).length;
   return count ? ` ${plural(count, "preset")} ${count === 1 ? "has" : "have"} changes that are only on this phone. Tap`
     + " Offline to see them." : "";
 }
@@ -59,8 +64,8 @@ function bringEdits() {
   // A newer backup does not touch an edit. What it began from comes along with it.
   offline.bases = own.stored.map((base, index) => ({ taken: own.taken, fingerprint: fingerprintOf(index), base }));
   const edited = Object.entries(kept.slots).filter(([index]) => offline.stored[index]);
-  for (const [index, { taken, fingerprint, base, stored }] of edited) {
-    offline.bases[index] = { taken, fingerprint, base };
+  for (const [index, { stored, playing: _, snapshot: __, id: ___, ...from }] of edited) {
+    offline.bases[index] = from;
     offline.stored[index] = structuredClone(stored);
   }
   const [index, last] = edited.find(([, { playing }]) => playing) ?? [0];
@@ -90,7 +95,12 @@ function editOf(index) {
   const edit = { ...offline.bases[index], stored };
   const playing = index === offline.preset && (offline.aside ?? offline.playing);
   if (playing && !isSamePreset(playing, stored)) Object.assign(edit, { playing, snapshot: offline.snapshot });
-  return edit.playing || !isSamePreset(stored, edit.base) ? edit : undefined;
+  const isOther = !isSamePreset(stored, edit.base);
+  if (isOther) delete edit.sent;
+  // The same version keeps the name that it was sent by.
+  const before = kept.slots[index];
+  if (before?.id && isSamePreset(before.stored, stored)) edit.id = before.id;
+  return edit.playing || isOther || edit.sent ? edit : undefined;
 }
 
 /** The slots that a command stores something in, besides the one that plays. */
@@ -98,6 +108,14 @@ const STORED_IN = {
   delete_preset: ({ index }) => index, put_back: ({ index }) => index, copy_preset: ({ to }) => to,
   save_as: ({ to }) => to,
 };
+
+/** Note which preset a slot has a copy of from now on, or that it has none. */
+function noteOrigin(to, from = null) {
+  if (!offline.bases) return;
+  const { copied_from: origin, fingerprint } = offline.bases[from] ?? {};
+  delete offline.bases[to].copied_from;
+  if (origin ?? fingerprint) offline.bases[to].copied_from = origin ?? fingerprint;
+}
 
 /** Keep what a command changed. Another preset may have played before it. */
 function keepEdits(command, playedBefore) {
@@ -143,8 +161,9 @@ const isForSnapshots = (block, param) => keepsEdits() && state.assignments
   .some((a) => a.block === block && a.param === param && a.controller.kind === "snapshots");
 
 /** Why something cannot be done to edits that stay, if so. */
-function whyNotHere({ type, block, param, controller, from, model, cab }) {
+function whyNotHere({ type, block, param, controller, from, model, cab, name }) {
   if (!keepsEdits()) return null;
+  if (name && !isShowable(name)) return UNSHOWABLE;
   if ([model, cab].some((number) => number != null && !newBlocks?.[number])) {
     return "This phone does not know that block yet. Close the app, and open it again while your server is on.";
   }

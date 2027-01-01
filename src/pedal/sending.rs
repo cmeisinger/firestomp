@@ -333,7 +333,12 @@ fn done(edit: &Edit, fingerprint: String) -> Answer {
         What::Delete => "is empty now",
     };
     let words = format!("{} {what}.", slot_label(edit.slot));
-    Answer::Done { fingerprint, words }
+    let at = chrono::Local::now().timestamp();
+    Answer::Done {
+        fingerprint,
+        at,
+        words,
+    }
 }
 
 fn refused(words: &str) -> Tried {

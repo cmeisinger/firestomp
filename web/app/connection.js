@@ -170,6 +170,7 @@ function drawStart() {
   $("switch-usb").disabled = !isOnline;
   write("switch-usb", ready ? "Disconnect" : "Reconnect");
   write("usb", connectionInWords(heard.state));
+  drawOpenSending();
 }
 
 /** What the start page says, from what the pedal last said, if anything. */
