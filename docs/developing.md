@@ -182,7 +182,7 @@ edit began from. An update of Firewalker does not change it.
 ### Sending an edit to the pedal
 
 `POST /offline-edits` takes one edit and puts it in its slot. In an app that keeps offline edits, the start page offers
-to send them. It was only tried with the pretend pedal, so the server answers `refused` unless it was started with
+to send them. It is not switched on for everybody yet: the server answers `refused` unless it was started with
 `--try-offline-edits`. The server with the pretend XL always takes them. `GET /offline-edits` says whether the server
 takes edits: `{"takes": true}` or `{"takes": false}`. Servers up to 1.3.0 do not know the address. Both need the header
 `X-Firewalker`, with anything in it, and `POST` also needs `Content-Type: application/json`.
@@ -303,8 +303,10 @@ first. If it loses the pedal, it writes nothing more and says which backup and s
 
 Every slot that is put back is copied first, so a run makes dozens of backups. If the server only keeps some of its
 backups, older ones would go for that. So the tests stop right away then, except with `--only look`. To run them all the
-same, stop that server, copy the program and `line6-data` to an empty folder, and start the program there. It begins
-without any backups, favorites or remote storage, and leaves those of the other one alone. Delete the folder afterwards.
+same, stop that server, copy the program and `line6-data` to an empty folder, and start the program there. Copy them,
+and do not link to them: through a link, the program would use the folder of the other server. In its own folder, it
+begins without any backups, favorites or remote storage, and leaves those of the other one alone. Delete the folder
+afterwards, but only once all 128 slots are as they were, as the backups of that run are in it.
 
 The tests cannot give a passcode. Started without `--listen`, the program asks for none, and the tests then have to run
 on the same computer.

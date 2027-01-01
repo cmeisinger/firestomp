@@ -129,7 +129,7 @@ pub enum Tried {
 /// The bytes that a slot had. The inner `None` is an empty slot.
 pub type Held = Option<Vec<u8>>;
 
-/// Somebody started the server with the option to take offline edits. Until this was tried on a real pedal, it is off.
+/// Somebody started the server with the option to take offline edits. It is not switched on for everybody yet.
 #[derive(Debug, Clone, Copy)]
 pub struct Allowed;
 
