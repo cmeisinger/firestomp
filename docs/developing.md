@@ -251,6 +251,16 @@ Somebody may use the pedal just then. If they do so right before the edit is wri
 a knob of this preset or load the slot while it is being written, the slot gets the edit, but the pedal goes on playing
 the older version with what was turned. The app then shows it as not saved.
 
+`POST /offline-edits/values` gives values as people read them, such as 7.5 for a knob that is kept as 0.75. That is the
+`text` in `/own-presets`, which is `null` where a value was changed offline. The page needs it to list what was turned.
+Send a list with the `model` of the block, the `id` of the knob and the value, for each knob:
+
+    [["HD2_AmpWhoWatt100", 0, 0.75]]
+
+The answer is a list of texts in the same order, here `["7.5"]`. A text is `null` if nobody knows it. The request needs
+the same two headers as `POST /offline-edits`. It writes nothing, and also works where no edits are taken. Servers up
+to 1.3.0 do not know the address.
+
 ### Adding blocks offline
 
 With such an app, blocks can also be added offline, and changed for others. For that the page asks for `/new-blocks`

@@ -8750,10 +8750,11 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   assert.equal(await page.text("#open-sending"), "Send changes to the pedal…");
   await page.tap("#open-sending");
   const rows = (await sendingRows()).join("\n\n");
-  assert.match(rows, /My Lead\s+Changed: tempo\s+Only what you saved is sent\./);
+  assert.match(rows, /My Lead\s+Only what you saved is sent\.[^]*\s+Tempo\s+[\d.]+ → 77/);
   assert.match(rows, /My Rhythm\s+Deletes “My Rhythm” from the pedal\./);
   assert.match(rows, /Presets with added, replaced, moved or removed blocks cannot be sent yet\./);
-  assert.match(rows, /Better\s+Changed: [A-Z][^,]*, blocks switched .*name \(it was “.*”\), names of snapshots/);
+  assert.match(rows, /Better\s+Name\s+\S.* → Better\s+\S.*\s+(on → off|off → on) in snapshot 2\s+\S/);
+  assert.match(rows, /Snapshot 2\s+.* → Solo/);
   assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
   assert.match(rows, /You have not saved these changes yet\./);
   assert.match(rows, /may be a copy of another preset/);
@@ -8855,6 +8856,144 @@ test("nothing that nobody here has seen is replaced without a question", async (
   assert.deepEqual(await page.run(() => window.told), [{ type: "back_up" }]);
 });
 
+test("the list shows each change with its value before and now, and a new question is never out of sight", async () => {
+  await page.size(320, 568);
+  const own = await ownPresets(TAKEN, true);
+  const edited = (index, change) => {
+    const stored = structuredClone(own.stored[index]);
+    change(stored);
+    return { taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index], stored, copied_from: null };
+  };
+  const turn = (param) => { param.value = param.value === param.max ? param.min : param.max; param.text = null; };
+  const slots = {
+    0: edited(0, (stored) => {
+      const block = stored.blocks.findIndex(({ params }) => params.filter((p) => !p.options.length).length > 5);
+      stored.blocks[block].params.filter((p) => !p.options.length).slice(0, 6).forEach(turn);
+      for (const snapshot of stored.snapshots) snapshot.enabled[block] = !snapshot.enabled[block];
+    }),
+    1: edited(1, (stored) => { stored.blocks.splice(0, 1); stored.snapshots.forEach((s) => s.enabled.shift()); }),
+    3: edited(3, (stored) => { stored.blocks[0].position += 20; }),
+    4: edited(4, (stored) => { stored.something = "new"; }),
+    5: edited(5, (stored) => {
+      stored.tempo = 77;
+      stored.footswitches = [];
+      for (const at of [0, 2]) stored.snapshots[at].enabled[0] = !stored.snapshots[at].enabled[0];
+    }),
+  };
+  slots[7] = edited(7, (stored) => { stored.blocks[0].model += "Stereo"; stored.tempo += 0.01; });
+  // An app may keep the parts of a preset in another order.
+  const turnedRound = (part) => (Array.isArray(part) ? part.map(turnedRound) : part && typeof part === "object"
+    ? Object.fromEntries(Object.entries(part).reverse().map(([key, value]) => [key, turnedRound(value)])) : part);
+  slots[6] = { ...edited(6, () => {}), stored: { ...turnedRound(own.stored[0]), name: "Twin" }, copied_from: "of 0" };
+  assert.ok(own.stored[0].assignments.length);
+  // Snapshots can differ already, and then a block is not switched the same way in all.
+  slots[0].base = structuredClone(slots[0].base);
+  slots[0].base.snapshots.forEach((s) => s.enabled.fill(true));
+  const isTurned = slots[0].stored.blocks.findIndex((b, i) => b.params.some((p, at) =>
+    p.value !== slots[0].base.blocks[i].params[at].value));
+  slots[0].stored.snapshots.forEach((s) => s.enabled.forEach((_, i) => { s.enabled[i] = i !== isTurned; }));
+  await inApp({ format: 1, slots });
+  await withTaker();
+  await page.tap("#open-sending");
+  const changes = (slot) => page.run((index) => [...document.querySelectorAll(`[data-slot="${index}"] .changes li`)]
+    .flatMap(({ children: [what, ...hows] }) => hows.map((how) => [what.textContent, how.textContent])), slot);
+  const [first, ...others] = await changes(0);
+  assert.equal(first[1], "on → off", "in all snapshots, so none is named");
+  assert.equal(others.length, 2, "only a few at first");
+  for (const [what, how] of others) {
+    assert.equal(what, first[0], "each says of which block");
+    assert.match(how, /^\S.* \S+.* → \S+/);
+  }
+  assert.equal(await page.run(() => document.querySelectorAll('[data-slot="0"] .changes li').length), 1,
+    "the block is named once");
+  const more = '[data-slot="0"] .more-changes';
+  assert.equal(await page.text(more), "Show 4 more changes");
+  await page.run((button) => { document.querySelector(button).focus(); }, more);
+  await page.tap(more);
+  assert.equal((await changes(0)).length, 7);
+  assert.equal(await page.shown(more), false);
+  assert.equal(await page.run(() => document.activeElement.dataset.slot), "0", "the focus stays");
+  assert.deepEqual((await changes(1)).map(([, how]) => how), ["removed"]);
+  assert.deepEqual(await changes(3), [["Blocks", "in other places"]]);
+  assert.deepEqual(await changes(4), [["Some settings", "changed"]]);
+  const [tempo, ...rest] = (await changes(5)).map((change) => change.join(" "));
+  assert.match(tempo, /^Tempo [\d.]+ → 77$/);
+  assert.match(rest[0], / (on → off|off → on) in snapshots 1 and 3$/);
+  assert.deepEqual(rest.slice(1), ["Footswitches and pedals do something else"]);
+  assert.equal(await page.run(() => document.documentElement.scrollWidth), 320);
+
+  const seventh = (await changes(7)).map(([, how]) => how);
+  assert.deepEqual(seventh, ["slightly different", "another model with the same name"]);
+  assert.deepEqual(await changes(6), []);
+  assert.match(await page.run(() => document.querySelector('[data-slot="6"]').innerText),
+    /A copy of “My Lead”\. It replaces “Preset 6”\.$/);
+
+  // The question goes to the top, and the list goes there too.
+  for (const slot of [0, 4]) await page.tap(`[data-slot="${slot}"] input`);
+  const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
+  await page.run((ask) => { window.answers = [ask]; }, { answer: "ask", why: "changed", now, words: "It changed." });
+  await page.run(() => { $("sending-list").scrollTop = $("sending-list").scrollHeight; });
+  assert.ok(await page.run(() => $("sending-list").scrollTop > 0));
+  await sendThem();
+  assert.equal(await page.run(() => $("sending-list").scrollTop), 0);
+  const isSeen = () => document.querySelector(".sending-answers").getBoundingClientRect().bottom
+    <= $("sending-list").getBoundingClientRect().bottom;
+  assert.ok(await page.run(isSeen), "and the answers are in sight");
+  const isSaid = () => page.run(() => document.querySelector('[data-slot="5"]').innerText
+    .includes("Compared with the version you started from:"));
+  assert.ok(await isSaid());
+  await page.run((ask) => { window.answers = [ask]; }, { answer: "ask", why: "playing", now, words: "It plays." });
+  await answerRow("Replace the one on the pedal");
+  assert.ok(await isSaid(), "also with the next question");
+  await answerRow("Not now");
+  assert.ok(await isSaid(), "the pedal still has another one");
+});
+
+test("the list writes values as the pedal does, and never mixes them with others", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const knob = { id: 0, name: "Drive", value: 0.35, text: "3.5", min: 0, max: 1, step: 0.01, unit: "", options: [] };
+  const [block] = own.stored[1].blocks;
+  const params = [knob, { ...knob, id: 3, name: "Mix" }];
+  Object.assign(block, { name: "Loud", based_on: null, model: "An_Amp", params });
+  const turned = (index, value) => {
+    const stored = structuredClone(own.stored[index]);
+    stored.blocks[0].params.forEach((param, i) => Object.assign(param, { value: [value, 0.25][i], text: null }));
+    return { taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index], stored, copied_from: null };
+  };
+  await inApp({ format: 1, slots: { 1: turned(1, 0.75) } });
+  await withTaker();
+  await page.run(() => {
+    const before = window.fetch;
+    window.asked = [];
+    window.texts = null;
+    window.fetch = async (path, options) => {
+      if (path !== "/offline-edits/values") return before(path, options);
+      const all = JSON.parse(options.body);
+      const mine = all.filter(([model]) => model === "An_Amp");
+      window.asked.push(mine);
+      const texts = all.map((one) => (mine.includes(one) ? window.texts?.[mine.indexOf(one)] : "1"));
+      return window.texts ? Response.json(texts) : new Response("", { status: 404 });
+    };
+  });
+  const hows = () => page.run(() => [...document.querySelectorAll(".changes span")].map((how) => how.textContent));
+  await page.tap("#open-sending");
+  await page.until("it has asked", () => window.asked.length);
+  assert.deepEqual(await hows(), ["Drive turned up", "Mix turned down"], "an older server does not know it");
+  assert.deepEqual(await page.run(() => window.asked), [[["An_Amp", 0, 0.75], ["An_Amp", 3, 0.25]]]);
+  await page.tap("#close-sending");
+  await page.run(() => { window.texts = ["7.5", null]; });
+  await page.tap("#open-sending");
+  await page.until("the words are there", () => document.querySelector(".changes").textContent.includes("7.5"));
+  assert.deepEqual(await hows(), ["Drive 3.5 → 7.5", "Mix turned down"]);
+  for (const _ of ["it learns the last one", "it knows them all"]) {
+    await page.tap("#close-sending");
+    await page.run(() => { window.texts = ["2.5"]; });
+    await page.tap("#open-sending");
+    await page.until("all is known", () => document.querySelector(".changes").textContent.includes("Mix 3.5 → 2.5"));
+  }
+  assert.equal(await page.run(() => window.asked.length), 3, "what is known is not asked for again");
+});
+
 test("the list says what each preset was made from, and when all is sent", async () => {
   const own = await ownPresets(TAKEN, true);
   const as = (index, stored, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
@@ -8870,7 +9009,7 @@ test("the list says what each preset was made from, and when all is sent", async
   await page.tap("#open-sending");
   const rows = await sendingRows();
   assert.match(rows[0], /removed blocks cannot be sent yet/, "a path was taken away");
-  assert.match(rows[1], /Twin\s+A copy of “.*”, with changes/);
+  assert.match(rows[1], /Twin\s+A copy of “.*”\s+Tempo\s+[\d.]+ → 77$/);
   assert.match(rows[2], /Lost Twin\s+A copy of another preset$/);
   assert.match(rows[3], /From Nothing\s+New in an empty slot\s+Presets with added/);
   for (const slot of [3, 10]) await page.run((index) => { delete kept.slots[index]; }, slot);

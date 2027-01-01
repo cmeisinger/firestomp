@@ -24,7 +24,12 @@ function blockChanges(old, block, isMovedBySnapshot) {
   const params = block.params.flatMap((param) => {
     const before = old.params.find((p) => p.id === param.id);
     if (!before || isMovedBySnapshot(param) || before.value === param.value) return [];
-    const [from, to] = [before, param].map(written);
+    const both = [before, param];
+    // The words of one and the mere number of the other do not fit together: 3.5 and 0.8 can mean 3.5 and 8.0.
+    if (!param.options.length && both.filter(({ text }) => text).length === 1) {
+      return [`${param.name} turned ${param.value > before.value ? "up" : "down"}`];
+    }
+    const [from, to] = both.map(written);
     return from === to ? [`${param.name} slightly different`] : [`${param.name} ${from} → ${to}`];
   });
   return [...block.enabled === old.enabled ? [] : [block.enabled ? "on" : "off"], ...params];
