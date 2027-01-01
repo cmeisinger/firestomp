@@ -8736,6 +8736,7 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   const other = structuredClone(own.stored[4]);
   other.blocks[0].params[0].value += 0.01;
   other.snapshots[1].enabled[0] = !other.snapshots[1].enabled[0];
+  other.snapshots[1].name = "Solo";
   await inApp({ format: 1, slots: {
     0: edited(0, { tempo: 77 }, { playing: { ...own.stored[0], tempo: 78 }, snapshot: 0 }),
     1: edited(1, empty),
@@ -8751,8 +8752,8 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   const rows = (await sendingRows()).join("\n\n");
   assert.match(rows, /My Lead\s+Changed: tempo\s+Only what you saved is sent\./);
   assert.match(rows, /My Rhythm\s+Deletes “My Rhythm” from the pedal\./);
-  assert.match(rows, /Presets with new or changed blocks cannot be sent yet\./);
-  assert.match(rows, /Better\s+Changed: [A-Z][^,]*, blocks switched on or off, name \(it was “/);
+  assert.match(rows, /Presets with added, replaced, moved or removed blocks cannot be sent yet\./);
+  assert.match(rows, /Better\s+Changed: [A-Z][^,]*, blocks switched .*name \(it was “.*”\), names of snapshots/);
   assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
   assert.match(rows, /You have not saved these changes yet\./);
   assert.match(rows, /may be a copy of another preset/);
@@ -8868,10 +8869,10 @@ test("the list says what each preset was made from, and when all is sent", async
   await withTaker();
   await page.tap("#open-sending");
   const rows = await sendingRows();
-  assert.match(rows[0], /new or changed blocks cannot be sent yet/, "a path was taken away");
+  assert.match(rows[0], /removed blocks cannot be sent yet/, "a path was taken away");
   assert.match(rows[1], /Twin\s+A copy of “.*”, with changes/);
   assert.match(rows[2], /Lost Twin\s+A copy of another preset$/);
-  assert.match(rows[3], /From Nothing\s+New in an empty slot\s+Presets with new/);
+  assert.match(rows[3], /From Nothing\s+New in an empty slot\s+Presets with added/);
   for (const slot of [3, 10]) await page.run((index) => { delete kept.slots[index]; }, slot);
   const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
   const next = (why) => page.run((ask) => { window.answers = [ask]; }, { answer: "ask", why, now, words: "Well." });
@@ -8902,6 +8903,77 @@ test("the list says what each preset was made from, and when all is sent", async
   const last = (await posted()).at(-1);
   assert.deepEqual([last.what, last.replace, last.even_playing], ["delete", "theirs", true]);
   assert.match((await sendingRows()).join(), /The old one is under Earlier versions\./);
+});
+
+test("nothing can be changed offline while it is being sent, and trying again is no second copy", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const as = (index, stored, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], ...stored }, copied_from: null, ...more });
+  const old = as(4, { ...own.stored[1], name: "Old Copy" });
+  delete old.copied_from;
+  await inApp({ format: 1, slots: { 0: as(0, { tempo: 77 }), 4: old } });
+  await withTaker();
+  await page.tap("#open-sending");
+  await page.run(() => {
+    const answer = window.fetch;
+    window.fetch = async (path, options) => {
+      if (options?.method === "POST" && window.held) await window.held;
+      return answer(path, options);
+    };
+    window.held = new Promise((done) => { window.letGo = done; });
+    $("send-edits").click();
+  });
+  assert.equal(await page.run(() => $("close-sending").disabled), true);
+  const closes = () => page.run(() => $("sending").dispatchEvent(new Event("cancel", { cancelable: true })));
+  assert.equal(await closes(), false, "Escape does not close it");
+  await page.run(() => {
+    $("sending").close(); // a browser may still do that
+    $("go-offline").click();
+  });
+  assert.deepEqual(await page.run(() => [offline, $("sending").open]), [null, true]);
+  const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
+  await page.run((there) => {
+    window.answers = [{ answer: "ask", why: "changed", now: there, words: "Well." }];
+    window.held = null;
+    window.letGo();
+  }, now);
+  await page.until("it is through", () => !isSending);
+  assert.equal(await closes(), true);
+
+  // No answer to "Keep both": the same goes to the same slot again.
+  await page.run(() => { window.answers = ["lost"]; });
+  await answerRow("Keep both");
+  await sendThem();
+  const [, first, second] = await posted();
+  assert.ok(first.only_if_blank && first.slot !== 0);
+  assert.deepEqual(second, first);
+
+  // Nobody knows what the old one was made from, so nobody knows that of its copy either.
+  await page.tap("#close-sending");
+  await page.tap("#go-offline");
+  await offlineDo({ type: "copy_preset", from: 4, to: 9, name: "Old Copy" });
+  const { slots } = await lastKept();
+  assert.equal(slots[9].stored.name, "Old Copy");
+  assert.deepEqual([4, 9].filter((slot) => "copied_from" in slots[slot]), []);
+});
+
+test("one that the server cannot read does not hold up the others", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const edited = (index) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], tempo: 77 }, copied_from: null });
+  await inApp({ format: 1, slots: { 0: edited(0), 1: edited(1) } });
+  await withTaker();
+  await page.run(() => {
+    const answer = window.fetch;
+    window.fetch = (path, options) => (options?.method === "POST" && JSON.parse(options.body).slot === 0
+      ? Promise.resolve(new Response("", { status: 422 })) : answer(path, options));
+  });
+  await page.tap("#open-sending");
+  await sendThem();
+  const rows = await sendingRows();
+  assert.match(rows[0], /The server cannot read this one\./);
+  assert.match(rows[1], /My Rhythm\s+It is there\./);
+  assert.equal(await page.run(() => $("send-edits").disabled), true, "it is not offered again");
 });
 
 test("sending stops where it cannot go on, and nothing is lost", async () => {

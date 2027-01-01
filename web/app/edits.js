@@ -113,9 +113,9 @@ const STORED_IN = {
 /** Note which preset a slot has a copy of from now on, or that it has none. */
 function noteOrigin(to, from = null) {
   if (!offline.bases) return;
-  const { copied_from: origin, fingerprint } = offline.bases[from] ?? {};
-  // Without one it is missing, as with edits from before this was noted: nobody knows then.
-  offline.bases[to].copied_from = from === null ? null : origin ?? fingerprint ?? undefined;
+  const { copied_from: origin, fingerprint } = offline.bases[from] ?? { copied_from: null };
+  // It is missing with edits from before this was noted. Nobody knows what a copy of those is made from either.
+  offline.bases[to].copied_from = origin === null ? fingerprint ?? (from === null ? null : undefined) : origin;
 }
 
 /** Keep what a command changed. Another preset may have played before it. */

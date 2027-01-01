@@ -53,14 +53,15 @@ function whyUnsendable(edit) {
   if (isSamePreset(stored, base)) return "You have not saved these changes yet. Save them in Offline first.";
   const original = originalOf(edit);
   if (!isDeletion(edit) && original && !hasSameBlocks(original, stored)) {
-    return "Presets with new or changed blocks cannot be sent yet. This one stays on your phone.";
+    return "Presets with added, replaced, moved or removed blocks cannot be sent yet. This one stays on this phone.";
   }
   // An older version of the page did not note it. A copy can look the same, and differ in what snapshots do.
   if (edit.copied_from === undefined && base.blocks.length && stored.name !== base.name && !isDeletion(edit)) {
     return "It may be a copy of another preset, so it cannot be sent. It stays on this phone.";
   }
   const names = [stored.name, ...stored.snapshots.map((s) => s.name)];
-  return names.every(isShowable) ? null : `${UNSHOWABLE} Rename it in Offline first.`;
+  return names.every(isShowable) ? null
+    : `${UNSHOWABLE} Change the name of the preset or its snapshot in Offline first.`;
 }
 
 /** What somebody did to a preset offline, in a few words. */
@@ -82,6 +83,7 @@ function changeInWords(edit) {
     ...(hasSameBlocks(base, stored) ? turned : ["blocks"]), areSwitched && "blocks switched on or off",
     stored.tempo !== base.tempo && "tempo",
     stored.name !== base.name && `name (it was “${base.name}”)`,
+    stored.snapshots.some(({ name }, i) => name !== base.snapshots[i].name) && "names of snapshots",
   ].filter(Boolean);
   return words.length ? `Changed: ${words.join(", ")}` : "Changed";
 }
@@ -171,6 +173,7 @@ function drawSendButton() {
   const chosen = chosenEdits();
   const gone = chosen.filter((index) => isDeletion(kept.slots[index])).length;
   const sent = chosen.length - gone;
+  $("close-sending").disabled = isSending;
   $("send-edits").disabled = isSending || !chosen.length || !isConnected() || heard.state.read_only;
   const words = [
     sent > 0 && `send ${plural(sent, "preset")}`, gone > 0 && `delete ${sent ? gone : plural(gone, "preset")}`,
@@ -214,6 +217,10 @@ async function offer(edit, index, agreed) {
       method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(SEND_PATIENCE),
     });
     if (response.ok) return await response.json();
+    // It would be the same the next time, and hold up those after it.
+    if ([400, 413, 422].includes(response.status)) {
+      return { answer: "refused", words: "The server cannot read this one. It stays on this phone." };
+    }
   } catch { /* as below */ }
   return { answer: "wait", words: "The server did not answer. Send it again to see whether it arrived." };
 }
@@ -226,10 +233,10 @@ async function sendEdit(index, agreed = {}) {
     edit.id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
     await handOver();
   }
+  const there = outcomes.get(index)?.now;
   const said = await offer(edit, index, agreed);
   if (said.answer === "done") {
     const slot = agreed.slot ?? index;
-    const there = outcomes.get(index)?.now;
     const wasEmpty = agreed.only_if_blank || (there ? there.is_blank : !edit.base.blocks.length);
     const words = wasEmpty ? said.words : `${said.words} The old one is under Earlier versions.`;
     outcomes.delete(index);
@@ -241,7 +248,9 @@ async function sendEdit(index, agreed = {}) {
   }
   const { why, now, words } = said;
   if (said.answer === "refused") leftOut.add(index);
-  outcomes.set(index, said.answer === "ask" ? { why, now, words, agreed } : { words: asOnPedal(words) });
+  // To try again is to send the same with the same yes. Otherwise "Keep both" could make a second copy.
+  const isAsking = said.answer === "ask";
+  outcomes.set(index, isAsking ? { why, now, words, agreed } : { words: asOnPedal(words), now: there, agreed });
   return said.answer !== "wait";
 }
 
@@ -301,8 +310,10 @@ $("open-sending").onclick = () => {
   drawSending();
   $("sending").showModal();
 };
-$("send-edits").onclick = () => sendAll(chosenEdits().map((index) => [index]));
+$("send-edits").onclick = () => sendAll(chosenEdits().map((index) => [index, outcomes.get(index)?.agreed]));
 $("close-sending").onclick = () => $("sending").close();
+// Until all is through, nothing may be changed in Offline.
+$("sending").oncancel = (event) => { if (isSending) event.preventDefault(); };
 $("sending").onclose = () => {
   backUpSent();
   tellOffline();

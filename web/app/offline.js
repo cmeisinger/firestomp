@@ -56,6 +56,11 @@ function swap(...messages) {
 }
 
 $("go-offline").onclick = () => {
+  // What is changed now would count as sent, though the pedal gets what was there before.
+  if (isSending) {
+    $("sending").showModal();
+    return;
+  }
   const { stored, presets: listed } = own ?? placeholder;
   offline = { stored: structuredClone(stored), epoch: 0, isOwn: Boolean(own), from: own?.taken };
   if (keepsEdits()) bringEdits();
