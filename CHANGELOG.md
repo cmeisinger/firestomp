@@ -83,6 +83,8 @@ Set lists and kept blocks are copied to S3 too, if you use that.
   about a month ([#38](https://github.com/cmeisinger/firewalker/pull/38))
 - If the connection is lost while you write a note, your words are there when you open the note again, as long as the
   app stays open ([#38](https://github.com/cmeisinger/firewalker/pull/38))
+- An open list of **Earlier versions…** now also shows what another phone has just saved
+  ([#56](https://github.com/cmeisinger/firewalker/pull/56))
 - The steps for a firmware update now say when to move the USB cable, if your pedal is plugged into a Raspberry Pi, and
   when to copy Line 6's files again ([#38](https://github.com/cmeisinger/firewalker/pull/38))
 - The messages about a missing pedal and a full disk no longer say "this computer". That sounded like the device in

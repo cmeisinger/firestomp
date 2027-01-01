@@ -77,13 +77,14 @@ backups too.
 Its amps and effects are from `sample-data/`. It has sample presets in 01A to 01D and in 03B. The one in 03B is called
 "New Preset" although it has blocks, as when somebody never named their sound. All other slots are blank.
 
-To export, a program has to send a header `X-Firewalker` with its request, such as `X-Firewalker: 1`. Without it, the
-server answers 403, as it does with a real pedal.
+To export, or to read earlier versions, tries or the presets of the newest backup, a program has to send a header
+`X-Firewalker` with its request, such as `X-Firewalker: 1`. Without it, the server answers 403, as it does with a real
+pedal.
 
 To the app it is a real pedal. Only the page for remote storage says that it is a pretend one. The tuner, tracks, Wi-Fi,
 updates, copies to S3, the look for new firmware, and the page for processor and memory do not work with it. If a preset
-moves to another slot, its star, note, track and songs stay behind. The server only shows that a program gets along with
-it: it makes no sound, and takes values that a real pedal may not.
+moves to another slot, its star, note and songs stay behind. The server only shows that a program gets along with it: it
+makes no sound, and takes values that a real pedal may not.
 
 ## Trying everything on the real pedal
 

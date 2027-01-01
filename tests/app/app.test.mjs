@@ -2851,6 +2851,46 @@ test("the earlier versions are listed again once another phone saves", async () 
   await compare(150);
   await page.tell({ backups: NONE, simulated: false, edited: false });
   await first("Tempo: 150 → 99");
+
+  // So does a question that is open, and the keyboard stays where it was. Nobody had unsaved changes this time.
+  const asked = (words) => page.until(words, (text) =>
+    $("restore").open && $("restore-changes").textContent.includes(text), words);
+  await page.run(() => document.querySelector("#version-list button:last-child").focus());
+  await page.tap("#version-list button:last-child");
+  await asked("150 → 99");
+  await compare(77);
+  await page.tell({ backups: { ...NONE, version: 1 }, simulated: false });
+  await asked("77 → 99");
+  await page.tap("#cancel-restore");
+  await page.run(() => document.querySelector("#version-list button:last-child").focus());
+  await compare(66);
+  await page.tell({ backups: { ...NONE, version: 2 }, simulated: false });
+  await first("Tempo: 66 → 99");
+  assert.equal(await page.run(() => document.activeElement.dataset.version), VERSIONS[1].id);
+
+  // A question that is turned down while it is looked up again does not come back.
+  await page.tap("#version-list button:first-child");
+  await asked("66 → 99");
+  await compare(55);
+  await page.tell({ backups: { ...NONE, version: 3 }, simulated: false });
+  await page.tap("#cancel-restore");
+  await first("Tempo: 55 → 99");
+  assert.equal(await page.run(() => $("restore").open), false);
+
+  // A tap that still waits for its answer counts for the new list.
+  await page.run((id) => differences.set(id, new Promise(() => {})), VERSIONS[1].id);
+  await page.run(() => document.querySelector("#version-list button:last-child").click());
+  await compare(44);
+  await page.tell({ backups: { ...NONE, version: 4 }, simulated: false });
+  await asked("44 → 99");
+  await page.tap("#cancel-restore");
+
+  // One about a version that is gone is over.
+  await page.tap("#version-list button:last-child");
+  await asked("44 → 99");
+  await page.run((list) => { window.versions = list; }, VERSIONS.slice(0, 1));
+  await page.tell({ backups: { ...NONE, version: 5 }, simulated: false });
+  await page.until("closed", () => !$("restore").open && $("version-list").children.length === 1);
 });
 
 test("only the versions on the screen are compared", async () => {
@@ -4649,6 +4689,10 @@ test("a set list is made, changed and deleted", async () => {
   }
   await page.until("it is gone", () => $("song-list").children.length === 2);
 
+  await page.run(() => send({ type: "rename_setlist", id: shownList, name: "W".repeat(40) }));
+  await page.until("a long name", () => $("setlist-title").textContent.startsWith("WWW"));
+  const fits = () => $("setlist-title").scrollWidth <= $("setlist-title").clientWidth;
+  assert.equal(await page.run(fits), true, "a name without blanks wraps");
   await page.tap("#rename-setlist");
   await page.tap("#confirm-name-setlist"); // the same name, so nothing happens
   await page.tap("#rename-setlist");

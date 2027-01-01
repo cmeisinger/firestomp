@@ -310,6 +310,6 @@ function confirmRestore(question, consequences,
     const isSent = send({ type: "restore", backup: id, parts, index, discard: loses });
     if (isSent && isVersion) askedAt = state.backups.version;
   };
-  $("restore").showModal();
+  if (!$("restore").open) $("restore").showModal();
 }
 $("cancel-restore").onclick = () => $("restore").close();

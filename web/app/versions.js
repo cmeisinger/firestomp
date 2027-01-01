@@ -5,13 +5,16 @@
 let versionsOf = null; // the slot whose versions are listed
 let wantedVersion = null; // the version that was asked for and does not play yet, and `then`, when it was like that
 let wantedRow = null; // the row of the version that was tapped last, whose question opens once it is compared
-let hadEdits = false; // whether there were unsaved changes when the versions were last drawn
+let askedFor = null; // the version that the last question was about
+const questions = new Map(); // what a tap on each listed version does, by its id
+let drawnWith = {}; // whether there were unsaved changes when the versions were last drawn, and which backups
 let askedAt = null; // the version of the backups when one was put back or copied from here
 
 /** List how the preset in this slot once was, to put one of those back. */
 $("open-versions").onclick = async () => {
   const { index, label } = presets[state.preset];
   versionsOf = index;
+  wantedRow = askedFor = null;
   $("versions-title").textContent = `Earlier versions of ${asOnPedal(label)}`;
   $("versions-text").textContent = "Looking for them…";
   $("version-list").replaceChildren();
@@ -24,14 +27,28 @@ $("close-versions").onclick = () => $("versions").close();
 /** Ask the server for the versions of that slot, and list them. */
 async function listVersions() {
   const index = versionsOf;
+  differences.clear(); // whoever taps meanwhile is not told what was so before
   const versions = await ask(`/versions/${index}`);
   if (!$("versions").open || versionsOf !== index) return;
   $("versions-text").textContent = versionsInWords(versions);
-  differences.clear();
   comparer.disconnect();
+  questions.clear();
+  const giveBack = keepFocus($("version-list"));
   $("version-list").replaceChildren(...(versions ?? []).map((version) => versionRow(presets[index], version)));
   for (const row of $("version-list").children) comparer.observe(row);
+  giveBack();
   drawVersions();
+  askAgainAboutVersion();
+}
+
+/** A question that is open, or about to, would say what was so before the list was made anew. */
+function askAgainAboutVersion() {
+  if (wantedRow) questions.get(wantedRow.dataset.version)?.();
+  else if ($("restore").open) {
+    const question = questions.get(askedFor);
+    if (question) question(true);
+    else $("restore").close();
+  }
 }
 
 const differences = new Map(); // what putting a version back would change, by its id, once somebody saw it
@@ -76,10 +93,11 @@ function drawVersions() {
   for (const row of $("version-list").children) {
     row.querySelector(".playing").hidden = row.dataset.version !== state.version;
   }
-  // Whoever saves, also on another phone, adds a version and changes what the others are compared with.
-  const wasSaved = hadEdits && !state.edited;
-  hadEdits = state.edited;
-  if (wasSaved && $("versions").open) listVersions();
+  // Whoever saves or puts one back, here or on another phone, adds one and changes what the others are compared with.
+  const { edited, backups } = state;
+  const isOld = (drawnWith.edited && !edited) || drawnWith.backups !== backups?.version;
+  drawnWith = { edited, backups: backups?.version };
+  if (isOld && $("versions").open) listVersions();
   if (!wantedVersion || wantedVersion.id !== state.version) return;
   say(`This is ${wantedVersion.then}. Save keeps it. Undo goes back one step.`, true);
   wantedVersion = null;
@@ -110,20 +128,25 @@ function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
     wantedVersion = { id, then };
     edit({ type: "hear_version", backup: id });
   };
-  const ask = async () => {
-    wantedRow = row;
+  const ask = async (isAgain = false) => {
+    if (!isAgain) wantedRow = row;
     const late = new Promise((resolve) => { setTimeout(resolve, LONGEST_LOOK, null); });
     const changes = await Promise.race([differenceOf(id), late]);
-    if (!$("versions").open || !row.isConnected || wantedRow !== row) return;
+    if (!$("versions").open || !row.isConnected) return;
+    // Another one was tapped, or the question was answered meanwhile.
+    if (isAgain ? !$("restore").open || askedFor !== id : wantedRow !== row) return;
     wantedRow = null;
+    askedFor = id;
     confirmRestore(then, `“Put back” saves “${name}” in ${place}, in place of “${now}”.`,
       { index, id, hear, changes: changes?.length === 0 ? [[UNNAMED, ""]] : changes ?? [] });
   };
-  const row = element("button", { type: "button", onclick: ask }, element("span", { textContent: when(taken) }),
+  const row = element("button", { type: "button", onclick: () => ask() },
+  element("span", { textContent: when(taken) }),
   element("span", { className: "what", textContent: unsaved ? `${name} · Never saved` : name }),
   element("span", { className: "what how" }),
   element("span", { className: "playing", textContent: "Playing now", hidden: true }));
   row.dataset.version = id;
+  questions.set(id, ask);
   return row;
 }
 
