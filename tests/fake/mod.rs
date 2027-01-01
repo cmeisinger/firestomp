@@ -603,7 +603,7 @@ impl Xl {
     pub fn place(&mut self, slot: usize, model: i64, cab: i64) {
         let values = |number: i64| {
             let block = u32::try_from(number).map(|n| self.models.new_block(n));
-            let params = block.map_or_default(|b| b.params);
+            let params = block.map(|b| b.params).unwrap_or_default();
             let count = Value::Int(params.len() as i64);
             let list = params.iter().map(|p| Value::F32(p.value)).collect();
             msgmap! { 2 => count.clone(), 3 => count, 4 => Value::Array(list) }
