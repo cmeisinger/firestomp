@@ -8752,7 +8752,7 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   assert.match(rows, /My Lead\s+Changed: tempo\s+It also has changes that are not saved\./);
   assert.match(rows, /My Rhythm\s+Delete “My Rhythm” on the pedal/);
   assert.match(rows, /New and changed blocks cannot be sent yet\./);
-  assert.match(rows, /Better\s+Changed: 1 knob, what is on, name, was “/);
+  assert.match(rows, /Better\s+Changed: 1 knob, what is on, name \(it was “/);
   assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
   assert.match(rows, /Nothing in it is saved yet\./);
   assert.match(rows, /did not note whether this is a copy/);
@@ -8819,6 +8819,7 @@ test("nothing that nobody here has seen is replaced without a question", async (
     ["Not now", "Replace it", "Keep both, this one in …"], ["Not now", "Replace it", "Keep both, this one in …"],
     ["Not now", "Replace it"], ["Not now", "Send and load it again"], ["Not now", "Delete anyway"],
   ]);
+  assert.equal(await page.text("#sending-text"), "5 presets need an answer from you.");
   assert.match((await sendingRows())[0], /It has “Theirs” now\. What you replace is backed up first\./);
   assert.match((await sendingRows())[4], /The slot is empty now\./);
   assert.equal(await page.run(() => $("send-edits").disabled), true);
@@ -8847,6 +8848,37 @@ test("nothing that nobody here has seen is replaced without a question", async (
   await page.tap("#close-sending");
   await page.until("what was sent is backed up", () => window.told.length);
   assert.deepEqual(await page.run(() => window.told), [{ type: "back_up" }]);
+});
+
+test("the list says what each preset was made from, and when all is sent", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const as = (index, stored, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], ...stored }, copied_from: null, ...more });
+  const forked = { lane: 1, position: 2, blocks: own.stored[3].blocks };
+  await inApp({ format: 1, slots: {
+    8: as(8, { ...own.stored[3], name: "Twin" }, { copied_from: "of 3" }),
+    9: as(9, { ...own.stored[3], name: "Lost Twin" }, { copied_from: "long gone" }),
+    10: as(10, { blocks: forked.blocks, name: "From Nothing" }),
+    3: { ...as(3, { tempo: 77 }), base: { ...own.stored[3], fork: { split: 1, join: 3 } } },
+  } });
+  await withTaker();
+  await page.tap("#open-sending");
+  const rows = await sendingRows();
+  assert.match(rows[0], /New and changed blocks cannot be sent yet/, "a path was taken away");
+  assert.match(rows[1], /Twin\s+A copy of “/);
+  assert.match(rows[2], /Lost Twin\s+A copy of another preset$/);
+  assert.match(rows[3], /From Nothing\s+New in an empty slot\s+New and changed blocks/);
+  for (const slot of [3, 10]) await page.run((index) => { delete kept.slots[index]; }, slot);
+  const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
+  await page.run((there) => { window.answers = [{ answer: "ask", why: "taken", now: there, words: "Taken." }]; }, now);
+  await page.run(() => { sendAll(chosenEdits().map((index) => [index])); return sendAll([[9]]); });
+  await page.until("both are through", () => !isSending);
+  assert.equal(await page.text("#sending-text"), "1 preset needs an answer from you.");
+  const origins = (await posted()).map(({ slot, copied_from: from }) => [slot, from]);
+  assert.deepEqual(origins, [[8, "of 3"], [9, "long gone"]]);
+  await page.run(() => sendAll([[8]]));
+  assert.equal(await page.text("#sending-text"), "Everything is on your pedal.");
+  assert.match((await sendingRows()).join(), /Twin/);
 });
 
 test("sending stops where it cannot go on, and nothing is lost", async () => {

@@ -72,7 +72,7 @@ function changeInWords(edit) {
   const words = [
     !hasSameBlocks(base, stored) && "blocks", knobs > 0 && hasSameBlocks(base, stored) && plural(knobs, "knob"),
     areSwitched && "what is on", stored.tempo !== base.tempo && "tempo",
-    stored.name !== base.name && `name, was “${base.name}”`,
+    stored.name !== base.name && `name (it was “${base.name}”)`,
   ].filter(Boolean);
   return words.length ? `Changed: ${words.join(", ")}` : "Changed";
 }
@@ -112,7 +112,8 @@ function sendingRow([index, edit]) {
   const outcome = outcomes.get(index);
   const problem = whyUnsendable(edit);
   const tick = element("input", {
-    type: "checkbox", checked: !problem && !leftOut.has(index), disabled: Boolean(problem) || isSending,
+    type: "checkbox", checked: !problem && !leftOut.has(index),
+    disabled: Boolean(problem || outcome?.why) || isSending,
     ariaLabel: `Send ${label} ${name}`,
     onchange() {
       if (tick.checked) leftOut.delete(index);
@@ -165,11 +166,16 @@ function drawSendButton() {
 /** The list of what is only on this phone, and of what was sent since it was opened. */
 function drawSending() {
   const focused = document.activeElement?.closest?.(".sending-row")?.dataset.slot;
-  const pending = pendingEdits();
+  const isOpen = ([index]) => Boolean(outcomes.get(index)?.why);
+  // What needs an answer comes first, and what is done last.
+  const pending = pendingEdits().sort((one, other) => isOpen(other) - isOpen(one));
+  const open = pending.filter(isOpen).length;
   const sent = [...outcomes].filter(([, outcome]) => outcome.isSent);
-  $("sending-list").replaceChildren(...sent.map(sentRow), ...pending.map(sendingRow));
+  $("sending-list").replaceChildren(...pending.map(sendingRow), ...sent.map(sentRow));
   const isLost = !isConnected() && "The pedal is not connected right now.";
-  write("sending-text", isLost || (pending.length
+  const needsAnswer = open && !isSending
+    && `${plural(open, "preset")} ${open === 1 ? "needs" : "need"} an answer from you.`;
+  write("sending-text", isLost || needsAnswer || (pending.length
     ? "What you saved offline goes to these slots on your pedal."
     : "Everything is on your pedal."));
   if (focused && !$("sending").contains(document.activeElement)) {
@@ -185,17 +191,13 @@ async function offer(edit, index, agreed) {
     id, what: isDeletion(edit) ? "delete" : "change", fingerprint: fingerprint ?? null,
     base, copied_from: copied_from ?? undefined, stored, ...agreed, slot: agreed.slot ?? index,
   };
-  const patience = new AbortController();
-  const timer = setTimeout(() => patience.abort(), SEND_PATIENCE);
   try {
     const headers = { ...OWN_MARK.headers, "Content-Type": "application/json" };
     const response = await fetch("/offline-edits", {
-      method: "POST", headers, body: JSON.stringify(body), signal: patience.signal,
+      method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(SEND_PATIENCE),
     });
     if (response.ok) return await response.json();
-  } catch { /* as below */ } finally {
-    clearTimeout(timer);
-  }
+  } catch { /* as below */ }
   return { answer: "wait", words: "The server did not answer. Send it again to see whether it arrived." };
 }
 

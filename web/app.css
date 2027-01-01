@@ -2049,6 +2049,15 @@ dialog p.message.good {
   gap: 8px;
 }
 
+#sending .go:disabled {
+  opacity: 0.45;
+}
+
+/* Above the line at the bottom of an iPhone. */
+#send-edits {
+  margin: 8px 0 calc(16px + env(safe-area-inset-bottom));
+}
+
 /* Backing tracks */
 .tracks h1 {
   margin: 0;
@@ -3249,6 +3258,7 @@ body:has(.menu:not([hidden])) .message {
 }
 
 .ask .go,
+#sending .go,
 #new-responses .go {
   background: var(--signal);
   color: var(--on-signal);
