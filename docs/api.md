@@ -177,8 +177,8 @@ After the `accepted`, the move has ended once `version` is higher and `restoring
 `problem` says how it went. The same goes for copying, restoring, importing and impulse responses. With `--simulate`, a
 move or a copy has ended with the `accepted`.
 
-For `back_up`, wait until `running` had a number and is `null` again. If the backup failed, `problem` says why, and
-`version` is as before.
+A `back_up` has ended once `version` is higher, or once `running` had a number and is `null` again. Look at both, as a
+quick backup may never show a number, and one that failed leaves `version` as it was. `problem` then says why.
 
 If the server restarts meanwhile, `version` begins again. Then look at the slots, and do not wait any longer. A move
 that was cut off can have written some of them, and what they had before is in the newest backup.
