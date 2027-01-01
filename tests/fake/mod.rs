@@ -61,6 +61,9 @@ pub fn block(model: i64) -> Value {
     msgmap! { 19 => Value::Int(6), 20 => msgmap! { 9 => Value::Int(17), 25 => Value::Int(model) } }
 }
 
+/// Something that is done to the pedal, by somebody or something else than the app.
+pub type Act = Box<dyn FnOnce(&mut Xl) + Send>;
+
 pub struct Xl {
     /// Name and document of each slot. An empty one has no document.
     pub stored: Vec<(String, Option<Vec<u8>>)>,
@@ -87,8 +90,8 @@ pub struct Xl {
     pub spoil_sounds: bool,
     /// Loading a preset turns one of its knobs.
     pub loads_otherwise: bool,
-    /// What somebody does at the pedal while a slot is written.
-    pub meanwhile: Option<fn(&mut Xl)>,
+    /// What happens once while a slot is written, and what that is called.
+    pub meanwhile: Option<(&'static str, Act)>,
     /// Another program has it.
     pub taken: bool,
     /// How long a channel may go without a word before it stops answering there,
@@ -847,7 +850,7 @@ impl Xl {
                     name()
                 };
                 self.stored[index] = (name, Some(bytes.clone()));
-                if let Some(act) = self.meanwhile.take() {
+                if let Some((_, act)) = self.meanwhile.take() {
                     act(self);
                 }
             }
