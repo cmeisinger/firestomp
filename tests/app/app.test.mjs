@@ -9782,6 +9782,29 @@ test("offline, a turned knob shows its value as the pedal writes it", async () =
   assert.deepEqual(await ends(), ["0.0", "6.0"]);
 });
 
+test("with a server that does not say how values are written, Offline shows the mere ones", async () => {
+  await inApp();
+  await page.before(() => {
+    const before = window.fetch;
+    window.fetch = async (path, options) => {
+      const answer = await before(path, options);
+      if (path !== "/new-blocks") return answer;
+      const { ways: _, ...older } = await answer.json();
+      for (const block of Object.values(older.blocks)) delete block.ways;
+      return Response.json(older);
+    };
+  });
+  await withOwnPresets(TAKEN);
+  await page.tap("#go-offline");
+  assert.equal(await page.run(() => canBuild()), true);
+  const text = await page.run(() => {
+    const [{ id }] = state.blocks;
+    send({ type: "set_param", epoch: state.epoch, block: id, param: 0, value: 0.6 });
+    return state.blocks[0].params[0].text;
+  });
+  assert.equal(text, null);
+});
+
 test("without the list of new blocks, nothing is added in the app", async () => {
   await inApp();
   await page.before(() => {

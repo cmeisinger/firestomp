@@ -17,7 +17,7 @@ async function loadNewBlocks() {
   // A server that is a little older says nothing of it.
   for (const { block, ways: places = [] } of Object.values(newBlocks ?? {})) {
     ways.set(block.model, new Map(block.params.map(({ id, min, max }, i) =>
-      [id, { min, max, ...found.ways[places[i]] }])));
+      [id, { min, max, ...found.ways?.[places[i]] }])));
   }
 }
 
