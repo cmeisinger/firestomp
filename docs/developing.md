@@ -117,7 +117,31 @@ always comes, also if the page is hidden or closed before that. This is version 
 If `format` is another number, the page says so, shows the presets without the edits, and never calls `keep`. Without a
 backup it shows placeholder presets, and keeps nothing either.
 
-While edits are kept, some things cannot be done offline:
+### Adding blocks offline
+
+With such an app, blocks can also be added offline, and changed for others. For that the page asks for `/new-blocks`
+when it loads. An app that is to work without the server has to keep a copy of it, as it does of the page's other
+addresses. It has an `ETag`, and is about 54 KB compressed with all of Line 6's models. Without them the server answers
+404, as do versions that do not know the address. Then, or if `format` is another number, no blocks can be added or
+changed offline.
+
+    { "format": 1, "blocks": { "272": { "block": {…}, "is_on": false, "assignments": […] } } }
+
+| Part | What it is |
+|---|---|
+| `blocks` | Each block by its number, which is the `model` or the `cab` of the `choices` in `/models` |
+| `block` | The block as in `/own-presets`, with every knob where it starts. Its `id`, `part_of`, `lane`, `position` and `enabled` mean nothing yet |
+| `is_on`, `assignments` | What a real XL gives some new blocks by itself. The UK Wah 846, for example, starts switched off, with a footswitch and a pedal. Only a few models were tried, so others may get something too. `block` is 0 in those assignments |
+
+In an edit, the `id` of a block that was added offline is only unique within its preset. `lane` and `position` say where
+it is. The `enabled` of each snapshot says which blocks are on, in the order of `blocks`. Ignore the `enabled` of a
+block itself. Nobody knows offline whether the pedal has enough processing power for all blocks. The page says so once
+there is more than one, and again before saving if there are others than before.
+
+### What cannot be done offline
+
+As in a browser, a second path, backups, tracks, ideas, set lists and the tuner need the pedal. While edits are kept, so
+do these:
 
 - Moving presets to other slots, and changing favorites and notes
 - Turning or assigning a knob that snapshots change, or having snapshots change another one, as the page only knows one
@@ -250,6 +274,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/edits.rs` | Works out whether the loaded preset has unsaved changes |
 | `src/unsaved.rs` | The file with unsaved changes, for after the pedal was switched off |
 | `src/line6.rs` | Takes in Line 6's files from the browser of the computer with HX Edit, while there are none |
+| `src/new_blocks.rs` | What each block is like when it has just been added, for apps that add them offline |
 | `src/models.rs` | Real names, controls, units and pictures, read from `line6-data/` |
 | `src/engine.rs` | Owns the pedal on one thread, queues commands, publishes the latest state |
 | `src/web.rs` | Serves `web/` and the live WebSocket at `/live` |

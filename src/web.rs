@@ -4,7 +4,7 @@ use std::borrow::Borrow;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::pin::pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes, to_bytes};
@@ -33,6 +33,7 @@ use crate::ideas::{self, Ideas};
 use crate::keeping::Home;
 use crate::kept_blocks::KeptBlock;
 use crate::models::Models;
+use crate::new_blocks::NewBlocks;
 use crate::passcode::{Guess, Passcode};
 use crate::pedal::known;
 use crate::ready::{self, Ready};
@@ -150,6 +151,7 @@ pub fn router(
             }),
         )
         .route("/placeholder", always(Ready::json(&placeholder)))
+        .route("/new-blocks", new_blocks(models.clone()))
         .route("/own-presets", own_presets(to_browse, models.clone()))
         .route("/settings", get(|| async { Json(SHOWN) }))
         .route("/firmware", get(move || newest_firmware(newest)))
@@ -230,6 +232,24 @@ pub fn router(
         .merge(private)
         .merge(way_in(passcode))
         .layer(middleware::from_fn(guard))
+}
+
+/// What each block is like when it was just added, for an app that adds them while the server is away. Put together
+/// when somebody first asks, as most never do.
+fn new_blocks<S: Clone + Send + Sync + 'static>(models: Option<Arc<Models>>) -> MethodRouter<S> {
+    let known: Arc<OnceLock<Ready>> = Arc::default();
+    let find = move || {
+        let models = models.as_ref()?;
+        let ready = known.get_or_init(|| Ready::json(&NewBlocks::of(models)));
+        Some(ready.clone())
+    };
+    get(move |asked: HeaderMap| async move {
+        let found = from_disk(find).await;
+        found.map_or_else(
+            || StatusCode::NOT_FOUND.into_response(),
+            |r| r.answer(&asked),
+        )
+    })
 }
 
 /// The presets in the newest backup, to look through while the pedal is away. `null` if there is none.

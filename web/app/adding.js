@@ -11,8 +11,8 @@ let leftAt = null; // where the list was left, to go on there when the same bloc
 const modelOf = (block) => models.find((m) => m.name === block.name && m.kind === block.category);
 
 /** What a block can be changed to: everything of its type. Nothing if it cannot be changed now. */
-const othersLike = (block) =>
-  (offline || state.read_only ? [] : models.filter((m) => m.kind === block.category && m.choices.length));
+const othersLike = (block) => ((offline && !canBuild()) || state.read_only ? []
+  : models.filter((m) => m.kind === block.category && m.choices.length));
 
 /** The amps to step through: those that the list shows for this one, in the same order. */
 function ampsLike(block) {

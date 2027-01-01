@@ -533,6 +533,41 @@ async fn there_is_something_to_look_through_without_a_pedal() {
 }
 
 #[tokio::test]
+async fn an_app_can_have_what_new_blocks_are_like() {
+    let (head, _) = fetch(server().await, "/new-blocks").await;
+    assert!(head.starts_with("http/1.1 404"), "there is no gear: {head}");
+
+    let address = server_with_gear().await;
+    let read = async |path: &str| -> Value {
+        serde_json::from_slice(&fetch(address, path).await.1).unwrap()
+    };
+    let (new, list) = (read("/new-blocks").await, read("/models").await);
+    assert_eq!(new["format"], 1);
+    let choices = list.as_array().unwrap().iter();
+    for choice in choices.flat_map(|m| m["choices"].as_array().unwrap()) {
+        for number in [&choice["model"], &choice["cab"]] {
+            let Some(number) = number.as_u64() else {
+                continue;
+            };
+            let known = &new["blocks"][number.to_string()];
+            assert!(known["block"]["params"].is_array(), "{number}");
+        }
+    }
+    let called = |id: &str| {
+        let mut blocks = new["blocks"].as_object().unwrap().values();
+        blocks.find(|b| b["block"]["model"] == id).unwrap().clone()
+    };
+    let wah = called("HD2_WahUKWah846");
+    assert_eq!(wah["is_on"], false);
+    assert_eq!(wah["assignments"][0]["controller"]["number"], 8);
+    assert_eq!(wah["assignments"][1]["controller"]["kind"], "pedal");
+    assert_eq!(wah["assignments"][1]["travel"]["max"], 1.0);
+    let gate = called("HD2_GateNoiseGate");
+    assert_eq!(gate["is_on"], true);
+    assert_eq!(gate["assignments"], serde_json::json!([]));
+}
+
+#[tokio::test]
 async fn the_own_presets_can_be_looked_through_without_a_pedal() {
     use firewalker::backup::{Kind, Library};
     let address = server_with_gear().await;

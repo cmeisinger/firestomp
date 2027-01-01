@@ -51,11 +51,15 @@ function bringEdits() {
   if (last) Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
 }
 
-/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it. Nor does how
- *  a value is written, as only the server knows that. */
+/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it, nor that of
+ *  the assignments. Nor does how a value is written, as only the server knows that. Its snapshots say whether a block
+ *  is on. */
 function isSamePreset(...both) {
+  const whatItIs = ({ block, param, controller }) =>
+    JSON.stringify([block, param, controller.kind, controller.number]);
   const inOrder = (key, value) => {
-    if (key.endsWith("text")) return undefined;
+    if (key.endsWith("text") || (key === "enabled" && !Array.isArray(value))) return undefined;
+    if (key === "assignments") return value.toSorted((a, b) => (whatItIs(a) < whatItIs(b) ? -1 : 1));
     const isPlain = value && typeof value === "object" && !Array.isArray(value);
     return isPlain ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
   };
@@ -120,8 +124,11 @@ const isForSnapshots = (block, param) => keepsEdits() && state.assignments
   .some((a) => a.block === block && a.param === param && a.controller.kind === "snapshots");
 
 /** Why something cannot be done to edits that stay, if so. */
-function whyNotHere({ type, block, param, controller, from }) {
+function whyNotHere({ type, block, param, controller, from, model, cab }) {
   if (!keepsEdits()) return null;
+  if ([model, cab].some((number) => number != null && !newBlocks?.[number])) {
+    return "This phone does not know that block yet. Close the app, and open it again while your server is on.";
+  }
   const isOfPlaying = !NO_CHANGE.includes(type) || type === "rename" || type === "save_as";
   if (isOfPlaying && offline.playing.is_damaged || type === "copy_preset" && offline.stored[from].is_damaged) {
     return "The copy of this preset in the backup cannot be read, so it cannot be changed or copied here.";
