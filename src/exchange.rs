@@ -38,6 +38,8 @@ const NO_MODELS: &str = "This needs Line 6's files on the server.";
 /// A file somebody sent, by its number.
 struct Waiting {
     id: u64,
+    /// A single preset does not say where it belongs.
+    is_setlist: bool,
     presets: Vec<Incoming>,
 }
 
@@ -47,8 +49,7 @@ struct Ready {
     samples: Vec<f32>,
 }
 
-/// What a phone asks for: one preset of a file in a slot, or without either, all
-/// of them.
+/// What a phone asks for: one preset of a file in a slot, or without either, all of a setlist.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Import {
@@ -123,10 +124,14 @@ impl Default for Files {
 
 impl Files {
     /// Keep one, and give its number.
-    fn keep(&self, presets: Vec<Incoming>) -> u64 {
+    fn keep(&self, is_setlist: bool, presets: Vec<Incoming>) -> u64 {
         let id = self.last.fetch_add(1, Ordering::Relaxed) + 1;
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.push(Waiting { id, presets });
+        kept.push(Waiting {
+            id,
+            is_setlist,
+            presets,
+        });
         if kept.len() > FILES_KEPT {
             kept.remove(0);
         }
@@ -178,7 +183,8 @@ impl Files {
     fn choose(&self, wanted: &Import) -> Result<Vec<Incoming>> {
         let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
         let found = kept.iter().find(|waiting| waiting.id == wanted.file);
-        let presets = &found.ok_or(AGAIN)?.presets;
+        let waiting = found.ok_or(AGAIN)?;
+        let presets = &waiting.presets;
         match (wanted.preset, wanted.slot) {
             (Some(preset), Some(slot)) => {
                 let chosen = presets
@@ -190,7 +196,9 @@ impl Files {
                     ..chosen.clone()
                 }])
             }
-            (None, None) => Ok(presets.clone()),
+            (None, None) if waiting.is_setlist => Ok(presets.clone()),
+            // It would replace the first preset on the pedal.
+            (None, None) => Err("Choose a slot for that preset.".into()),
             _ => Err("That request was not understood.".into()),
         }
     }
@@ -345,7 +353,7 @@ async fn open_file(State(shared): State<Shared>, request: Request) -> Response {
                 is_setlist,
                 presets,
             } = opened;
-            let id = shared.files.keep(presets);
+            let id = shared.files.keep(is_setlist, presets);
             Json(serde_json::json!({
                 "id": id, "name": name, "is_setlist": is_setlist, "presets": previews
             }))
