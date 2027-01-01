@@ -145,6 +145,10 @@ its own can keep them. Before the page loads, the app defines:
   The app may store the fields in another order. It may return a promise. If that is rejected, the page says so, and
   passes all of them again with the next change.
 
+Every page that sees `offline` can read the edits, and replace them through `keep`. So define it only in a page from the
+address that somebody chose, and not in frames. Keep the last few versions that `keep` got as well, in case something
+goes wrong.
+
 The page calls `keep` after each change, but at most every half second while a knob is being turned. The last value
 always comes, also if the page is hidden or closed before that. This is version 1 of the format:
 

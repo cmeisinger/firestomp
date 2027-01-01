@@ -6,7 +6,7 @@
 //! also has the global settings, in `backup.json`, a sound file for each impulse
 //! response, and the favorite blocks. One can also be of just the impulse responses.
 //! Nothing here replaces an older copy. Automatic ones go after a while, and if somebody chose how many
-//! to keep, the oldest of all kinds go for a new one.
+//! to keep, old ones of all kinds go for a new one.
 //!
 //! Restoring keeps what it replaces the same way, in a folder with just that,
 //! so it can be undone by restoring that one.
@@ -103,8 +103,8 @@ pub fn date_in(name: &str) -> Option<NaiveDateTime> {
     (after.is_empty() || after.strip_prefix(' ').is_some_and(is_number)).then_some(date)
 }
 
-/// Which of these backups have to go so that there are at most so many, the oldest first. Those with
-/// names of somebody's own neither count nor go.
+/// Which of these backups have to go so that there are at most so many. The oldest go first, but before them those
+/// made for sending offline edits, if these are more than half. Those with names of somebody's own neither count nor go.
 pub fn too_many(mut all: Vec<Dated>, most: usize) -> Vec<String> {
     all.retain(|backup| date_in(&backup.name).is_some());
     all.sort_by(|a, b| a.name.cmp(&b.name));
@@ -132,8 +132,22 @@ pub fn too_many(mut all: Vec<Dated>, most: usize) -> Vec<String> {
         backup.stays |= newest.insert(backup.device.clone());
     }
     let surplus = all.len().saturating_sub(most);
-    let going = all.into_iter().filter(|backup| !backup.stays);
-    going.take(surplus).map(|backup| backup.name).collect()
+    // Many of them would push out everything older. They can go, as each preset in them is kept a second time.
+    let is_sent = |backup: &Dated| is_of(&backup.name, Kind::Sent);
+    let sent = all.iter().filter(|backup| is_sent(backup)).count();
+    let mut spare = sent.saturating_sub(most.div_ceil(2));
+    let (mut going, mut later) = (vec![], vec![]);
+    for backup in all.into_iter().filter(|backup| !backup.stays) {
+        if spare > 0 && is_sent(&backup) {
+            spare -= 1;
+            going.push(backup.name);
+        } else {
+            later.push(backup.name);
+        }
+    }
+    going.extend(later);
+    going.truncate(surplus);
+    going
 }
 
 /// What is written in a backup's `backup.json`.
@@ -181,15 +195,18 @@ pub enum Kind {
     Responses,
     /// What a restore is about to replace.
     Replaced,
+    /// The same, for an offline edit that a phone sends.
+    Sent,
 }
 
 impl Kind {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Presets,
         Self::Full,
         Self::Automatic,
         Self::Responses,
         Self::Replaced,
+        Self::Sent,
     ];
 
     /// What the name of its folder says after the date.
@@ -200,6 +217,7 @@ impl Kind {
             Self::Automatic => "automatic",
             Self::Responses => "impulse responses",
             Self::Replaced => "before restoring",
+            Self::Sent => "before sending",
         }
     }
 }
@@ -368,7 +386,7 @@ impl Library {
         Ok(())
     }
 
-    /// The backups that would go if at most so many were kept, the oldest first.
+    /// The backups that would go if at most so many were kept, in this order.
     pub fn going(&self, most: usize) -> Vec<String> {
         let (made, opened) = {
             let care = self.care();
@@ -389,7 +407,7 @@ impl Library {
         )
     }
 
-    /// Remove the oldest backup if there are too many. One at a time, as phones wait meanwhile. This may only be
+    /// Remove an old backup if there are too many. One at a time, as phones wait meanwhile. This may only be
     /// asked while nothing is being copied or restored. True if one went.
     pub fn tidy(&self) -> bool {
         if !std::mem::take(&mut self.care().is_due) {
@@ -397,10 +415,10 @@ impl Library {
         }
         // Left behind if the power went.
         let _ = fs::remove_dir_all(self.folder.join(GOING));
-        let oldest = self
+        let first = self
             .most()
             .and_then(|most| self.going(most).into_iter().next());
-        let Some(name) = oldest else {
+        let Some(name) = first else {
             return false;
         };
         match self.remove(&self.folder.join(&name)) {
@@ -447,7 +465,7 @@ impl Library {
                 version: 1,
                 device: device.into(),
                 taken: now.timestamp(),
-                replaced: kind == Kind::Replaced,
+                replaced: matches!(kind, Kind::Replaced | Kind::Sent),
                 full: matches!(kind, Kind::Full | Kind::Automatic),
                 automatic: kind == Kind::Automatic,
                 presets: vec![],
@@ -1461,6 +1479,37 @@ mod tests {
     }
 
     #[test]
+    fn many_sent_edits_do_not_push_out_the_others() {
+        let dated = |name: String| Dated {
+            name,
+            device: "HX Stomp XL".into(),
+            stays: false,
+        };
+        let full = |day: usize| format!("2026-01-{day:02} 10.00.00 automatic");
+        let edit = |second: usize| format!("2026-02-01 10.00.{second:02} before sending");
+        let all = |sent: usize| (1..=12).map(full).chain((0..sent).map(edit)).map(dated);
+        // Up to half of them, it goes by age alone.
+        let oldest: Vec<_> = (1..=2).map(full).collect();
+        assert_eq!(too_many(all(10).collect(), 20), oldest);
+        // Beyond that, they only push out each other.
+        let going = too_many(all(40).collect(), 20);
+        assert_eq!(going[..30], (0..30).map(edit).collect::<Vec<_>>());
+        assert_eq!(going[30..], oldest);
+        // One at a time comes to the same.
+        let mut left: Vec<_> = (1..=12).map(full).chain((0..40).map(edit)).collect();
+        for name in going {
+            let first = too_many(left.iter().cloned().map(dated).collect(), 20);
+            assert_eq!(first[0], name);
+            left.retain(|other| *other != name);
+        }
+        assert_eq!(left.len(), 20);
+        // What a move or a delete replaced is kept nowhere else, so it goes by age alone.
+        let deleted = "2026-01-13 10.00.00 before restoring".to_string();
+        let many = all(40).chain([dated(deleted.clone())]).collect();
+        assert!(!too_many(many, 20).contains(&deleted));
+    }
+
+    #[test]
     fn what_is_being_restored_stays() {
         let folder = Folder::new("source");
         let library = Library::new(folder.0.clone());
@@ -1514,7 +1563,12 @@ mod tests {
             "2098-01-01 10.00.00 full system",
         ];
         assert_eq!(too_many(ahead, 3), going);
-        for given in ["automatic", "full system 2", "before restoring 99"] {
+        for given in [
+            "automatic",
+            "full system 2",
+            "before restoring 99",
+            "before sending 2",
+        ] {
             assert!(
                 date_in(&format!("2026-01-04 10.00.00 {given}")).is_some(),
                 "{given}"

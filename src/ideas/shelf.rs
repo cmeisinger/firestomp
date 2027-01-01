@@ -20,11 +20,14 @@ const FOLDER: &str = "ideas";
 const LONGEST_NAME: usize = 100;
 /// How much all of them together may take, so that the backups keep some room.
 const LARGEST_ALL: u64 = 5 * 1024 * 1024 * 1024;
+/// How many there can be. Each phone gets the whole list after every change.
+const MOST: usize = 1000;
 /// How long the part of a WAV file is that says what is in the rest of it, in bytes.
 const HEADER: u64 = 44;
 
 const GONE: &str = "That idea is no longer there.";
 const FULL: &str = "The server keeps 5 GB of ideas at most. Delete some first.";
+const TOO_MANY: &str = "The server keeps 1000 ideas at most. Delete some first.";
 const NOT_DELETED: &str = "The idea could not be deleted from the server. Try again.";
 const NOT_FINISHED: &str = "The idea could not be finished, as the server's storage had a problem. What was stored \
                             of it is kept, and the server tries again when it starts.";
@@ -284,6 +287,9 @@ impl Shelf {
         if size >= LARGEST_ALL {
             return Err(FULL.into());
         }
+        if self.ideas.len() >= MOST {
+            return Err(TOO_MANY.into());
+        }
         Ok(())
     }
 
@@ -507,6 +513,11 @@ pub(super) mod tests {
         assert!(shelf.has_room().is_ok());
         shelf.ideas[0].seconds = 5.0 * 60.0 * 60.0;
         assert_eq!(shelf.has_room(), Err(FULL.into()));
+        shelf.ideas[0].seconds = 1.0;
+        let one = shelf.ideas[0].clone();
+        shelf.ideas.resize(MOST, one);
+        assert_eq!(shelf.has_room(), Err(TOO_MANY.into()));
+        shelf.ideas.truncate(1);
         fs::remove_dir_all(&shelf.home).unwrap();
         // Where nothing can be written, nothing begins, and nothing stays in the list.
         fs::write(&shelf.home, "a file").unwrap();

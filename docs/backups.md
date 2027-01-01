@@ -35,11 +35,13 @@ version, and first copies what is there. The list goes by the slot, so after a m
 versions. It shows the name of each.
 
 **Keep at most** on the Backups page says how many backups there may be. As long as it says **All of them**, only
-automatic ones are ever deleted, after about a month, and nothing on S3. With a number, the oldest go, of whatever kind,
-whenever there are more:
+automatic ones are ever deleted, after about a month, and nothing on S3. With a number, old ones of whatever kind go
+whenever there are more, the oldest first:
 
 - The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the
   one made last, and the one that was last restored from.
+- Each offline change that an app sends makes one of what it replaces, called "before sending". If these are more than
+  half of your number, they go before the others. What they have also stays under **Earlier versions**.
 - If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here,
   and otherwise only the newest of all.
 - S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder
