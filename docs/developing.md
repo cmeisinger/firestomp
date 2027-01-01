@@ -81,8 +81,9 @@ To export, a program has to send a header `X-Firewalker` with its request, such 
 server answers 403, as it does with a real pedal.
 
 To the app it is a real pedal. Only the page for remote storage says that it is a pretend one. The tuner, tracks, Wi-Fi,
-updates, copies to S3, the look for new firmware, and the page for processor and memory do not work with it. It only
-shows that a program gets along with the server: it makes no sound, and takes values that a real pedal may not.
+updates, copies to S3, the look for new firmware, and the page for processor and memory do not work with it. If a preset
+moves to another slot, its star, note, track and songs stay behind. The server only shows that a program gets along with
+it: it makes no sound, and takes values that a real pedal may not.
 
 ## Trying everything on the real pedal
 

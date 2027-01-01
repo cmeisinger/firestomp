@@ -1966,6 +1966,11 @@ dialog p.message.good {
   font-size: 15px;
 }
 
+/* A long name without blanks */
+#setlist-title {
+  overflow-wrap: anywhere;
+}
+
 .page h1:focus {
   outline: none; /* it is only where reading goes on, and does nothing */
 }

@@ -3,7 +3,8 @@
 let setlists = []; // what the server has
 let shownList = Number(recall("shown-set-list")) || null; // the one whose page was opened last
 let songNow = recallSong(); // the song that is on, and the list it is played from
-let songNext = null; // the song whose preset the pedal was asked for, until it plays
+// The song whose preset the pedal was asked for, until it plays. `isUnsure` if the line was lost since.
+let songNext = null;
 let newList = null; // the name of the list that was asked for, to open it once it is there
 let drawnList = null; // what the songs on screen were drawn from
 
@@ -129,7 +130,8 @@ function songRow(list, song, at, isOn) {
 /* ---------- Playing ---------- */
 
 /** Whether the pedal is still on its way to another preset. */
-const isUnderWay = () => Boolean(steps) || Boolean(songNext && Date.now() - songNext.since < ANSWER);
+const isUnderWay = () => Boolean(steps)
+  || Boolean(songNext && !songNext.isUnsure && Date.now() - songNext.since < ANSWER);
 
 /** Play a song from a list: load its preset, unless that is on, and `look` at it on the Live page. */
 function playSong(list, song, look = false) {

@@ -2836,6 +2836,23 @@ test("an earlier version says what putting it back would change", async () => {
   assert.equal(await page.text("#restore-changes"), "Changes that cannot be shown here");
 });
 
+test("the earlier versions are listed again once another phone saves", async () => {
+  await enterWithVersions(VERSIONS);
+  const compare = (tempo) => page.run(([list, was]) => {
+    const now = { ...structuredClone(state), elsewhere: [], tempo: was };
+    window.compared = Object.fromEntries(list.map(({ id }) => [id, { now, then: { ...now, tempo: 99 } }]));
+  }, [VERSIONS, tempo]);
+  const first = (words) => page.until(words, (text) =>
+    document.querySelector("#version-list .how")?.textContent === text, words);
+  await compare(92);
+  await page.tap("#open-versions");
+  await first("Tempo: 92 → 99");
+  await page.tell({ backups: NONE, simulated: false, edited: true });
+  await compare(150);
+  await page.tell({ backups: NONE, simulated: false, edited: false });
+  await first("Tempo: 150 → 99");
+});
+
 test("only the versions on the screen are compared", async () => {
   const many = Array.from({ length: 40 }, (_, i) => ({ ...VERSIONS[1], id: `backup ${i}`, taken: 1765460000 - i }));
   await enterWithVersions(many);
@@ -4748,10 +4765,30 @@ test("a song waits for its preset, also if the question comes late", async () =>
   assert.equal(await page.shown("#discard"), false);
   await page.tell({ epoch: 59, preset: 1 });
   await page.run(() => setSong({ list: 5, song: 1 }));
+  // The line was lost right after the tap: the song still comes, and a second tap asks for the same one.
+  await page.tap("#set-on");
+  await page.run(() => forgetAnswers());
+  const asked = await page.run(() => window.sent.length);
+  await page.tap("#set-on");
+  assert.equal(await page.run(() => songNext.song), 2);
+  assert.equal(await page.run(() => window.sent.length), asked + 1);
+  await page.run(() => forgetAnswers());
+  await page.tell({ epoch: 60, preset: 2 });
+  assert.equal(await place(), 2);
+  await page.tell({ epoch: 61, preset: 1 });
+  await page.run(() => setSong({ list: 5, song: 1 }));
+  // Without a line nothing was asked for.
+  await page.run(() => {
+    const sends = send;
+    send = () => false;
+    $("set-on").click();
+    send = sends;
+  });
+  assert.equal(await page.run(() => songNext), null);
   // Refused.
   await page.tap("#set-on");
   await page.run(() => receive({ type: "error", message: "The pedal refused." }));
-  await page.tell({ epoch: 60, preset: 2 });
+  await page.tell({ epoch: 62, preset: 2 });
   assert.equal(await place(), 1);
   await page.run(() => remember("song-now", "{"));
   assert.equal(await page.run(() => recallSong()), null, "nonsense does no harm");

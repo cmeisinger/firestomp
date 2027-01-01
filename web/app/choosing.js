@@ -40,7 +40,9 @@ function load(index, look = false, track = null, song = null) {
     requested = more?.discard ? null : { index, look, track, song, from, epoch, since };
     toPlay = track && { index, track, from, epoch, since };
     songNext = song && { ...song, preset: index, epoch, since };
-    return send({ type: "select_preset", index, ...more });
+    const isSent = send({ type: "select_preset", index, ...more });
+    if (!isSent) songNext = null;
+    return isSent;
   };
   if (state.edited) {
     wanted = go;

@@ -5,6 +5,7 @@
 let versionsOf = null; // the slot whose versions are listed
 let wantedVersion = null; // the version that was asked for and does not play yet, and `then`, when it was like that
 let wantedRow = null; // the row of the version that was tapped last, whose question opens once it is compared
+let hadEdits = false; // whether there were unsaved changes when the versions were last drawn
 let askedAt = null; // the version of the backups when one was put back or copied from here
 
 /** List how the preset in this slot once was, to put one of those back. */
@@ -75,6 +76,10 @@ function drawVersions() {
   for (const row of $("version-list").children) {
     row.querySelector(".playing").hidden = row.dataset.version !== state.version;
   }
+  // Whoever saves, also on another phone, adds a version and changes what the others are compared with.
+  const wasSaved = hadEdits && !state.edited;
+  hadEdits = state.edited;
+  if (wasSaved && $("versions").open) listVersions();
   if (!wantedVersion || wantedVersion.id !== state.version) return;
   say(`This is ${wantedVersion.then}. Save keeps it. Undo goes back one step.`, true);
   wantedVersion = null;
