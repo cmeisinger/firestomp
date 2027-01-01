@@ -70,6 +70,7 @@ function connect() {
   };
   socket.onmessage = (event) => {
     lastHeard = Date.now();
+    if (isLate()) drawConnection(); // first, as what follows may send something
     receive(JSON.parse(event.data));
   };
   socket.onclose = () => {
@@ -138,6 +139,9 @@ function checkConnection() {
   left = isOnline && heard.state.released ? null : placeNow();
   toStart();
 }
+
+/** Whether the page says that the server is not heard. What is sent now could be carried out much later. */
+const isLate = () => !$("link").hidden;
 
 /** Show whether what is on screen is live, out of date, or a placeholder. */
 function drawConnection() {

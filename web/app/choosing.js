@@ -32,6 +32,7 @@ function tellDropped() {
  * of a set list on. Says whether the pedal was asked already.
  */
 function load(index, look = false, track = null, song = null) {
+  if (isHeld()) return false;
   steps = toPlay = null; // a song that the pedal was asked for still comes, whatever is answered below
   const go = (more) => {
     toShow = look ? index : null;
@@ -164,10 +165,12 @@ $("show-changes").onclick = async () => {
 
 $("keep").onclick = () => $("discard").close();
 $("lose").onclick = () => {
+  if (isHeld()) return;
   $("discard").close();
   wanted({ discard: true });
 };
 $("save-first").onclick = () => {
+  if (isHeld()) return;
   $("discard").close();
   saving = true;
   goOn = wanted;

@@ -163,11 +163,13 @@ function toggleTrack(id) {
   const isPause = id === player.id && player.playing;
   const isHere = pageNow() === "tracks";
   isPutAway = isPause && (isHere || pageNow() === "ideas");
-  toPlay = null;
   if (isPause) {
+    toPlay = null;
     send({ type: "pause_track" });
     return;
   }
+  if (isHeld()) return;
+  toPlay = null;
   // The server would say so too, but only after another preset was loaded in the middle of the recording.
   if (recorder?.is_on) {
     say("An idea is being recorded, so nothing else can play. Stop the recording first.");

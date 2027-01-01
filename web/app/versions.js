@@ -124,6 +124,7 @@ function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
   const place = asOnPedal(label);
   const then = `${place} as it was ${unsaved ? "on" : "before"} ${when(taken)}`;
   const hear = () => {
+    if (isHeld()) return;
     $("restore").close();
     wantedVersion = { id, then };
     edit({ type: "hear_version", backup: id });

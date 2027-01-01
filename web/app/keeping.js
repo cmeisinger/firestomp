@@ -62,6 +62,7 @@ function askToKeep(block) {
 $("cancel-keep-block").onclick = () => $("keep-block").close();
 $("keep-block-form").onsubmit = (event) => {
   event.preventDefault();
+  if (isHeld()) return;
   $("keep-block").close();
   const name = $("keep-block-name").value.trim();
   // As it is now, since somebody may have turned a knob while the question was open.

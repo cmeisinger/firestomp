@@ -16,6 +16,11 @@ const QUIET = 2000;
  *  still describe where it was mid-drag. */
 const SETTLE = 400;
 
+/** How far a finger goes, in pixels, before it turns a knob. Less may be the start of scrolling. */
+const TURNS_FROM = 8;
+/** After this long, a finger on a knob was not scrolling, also if the phone takes it away. */
+const MEANT = 500;
+
 /** How far a finger goes from one end of a knob to the other, in pixels. */
 const KNOB_TURN = 240;
 

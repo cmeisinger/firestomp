@@ -104,6 +104,7 @@ function drawUnsaved() {
 }
 /** Say which it is to be. Only the last answer counts. */
 function decide(wanted) {
+  if (isHeld()) return;
   const isSent = send({ type: "bring_back", wanted });
   bringing = isSent && wanted;
   leaving = isSent && !wanted;

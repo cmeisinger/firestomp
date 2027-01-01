@@ -258,9 +258,9 @@ function creep() {
 /** Let go of what is carried. It goes back unless it is to `keep` its new place. */
 function putDown(keep) {
   const { tiles, from, to, epoch, ghost, listed, isSong } = carried;
-  if (!keep || to === from || listed) {
+  if (!keep || to === from || listed || isHeld()) {
     stopCarrying();
-    if (keep && to !== from) askToMove(from.id, to.id);
+    if (listed && keep && to !== from) askToMove(from.id, to.id);
     return;
   }
   // It stays where it was put until the pedal says where it is.

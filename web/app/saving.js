@@ -177,6 +177,7 @@ $("open-save").onclick = async () => {
 };
 $("cancel-save").onclick = () => $("save").close();
 $("confirm-save").onclick = () => {
+  if (isHeld()) return;
   $("save").close();
   saving = isSaver = true;
   send({ type: "save", epoch: savingEpoch });
@@ -230,6 +231,7 @@ $("save-as-slot").onchange = nameSaveAs;
 $("cancel-save-as").onclick = () => $("save-as").close();
 $("save-as-form").onsubmit = (event) => {
   event.preventDefault();
+  if (isHeld()) return;
   $("save-as").close();
   const to = Number($("save-as-slot").value);
   const name = straight($("save-as-name").value);
@@ -280,6 +282,7 @@ function drawSteps() {
 
 /** Take a change back, make it again, or play the other version. Until that is done, once is enough. */
 function step(type, more) {
+  if (isHeld()) return;
   stepper = $("afloat").contains(document.activeElement) ? document.activeElement : null;
   stepping = state.epoch;
   drawSteps();

@@ -116,25 +116,46 @@ function slider(param, locked, change) {
     settleTimer = setTimeout(() => { if (!drag) paint(latest); }, SETTLE + 20);
   }
 
+  /** Take up the drag from here. */
+  function turn(node, x) {
+    Object.assign(drag, { x, isTurning: true, since: Date.now() });
+    node.classList.add("moving");
+  }
+  /** The finger was scrolling after all, so all is as it was before. */
+  function takeBack({ value: before, sentAt: sentBefore }) {
+    clearTimeout(sendTimer);
+    sendTimer = 0;
+    paint(before);
+    if (sentAt !== sentBefore) transmit();
+  }
+
   /** Let `node` be dragged. `reach` says how far it is from one end to the other. */
   function grab(node, reach) {
     node.addEventListener("pointerdown", (event) => {
       if (drag || event.button !== 0 || locked || state?.read_only) return;
-      drag = { pointer: event.pointerId, x: event.clientX, from: toPlace(value) };
+      const { pointerId: pointer, clientX: startX, clientY: startY } = event;
+      drag = { pointer, startX, startY, from: toPlace(value), value, sentAt };
       node.setPointerCapture(event.pointerId);
-      node.classList.add("moving");
+      if (event.pointerType === "mouse") turn(node, event.clientX); // it does not scroll this way
     });
     node.addEventListener("pointermove", (event) => {
       if (event.pointerId !== drag?.pointer) return;
+      if (!drag.isTurning) {
+        const [across, down] = [event.clientX - drag.startX, event.clientY - drag.startY].map(Math.abs);
+        if (across < TURNS_FROM || across <= down) return;
+        turn(node, event.clientX);
+      }
       const place = drag.from + (event.clientX - drag.x) / reach();
       move(snap(toValue(clamp(place, 0, 1))));
     });
     for (const end of ["pointerup", "pointercancel"]) {
       node.addEventListener(end, (event) => {
         if (event.pointerId !== drag?.pointer) return;
+        const last = drag;
         drag = null;
         node.classList.remove("moving");
-        if (sendTimer) transmit();
+        if (end === "pointercancel" && value !== last.value && Date.now() - last.since < MEANT) takeBack(last);
+        else if (sendTimer) transmit();
         hold();
       });
     }

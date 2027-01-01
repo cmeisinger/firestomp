@@ -47,6 +47,7 @@ $("cancel-note").onclick = () => {
 };
 $("note-form").onsubmit = (event) => {
   event.preventDefault();
+  if (isHeld()) return;
   $("note").close();
   const note = $("note-text").value.trim();
   if (note === (notes[noting] ?? "")) {

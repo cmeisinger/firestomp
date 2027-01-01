@@ -107,14 +107,33 @@ function askPasscode() {
 }
 
 /**
+ * Whether nothing can be sent for now, as the server is silent, and say so. What was asked before may still be
+ * answered. So whoever notes what it waits for asks this first, and leaves those notes alone.
+ */
+function isHeld() {
+  if (offline || socket?.readyState !== WebSocket.OPEN || !isLate()) return false;
+  say("The server is not answering right now, so this was not done. Try again.");
+  placeMessage();
+  return true;
+}
+
+/** What is still wanted if the server only hears it later. */
+const LATE_IS_FINE = ["stop_recording", "pause_track"];
+
+/**
  * Pass a command on to the pedal, or to the pretend one while offline. Says whether it could, also to people.
  * `again` brings the question back that somebody typed it in, if it is refused or cannot be sent.
  */
 function send(command, again = null) {
-  named = again;
-  if (offline) {
-    return pretend(command);
+  const isLookup = command.type.startsWith("read_"); // for what the app only looks up
+  if (!isLookup && !LATE_IS_FINE.includes(command.type) && isHeld()) {
+    if (state) draw();
+    again?.();
+    placeMessage(); // on top of the question
+    return false;
   }
+  named = again;
+  if (offline) return pretend(command);
   if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };
@@ -124,8 +143,7 @@ function send(command, again = null) {
   }
   forgetAnswers();
   if (state) draw();
-  // Nobody asked for what the app only looks up.
-  if (!command.type.startsWith("read_")) say("There is no connection right now, so nothing was changed. Try again.");
+  if (!isLookup) say("There is no connection right now, so nothing was changed. Try again.");
   nameAgain();
   placeMessage(); // on top of the question
   return false;
