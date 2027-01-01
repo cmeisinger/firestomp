@@ -285,6 +285,7 @@ function forgetSent() {
 async function sendAll(edits) {
   if (isSending || isHeld()) return;
   isSending = true;
+  keepAwake();
   let slow;
   try {
     for (const [at, [index, agreed]] of edits.entries()) {
@@ -308,6 +309,7 @@ async function sendAll(edits) {
     clearTimeout(slow);
     progress = "";
     isSending = false;
+    keepAwake();
     drawSending();
   }
   backUpSent();

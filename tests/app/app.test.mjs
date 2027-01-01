@@ -8909,21 +8909,26 @@ test("the list says which preset is being sent", async () => {
   const own = await ownPresets(TAKEN, true);
   const as = (index) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
     stored: { ...own.stored[index], tempo: 77 }, copied_from: null });
+  await lamp(true);
   await inApp({ format: 1, slots: { 0: as(0), 1: as(1) } });
   await withTaker();
   await page.tap("#open-sending");
+  assert.deepEqual(await lit(), []);
   const said = await page.run(async () => {
     const answer = window.fetch;
     const heard = [];
     window.fetch = (path, options) => {
-      if (options?.method === "POST") heard.push($("sending-text").textContent);
+      if (options?.method === "POST") heard.push($("sending-text").textContent, window.lamps.at(-1)?.released);
       return answer(path, options);
     };
     $("send-edits").click();
     while (isSending) await new Promise((done) => { setTimeout(done, 10); });
     return [...heard, $("sending-text").textContent];
   });
-  assert.deepEqual(said, ["Sending 01A, 1 of 2…", "Sending 01B, 2 of 2…", "All your changes are on the pedal."]);
+  // The screen stays on, as a phone that sleeps would stop it.
+  assert.deepEqual(said, ["Sending 01A, 1 of 2…", false, "Sending 01B, 2 of 2…", false,
+    "All your changes are on the pedal."]);
+  assert.deepEqual(await lit(), [false], "it may go off again");
 });
 
 test("an answer that makes no sense does not lock the list", async () => {

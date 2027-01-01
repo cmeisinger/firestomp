@@ -8,11 +8,12 @@ const wantsAwake = () => recall("stay-awake") !== "no";
 
 const PLAYED_ON = ["sound", "tracks", "tuner"]; // the pages for both hands on the guitar
 
-/** Keep the screen on while somebody plays: on one of those pages, with the pedal there. Also while songs go to
- *  the server, as a phone that sleeps stops that. */
+/** Keep the screen on while somebody plays: on one of those pages, with the pedal there. Also while songs or
+ *  offline changes go to the server, as a phone that sleeps stops that. */
 async function keepAwake() {
-  const isWanted = () => wantsAwake() && started && (PLAYED_ON.includes(pageNow()) || isAdding)
-    && isConnected() && !offline && !document.hidden;
+  // Offline changes are sent from the start page.
+  const isBusy = () => isSending || (started && (PLAYED_ON.includes(pageNow()) || isAdding));
+  const isWanted = () => wantsAwake() && isBusy() && isConnected() && !offline && !document.hidden;
   if (!isWanted()) {
     awake?.release();
     awake = null;
