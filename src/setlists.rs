@@ -250,11 +250,17 @@ fn add_song(songs: &mut Vec<Song>, name: &str, preset: u8) -> Result<(), String>
 }
 
 /// A number that none of these has, nor one that was deleted: a phone can still remember that. So it is the time,
-/// in milliseconds, or more.
+/// in milliseconds, or more. A list from S3 can have the last number there is. Then it is the first free one.
 fn new_id(taken: impl Iterator<Item = u64>) -> u64 {
+    let taken: Vec<_> = taken.collect();
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.map_or(0, |time| u64::try_from(time.as_millis()).unwrap_or(0));
-    taken.map(|id| id + 1).fold(now, u64::max)
+    let next = taken.iter().map(|id| id + 1).fold(now, u64::max);
+    if next < LARGEST_ID {
+        return next;
+    }
+    let mut free = (now..LARGEST_ID).filter(|id| !taken.contains(id));
+    free.next().unwrap_or(now)
 }
 
 /// The name for a set list. Each is there only once, as that is how people tell them apart.
@@ -398,6 +404,25 @@ mod tests {
         assert_eq!(order(&again), [9, 2]);
         assert_eq!(now(&again)[0].name, "Friday");
         assert_eq!(now(&again)[0].songs[0].name, "Encore");
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn a_list_with_the_last_number_does_not_cost_the_others() {
+        let name = format!("firewalker-last-{}", std::process::id());
+        let file = std::env::temp_dir().join(name);
+        let mut last = list(LARGEST_ID - 1, "Last", 1);
+        last.songs[0].id = LARGEST_ID - 1;
+        std::fs::write(&file, serde_json::to_vec(&[last]).unwrap()).unwrap();
+        let lists = Setlists::load(Some(file.clone()));
+        let song = json!({"type": "add_song", "setlist": LARGEST_ID - 1, "name": "", "preset": 2});
+        wish(&lists, song).unwrap();
+        for name in ["Friday", "Saturday"] {
+            wish(&lists, json!({"type": "add_setlist", "name": name})).unwrap();
+        }
+        let again = Setlists::load(Some(file.clone()));
+        assert_eq!(now(&again).len(), 3);
+        assert_eq!(now(&again), now(&lists));
         std::fs::remove_file(file).unwrap();
     }
 

@@ -639,7 +639,14 @@ async fn picture(models: Option<Arc<Models>>, name: String, asked: HeaderMap) ->
 /// What makes the pedal or the backups be read. A page elsewhere could not see the answer, but could
 /// ask again and again. Browsers let no other site send a header like this one, and say where a
 /// request comes from only with HTTPS.
-const KEEP_BUSY: [&str; 5] = ["/setlist", "/presets/", "/saved", "/versions/", "/tries/"];
+const KEEP_BUSY: [&str; 6] = [
+    "/setlist",
+    "/presets/",
+    "/saved",
+    "/versions/",
+    "/tries/",
+    "/own-presets",
+];
 const OWN_MARK: &str = "x-firewalker";
 
 /// Turn away requests addressed to a public name. A hostile web page can point

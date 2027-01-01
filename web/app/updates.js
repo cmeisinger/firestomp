@@ -138,7 +138,9 @@ function forgetAnswers() {
   noted = null;
   goOn = savedAs = dropping = null;
   stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = surprise = null;
-  songNext = newList = null;
+  newList = null;
+  // The pedal may have been asked before the line was lost, so the song can still come.
+  if (songNext) songNext.isUnsure = true;
 }
 
 /** Send an edit to the preset that is on screen now. */

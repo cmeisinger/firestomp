@@ -40,7 +40,7 @@ function keepFocus(list) {
   const { activeElement: focused } = document;
   const at = before.indexOf(focused);
   if (at < 0) return () => {};
-  const own = ["star", "index", "song", "change", "list"].find((key) => key in focused.dataset);
+  const own = ["star", "index", "song", "change", "list", "version"].find((key) => key in focused.dataset);
   return () => {
     const same = own && `[data-${own}="${focused.dataset[own]}"]`;
     const now = [...list.querySelectorAll("button")];

@@ -17,6 +17,8 @@ const LONGEST: usize = 40;
 const MOST: usize = 200;
 /// No block has nearly as many controls.
 const MOST_KNOBS: usize = 100;
+/// The most bytes one can have as JSON. What a phone sends is smaller, but a file can have anything.
+const LARGEST: usize = 8192;
 
 /// A control, and where it is to stand.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -57,6 +59,7 @@ impl KeptBlock {
         if texts.any(|text| text.len() > 200)
             || self.knobs.len() > MOST_KNOBS
             || self.knobs.iter().any(|knob| !knob.value.is_finite())
+            || serde_json::to_vec(self).map_or(true, |json| json.len() > LARGEST)
         {
             return Err("That block cannot be kept.".into());
         }
@@ -216,7 +219,10 @@ mod tests {
         endless.knobs[0].value = f32::NAN;
         let mut many = block("Lead");
         many.knobs = vec![many.knobs[0].clone(); MOST_KNOBS + 1];
-        for bad in [block("  "), block(&"x".repeat(41)), endless, many] {
+        let mut large = block("Lead");
+        large.knobs[0].name = "\u{1}".repeat(200);
+        large.knobs = vec![large.knobs[0].clone(); MOST_KNOBS];
+        for bad in [block("  "), block(&"x".repeat(41)), endless, many, large] {
             assert!(blocks.keep(bad.clone()).is_err());
             assert!(!blocks.add(vec![bad]).unwrap());
         }

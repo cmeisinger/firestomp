@@ -2836,6 +2836,63 @@ test("an earlier version says what putting it back would change", async () => {
   assert.equal(await page.text("#restore-changes"), "Changes that cannot be shown here");
 });
 
+test("the earlier versions are listed again once another phone saves", async () => {
+  await enterWithVersions(VERSIONS);
+  const compare = (tempo) => page.run(([list, was]) => {
+    const now = { ...structuredClone(state), elsewhere: [], tempo: was };
+    window.compared = Object.fromEntries(list.map(({ id }) => [id, { now, then: { ...now, tempo: 99 } }]));
+  }, [VERSIONS, tempo]);
+  const first = (words) => page.until(words, (text) =>
+    document.querySelector("#version-list .how")?.textContent === text, words);
+  await compare(92);
+  await page.tap("#open-versions");
+  await first("Tempo: 92 → 99");
+  await page.tell({ backups: NONE, simulated: false, edited: true });
+  await compare(150);
+  await page.tell({ backups: NONE, simulated: false, edited: false });
+  await first("Tempo: 150 → 99");
+
+  // So does a question that is open, and the keyboard stays where it was. Nobody had unsaved changes this time.
+  const asked = (words) => page.until(words, (text) =>
+    $("restore").open && $("restore-changes").textContent.includes(text), words);
+  await page.run(() => document.querySelector("#version-list button:last-child").focus());
+  await page.tap("#version-list button:last-child");
+  await asked("150 → 99");
+  await compare(77);
+  await page.tell({ backups: { ...NONE, version: 1 }, simulated: false });
+  await asked("77 → 99");
+  await page.tap("#cancel-restore");
+  await page.run(() => document.querySelector("#version-list button:last-child").focus());
+  await compare(66);
+  await page.tell({ backups: { ...NONE, version: 2 }, simulated: false });
+  await first("Tempo: 66 → 99");
+  assert.equal(await page.run(() => document.activeElement.dataset.version), VERSIONS[1].id);
+
+  // A question that is turned down while it is looked up again does not come back.
+  await page.tap("#version-list button:first-child");
+  await asked("66 → 99");
+  await compare(55);
+  await page.tell({ backups: { ...NONE, version: 3 }, simulated: false });
+  await page.tap("#cancel-restore");
+  await first("Tempo: 55 → 99");
+  assert.equal(await page.run(() => $("restore").open), false);
+
+  // A tap that still waits for its answer counts for the new list.
+  await page.run((id) => differences.set(id, new Promise(() => {})), VERSIONS[1].id);
+  await page.run(() => document.querySelector("#version-list button:last-child").click());
+  await compare(44);
+  await page.tell({ backups: { ...NONE, version: 4 }, simulated: false });
+  await asked("44 → 99");
+  await page.tap("#cancel-restore");
+
+  // One about a version that is gone is over.
+  await page.tap("#version-list button:last-child");
+  await asked("44 → 99");
+  await page.run((list) => { window.versions = list; }, VERSIONS.slice(0, 1));
+  await page.tell({ backups: { ...NONE, version: 5 }, simulated: false });
+  await page.until("closed", () => !$("restore").open && $("version-list").children.length === 1);
+});
+
 test("only the versions on the screen are compared", async () => {
   const many = Array.from({ length: 40 }, (_, i) => ({ ...VERSIONS[1], id: `backup ${i}`, taken: 1765460000 - i }));
   await enterWithVersions(many);
@@ -4632,6 +4689,10 @@ test("a set list is made, changed and deleted", async () => {
   }
   await page.until("it is gone", () => $("song-list").children.length === 2);
 
+  await page.run(() => send({ type: "rename_setlist", id: shownList, name: "W".repeat(40) }));
+  await page.until("a long name", () => $("setlist-title").textContent.startsWith("WWW"));
+  const fits = () => $("setlist-title").scrollWidth <= $("setlist-title").clientWidth;
+  assert.equal(await page.run(fits), true, "a name without blanks wraps");
   await page.tap("#rename-setlist");
   await page.tap("#confirm-name-setlist"); // the same name, so nothing happens
   await page.tap("#rename-setlist");
@@ -4748,10 +4809,30 @@ test("a song waits for its preset, also if the question comes late", async () =>
   assert.equal(await page.shown("#discard"), false);
   await page.tell({ epoch: 59, preset: 1 });
   await page.run(() => setSong({ list: 5, song: 1 }));
+  // The line was lost right after the tap: the song still comes, and a second tap asks for the same one.
+  await page.tap("#set-on");
+  await page.run(() => forgetAnswers());
+  const asked = await page.run(() => window.sent.length);
+  await page.tap("#set-on");
+  assert.equal(await page.run(() => songNext.song), 2);
+  assert.equal(await page.run(() => window.sent.length), asked + 1);
+  await page.run(() => forgetAnswers());
+  await page.tell({ epoch: 60, preset: 2 });
+  assert.equal(await place(), 2);
+  await page.tell({ epoch: 61, preset: 1 });
+  await page.run(() => setSong({ list: 5, song: 1 }));
+  // Without a line nothing was asked for.
+  await page.run(() => {
+    const sends = send;
+    send = () => false;
+    $("set-on").click();
+    send = sends;
+  });
+  assert.equal(await page.run(() => songNext), null);
   // Refused.
   await page.tap("#set-on");
   await page.run(() => receive({ type: "error", message: "The pedal refused." }));
-  await page.tell({ epoch: 60, preset: 2 });
+  await page.tell({ epoch: 62, preset: 2 });
   assert.equal(await place(), 1);
   await page.run(() => remember("song-now", "{"));
   assert.equal(await page.run(() => recallSong()), null, "nonsense does no harm");
