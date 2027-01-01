@@ -558,7 +558,7 @@ export const GROUPS = {
   },
   offline: {
     also: true,
-    about: "Sends what a phone changed offline. Saves in both slots, and makes some more backups.",
+    about: "Sends made-up offline edits, as a phone would. Saves in both slots, and makes some more backups.",
     checks: OFFLINE_CHECKS,
   },
   irs: {

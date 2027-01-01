@@ -155,8 +155,11 @@ async function main() {
   // Each slot that is put back is copied first. The oldest would go for that, and even the one made at the start.
   const { most } = groups.join() === "look" ? {} : await phone.fetch("/most-backups");
   if (most) {
-    throw new Error(`This server only keeps ${most} backups, so older ones would go.`
-      + " Use one with a folder of its own.");
+    throw new Error(`This server only keeps ${most} backups, and the tests make many, so older ones would go.`
+      + " Nothing was changed. docs/developing.md says how to start another one for the tests.");
+  }
+  if (groups.includes("offline") && !(await phone.fetch("/offline-edits")).takes) {
+    throw new Error("The server does not take offline edits. Start it with --try-offline-edits for that.");
   }
   const slots = await phone.slots();
   const at = blankSlots(slots);
@@ -169,9 +172,6 @@ async function main() {
     throw new Error("That code is not for this plan, or too old, or a preset was changed since. Show the plan again.");
   }
 
-  if (groups.includes("offline") && !(await phone.fetch("/offline-edits")).takes) {
-    throw new Error("The server does not take offline edits. Start it with --try-offline-edits for that.");
-  }
   const playing = phone.state.preset;
   console.log("Making a full backup…");
   await phone.job("Full backup", { type: "back_up", full: true });
@@ -182,10 +182,14 @@ async function main() {
     await phone.load(index);
     if (phone.state.blocks.length) throw new Error(`${slots[index].label} has a sound. Nothing was changed.`);
   }
-  process.on("SIGINT", () => {
-    isStopped = true;
-    console.log("\nStopping after this check, and putting everything back…");
-  });
+  // Also if the window is closed, or the connection to this computer breaks off.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(signal, () => {
+      isStopped = true;
+      console.log("\nStopping after this check, and putting everything back…");
+    });
+  }
+  process.stdout.on("error", () => {}); // nobody may be reading any more
 
   const models = await phone.fetch("/models");
   const recording = new Recording(phone, at);
@@ -196,8 +200,6 @@ async function main() {
     wrong = await runAll(groups, { phone, slots, at, models, backup, person, recording }, backup);
     await putBack(at, backup);
     await phone.load(playing);
-    // The newest one is what phones show offline, and it has a test sound now.
-    if (groups.includes("offline")) await phone.job("Backup of the presets", { type: "back_up", full: false });
   } catch (error) {
     const [work, other] = [at.work, at.other].map((index) => slots[index].label);
     console.log(`\nThe tests stopped: ${error.message}\nNothing more was written. ${work} and ${other} may hold a test`
@@ -211,6 +213,11 @@ async function main() {
   }
 
   const changed = differences(slots, await phone.slots());
+  // The newest one is what phones show offline, and it has a test sound now.
+  if (groups.includes("offline")) {
+    await phone.job("Backup of the presets", { type: "back_up", full: false })
+      .catch(({ message }) => wrong.push(`The last backup was not made, so Offline shows a test sound: ${message}`));
+  }
   showTimes();
   if (changed.length) wrong.push(...changed.map((c) => `Not as before: ${c}`));
   else console.log("\nAll 128 slots are exactly as before.");

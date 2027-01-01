@@ -301,14 +301,18 @@ puts the slots back, and compares all 128. `--only look` picks groups. `--also m
 and effect once, the device settings, and an impulse response of its own. With Ctrl+C it puts everything back
 first. If it loses the pedal, it writes nothing more and says which backup and slots to look at.
 
-Every slot that is put back is copied first, so a run makes dozens of backups. A server that only keeps some of them
-would throw older ones away for that, so the tests stop there at once, except with `--only look`. Stop that server, copy
-the program and `line6-data` to an empty folder, and start the copy. It has no backups, favorites or keys of the other.
+Every slot that is put back is copied first, so a run makes dozens of backups. If the server only keeps some of its
+backups, older ones would go for that. So the tests stop right away then, except with `--only look`. To run them all the
+same, stop that server, copy the program and `line6-data` to an empty folder, and start the program there. It begins
+without any backups, favorites or remote storage, and leaves those of the other one alone. Delete the folder afterwards.
 
-`--only offline` sends offline edits to the two slots, as an app does, and looks whether anything else in them is
-different, also in a snapshot that did not play. The server has to be started with `--try-offline-edits`. It makes six
-more backups of the presets, and every sent edit one of what it replaced. Turning a knob on the pedal while an edit is
-being written is not part of it.
+The tests cannot give a passcode. Started without `--listen`, the program asks for none, and the tests then have to run
+on the same computer.
+
+`--only offline` sends offline edits to the two slots, as an app does. It looks whether only what was changed is
+different, also in a snapshot that did not play, and whether the server asks and refuses when it should. Start the
+server with `--try-offline-edits` for this. It makes six more backups of all presets, and one of each slot that an edit
+replaces. Turning a knob on the pedal while an edit is being written is not part of it.
 
 To only measure how long the pedal takes, add `--only speed`, to the plan and to the run. It switches, turns, moves
 and undoes one thing at a time, and shows the middle and the longest time of each. It also taps quickly, 150 ms apart,

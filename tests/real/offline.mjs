@@ -7,7 +7,6 @@ import { build } from "./checks.mjs";
 import { soundOf } from "./phone.mjs";
 
 const TEMPO = 133;
-const byName = (stored, name) => stored.blocks.findIndex((b) => b.name === name);
 
 /** Send one edit, and give the answer. */
 async function send(phone, edit) {
@@ -65,13 +64,13 @@ async function prepare(on) {
   return { play };
 }
 
-/** What each of the first two snapshots sounds like, with the work slot loaded. */
-async function bothSnapshots({ phone, at }, play) {
-  await phone.load(at.work);
+/** What the first two snapshots of a slot sound like. It plays afterwards. */
+async function bothSnapshots(phone, slot, play) {
+  await phone.load(slot);
   const first = soundOf(phone.state);
   await play(1);
   const second = soundOf(phone.state);
-  await phone.load(at.work);
+  await phone.load(slot);
   return [first, second].map((sound) => JSON.parse(sound));
 }
 
@@ -83,11 +82,30 @@ function louder(stored) {
   stored.tempo = TEMPO;
 }
 
+/** Both snapshots have what `louder` did, and all the rest is as it was. */
+function areLouder(after, before, { stored }) {
+  const [{ value: wanted, min, max }] = stored.blocks[0].params;
+  for (const [index, sound] of after.entries()) {
+    const knob = sound.shown[0].params[0];
+    assert.ok(Math.abs(knob[1] - wanted) <= (max - min) / 200, `the knob is ${knob[1]} and not ${wanted}`);
+    assert.ok(Math.abs(sound.tempo - TEMPO) < 0.1, `the tempo is ${sound.tempo}`);
+    [, knob[1]] = before[index].shown[0].params[0];
+    sound.tempo = before[index].tempo;
+  }
+  assert.deepEqual(after, before);
+}
+
+/** The pedal's own bytes of a slot. */
+const bytesOf = async (phone, slot) => (await phone.slots())[slot].bytes;
+
+/** The copies of what was replaced, the newest first. */
+const replacedOnes = async (phone) => (await phone.fetch("/backups")).filter((b) => b.replaced);
+
 export const OFFLINE_CHECKS = {
   "only what was changed is different, also in a snapshot that did not play": async (on) => {
     const { phone, at } = on;
     const { play } = await prepare(on);
-    const before = await bothSnapshots(on, play);
+    const before = await bothSnapshots(phone, at.work, play);
     assert.notDeepEqual(before[0].shown[1], before[1].shown[1], "snapshots move a knob of the amp");
     const { edited } = await copied(phone);
     await phone.load(at.other);
@@ -99,81 +117,88 @@ export const OFFLINE_CHECKS = {
     const { fingerprint } = await gets(phone, edit, "done");
     assert.equal(phone.state.preset, at.other, "the other one still plays");
     assert.equal(phone.presets[at.work].name, "Firewalker sent");
-    // The phone may not have heard the answer, and sends the same again.
-    const written = (await phone.slots())[at.work].bytes;
-    assert.equal((await gets(phone, edit, "done")).fingerprint, fingerprint);
-    assert.equal((await phone.slots())[at.work].bytes, written, "nothing is written twice");
 
-    const after = await bothSnapshots(on, play);
+    // The phone may not have heard the answer, and sends the same again. Writing it would make another copy.
+    const [written, copies] = [await bytesOf(phone, at.work), (await replacedOnes(phone)).length];
+    assert.equal((await gets(phone, edit, "done")).fingerprint, fingerprint);
+    assert.equal(await bytesOf(phone, at.work), written);
+    assert.equal((await replacedOnes(phone)).length, copies, "nothing is written twice");
+
+    const after = await bothSnapshots(phone, at.work, play);
     for (const [index, sound] of after.entries()) {
-      const [id, value] = sound.shown[0].params[0];
-      const { min, max } = edit.stored.blocks[0].params[0];
-      assert.ok(Math.abs(value - edit.stored.blocks[0].params[0].value) <= (max - min) / 200, `${id} is ${value}`);
-      assert.ok(Math.abs(sound.tempo - TEMPO) < 0.1, `the tempo is ${sound.tempo}`);
       assert.equal(sound.snapshots[2], "Solo");
-      // All the rest is as it was.
-      sound.shown[0].params[0][1] = before[index].shown[0].params[0][1];
-      sound.tempo = before[index].tempo;
       sound.snapshots[2] = before[index].snapshots[2];
     }
-    assert.deepEqual(after, before);
+    areLouder(after, before, edit);
   },
   "a slot that was changed meanwhile, or that plays, is asked about first": async (on) => {
     const { phone, at } = on;
     await prepare(on);
     const { edited } = await copied(phone);
     const edit = edited(at.work, "older", louder);
-    const before = (await phone.slots())[at.work].bytes;
+    const before = await bytesOf(phone, at.work);
     await gets(phone, edit, "ask", "playing");
-    assert.equal((await phone.slots())[at.work].bytes, before, "nothing is written before the answer");
+    assert.equal(await bytesOf(phone, at.work), before, "nothing is written before the answer");
 
     phone.edit("set_tempo", { bpm: 90 });
     await phone.until("the tempo is 90", (s) => Math.abs(s.tempo - 90) < 0.1);
-    await gets(phone, edit, "wait");
+    assert.match((await gets(phone, edit, "wait")).words, /not saved/);
+    assert.equal(await bytesOf(phone, at.work), before, "nothing is written while something is not saved");
+    assert.ok(Math.abs(phone.state.tempo - 90) < 0.1 && phone.state.edited, "what is not saved is still there");
     await phone.save();
-    const saved = (await phone.slots())[at.work].bytes;
+    const saved = await bytesOf(phone, at.work);
     const { now } = await gets(phone, edit, "ask", "changed");
-    assert.equal((await phone.slots())[at.work].bytes, saved, "what was saved since is still there");
+    assert.equal(await bytesOf(phone, at.work), saved, "what was saved since is still there");
+
+    const copies = (await replacedOnes(phone)).length;
     await gets(phone, { ...edit, replace: now.fingerprint, even_playing: true }, "done");
     await phone.until("it plays the new one", (s) => Math.abs(s.tempo - TEMPO) < 0.1 && !s.edited);
+    const [newest, ...older] = await replacedOnes(phone);
+    assert.equal(older.length, copies, "what was there is copied first, once");
+    const restore = { type: "restore", backup: newest.id, parts: ["presets"], index: at.work, discard: true };
+    await phone.job("Put back a version", restore);
+    assert.equal(await bytesOf(phone, at.work), saved, "and that copy can be put back");
   },
   "both versions are kept, a copy is sent, and a preset is deleted": async (on) => {
     const { phone, at } = on;
-    await prepare(on);
+    const { play } = await prepare(on);
+    const before = await bothSnapshots(phone, at.work, play);
+    const bytes = await bytesOf(phone, at.work);
     const { own, edited } = await copied(phone);
     const both = edited(at.work, "both", louder);
-    await gets(phone, { ...both, slot: at.work, only_if_blank: true }, "ask", "taken");
-    await gets(phone, { ...both, slot: at.other, only_if_blank: true }, "done");
-    const fingerprints = async () => (await copied(phone)).own.fingerprints;
-    const then = await fingerprints();
-    assert.equal(then[at.work], own.fingerprints[at.work], "the first one is as it was");
-    const remove = { id: `trial delete ${Date.now()}`, slot: at.other, what: "delete", fingerprint: then[at.other] };
-    await gets(phone, remove, "done");
+    await gets(phone, { ...both, only_if_blank: true }, "ask", "taken");
+    const { fingerprint } = await gets(phone, { ...both, slot: at.other, only_if_blank: true }, "done");
+    assert.equal(await bytesOf(phone, at.work), bytes, "the first one is as it was");
+    areLouder(await bothSnapshots(phone, at.other, play), before, both);
+
+    await phone.load(at.work);
+    const remove = { id: `trial delete ${Date.now()}`, slot: at.other, what: "delete", fingerprint };
+    const gone = await gets(phone, remove, "done");
+    const { blocks, name } = (await phone.slots())[at.other];
+    assert.deepEqual([name.trim(), blocks], ["New Preset", 0], "it is blank");
 
     const copy = edited(at.work, "copy", (stored) => { stored.name = "Firewalker copy"; });
     Object.assign(copy, {
-      slot: at.other, copied_from: own.fingerprints[at.work], base: own.stored[at.other],
-      fingerprint: own.fingerprints[at.other],
+      slot: at.other, copied_from: own.fingerprints[at.work], fingerprint: gone.fingerprint, base: own.stored[at.other],
     });
     await gets(phone, copy, "done");
-    await phone.load(at.other);
-    const sound = soundOf(phone.state);
-    await phone.load(at.work);
-    assert.equal(sound, soundOf(phone.state), "the copy sounds like the first one");
+    assert.equal(phone.presets[at.other].name, "Firewalker copy");
+    assert.deepEqual(await bothSnapshots(phone, at.other, play), before, "the copy sounds like the first one");
+    assert.equal(await bytesOf(phone, at.work), bytes);
   },
-  "a preset with a block less is refused": async (on) => {
+  "a preset with one block fewer is refused": async (on) => {
     const { phone, at } = on;
     await prepare(on);
     const { edited } = await copied(phone);
-    const before = (await phone.slots())[at.work].bytes;
+    const before = await bytesOf(phone, at.work);
     const edit = edited(at.work, "fewer", (stored) => {
-      const index = byName(stored, "70s Chorus");
+      const index = stored.blocks.findIndex((b) => b.name === "70s Chorus");
       assert.notEqual(index, -1, "the chorus is there");
       stored.blocks.splice(index, 1);
       for (const snapshot of stored.snapshots) snapshot.enabled.splice(index, 1);
     });
     await phone.load(at.other);
     await gets(phone, edit, "refused");
-    assert.equal((await phone.slots())[at.work].bytes, before);
+    assert.equal(await bytesOf(phone, at.work), before);
   },
 };

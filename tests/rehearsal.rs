@@ -107,6 +107,8 @@ async fn the_real_pedals_tests_leave_it_as_it_was() {
     let mut rig = Rig::unconnected("battery", false, |xl| {
         // Somebody built a sound in 03B and never gave it a name.
         xl.stored[9].1 = Some(fixture("bypassed"));
+        // A blank slot can also have a preset without blocks.
+        xl.stored[3].1 = Some(fixture("empty"));
     });
     let before = rig.xl().stored.clone();
     let settings = rig.xl().settings.clone();
@@ -165,9 +167,7 @@ async fn sending_offline_edits_is_not_tried_where_it_is_switched_off() {
     ))
     .await;
     let groups = ["--only", "offline"];
-    let (_, plan) = battery(address.clone(), &groups).await;
-    let all = [&groups[..], &["--go", code_in(&plan)]].concat();
-    let (went_well, said) = battery(address, &all).await;
+    let (went_well, said) = battery(address, &groups).await;
     assert!(!went_well && said.contains("--try-offline-edits"), "{said}");
     assert_eq!(rig.xl().stored, before);
     assert!(!rig.folder.exists(), "not even a backup is made");
