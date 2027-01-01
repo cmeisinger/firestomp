@@ -340,8 +340,13 @@ fn knobs_that_snapshots_change_are_refused() {
     rig.pedal
         .assign_control(1, 0, Some(firewalker::assignments::Controller::Snapshots))
         .unwrap();
-    let buffer = rig.xl().buffer.clone();
-    rig.xl().stored[0].1 = Some(buffer);
+    // Each snapshot has its own value of it.
+    for (snapshot, value) in [(1, 0.25), (0, 0.5)] {
+        rig.xl().choose_snapshot(snapshot);
+        rig.xl().turn(1, false, 0, Value::F32(value));
+    }
+    let before = rig.xl().buffer.clone();
+    rig.xl().stored[0].1 = Some(before.clone());
     rig.xl().load(PRESETS - 1);
     rig.restart();
     let own = own(&rig);
@@ -355,6 +360,31 @@ fn knobs_that_snapshots_change_are_refused() {
             p["blocks"][0]["params"][1]["value"] = json!(0.75);
         }),
     );
+    // Only the four bytes of the knob that was turned are others, so each snapshot still has its own value.
+    let after = rig.xl().stored[0].1.clone().unwrap();
+    assert_eq!(after.len(), before.len());
+    let others: Vec<usize> = (0..after.len())
+        .filter(|&i| after[i] != before[i])
+        .collect();
+    let (first, last) = (others[0], others[others.len() - 1]);
+    assert!(last - first < 4, "{others:?}");
+    rig.xl().load(0);
+    for (snapshot, value) in [(1, 0.25), (0, 0.5)] {
+        rig.xl().choose_snapshot(snapshot);
+        let buffer = Preset::parse(&rig.xl().buffer).unwrap();
+        let knob = buffer
+            .tone
+            .clone()
+            .at_mut(&[0, 22])
+            .and_then(|slots| match slots {
+                Value::Array(slots) => match slots[1].at_mut(&[20, 11, 4])? {
+                    Value::Array(values) => Some(values[0].clone()),
+                    _ => None,
+                },
+                _ => None,
+            });
+        assert_eq!(knob, Some(Value::F32(value)), "snapshot {snapshot}");
+    }
 }
 
 #[test]
