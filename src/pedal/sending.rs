@@ -51,6 +51,9 @@ impl Slot {
     }
 }
 
+const UNSAVED: &str = "The preset that is playing has changes that are not saved. \
+    Save them first, or load another preset.";
+
 /// What the pedal plays once a slot is written.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Plays {
@@ -140,10 +143,7 @@ impl Pedal {
         }
         self.hear_edits()?;
         if self.state.comparing || (self.state.edited && !self.is_on_nothing()?) {
-            return words(
-                "The preset that is playing has changes that are not saved. Save them first, or load another preset."
-                    .into(),
-            );
+            return words(UNSAVED.into());
         }
         let index = edit.slot;
         let (now, playing) =
@@ -339,6 +339,14 @@ impl Pedal {
         let seen = self.loaded.clone().filter(|_| is_playing);
         if is_playing && seen.is_none() {
             let words = "The app cannot read what is playing. Load another preset first.".into();
+            return Ok(Tried::Answered(Answer::Wait { words }));
+        }
+        // Nobody may know of changes in the other snapshots, if they were made before the server started.
+        let stored = was.bytes.as_deref().and_then(Preset::parse);
+        if let (Some(seen), Some(stored)) = (&seen, &stored)
+            && !elsewhere(seen, stored).is_empty()
+        {
+            let words = UNSAVED.into();
             return Ok(Tried::Answered(Answer::Wait { words }));
         }
         // Before anything is copied, so that trying again and again does not fill the disk.

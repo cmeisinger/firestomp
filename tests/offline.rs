@@ -845,3 +845,30 @@ fn the_same_change_in_two_alike_is_no_copy() {
     }
     assert!(!is_unsure(&rig));
 }
+
+#[test]
+fn unsaved_changes_in_another_snapshot_are_not_lost_after_a_restart() {
+    let mut rig = two_alike("offline-restart", ["Target", "Source"]);
+    let own = own(&rig);
+    {
+        let mut xl = rig.xl();
+        xl.load(2);
+        xl.choose_snapshot(1);
+        xl.turn(1, false, 0, Value::F32(0.5));
+        xl.choose_snapshot(0);
+    }
+    rig.restart();
+    let mut wanted = edit(&own, 2, |stored| stored["tempo"] = json!(97.5));
+    wanted["even_playing"] = json!(true);
+    let before = writes(&rig);
+    let answer = send(&mut rig, &wanted);
+    assert!(
+        matches!(&answer, Answer::Wait { words } if words.contains("not saved")),
+        "{answer:?}"
+    );
+    assert_eq!(writes(&rig), before);
+    assert!(!rig.folder.join("before saving").exists());
+    let mut xl = rig.xl();
+    xl.choose_snapshot(1);
+    assert!((xl.sound().slots[1].values[0] - 0.5).abs() < 1e-6);
+}
