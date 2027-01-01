@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { ALIKE_CHECKS } from "./alike.mjs";
 import { HAND_CHECKS } from "./hand.mjs";
+import { OFFLINE_CHECKS } from "./offline.mjs";
 import { soundOf } from "./phone.mjs";
 
 const NAME = "Firewalker test";
@@ -59,7 +60,7 @@ async function isKept({ phone, at }) {
 }
 
 /** A sound with something of most kinds in it, saved in the work slot. */
-async function build(on) {
+export async function build(on) {
   const { phone } = on;
   const ids = [];
   for (const name of ["Scream 808", "WhoWatt 100", "70s Chorus", "Transistor Tape"]) ids.push(await add(on, name));
@@ -554,6 +555,11 @@ export const GROUPS = {
         assert.deepEqual(wrong, []);
       },
     },
+  },
+  offline: {
+    also: true,
+    about: "Sends what a phone changed offline. Saves in both slots, and makes some more backups.",
+    checks: OFFLINE_CHECKS,
   },
   irs: {
     also: true,

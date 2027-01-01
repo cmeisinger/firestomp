@@ -301,6 +301,15 @@ puts the slots back, and compares all 128. `--only look` picks groups. `--also m
 and effect once, the device settings, and an impulse response of its own. With Ctrl+C it puts everything back
 first. If it loses the pedal, it writes nothing more and says which backup and slots to look at.
 
+Every slot that is put back is copied first, so a run makes dozens of backups. A server that only keeps some of them
+would throw older ones away for that, so the tests stop there at once, except with `--only look`. Stop that server, copy
+the program and `line6-data` to an empty folder, and start the copy. It has no backups, favorites or keys of the other.
+
+`--only offline` sends offline edits to the two slots, as an app does, and looks whether anything else in them is
+different, also in a snapshot that did not play. The server has to be started with `--try-offline-edits`. It makes six
+more backups of the presets, and every sent edit one of what it replaced. Turning a knob on the pedal while an edit is
+being written is not part of it.
+
 To only measure how long the pedal takes, add `--only speed`, to the plan and to the run. It switches, turns, moves
 and undoes one thing at a time, and shows the middle and the longest time of each. It also taps quickly, 150 ms apart,
 and checks that the last tap wins. The times go from sending to the first answer that shows it, so they have the

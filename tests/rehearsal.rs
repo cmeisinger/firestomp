@@ -13,6 +13,7 @@ use firewalker::device::Device;
 use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
 use firewalker::firmware::Newest;
+use firewalker::offline_edits::Allowed;
 use firewalker::remote::Remote;
 use firewalker::s3::Access;
 use firewalker::sim::SimulatedPedal;
@@ -22,6 +23,7 @@ use hx_proto::msgpack::Value;
 use hx_proto::rpc::key;
 use tokio::net::TcpListener;
 
+use axum::{Extension, Router};
 use fake::{Rig, fixture, models};
 
 /// Run the tests against this address, with these options.
@@ -45,21 +47,29 @@ async fn node(args: &[&str]) -> (bool, String) {
 
 /// A server with the pretend XL.
 async fn serve(rig: &mut Rig) -> String {
-    let mut pedal = rig.take_pedal();
-    pedal.burst = Duration::from_millis(200);
-    let library = Library::new(rig.folder.clone());
-    serve_device(Box::new(pedal), Some(library), Favorites::load(None)).await
+    let (pedal, library) = (calm(rig), Library::new(rig.folder.clone()));
+    serve_device(pedal, Some(library), Favorites::load(None)).await
 }
 
-/// A server with this pedal.
+/// The pretend XL, for a server.
+fn calm(rig: &mut Rig) -> Box<dyn Device> {
+    let mut pedal = rig.take_pedal();
+    pedal.burst = Duration::from_millis(200);
+    Box::new(pedal)
+}
+
+/// A server with this pedal, which takes offline edits.
 async fn serve_device(
     device: Box<dyn Device>,
     library: Option<Library>,
     favorites: Favorites,
 ) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let app = web::router(
+    serve_app(app_with(device, library, favorites).layer(Extension(Allowed))).await
+}
+
+/// The app with this pedal, which takes no offline edits by itself.
+fn app_with(device: Box<dyn Device>, library: Option<Library>, favorites: Favorites) -> Router {
+    web::router(
         Engine::start(device),
         favorites,
         Some(models()),
@@ -74,7 +84,13 @@ async fn serve_device(
             || (),
         ),
         None,
-    );
+    )
+}
+
+/// Serve this app, and say where.
+async fn serve_app(app: Router) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     address
 }
@@ -96,7 +112,7 @@ async fn the_real_pedals_tests_leave_it_as_it_was() {
     let settings = rig.xl().settings.clone();
     let address = serve(&mut rig).await;
 
-    let groups = ["--also", "settings,irs"];
+    let groups = ["--also", "settings,irs,offline"];
     let (went_well, plan) = battery(address.clone(), &groups).await;
     assert!(went_well, "{plan}");
     assert!(plan.contains("only to 01C and 01D"), "{plan}");
@@ -122,6 +138,7 @@ async fn the_real_pedals_tests_leave_it_as_it_was() {
         ("Undo a move", 15),
         ("After quick taps on a block", 6),
         ("After quick snapshots", 6),
+        ("Send an offline edit", 6),
     ] {
         let line = said.lines().find(|line| line.trim().starts_with(kind));
         let often = line.and_then(|line| line.split_whitespace().last()?.parse().ok());
@@ -133,6 +150,43 @@ async fn the_real_pedals_tests_leave_it_as_it_was() {
     println!("{said}");
     assert_eq!(rig.xl().stored, before);
     assert_eq!(rig.xl().settings, settings);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "takes a few minutes, so GitHub runs it by itself"]
+async fn sending_offline_edits_is_not_tried_where_it_is_switched_off() {
+    let mut rig = Rig::unconnected("switched-off", false, |_| {});
+    let before = rig.xl().stored.clone();
+    let library = Library::new(rig.folder.clone());
+    let address = serve_app(app_with(
+        calm(&mut rig),
+        Some(library),
+        Favorites::load(None),
+    ))
+    .await;
+    let groups = ["--only", "offline"];
+    let (_, plan) = battery(address.clone(), &groups).await;
+    let all = [&groups[..], &["--go", code_in(&plan)]].concat();
+    let (went_well, said) = battery(address, &all).await;
+    assert!(!went_well && said.contains("--try-offline-edits"), "{said}");
+    assert_eq!(rig.xl().stored, before);
+    assert!(!rig.folder.exists(), "not even a backup is made");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "takes a few minutes, so GitHub runs it by itself"]
+async fn no_old_backup_makes_room_for_those_of_a_test() {
+    let mut rig = Rig::unconnected("few-backups", false, |_| {});
+    let address = serve(&mut rig).await;
+    let library = Library::new(rig.folder.clone());
+    library.keep_at_most(Some(20)).unwrap();
+    let (went_well, said) = battery(address.clone(), &["--only", "offline"]).await;
+    assert!(
+        !went_well && said.contains("only keeps 20 backups"),
+        "{said}"
+    );
+    let (went_well, plan) = battery(address, &["--only", "look"]).await;
+    assert!(went_well && plan.contains("--go "), "{plan}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

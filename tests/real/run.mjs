@@ -3,9 +3,10 @@
 //     node tests/real/run.mjs http://the-server            shows what it would do, and changes nothing
 //     node tests/real/run.mjs http://the-server --go CODE  does it, with the code from the plan
 //
-// More: `--only look,blocks` for some groups, `--also models,settings,irs,hand` for those that take long or change
-// more than two blank slots. `--only alike --keep FILE` writes down what the pedal answers, to compare the pretend
-// ones with (see compare.mjs). Nothing here runs with the other tests. The owner says yes to each run beforehand.
+// More: `--only look,blocks` for some groups, `--also models,settings,irs,offline,hand` for those that take long, need
+// something, or change more than two blank slots. `--only alike --keep FILE` writes down what the pedal answers, to
+// compare the pretend ones with (see compare.mjs). Nothing here runs with the other tests.
+// The owner says yes to each run beforehand.
 
 import { createHash } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
@@ -151,6 +152,12 @@ async function main() {
   await phone.join();
   const why = whyNot(phone.state);
   if (why) throw new Error(why);
+  // Each slot that is put back is copied first. The oldest would go for that, and even the one made at the start.
+  const { most } = groups.join() === "look" ? {} : await phone.fetch("/most-backups");
+  if (most) {
+    throw new Error(`This server only keeps ${most} backups, so older ones would go.`
+      + " Use one with a folder of its own.");
+  }
   const slots = await phone.slots();
   const at = blankSlots(slots);
   const code = after("--go");
@@ -162,6 +169,9 @@ async function main() {
     throw new Error("That code is not for this plan, or too old, or a preset was changed since. Show the plan again.");
   }
 
+  if (groups.includes("offline") && !(await phone.fetch("/offline-edits")).takes) {
+    throw new Error("The server does not take offline edits. Start it with --try-offline-edits for that.");
+  }
   const playing = phone.state.preset;
   console.log("Making a full backup…");
   await phone.job("Full backup", { type: "back_up", full: true });
@@ -186,6 +196,8 @@ async function main() {
     wrong = await runAll(groups, { phone, slots, at, models, backup, person, recording }, backup);
     await putBack(at, backup);
     await phone.load(playing);
+    // The newest one is what phones show offline, and it has a test sound now.
+    if (groups.includes("offline")) await phone.job("Backup of the presets", { type: "back_up", full: false });
   } catch (error) {
     const [work, other] = [at.work, at.other].map((index) => slots[index].label);
     console.log(`\nThe tests stopped: ${error.message}\nNothing more was written. ${work} and ${other} may hold a test`
