@@ -300,7 +300,8 @@ const PRETEND = {
   },
   change_block(command) {
     if (isBackAtFirst(command)) {
-      Object.assign(offline, comeBack(offline.before.pop()));
+      // The snapshot stays the one that plays now.
+      Object.assign(offline, comeBack(offline.before.pop()), { snapshot: offline.snapshot });
       return;
     }
     changeOffline(command);

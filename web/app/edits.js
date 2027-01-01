@@ -123,7 +123,7 @@ const isForSnapshots = (block, param) => keepsEdits() && state.assignments
 function whyNotHere({ type, block, param, controller, from, model, cab }) {
   if (!keepsEdits()) return null;
   if ([model, cab].some((number) => number != null && !newBlocks?.[number])) {
-    return "This phone does not know that block yet. Connect to your server once.";
+    return "This phone does not know that block yet. Close the app, and open it again while your server is on.";
   }
   const isOfPlaying = !NO_CHANGE.includes(type) || type === "rename" || type === "save_as";
   if (isOfPlaying && offline.playing.is_damaged || type === "copy_preset" && offline.stored[from].is_damaged) {

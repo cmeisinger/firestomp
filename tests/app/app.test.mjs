@@ -8547,14 +8547,17 @@ test("a preset is built from an empty slot in the app, without the server", asyn
   assert.deepEqual(await spotsNow(), [[0, 6]], "in the middle");
   await page.tap("#chain .add");
   await choose("With cab: ");
-  assert.match(await page.text("#message"), /^This phone cannot tell whether your pedal has enough power/);
   const [amp, cab] = await built();
   assert.deepEqual([amp.slice(1), cab.slice(1)], [[0, 6, "1111"], [0, 7, "1111"]]);
   assert.deepEqual(await spotsNow(), [[0, 2], [0, 10]]);
 
-  await page.run(() => $("message").click());
   await page.tap("#chain .add:last-child");
   await choose("Stereo: ");
+  assert.match(await page.text("#message"), /^Your pedal may not have enough processing power/);
+  await page.tap("#open-save");
+  await page.until("the question", () => $("save").open);
+  assert.match(await page.text("#save-text"), /not on the pedal\. Your pedal may not have enough processing power/);
+  await page.run(() => $("save").close());
   await page.run(() => document.querySelector("#chain .add").click());
   await choose("Mono: ");
   const names = (await built()).map(([name, , position]) => [position, name]).sort(([a], [b]) => a - b);
@@ -8660,7 +8663,10 @@ test("a block is changed for another in the app", async () => {
   assert.deepEqual([(await now()).name, knob(await now(), "Bass")], [second.name, 0.12], "as it was left");
   await page.tap(`#piece-${amp} [data-step="1"]`);
   await page.tap(`#piece-${amp} [data-step="1"]`);
+  const { snapshot } = await state();
+  await offlineDo({ type: "select_snapshot", index: 3 - snapshot });
   await page.tap(`#piece-${amp} [data-step="-1"]`);
+  assert.equal((await state()).snapshot, 3 - snapshot, "nobody asked for another one");
   await offlineDo({ type: "save" });
   await page.tap(`#piece-${amp} [data-step="1"]`);
   const edited = (await lastKept()).slots[0];
@@ -8704,6 +8710,7 @@ test("without the list of new blocks, nothing is added in the app", async () => 
   await withOwnPresets(TAKEN);
   await page.tap("#go-offline");
   assert.deepEqual(await spotsNow(), []);
+  assert.equal(await page.shown("#cannot-add"), true);
   await openCard(0);
   assert.equal(await page.shown("#piece-0 .change"), false);
   await page.tap("#leave-offline");

@@ -128,9 +128,19 @@ function isBackAtFirst({ block: id, model, step }) {
   return Boolean(began) && began.name === newBlocks[model].block.name;
 }
 
-/** Say once that a phone cannot know what the pedal has the power for. */
+/** What nobody knows before a preset is on the pedal. */
+const POWER = "Your pedal may not have enough processing power for all of these blocks. This phone cannot tell.";
+
+/** Say once what nobody knows, as soon as there is more than one block. */
 function tellOfPower() {
-  if (isToldOfPower) return;
+  if (isToldOfPower || offline.playing.blocks.filter((b) => b.part_of === null).length < 2) return;
   isToldOfPower = true;
-  say("This phone cannot tell whether your pedal has enough power for all blocks. Only the pedal knows.", true);
+  say(POWER, true);
+}
+
+/** The same for the question before saving, if the preset has other blocks than before. */
+function powerInWords() {
+  const { playing, stored, preset } = offline;
+  const [now, before] = [playing, stored[preset]].map(({ blocks }) => blocks.map((b) => b.name).sort());
+  return now.length > 1 && now.join() !== before.join() ? ` ${POWER}` : "";
 }

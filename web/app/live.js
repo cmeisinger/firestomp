@@ -165,6 +165,7 @@ function drawChain() {
   const had = $("chain").contains(document.activeElement) ? document.activeElement.dataset.place : null;
   const hadBegin = Boolean($("chain").querySelector(".begin"));
   $("empty").hidden = blocks.length > 0;
+  $("cannot-add").hidden = !keepsEdits() || Boolean(newBlocks);
   const canAdd = !(offline && !canBuild()) && !state.read_only && models.length > 0;
   $("full").hidden = !canAdd || !blocks.length || state.spots.length > 0;
   $("chain").hidden = blocks.length + spots.length === 0;
