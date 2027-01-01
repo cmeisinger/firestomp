@@ -2049,7 +2049,7 @@ dialog p.message.good {
   gap: 8px;
 }
 
-#sending .go:disabled {
+#sending :is(.go, #close-sending):disabled {
   opacity: 0.45;
 }
 

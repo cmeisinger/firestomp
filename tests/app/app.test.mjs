@@ -8905,6 +8905,27 @@ test("the list says what each preset was made from, and when all is sent", async
   assert.match((await sendingRows()).join(), /The old one is under Earlier versions\./);
 });
 
+test("the list says which preset is being sent", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const as = (index) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], tempo: 77 }, copied_from: null });
+  await inApp({ format: 1, slots: { 0: as(0), 1: as(1) } });
+  await withTaker();
+  await page.tap("#open-sending");
+  const said = await page.run(async () => {
+    const answer = window.fetch;
+    const heard = [];
+    window.fetch = (path, options) => {
+      if (options?.method === "POST") heard.push($("sending-text").textContent);
+      return answer(path, options);
+    };
+    $("send-edits").click();
+    while (isSending) await new Promise((done) => { setTimeout(done, 10); });
+    return [...heard, $("sending-text").textContent];
+  });
+  assert.deepEqual(said, ["Sending 01A, 1 of 2…", "Sending 01B, 2 of 2…", "All your changes are on the pedal."]);
+});
+
 test("nothing can be changed offline while it is being sent, and trying again is no second copy", async () => {
   const own = await ownPresets(TAKEN, true);
   const as = (index, stored, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
@@ -8924,6 +8945,9 @@ test("nothing can be changed offline while it is being sent, and trying again is
     $("send-edits").click();
   });
   assert.equal(await page.run(() => $("close-sending").disabled), true);
+  assert.equal(await page.text("#sending-text"), "Sending 01A…");
+  await page.until("it says that this can take a while", () => (
+    $("sending-text").textContent.endsWith("up to a minute. Your changes are safe on this phone.")));
   const closes = () => page.run(() => $("sending").dispatchEvent(new Event("cancel", { cancelable: true })));
   assert.equal(await closes(), false, "Escape does not close it");
   await page.run(() => {

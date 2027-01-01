@@ -7,9 +7,12 @@ const SEND_PATIENCE = 45000;
 const FEW_KNOBS = 3; // as many as are named
 /** How long the next question cannot be answered, in milliseconds: it moves to where the last one was tapped. */
 const AFTER_ANSWER = 500;
+/** When sending one preset takes so long that it could look as if the app hangs, in milliseconds. */
+const SLOW = 5000;
 
 let takesEdits = false; // whether this server puts offline edits on the pedal
 let isSending = false;
+let progress = ""; // which preset is being sent
 let needsBackup = false; // as something was sent, and the copy on this phone is older
 const leftOut = new Set(); // the slots that nobody wants to send now
 const outcomes = new Map(); // what became of each slot's edit since the list was opened
@@ -196,7 +199,7 @@ function drawSending() {
   const isPartlyDone = sent.length > 0 && `${plural(sent.length, "preset")} ${sent.length === 1 ? "is" : "are"} done.`
     + " The others are still only on this phone.";
   const isAllDone = !pending.length && "All your changes are on the pedal.";
-  write("sending-text", isLost || isAllDone || needsAnswer || isPartlyDone
+  write("sending-text", progress || isLost || isAllDone || needsAnswer || isPartlyDone
     || "Each preset you send replaces the one in its slot on the pedal. The old one is backed up first.");
   if (focused && !$("sending").contains(document.activeElement)) {
     ($("sending-list").querySelector(`[data-slot="${focused}"]`) ?? $("close-sending")).focus();
@@ -281,9 +284,17 @@ function forgetSent() {
 async function sendAll(edits) {
   if (isSending || isHeld()) return;
   isSending = true;
-  drawSending();
   for (const [at, [index, agreed]] of edits.entries()) {
+    const which = edits.length > 1 ? `, ${at + 1} of ${edits.length}` : "";
+    progress = `Sending ${asOnPedal(presets[index].label)}${which}…`;
+    drawSending();
+    const slow = setTimeout(() => {
+      progress += " This can take up to a minute. Your changes are safe on this phone.";
+      drawSending();
+    }, SLOW);
     const goesOn = await sendEdit(index, agreed);
+    clearTimeout(slow);
+    progress = "";
     if (!goesOn && at < edits.length - 1) outcomes.get(index).words += " The ones after it were not sent.";
     drawSending();
     if (!goesOn) break;
