@@ -8926,6 +8926,32 @@ test("the list says which preset is being sent", async () => {
   assert.deepEqual(said, ["Sending 01A, 1 of 2…", "Sending 01B, 2 of 2…", "All your changes are on the pedal."]);
 });
 
+test("an answer that makes no sense does not lock the list", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const edit = { taken: TAKEN, fingerprint: "of 0", base: own.stored[0], stored: { ...own.stored[0], tempo: 77 },
+    copied_from: null };
+  await inApp({ format: 1, slots: { 0: edit } });
+  await withTaker();
+  await page.run(() => {
+    const answer = window.fetch;
+    window.fetch = (path, options) => (
+      options?.method === "POST" ? Promise.resolve(Response.json(null)) : answer(path, options));
+  });
+  await page.tap("#open-sending");
+  await sendThem();
+  assert.match((await sendingRows())[0], /The server did not answer\./);
+
+  // Whatever else goes wrong, it can be closed.
+  await page.run(async () => {
+    const before = sendEdit;
+    sendEdit = () => Promise.reject(new Error("This is a test."));
+    await sendAll([[0]]).catch(() => {});
+    sendEdit = before;
+  });
+  assert.deepEqual(await page.run(() => [isSending, $("close-sending").disabled]), [false, false]);
+  await page.tap("#close-sending");
+});
+
 test("nothing can be changed offline while it is being sent, and trying again is no second copy", async () => {
   const own = await ownPresets(TAKEN, true);
   const as = (index, stored, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],

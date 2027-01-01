@@ -194,7 +194,7 @@ function drawSending() {
   const sent = [...outcomes].filter(([, outcome]) => outcome.isSent);
   $("sending-list").replaceChildren(...pending.map(sendingRow), ...sent.map(sentRow));
   const isLost = !isConnected() && "The pedal is not connected right now.";
-  const needsAnswer = open && !isSending
+  const needsAnswer = open
     && `${plural(open, "preset")} ${open === 1 ? "needs" : "need"} an answer from you.`;
   const isPartlyDone = sent.length > 0 && `${plural(sent.length, "preset")} ${sent.length === 1 ? "is" : "are"} done.`
     + " The others are still only on this phone.";
@@ -219,7 +219,8 @@ async function offer(edit, index, agreed) {
     const response = await fetch("/offline-edits", {
       method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(SEND_PATIENCE),
     });
-    if (response.ok) return await response.json();
+    const said = response.ok && await response.json();
+    if (said?.answer) return said;
     // It would be the same the next time, and hold up those after it.
     if ([400, 413, 422].includes(response.status)) {
       return { answer: "refused", words: "The server cannot read this one. It stays on this phone." };
@@ -284,24 +285,31 @@ function forgetSent() {
 async function sendAll(edits) {
   if (isSending || isHeld()) return;
   isSending = true;
-  for (const [at, [index, agreed]] of edits.entries()) {
-    const which = edits.length > 1 ? `, ${at + 1} of ${edits.length}` : "";
-    progress = `Sending ${asOnPedal(presets[index].label)}${which}…`;
-    drawSending();
-    const slow = setTimeout(() => {
-      progress += " This can take up to a minute. Your changes are safe on this phone.";
+  let slow;
+  try {
+    for (const [at, [index, agreed]] of edits.entries()) {
+      const which = edits.length > 1 ? `, ${at + 1} of ${edits.length}` : "";
+      progress = `Sending ${asOnPedal(presets[index].label)}${which}…`;
       drawSending();
-    }, SLOW);
-    const goesOn = await sendEdit(index, agreed);
+      slow = setTimeout(() => {
+        progress += " This can take up to a minute. Your changes are safe on this phone.";
+        drawSending();
+      }, SLOW);
+      const goesOn = await sendEdit(index, agreed);
+      clearTimeout(slow);
+      progress = "";
+      if (!goesOn && at < edits.length - 1) outcomes.get(index).words += " The ones after it were not sent.";
+      drawSending();
+      if (!goesOn) break;
+    }
+    if (edits.some(([, agreed]) => agreed)) await new Promise((done) => { setTimeout(done, AFTER_ANSWER); });
+  } finally {
+    // The list cannot be closed meanwhile, so nothing may leave it like that.
     clearTimeout(slow);
     progress = "";
-    if (!goesOn && at < edits.length - 1) outcomes.get(index).words += " The ones after it were not sent.";
+    isSending = false;
     drawSending();
-    if (!goesOn) break;
   }
-  if (edits.some(([, agreed]) => agreed)) await new Promise((done) => { setTimeout(done, AFTER_ANSWER); });
-  isSending = false;
-  drawSending();
   backUpSent();
 }
 
