@@ -4,72 +4,99 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Not released yet
 
-- **Set lists** are new: put songs in the order you play them, each with its preset. Tap a song to load its
-  preset. A row on the Live page then says which song is on and which comes next, with arrows to go from song to song.
-  Drag songs to change their order. If you move a preset, its songs go along. Set lists are copied to S3 too
-- The bar at the bottom now has only two buttons, on a phone, a tablet and a computer alike: the flame on the left goes
-  to the start page, and the three lines on the right open a menu with all the other pages
-- The tuner has two more views to choose from: **Strobe**, which compares the vibration of the string with the exact
-  note, as a real strobe tuner does, and **Like the pedal**, with boxes and arrows as on the pedal's own tuner
-- If you load another preset in the app without saving, your changes are no longer lost: they are kept under **Earlier
-  versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still lost
+Nearly everything here was tried only with the pretend pedal, not yet with a real one.
+
+### New
+
+- **Set lists:** put songs in the order you play them, each with its preset. Tap a song to load its preset. A row on the
+  Live page then says which song is on and which comes next, with arrows to go from song to song. If you move a preset,
+  its songs go along ([#54](https://github.com/cmeisinger/firewalker/pull/54))
+- **The bar at the bottom** now has only two buttons, on a phone, a tablet and a computer alike. The flame on the left
+  goes to the start page, and the three lines on the right open a menu with all the other pages
+  ([#52](https://github.com/cmeisinger/firewalker/pull/52), [#54](https://github.com/cmeisinger/firewalker/pull/54))
+- **Tuner:** two more views to choose from. **Strobe** compares the vibration of the string with the exact note, as a
+  real strobe tuner does. **Like the pedal** has boxes and arrows, as on the pedal's own tuner
+  ([#51](https://github.com/cmeisinger/firewalker/pull/51), [#53](https://github.com/cmeisinger/firewalker/pull/53))
+- **Changes you did not save:** if you load another preset in the app without saving, your changes are now kept under
+  **Earlier versions…** of the preset they were made to. Changes that you leave behind on the pedal itself are still
+  lost ([#42](https://github.com/cmeisinger/firewalker/pull/42))
 - **Earlier versions…** shows what would change if you put a version back, such as "Drive 7.0 → 5.0"
-- A track can have its own preset: tap **…** beside the track and choose one. Starting the track on the Tracks page then
-  loads that preset first, and asks before that if you have unsaved changes
-- **Speed trainer** on the Tracks page helps you practice a hard part: a loop begins slower, and gets a little faster
-  each time around until it is at the track's tempo. You choose where it begins and how much faster it gets. The notes
-  stay as high as they are
-- **Offline** now shows your own presets, with their blocks and knobs, as they are in the newest backup. The start page
-  says which day that is from. Try whatever you like there: only the copy changes, and your pedal does not. Without a
-  backup, you see the placeholder presets as before
-- If you go back to version 1.2.2, the tracks stay, but they forget their presets and what you set for the speed trainer
-  as soon as something about a track changes there
-- **Keep for other presets…** on the card of an amp or effect keeps that block with its knobs as they are. It is then
-  under **Kept blocks**, at the top of the list when you add or change a block. Kept blocks are copied to S3 too
-- **Keep this as a try** at the end of the Live page keeps a sound while you work on another. A row of numbers under the
-  snapshots then switches between up to six tries of the preset, and **…** beside them shows how they differ
-- A new guide, [Three sounds to build](docs/three-sounds.md), leads from an empty preset to a clean sound and a crunch,
-  adds a lead to the crunch, and explains the words on the way
-- **Surprise me** at the end of the Live page puts a random amp, drive and reverb in the preset that is playing. One
-  **Undo** brings your sound back
-- There is now a package for the 32-bit Raspberry Pi OS too, `firewalker-pi-32bit.tar.gz`, which is made for every
-  Raspberry Pi. It passes the same tests as the 64-bit one, but nobody has tried it on a real Raspberry Pi yet. If your
-  Pi can run the 64-bit system, that is the better choice. An update from the app keeps to the system you have
-- Versions 1.1.0 to 1.2.1 can no longer update from the app, because the project has a new name on GitHub. Update those
-  once [by hand](docs/raspberry-pi.md#updates-from-the-app)
-- The project is now called Firewalker on GitHub too. Links with its earlier name still lead there
-- If you change something and then change it back, the app no longer asks you to save. Before, it only noticed this
-  for changes made on the pedal itself. It also notices this now if you choose a snapshot and change something right
-  after it
-- **Edited** could be missing although something was not saved: after you turned a knob on the pedal in a preset that
-  the app had loaded, and after you undid that while another snapshot still had changes. Both were only seen with the
-  pretend pedal
-- The list of what you changed also names what is different in the other snapshots
+  ([#42](https://github.com/cmeisinger/firewalker/pull/42))
+- **Keep this as a try,** at the end of the Live page, keeps a sound while you work on another. A row of numbers under
+  the snapshots switches between up to six tries of the preset, and **…** beside them shows how they differ
+  ([#46](https://github.com/cmeisinger/firewalker/pull/46))
+- **Keep for other presets…,** on the card of an amp or effect, keeps that block with its knobs as they are. You find it
+  under **Kept blocks**, at the top of the list when you add or change a block
+  ([#44](https://github.com/cmeisinger/firewalker/pull/44))
+- **Surprise me,** at the end of the Live page, puts a random amp, drive and reverb in the preset that is playing. One
+  **Undo** brings your sound back ([#47](https://github.com/cmeisinger/firewalker/pull/47))
+- **Speed trainer,** on the Tracks page, helps you practice a hard part. A loop begins slower, and gets a little faster
+  each time around until it is at the track's tempo. The notes stay as high as they are
+  ([#45](https://github.com/cmeisinger/firewalker/pull/45))
+- **A preset for a track:** tap **…** beside a track and choose one. Starting the track on the Tracks page then loads
+  that preset first, and asks before that if you have unsaved changes
+  ([#43](https://github.com/cmeisinger/firewalker/pull/43))
+- **Offline** shows your own presets, with their blocks and knobs, as they are in the newest backup. Try whatever you
+  like there: your pedal does not change. Without a backup, you see the placeholder presets as before
+  ([#49](https://github.com/cmeisinger/firewalker/pull/49))
+- **A new guide,** [Three sounds to build](docs/three-sounds.md), leads from an empty preset to a clean sound and a
+  crunch, adds a lead to the crunch, and explains the words on the way
+  ([#48](https://github.com/cmeisinger/firewalker/pull/48))
+- **A package for the 32-bit Raspberry Pi OS,** `firewalker-pi-32bit.tar.gz`, for every Raspberry Pi. Nobody has tried
+  it on a real one yet. If your Pi can run the 64-bit system, that is the better choice
+  ([#40](https://github.com/cmeisinger/firewalker/pull/40))
+- **A shorter README.** Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear.
+  The pictures show real photos of gear, and [a list](docs/photo-credits.md) says who took them
+  ([#35](https://github.com/cmeisinger/firewalker/pull/35), [#41](https://github.com/cmeisinger/firewalker/pull/41))
+- **For programmers:** a server with a pretend pedal, for
+  [testing other programs](docs/developing.md#testing-another-program-with-it) ([#55](https://github.com/cmeisinger/firewalker/pull/55))
+
+Set lists and kept blocks are copied to S3 too, if you use that.
+
+### Repaired
+
 - If you turned a knob on the pedal and tapped another preset right after, the change was lost without a question. Now
   the app asks, as for any other unsaved change. Deleting, moving, restoring and importing presets no longer lose such
-  a change either: nothing is done then, and the app says why
+  a change either: nothing is done then, and the app says why ([#39](https://github.com/cmeisinger/firewalker/pull/39))
 - After you put back an earlier version, or a backup or a file from this app replaced the preset that is playing, one
   **Undo** plays your sound from before again. Until now it could go back too far, or there was nothing to undo. The
-  slot keeps what was put there until you save
-- If a mistake in Firewalker stops the part that talks to the pedal, the app now says so. On a Raspberry Pi, Firewalker
-  then starts again by itself within about a minute. Before, the app looked as if all was well, but did nothing until
-  somebody restarted the server
+  slot keeps what was put there until you save ([#39](https://github.com/cmeisinger/firewalker/pull/39))
 - What you changed just before you tapped **A/B** is no longer lost if Firewalker breaks off while you listen to the
-  saved version
-- A damaged file no longer keeps Firewalker from starting. After a power cut, one empty or damaged file was enough for
-  that, such as the one with the favorites, the notes, the list of tracks, the choices for S3 or the passcode. Now the
-  app puts it aside and starts without it, and the Live page says what is missing and what to do. If you copy to S3,
-  **Restore from S3** still finds the favorites, notes and tracks from before. A power cut can now hardly damage these
-  files
+  saved version ([#39](https://github.com/cmeisinger/firewalker/pull/39))
+- A damaged file no longer keeps Firewalker from starting. After a power cut, one damaged file was enough for that, such
+  as the one with the favorites or the passcode. Now the app starts without it, and the Live page says what is missing
+  and what to do. If you copy to S3, **Restore from S3** still finds the favorites, notes and tracks from before. A
+  power cut can now hardly damage these files ([#37](https://github.com/cmeisinger/firewalker/pull/37))
+- If a mistake in Firewalker stops the part that talks to the pedal, the app now says so, and on a Raspberry Pi
+  Firewalker starts again by itself within about a minute. Before, the app looked as if all was well, but did nothing
+  ([#39](https://github.com/cmeisinger/firewalker/pull/39))
+- If you change something and then change it back, the app no longer asks you to save. Before, it only noticed this for
+  changes made on the pedal itself ([#36](https://github.com/cmeisinger/firewalker/pull/36),
+  [#38](https://github.com/cmeisinger/firewalker/pull/38))
+- **Edited** could be missing although something was not saved: after you turned a knob on the pedal in a preset that
+  the app had loaded, and after you undid that while another snapshot still had changes
+  ([#36](https://github.com/cmeisinger/firewalker/pull/36))
+- The list of what you changed also names what is different in the other snapshots
+  ([#36](https://github.com/cmeisinger/firewalker/pull/36))
 - A backup always stays if you gave its folder a name of your own. Before, an automatic one was still deleted after
-  about a month
-- If the connection is lost while you write a note, your words are there again when you open the note the next time, as
-  long as the app stays open
+  about a month ([#38](https://github.com/cmeisinger/firewalker/pull/38))
+- If the connection is lost while you write a note, your words are there when you open the note again, as long as the
+  app stays open ([#38](https://github.com/cmeisinger/firewalker/pull/38))
 - The steps for a firmware update now say when to move the USB cable, if your pedal is plugged into a Raspberry Pi, and
-  when to copy Line 6's files again
+  when to copy Line 6's files again ([#38](https://github.com/cmeisinger/firewalker/pull/38))
 - The messages about a missing pedal and a full disk no longer say "this computer". That sounded like the device in
-  your hand
-- A shorter README. Its details are now in documents of their own, about the Raspberry Pi, backups and S3, and gear
+  your hand ([#38](https://github.com/cmeisinger/firewalker/pull/38))
+
+### Updating, and going back
+
+- The project is now called Firewalker on GitHub too. Links with its earlier name still lead there. Because of the new
+  name, versions 1.1.0 to 1.2.1 can no longer update from the app: update those once
+  [by hand](docs/raspberry-pi.md#updates-from-the-app) ([#33](https://github.com/cmeisinger/firewalker/pull/33))
+- An update from the app keeps to the system you have, 64-bit or 32-bit
+  ([#40](https://github.com/cmeisinger/firewalker/pull/40))
+- If you go back to version 1.2.2, the tracks stay, but they forget their presets and what you set for the speed trainer
+  as soon as something about a track changes there ([#43](https://github.com/cmeisinger/firewalker/pull/43),
+  [#45](https://github.com/cmeisinger/firewalker/pull/45))
 
 ## 1.2.2 – 2026-12-28
 
