@@ -216,16 +216,18 @@ With `ask`, `why` is one of these:
 
 `now` has the `name` and `fingerprint` of what is in the slot, and whether it `is_blank`. With `changed`, `moved_to` is
 the one other slot that has what the edit began from. It is `null` if there is none, or more than one. The server only
-looks at slots with the name in `stored`, so it does not find a preset that was renamed offline.
+looks at slots with the name in `stored` or in `base`, so send `base` along if the preset was renamed offline.
 
 The server can send knobs, switches, the tempo, and the names of the preset and its snapshots. It can also send a copy
 of another preset with such changes, if `copied_from` says which one it was made from and a backup still has that one.
-Without `copied_from`, only the name of the copy may differ, and the original has to be in the newest backup. The server
-refuses:
+Without `copied_from`, only the name of the copy may differ, and the original has to be in the newest backup. So an
+app that is not sure whether an edit is a copy should not send it. The server refuses:
 
 - blocks that were added, changed for others, moved or removed
 - changed footswitches and assignments, and knobs that snapshots change
 - switches in a snapshot that never played, as nobody can tell what it has
+- an edit without `copied_from` that looks like another preset in the newest backup, if the slot has a preset with the
+  same blocks: two presets can look the same to a phone, and differ in what snapshots do
 
 It does not build a preset out of `stored`. It takes the bytes that the edit began from, out of the slot or a backup,
 and changes only what differs, so everything that the page cannot show stays as it was. For a copy, it takes those of
@@ -233,7 +235,11 @@ the original. If neither the slot nor a backup has them any more, it refuses the
 the result, and refuses it unless that is the same as `stored`. Names of gear, pictures and values as text, which can be
 `null`, do not count.
 
-What is replaced is always copied first, into a backup of its own.
+What is replaced is always copied first, into a backup of its own and among the earlier versions of the preset. Those
+stay, even if only a few backups are kept.
+
+Somebody may use the pedal while an edit is being written. If a knob was turned, or the slot was loaded, in that moment,
+the preset is not loaded again. The slot has the edit then, and what plays counts as not saved.
 
 ### Adding blocks offline
 
