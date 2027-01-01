@@ -83,13 +83,14 @@ function comparedWith(edit) {
   return !isDeletion(edit) && original?.blocks.length ? original : undefined;
 }
 
-/** In which snapshots a block was switched: "on in snapshot 2", or only "on" if it was in all of them. */
+/** In which snapshots a block was switched: "on → off in snapshot 2", without them if it was in all. */
 function switchesInWords(before, now) {
   return [true, false].flatMap((isOn) => {
     const places = now.flatMap((is, i) => (is === isOn && before[i] !== is ? [i + 1] : []));
     if (!places.length) return [];
-    const word = isOn ? "on" : "off";
-    return [places.length === now.length ? word : `${word} in snapshot ${places.join(", ")}`];
+    const words = isOn ? "off → on" : "on → off";
+    const all = places.length > 1 ? `s ${places.slice(0, -1).join(", ")} and ${places.at(-1)}` : ` ${places[0]}`;
+    return [places.length === now.length ? words : `${words} in snapshot${all}`];
   });
 }
 
@@ -104,6 +105,11 @@ function changesOffline(before, now) {
     const others = blockChanges(isStaying ? { ...old, enabled: block.enabled } : old, block, () => false);
     return [...switches, ...others].map((how) => [title(block ?? old), how, block ?? old]);
   });
+  // What is assigned to a block that was added or removed comes and goes with it.
+  const assigned = ({ assignments, footswitches }, side) => JSON.stringify([footswitches, assignments.flatMap((one) => {
+    const at = pairs.findIndex((pair) => pair[0] && pair[1] && pair[side].id === one.block);
+    return at < 0 ? [] : [JSON.stringify({ ...one, block: at })];
+  }).sort()]);
   const isMoved = !hasSameBlocks(before, now) && pairs.every(([old, block]) => old && block);
   const changes = [
     ...before.name === now.name ? [] : [["Name", `${before.name} → ${now.name}`]],
@@ -111,6 +117,7 @@ function changesOffline(before, now) {
       : [["Tempo", [before, now].map(({ tempo }) => Number(tempo.toFixed(1))).join(" → ")]],
     ...blocks,
     ...isMoved ? [["Blocks", "in other places"]] : [],
+    ...assigned(before, 0) === assigned(now, 1) ? [] : [["Footswitches and pedals", "do something else"]],
     ...now.snapshots.flatMap(({ name }, i) => (name === before.snapshots[i].name ? []
       : [[`Snapshot ${i + 1}`, `${before.snapshots[i].name} → ${name}`]])),
   ];
@@ -139,7 +146,11 @@ function changesOf(index, edit) {
   const isWhole = unfolded.has(index) || changes.length <= FEW_CHANGES + 1;
   const list = element("ul", { className: "changes", ariaLabel: "What changed" },
     ...listByBlock(isWhole ? changes : changes.slice(0, FEW_CHANGES)));
-  if (isWhole) return [list];
+  // The pedal has something else by now, so its values are not those on the left.
+  const isOlder = outcomes.get(index)?.isOlder && !edit.copied_from;
+  const hint = element("p", { textContent: "Compared with the version you started from:" });
+  const parts = isOlder ? [hint, list] : [list];
+  if (isWhole) return parts;
   const more = element("button", {
     type: "button", className: "more-changes", textContent: `Show ${changes.length - FEW_CHANGES} more changes`,
     onclick() {
@@ -147,7 +158,7 @@ function changesOf(index, edit) {
       drawSending();
     },
   });
-  return [list, more];
+  return [...parts, more];
 }
 
 /** The first slot that nobody uses, on the pedal or on this phone. */
@@ -176,9 +187,7 @@ function questionInWords({ why, now, words }, index, edit) {
   const isIn = moved ? ` The version you started from is in ${asOnPedal(moved.label)} now.` : "";
   if (now.is_blank) return `${asOnPedal(presets[index].label)} on the pedal is empty now.${isIn}`;
   const verb = isDeletion(edit) ? "delete" : "replace";
-  const isListed = comparedWith(edit) && !edit.copied_from;
-  return `${asOnPedal(words)} It has “${now.name}” now.${isIn} If you ${verb} that, it is backed up first.${
-    isListed ? " The list below compares with the version you started from." : ""}`;
+  return `${asOnPedal(words)} It has “${now.name}” now.${isIn} If you ${verb} that, it is backed up first.`;
 }
 
 /** One preset in the list: a tick, what was changed, and what became of it. */
@@ -209,7 +218,7 @@ function sendingRow([index, edit]) {
   }
   const changes = changesOf(index, edit);
   if (!outcome?.why) {
-    row.querySelector("label").after(...changes);
+    row.append(...changes);
     return row;
   }
   const buttons = answersTo(outcome, index, edit).map(([textContent, agreed]) => element("button", {
@@ -218,7 +227,7 @@ function sendingRow([index, edit]) {
   const notNow = element("button", {
     type: "button", textContent: "Not now", disabled: isSending,
     onclick() {
-      outcomes.set(index, { words: "Not sent. It stays on this phone." });
+      outcomes.set(index, { words: "Not sent. It stays on this phone.", isOlder: outcome.isOlder });
       leftOut.add(index);
       drawSending();
       backUpSent();
@@ -321,7 +330,9 @@ async function sendEdit(index, agreed = {}) {
   if (said.answer === "refused") leftOut.add(index);
   // To try again is to send the same with the same yes. Otherwise "Keep both" could make a second copy.
   const isAsking = said.answer === "ask";
-  outcomes.set(index, isAsking ? { why, now, words, agreed } : { words: asOnPedal(words), now: there, agreed });
+  const isOlder = isAsking ? !["playing", "taken"].includes(why) : outcomes.get(index)?.isOlder;
+  outcomes.set(index, isAsking ? { why, now, words, agreed, isOlder }
+    : { words: asOnPedal(words), now: there, agreed, isOlder });
   return said.answer !== "wait";
 }
 

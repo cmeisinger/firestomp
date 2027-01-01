@@ -8750,10 +8750,10 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   assert.equal(await page.text("#open-sending"), "Send changes to the pedal…");
   await page.tap("#open-sending");
   const rows = (await sendingRows()).join("\n\n");
-  assert.match(rows, /My Lead\s+Tempo\s+[\d.]+ → 77\s+Only what you saved is sent\./);
+  assert.match(rows, /My Lead\s+Only what you saved is sent\.[^]*\s+Tempo\s+[\d.]+ → 77/);
   assert.match(rows, /My Rhythm\s+Deletes “My Rhythm” from the pedal\./);
   assert.match(rows, /Presets with added, replaced, moved or removed blocks cannot be sent yet\./);
-  assert.match(rows, /Better\s+Name\s+\S.* → Better\s+\S.*\s+(on|off) in snapshot 2\s+\S/);
+  assert.match(rows, /Better\s+Name\s+\S.* → Better\s+\S.*\s+(on → off|off → on) in snapshot 2\s+\S/);
   assert.match(rows, /Snapshot 2\s+.* → Solo/);
   assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
   assert.match(rows, /You have not saved these changes yet\./);
@@ -8873,8 +8873,12 @@ test("the list shows each change with its value before and now, and a new questi
     }),
     1: edited(1, (stored) => { stored.blocks.splice(0, 1); stored.snapshots.forEach((s) => s.enabled.shift()); }),
     3: edited(3, (stored) => { stored.blocks[0].position += 20; }),
-    4: edited(4, (stored) => { stored.footswitches = []; stored.assignments = [{}]; }),
-    5: edited(5, (stored) => { stored.tempo = 77; }),
+    4: edited(4, (stored) => { stored.something = "new"; }),
+    5: edited(5, (stored) => {
+      stored.tempo = 77;
+      stored.footswitches = [];
+      for (const at of [0, 2]) stored.snapshots[at].enabled[0] = !stored.snapshots[at].enabled[0];
+    }),
   };
   // Snapshots can differ already, and then a block is not switched the same way in all.
   slots[0].base.snapshots.forEach((s) => s.enabled.fill(true));
@@ -8887,7 +8891,7 @@ test("the list shows each change with its value before and now, and a new questi
   const changes = (slot) => page.run((index) => [...document.querySelectorAll(`[data-slot="${index}"] .changes li`)]
     .flatMap(({ children: [what, ...hows] }) => hows.map((how) => [what.textContent, how.textContent])), slot);
   const [first, ...others] = await changes(0);
-  assert.equal(first[1], "off", "in all snapshots, so none is named");
+  assert.equal(first[1], "on → off", "in all snapshots, so none is named");
   assert.equal(others.length, 2, "only a few at first");
   for (const [what, how] of others) {
     assert.equal(what, first[0], "each says of which block");
@@ -8905,8 +8909,10 @@ test("the list shows each change with its value before and now, and a new questi
   assert.deepEqual((await changes(1)).map(([, how]) => how), ["removed"]);
   assert.deepEqual(await changes(3), [["Blocks", "in other places"]]);
   assert.deepEqual(await changes(4), [["Some settings", "changed"]]);
-  const [[tempo, how]] = await changes(5);
-  assert.match(`${tempo} ${how}`, /^Tempo [\d.]+ → 77$/);
+  const [tempo, ...rest] = (await changes(5)).map((change) => change.join(" "));
+  assert.match(tempo, /^Tempo [\d.]+ → 77$/);
+  assert.match(rest[0], / (on → off|off → on) in snapshots 1 and 3$/);
+  assert.deepEqual(rest.slice(1), ["Footswitches and pedals do something else"]);
   assert.equal(await page.run(() => document.documentElement.scrollWidth), 320);
 
   // The question goes to the top, and the list goes there too.
@@ -8920,7 +8926,11 @@ test("the list shows each change with its value before and now, and a new questi
   const isSeen = () => document.querySelector(".sending-answers").getBoundingClientRect().bottom
     <= $("sending-list").getBoundingClientRect().bottom;
   assert.ok(await page.run(isSeen), "and the answers are in sight");
-  assert.match((await sendingRows())[0], /The list below compares with the version you started from\./);
+  const isSaid = () => page.run(() => document.querySelector('[data-slot="5"]').innerText
+    .includes("Compared with the version you started from:"));
+  assert.ok(await isSaid());
+  await answerRow("Not now");
+  assert.ok(await isSaid(), "the pedal still has another one");
 });
 
 test("the list says what each preset was made from, and when all is sent", async () => {

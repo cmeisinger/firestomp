@@ -2050,6 +2050,10 @@ dialog p.message.good {
   margin: 0 0 0 41px;
 }
 
+.sending-row label:has(+ .changes) {
+  margin-bottom: -8px;
+}
+
 .sending-row .changes li {
   padding: 3px 0;
   border: 0;
