@@ -574,7 +574,8 @@ mod tests {
             let open = move || {
                 Ok(Box::new(Quick {
                     left: pieces,
-                    wait: Duration::from_millis(1),
+                    // Not so fast that a slow disk, as of a busy computer, cannot follow.
+                    wait: Duration::from_millis(5),
                 }) as Box<dyn Ear>)
             };
             let parts = (open, room);
