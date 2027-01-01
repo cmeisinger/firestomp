@@ -667,7 +667,7 @@ pub struct Backups {
     pub problem: Option<String>,
     /// How the last restore went, if it went well.
     pub restored: Option<String>,
-    /// Goes up when there is another one to list.
+    /// Goes up when there is another one to list, and when something that was asked for ends, well or not.
     pub version: u64,
     /// How often unsaved changes were let go of and are kept among the earlier versions. Not part of
     /// `version`, which also says that something that was asked for is done.
