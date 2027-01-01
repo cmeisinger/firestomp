@@ -99,6 +99,8 @@ async function putBack(at, backup) {
       backups.version !== version && backups.restoring === null && backups.running === null
     ), 60_000);
     if (phone.state.backups.problem) throw new Error(phone.state.backups.problem);
+    // If this slot plays, the pedal loads it again, and the server refuses another one until then.
+    await phone.settle();
   }
   await phone.load(at.work);
 }
