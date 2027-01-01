@@ -280,9 +280,13 @@ async fn a_fast_knob_gets_an_answer_to_each_command() {
             )
             .await;
     }
-    for number in 0..20 {
-        let answer = phone.until(|m| m["request"] == number).await;
+    // They can come in another order than the commands.
+    let mut waiting: Vec<u64> = (0..20).collect();
+    while !waiting.is_empty() {
+        let answer = phone.until(|m| m["request"].is_u64()).await;
         assert_eq!(answer["type"], "accepted");
+        let place = waiting.iter().position(|n| answer["request"] == *n);
+        waiting.remove(place.expect("each has one answer"));
     }
 }
 

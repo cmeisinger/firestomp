@@ -1011,21 +1011,35 @@ fn answer_json(request: Option<u64>, outcome: &Result<(), String>) -> Option<Str
 const NOT_UNDERSTOOD: &str = "That request was not understood.";
 
 /// The number that a phone gave its command, and the command without it. Most have none.
-fn numbered(text: &str) -> Result<(Option<u64>, Cow<'_, str>), String> {
+fn numbered(text: &str) -> (Option<u64>, Result<Cow<'_, str>, String>) {
     #[derive(Deserialize)]
     struct Numbered {
         #[serde(default)]
         request: Option<Value>,
     }
-    let not_understood = |_| NOT_UNDERSTOOD.to_string();
-    let Numbered { request } = serde_json::from_str(text).map_err(not_understood)?;
-    let Some(request) = request else {
-        return Ok((None, text.into()));
+    // Only an object can have one. What else there is gets refused later, as ever.
+    let found = if text.trim_start().starts_with('{') {
+        serde_json::from_str(text).map(|Numbered { request }| request)
+    } else {
+        Ok(None)
     };
-    let request = request.as_u64().ok_or(NOT_UNDERSTOOD)?;
-    let mut command: Map<String, Value> = serde_json::from_str(text).map_err(not_understood)?;
-    command.remove("request");
-    Ok((Some(request), Value::Object(command).to_string().into()))
+    let request = match found {
+        Ok(None) => return (None, Ok(text.into())),
+        Ok(Some(request)) => request.as_u64(),
+        Err(_) => None,
+    };
+    let Some(request) = request else {
+        return (None, Err(NOT_UNDERSTOOD.into()));
+    };
+    // The rest may still make no sense. Whoever sent it hears that with its number.
+    let command = match serde_json::from_str::<Map<String, Value>>(text) {
+        Ok(mut command) => {
+            command.remove("request");
+            Ok(Value::Object(command).to_string().into())
+        }
+        Err(_) => Err(NOT_UNDERSTOOD.into()),
+    };
+    (Some(request), command)
 }
 
 /// Do what a phone asks. Gives the answer if there is one right away. Others go to `later`.
@@ -1035,9 +1049,10 @@ async fn hear(
     text: &str,
     later: &mpsc::Sender<String>,
 ) -> Option<String> {
-    let (request, command) = match numbered(text) {
-        Ok(numbered) => numbered,
-        Err(problem) => return answer_json(None, &Err(problem)),
+    let (request, command) = numbered(text);
+    let command = match command {
+        Ok(command) => command,
+        Err(problem) => return answer_json(request, &Err(problem)),
     };
     let pending = match handle(shared, players, &command).await {
         Ok(None) => return answer_json(request, &Ok(())),
@@ -1144,15 +1159,19 @@ mod tests {
 
     #[test]
     fn a_command_is_the_same_without_its_number() {
-        let text = r#"{"type":"undo","epoch":3}"#;
-        assert_eq!(numbered(text), Ok((None, text.into())));
-        let (request, command) = numbered(r#"{"request":7,"type":"undo","epoch":3}"#).unwrap();
-        assert_eq!(request, Some(7));
-        let command: Value = serde_json::from_str(&command).unwrap();
-        assert_eq!(command, serde_json::json!({ "type": "undo", "epoch": 3 }));
-        for bad in [r#"{"request":"7"}"#, r#"{"request":-1}"#, "[7]", "nonsense"] {
-            assert_eq!(numbered(bad), Err(NOT_UNDERSTOOD.into()), "{bad}");
+        for plain in [r#"{"type":"undo","epoch":3}"#, r#"["undo",3]"#, "nonsense"] {
+            assert_eq!(numbered(plain), (None, Ok(plain.into())));
         }
+        let (request, command) = numbered(r#"{"request":7,"type":"undo","epoch":3}"#);
+        assert_eq!(request, Some(7));
+        let command: Value = serde_json::from_str(&command.unwrap()).unwrap();
+        assert_eq!(command, serde_json::json!({ "type": "undo", "epoch": 3 }));
+        let refused = || Err(NOT_UNDERSTOOD.into());
+        for bad in [r#"{"request":"7"}"#, r#"{"request":-1}"#, r#"{"request""#] {
+            assert_eq!(numbered(bad), (None, refused()), "{bad}");
+        }
+        let too_large = r#"{"request":7,"type":"set_tempo","epoch":3,"bpm":1e999}"#;
+        assert_eq!(numbered(too_large), (Some(7), refused()));
     }
 
     #[test]
