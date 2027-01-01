@@ -44,16 +44,22 @@ WHAT COMES WITH RUST ITSELF
 
 The program also has parts of the Rust standard library (https://github.com/rust-lang/rust, MIT OR Apache-2.0,
 Copyright (c) The Rust Project Contributors), used here under MIT, and of musl (https://musl.libc.org, MIT,
-Copyright (c) 2005-2020 Rich Felker, et al.). Both are under these terms. What musl and the tables for Unicode in
-the standard library say themselves follows.
+Copyright (c) 2005-2020 Rich Felker, et al.). Both are under these terms. After them come musl and the parts of the
+standard library that others made, each with its own words. The library also has adler2, cfg-if, libc, memchr and
+miniz_oxide. Their licenses are further below, as the program uses them too.
 
 """
-# Their own words, in tools/licenses. Those of musl are from version 1.2.5, which Rust 1.100 has: look again when RUST
-# in .github/workflows/tests.yml changes. Only the 32-bit program has the part from Android.
+# Their own words, in tools/licenses, for the versions that Rust 1.100 has: look again when RUST in
+# .github/workflows/tests.yml changes. Rust's library/Cargo.lock has the versions. Only the 32-bit program has the part
+# from Android.
 NOTICES = (
     ("musl 1.2.5", "musl.txt"),
     ("memcpy for 32-bit ARM, in musl", "musl-arm-memcpy.txt"),
     ("The tables for Unicode in the Rust standard library, Copyright (c) 1991-2024 Unicode, Inc.", "unicode.txt"),
+    ("Libraries inside the Rust standard library", "rust-parts.txt"),
+    ("compiler-builtins 0.1.160, in the Rust standard library", "compiler-builtins.txt"),
+    ("libm, in compiler-builtins", "libm.txt"),
+    ("libunwind of LLVM, which comes with Rust", "libunwind.txt"),
 )
 
 MIT_TERMS = """\
