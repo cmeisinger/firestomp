@@ -245,6 +245,8 @@ live 101 --cookie "$work/cookies" --header "Origin: https://$name" || fail "no l
 live 403 --cookie "$work/cookies" --header "Origin: https://evil.example" || fail "other sites get a live connection"
 [ "$(curl --silent --output /dev/null --write-out '%{redirect_url}' --header "Host: $name" "http://$address/")" = \
     "https://$name/" ] || fail "the name does not lead to HTTPS"
+[ "$(curl --silent --output /dev/null --write-out '%{http_code}' --header "Host: $name" --data 1 \
+    "http://$address/offline-edits")" = 307 ] || fail "what is sent without HTTPS gets lost on the way"
 curl --silent --fail --output /dev/null "http://$address/" || fail "the address does not work without HTTPS"
 if curl --silent --max-time 3 --output /dev/null "http://$address:8088/"; then
     fail "the app can be reached past nginx"

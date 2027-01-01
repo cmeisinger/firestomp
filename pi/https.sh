@@ -103,7 +103,8 @@ server {
 server {
     listen 80;
     server_name $name;
-    return 302 https://$name\$request_uri;
+    # With 301 or 302, what somebody sends would become a mere question, and get lost.
+    return 307 https://$name\$request_uri;
 }
 server {
 $listen

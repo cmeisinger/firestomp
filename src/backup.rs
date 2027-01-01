@@ -1356,6 +1356,21 @@ mod tests {
     }
 
     #[test]
+    fn the_same_decimal_is_nothing_new() {
+        let folder = Folder::new("decimals");
+        let library = Library::new(folder.0.clone());
+        let is_kept = |value: f32| {
+            let mut backup = library.begin("HX Stomp XL", Kind::Automatic).unwrap();
+            backup.add_setting(35, f64::from(value).into());
+            library.finish_if_new(backup).unwrap().is_some()
+        };
+        for value in [-0.1, -0.100_000_024, 0.013, 0.014, 0.029] {
+            assert!(is_kept(value), "{value} is new");
+            assert!(!is_kept(value), "{value} is the same as before");
+        }
+    }
+
+    #[test]
     fn an_automatic_backup_with_a_name_of_somebodys_own_stays() {
         let folder = Folder::new("own-name");
         let library = Library::new(folder.0.clone());
