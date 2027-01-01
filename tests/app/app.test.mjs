@@ -4709,7 +4709,8 @@ test("an idea is renamed, downloaded and deleted", async () => {
 test("whatever ends a recording is said, and nothing else plays meanwhile", async () => {
   await enter();
   await record();
-  await page.tell({ edited: true });
+  await page.run(() => edit({ type: "set_tempo", bpm: 100 })); // really, as news from the server undoes a pretended one
+  await page.until("edited", () => state.edited);
   await page.tap("#record");
   await page.until("it runs", () => recorder.seconds !== null);
   await page.run(() => send({ type: "play_idea", id: ideas[0].id }));
