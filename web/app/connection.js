@@ -68,6 +68,8 @@ function connect() {
     checkBuild();
     showUptime();
     askForDamage();
+    askWhetherTaken();
+    if (!placeholder) loadPlaceholder(); // the server was away when the page was opened
   };
   socket.onmessage = (event) => {
     lastHeard = Date.now();
@@ -203,7 +205,7 @@ async function showUptime() {
 /** Leave the start page for the one the address names. */
 function toApp() {
   started = true;
-  left = null;
+  place = left = null;
   $("start").hidden = true;
   $("app").hidden = $("bottom-bar").hidden = false;
   drawConnection();

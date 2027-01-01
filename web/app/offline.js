@@ -2,15 +2,19 @@
 
 // Both are fetched at the start, as the server may be gone when they are needed.
 let placeholder = null;
+let isFetching = false; // the placeholder, so that it is not done twice
 let own = null; // the presets of the newest backup, if there is one
 let latestBackup; // when the server last said the newest one was made
 let offline = null; // the pretend pedal, while there is one
 
 /** Fetch all that is needed offline, with its pictures. */
 async function loadPlaceholder() {
+  if (isFetching) return;
+  isFetching = true;
   placeholder = await ask("/placeholder");
+  isFetching = false;
   if (!placeholder) return;
-  await Promise.all([loadOwn(), loadNewBlocks(), askWhetherTaken()]);
+  await Promise.all([loadOwn(), loadNewBlocks()]);
   if (!own) loadPictures(placeholder);
   $("go-offline").disabled = false;
 }
@@ -86,6 +90,9 @@ function ownMarks(listed) {
 
 /** What the bar says about the presets offline. */
 function offlineInWords() {
+  if (keepsEdits() && takesEdits && isConnected() && pendingEdits().length) {
+    return "Offline. Your pedal is here, but not your changes.";
+  }
   if (keepsEdits()) return "Offline. Changes are not on your pedal.";
   if (isConnected()) return offline?.isOwn ? "Offline copy. Pedal connected." : "Offline. Your pedal is connected.";
   if (offline?.isOwn) return `Offline: your copy from ${dayOf(offline.from)}`;
@@ -107,6 +114,7 @@ $("leave-offline").onclick = $("to-start").onclick = () => {
   }
   keepNow();
   offline = null;
+  hasAskedToSend = false;
   forgetSent();
   tellOffline();
   toStart();

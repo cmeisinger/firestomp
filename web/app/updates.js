@@ -22,8 +22,9 @@ async function checkBuild() {
 }
 
 /** Whether loading the app again would take something out of somebody's hands. */
+// An unanswered question about offline changes is asked again, and then sends to the server that there is now.
 const isAtWork = () => Boolean(offline || carried || saving || looking || isAdding || pageNow() === "remote"
-  || document.querySelector("dialog[open], .slider.moving, input:focus"));
+  || document.querySelector("dialog[open]:not(#ask-sending), .slider.moving, input:focus"));
 
 /** Load the app again, as soon as nobody minds, and remember where it was. */
 function refresh() {
@@ -55,7 +56,10 @@ function goBack() {
   if (!(place ?? left) || offline || !isConnected()) return;
   const { page, scrolled, at, cards, openIn: preset, isEditing: wasEditing } = place ?? left;
   place = left = null;
-  if (started || Date.now() - at > STILL_THERE) return;
+  if (started || Date.now() - at > STILL_THERE) {
+    drawStart(); // it stays there, and may have something to ask
+    return;
+  }
   history.replaceState(null, "", `#${page}`);
   if (preset === state.preset) for (const id of cards) open.add(id);
   isEditing = wasEditing;

@@ -7,12 +7,13 @@ const SEND_PATIENCE = 45000;
 /** How long the list waits for the words of values, in milliseconds. */
 const WORDS_PATIENCE = 5000;
 const FEW_CHANGES = 3; // as many as are shown before a tap
-/** How long the next question cannot be answered, in milliseconds: it moves to where the last one was tapped. */
+/** How long a new question cannot be answered, in milliseconds: it comes to where something else was tapped. */
 const AFTER_ANSWER = 500;
 /** When sending one preset takes so long that it could look as if the app hangs, in milliseconds. */
 const SLOW = 5000;
 
-let takesEdits = false; // whether this server puts offline edits on the pedal
+let takesEdits = null; // whether this server puts offline edits on the pedal, once it has said so
+let hasAskedToSend = false; // since the app was opened, or came back from Offline
 let isSending = false;
 let progress = ""; // which preset is being sent
 let needsBackup = false; // as something was sent, and the copy on this phone is older
@@ -21,22 +22,52 @@ const unfolded = new Set(); // the slots that show all their changes
 const asWritten = new Map(); // how the pedal writes the knobs that were turned offline
 const outcomes = new Map(); // what became of each slot's edit since the list was opened
 
-/** Ask the server whether it takes offline edits at all. One that is too old has no answer. */
+/** Ask the server whether it takes offline edits at all. An app can be opened long before the server is there, so this
+    is asked with each connection, and no answer is not a no. */
 async function askWhetherTaken() {
-  takesEdits = Boolean(keeper) && (await ask("/offline-edits"))?.takes === true;
-  drawOpenSending();
+  if (!keeper) return;
+  try {
+    const response = await fetch("/offline-edits", OWN_MARK);
+    if (response.ok) takesEdits = (await response.json()).takes === true;
+    else if (response.status === 404) takesEdits = false; // it is too old
+  } catch { /* as above */ }
+  drawConnection();
 }
 
 /** The edits that are not on the pedal yet, by their slot. */
 const pendingEdits = () => (isKeptByNewer() ? []
   : Object.entries(kept.slots).filter(([, edit]) => isPending(edit)).map(([index, edit]) => [Number(index), edit]));
 
-/** The button on the start page. It is only there if sending can work now. */
+/** The button on the start page. It is there from the start if it can be of use, so that nothing moves later. */
 function drawOpenSending() {
-  const canSend = takesEdits && !offline && isConnected() && !heard.state.read_only;
-  $("open-sending").hidden = !canSend || !pendingEdits().length;
+  const canSend = Boolean(takesEdits && !offline && isConnected() && !heard.state.read_only);
+  const isUseless = !keeper || takesEdits === false || heard.state?.read_only || !pendingEdits().length;
+  $("open-sending").hidden = Boolean(isUseless);
+  $("open-sending").disabled = !canSend;
   if ($("sending").open) drawSending();
+  askToSend(canSend && !isUseless);
 }
+
+/** Ask once about what was changed offline, on the start page and when it can be sent. */
+function askToSend(canSend) {
+  const question = $("ask-sending");
+  if (question.open && !canSend) {
+    question.close();
+    hasAskedToSend = false; // nobody answered
+  }
+  // Somebody who was on another page is taken back there, to play.
+  const isElsewhere = started || left || place || $("start").hidden || document.querySelector("dialog[open]");
+  // What cannot be sent would be asked about every time, and nobody could do anything about it.
+  const isInVain = pendingEdits().every(([, edit]) => whyUnsendable(edit));
+  // Without the presets, nobody can say that of a copy. Once they are there, this is called again.
+  if (!canSend || !own || hasAskedToSend || isSending || isElsewhere || isInVain) return;
+  hasAskedToSend = true;
+  write("ask-sending-title", `You changed ${plural(pendingEdits().length, "preset")} offline`);
+  $("review-edits").disabled = true;
+  setTimeout(() => { $("review-edits").disabled = false; }, AFTER_ANSWER);
+  question.showModal();
+}
+$("send-later").onclick = () => $("ask-sending").close();
 
 /** Whether an edit only empties its slot. */
 const isDeletion = ({ stored }) => !stored.blocks.length && !stored.is_damaged && stored.name.trim() === "New Preset";
@@ -103,7 +134,7 @@ function editInWords(edit) {
   const from = comparedWith(edit);
   if (edit.copied_from) {
     const copy = from ? `A copy of “${from.name}”` : "A copy of another preset";
-    return base.blocks.length ? `${copy}. It replaces “${base.name}”.` : copy;
+    return base.blocks.length || base.is_damaged ? `${copy}. It replaces “${base.name}”.` : copy;
   }
   return base.blocks.length || isSamePreset(stored, base) ? "" : "New in an empty slot";
 }
@@ -447,7 +478,8 @@ function backUpSent() {
   needsBackup = !send({ type: "back_up" });
 }
 
-$("open-sending").onclick = async () => {
+$("open-sending").onclick = $("review-edits").onclick = async () => {
+  $("ask-sending").close();
   outcomes.clear();
   leftOut.clear();
   unfolded.clear();
