@@ -6452,18 +6452,22 @@ test("what is refused while the server is quiet leaves alone what it was asked b
     give("keep-block-form");
     askToMove(0, 1);
     press("confirm-move");
-    // A question that an earlier answer may still need, and the one that is asked again now.
-    named = () => {};
-    send({ type: "back_up" }, () => { window.isBack = true; });
   });
   await page.until("the question about a version", () => $("restore").open);
   await page.run(() => $("hear-version").onclick());
+  // A question that an earlier answer may still need, and the one that is asked again now.
+  await page.run(() => {
+    named = () => {};
+    send({ type: "back_up" }, () => { window.isBack = true; });
+  });
   assert.deepEqual(await page.run(() => window.sent), []);
   assert.equal(await page.run(() => $("name-setlist").open), true, "a question stays, to answer it again");
-  assert.deepEqual(await page.run(() => [window.isBack, Boolean(named), waitingFor, moveAsked]), [true, true, null, null]);
+  const left = await page.run(() => [window.isBack, Boolean(named), waitingFor, moveAsked]);
+  assert.deepEqual(left, [true, true, null, null]);
   assert.match(await page.text("#message"), /^The server is not answering right now/);
   await page.run(() => {
     delete socket.send;
+    named = null;
     for (const id of ["restore", "versions", "name-setlist", "move"]) $(id).close();
     socket.onmessage = window.hear;
     for (const event of window.missed) window.hear(event);
