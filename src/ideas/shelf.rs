@@ -26,8 +26,8 @@ const HEADER: u64 = 44;
 const GONE: &str = "That idea is no longer there.";
 const FULL: &str = "The server keeps 5 GB of ideas at most. Delete some first.";
 const NOT_DELETED: &str = "The idea could not be deleted from the server. Try again.";
-const NOT_FINISHED: &str = "The idea could not be finished, as the server's storage had a problem. What you played is \
-                            still there, and the server tries again when it starts.";
+const NOT_FINISHED: &str = "The idea could not be finished, as the server's storage had a problem. What was stored \
+                            of it is kept, and the server tries again when it starts.";
 const NOT_STORED: &str = "The idea could not be stored on the server. Its storage may be full.";
 
 /// Which of its two sounds.

@@ -207,7 +207,7 @@ impl Ideas {
             is_pretend,
         });
         inner.tell_list();
-        inner.tell_recorder(Stage::Idle, None);
+        inner.tell_recorder(Stage::Idle, &Ok(false));
         Self {
             inner,
             list,
@@ -272,8 +272,9 @@ impl Inner {
         self.tell_list.send_replace(list.to_string().into());
     }
 
-    /// Say how far it is. A `problem` is why nothing is recorded any more, if nobody asked for that.
-    fn tell_recorder(&self, stage: Stage, problem: Option<&str>) {
+    /// Say how far it is, and how the last one `ended`, as `take_down` gives it. A phone that was locked
+    /// meanwhile cannot know otherwise.
+    fn tell_recorder(&self, stage: Stage, ended: &Result<bool, String>) {
         *lock(&self.stage) = stage;
         let (is_on, seconds) = match stage {
             Stage::Idle => (false, None),
@@ -281,7 +282,8 @@ impl Inner {
             Stage::Running(seconds) => (true, Some(seconds)),
         };
         let recorder = serde_json::json!({
-            "type": "recorder", "is_on": is_on, "seconds": seconds, "problem": problem
+            "type": "recorder", "is_on": is_on, "seconds": seconds, "is_kept": *ended == Ok(true),
+            "problem": ended.as_ref().err()
         });
         self.tell_recorder.send_replace(recorder.to_string().into());
     }
@@ -297,19 +299,19 @@ impl Inner {
             self.is_wanted.store(true, Ordering::SeqCst); // before anybody can want it to stop
         }
         self.turn.set_recording(true);
-        self.tell_recorder(Stage::Starting, None);
+        self.tell_recorder(Stage::Starting, &Ok(false));
         self.tracks.pause();
         let inner = self.clone();
         thread::spawn(move || {
             let ended = inner.take_down(&preset);
             inner.turn.set_recording(false);
             inner.tell_list(); // before the phones hear that it is over, as they look for it then
-            inner.tell_recorder(Stage::Idle, ended.err().as_deref());
+            inner.tell_recorder(Stage::Idle, &ended);
         });
     }
 
-    /// Record until nobody wants it any more. An error says why it ended otherwise.
-    fn take_down(&self, preset: &str) -> Result<(), String> {
+    /// Record until nobody wants it any more. Gives whether there is an idea now. An error says why it ended otherwise.
+    fn take_down(&self, preset: &str) -> Result<bool, String> {
         lock(&self.shelf).has_room()?;
         if !self.has_spare_room() {
             return Err(NO_ROOM.into());
@@ -317,7 +319,7 @@ impl Inner {
         let mut tries = 0..TRIES;
         let turn = loop {
             if !self.is_wanted.load(Ordering::SeqCst) {
-                return Ok(());
+                return Ok(false);
             }
             if let Some(turn) = self.turn.of_a_track() {
                 break turn;
@@ -328,7 +330,7 @@ impl Inner {
         let mut ear = (self.open)()?;
         let first = ear.hear();
         if !self.is_wanted.load(Ordering::SeqCst) {
-            return Ok(());
+            return Ok(false);
         }
         let first = first.ok_or(NOTHING)?;
         if self.turn.is_tuner_waiting() {
@@ -336,7 +338,7 @@ impl Inner {
         }
         let taking = lock(&self.shelf).begin(preset)?;
         let id = taking.id.clone();
-        self.tell_recorder(Stage::Running(0), None);
+        self.tell_recorder(Stage::Running(0), &Ok(false));
         let (to_disk, pieces) = sync_channel(WAITING);
         let ended = thread::scope(|scope| {
             let writing = scope.spawn(|| self.write_down(taking, pieces));
@@ -349,7 +351,7 @@ impl Inner {
                     Err(TrySendError::Disconnected(_)) => break Ok(()), // the other one says why
                 }
                 if count % PIECES == 0 {
-                    self.tell_recorder(Stage::Running(count / PIECES), None);
+                    self.tell_recorder(Stage::Running(count / PIECES), &Ok(false));
                 }
                 if !self.is_wanted.load(Ordering::SeqCst) {
                     break Ok(());
@@ -374,7 +376,7 @@ impl Inner {
             writing.join().unwrap_or(Err(FILLED_UP)).and(heard)
         });
         lock(&self.shelf).finish(&id)?;
-        ended.map_err(Into::into)
+        ended.map(|()| true).map_err(Into::into)
     }
 
     /// Write what comes, until nothing does. A slow disk holds up nobody but this.
@@ -634,6 +636,7 @@ mod tests {
         assert!(studio.list().is_empty(), "it is not over yet");
         studio.ideas.follow(Order::StopRecording).unwrap();
         assert_eq!(studio.end(), Value::Null, "that was wanted");
+        assert_eq!(studio.recorder()["is_kept"], true);
         let idea = studio.list().remove(0);
         assert!(idea["seconds"].as_f64() >= Some(1.0), "{idea}");
         assert_eq!(idea["preset"], "01A Green Push");
@@ -744,6 +747,7 @@ mod tests {
         studio.record();
         studio.ideas.follow(Order::StopRecording).unwrap();
         assert_eq!(studio.end(), Value::Null);
+        assert_eq!(studio.recorder()["is_kept"], false);
         drop(tuner);
         assert_eq!(studio.list().len(), 0);
         assert!(!studio.turn.is_recording());

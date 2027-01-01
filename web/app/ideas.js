@@ -23,8 +23,8 @@ function takeRecorder(message) {
   recorder = message;
   if (before?.is_on && !recorder.is_on) {
     if (recorder.problem) say(recorder.problem);
-    else if (before.seconds === null) say("Nothing was recorded.");
-    else say("Kept under Ideas in the menu.", true);
+    else if (recorder.is_kept) say("Kept under Ideas in the menu.", true);
+    else say("Nothing was recorded.");
   }
   drawIdeas();
 }

@@ -4269,7 +4269,8 @@ test("the Live page says which files were damaged until somebody has seen it", a
   for (const [names, words, leads] of [
     [["notes.json", "tracks.json", "s3-keys.json"],
       /your notes, the list of tracks, and the S3 key .* type in the key again .* After that/, true],
-    [["ideas.json"], /the names of your ideas when .* What you recorded is still there\.$/, false],
+    [["ideas.json"],
+      /the list of ideas when .* Your ideas are still there, but without their names and presets\.$/, false],
     [["passcode.txt"], /the passcode when .* new passcode, which every phone/, false],
     [["remote-storage.json"], /with the same bucket and folder\.$/, true],
     [["remote-storage.json", "s3-keys.json"], /with the key and the same bucket/, true],
@@ -4635,13 +4636,14 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
   assert.equal((await ideaRows()).length, 2, "it is kept");
   assert.match((await ideaRows())[0], /01A Glass Morning, edited$/, "it would not sound like that preset later");
 
-  // A phone that was locked meanwhile hears of it as well, and one tap too many leaves nothing.
-  await page.run(() => {
-    show({ type: "recorder", is_on: true, seconds: null, problem: null });
-    $("message").textContent = "";
-    show({ type: "recorder", is_on: false, seconds: null, problem: null });
-  });
-  assert.equal(await page.run(() => $("message").textContent), "Nothing was recorded.");
+  // One tap too many leaves nothing. A phone that was locked from the start to the end hears that there is an idea.
+  for (const [is_kept, words] of [[false, "Nothing was recorded."], [true, "Kept under Ideas in the menu."]]) {
+    await page.run((kept) => {
+      show({ type: "recorder", is_on: true, seconds: null, is_kept: false, problem: null });
+      show({ type: "recorder", is_on: false, seconds: null, is_kept: kept, problem: null });
+    }, is_kept);
+    assert.equal(await page.run(() => $("message").textContent), words);
+  }
   await page.run(() => show({ type: "recorder", is_on: true, seconds: null, problem: null }));
   await visit("sound");
   assert.equal(await page.text("#record"), "Starting…");
