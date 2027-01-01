@@ -234,25 +234,31 @@ impl Pedal {
         let is_agreed = edit.replace.as_ref() == Some(&now.fingerprint());
         if edit.only_if_blank {
             if !now.is_blank() {
-                return Some((Why::Taken, format!("{label} is in use.")));
+                return Some((
+                    Why::Taken,
+                    format!("{label} is in use now. Nothing was sent."),
+                ));
             }
         } else if !is_known && !is_agreed {
             return Some(if edit.fingerprint.is_none() {
                 let words =
-                    format!("{label} may have changed since the copy on your phone was made.");
+                    format!("{label} on the pedal may have changed since your phone copied it.");
                 (Why::Unknown, words)
             } else {
                 (
                     Why::Changed,
-                    format!("{label} has changed since the copy on your phone was made."),
+                    format!("{label} on the pedal has changed since your phone copied it."),
                 )
             });
         }
         (playing == edit.slot && !edit.even_playing).then(|| {
-            (
-                Why::Playing,
-                format!("{label} is playing now, and would change right away."),
-            )
+            let then = match edit.what {
+                What::Change => "Its sound changes as soon as you send this.",
+                What::Delete => {
+                    "If you delete it, the slot is empty right away. It is backed up first."
+                }
+            };
+            (Why::Playing, format!("{label} is playing now. {then}"))
         })
     }
 

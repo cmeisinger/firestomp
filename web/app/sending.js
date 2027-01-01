@@ -4,6 +4,10 @@
 /** How long the server can take for one preset, in milliseconds. The pedal needs about a second. */
 const SEND_PATIENCE = 45000;
 
+const FEW_KNOBS = 3; // as many as are named
+/** How long the next question cannot be answered, in milliseconds: it moves to where the last one was tapped. */
+const AFTER_ANSWER = 500;
+
 let takesEdits = false; // whether this server puts offline edits on the pedal
 let isSending = false;
 let needsBackup = false; // as something was sent, and the copy on this phone is older
@@ -46,14 +50,14 @@ function hasSameBlocks(...both) {
 /** Why there is no use in sending an edit, as far as the phone can tell. `null` if it can be tried. */
 function whyUnsendable(edit) {
   const { stored, base } = edit;
-  if (isSamePreset(stored, base)) return "Nothing in it is saved yet. Save it in Offline first.";
+  if (isSamePreset(stored, base)) return "You have not saved these changes yet. Save them in Offline first.";
   const original = originalOf(edit);
   if (!isDeletion(edit) && original && !hasSameBlocks(original, stored)) {
-    return "New and changed blocks cannot be sent yet. It stays on this phone.";
+    return "Presets with new or changed blocks cannot be sent yet. This one stays on your phone.";
   }
   // An older version of the page did not note it. A copy can look the same, and differ in what snapshots do.
   if (edit.copied_from === undefined && base.blocks.length && stored.name !== base.name && !isDeletion(edit)) {
-    return "This phone did not note whether this is a copy of another preset, so it cannot be sent.";
+    return "It may be a copy of another preset, so it cannot be sent. It stays on this phone.";
   }
   const names = [stored.name, ...stored.snapshots.map((s) => s.name)];
   return names.every(isShowable) ? null : `${UNSHOWABLE} Rename it in Offline first.`;
@@ -62,16 +66,21 @@ function whyUnsendable(edit) {
 /** What somebody did to a preset offline, in a few words. */
 function changeInWords(edit) {
   const { stored, base } = edit;
-  if (isDeletion(edit)) return `Delete “${base.name}” on the pedal`;
+  if (isDeletion(edit)) return `Deletes “${base.name}” from the pedal. Tick it if you want that.`;
   const original = originalOf(edit);
-  if (edit.copied_from) return original ? `A copy of “${original.name}”` : "A copy of another preset";
+  if (edit.copied_from) {
+    if (!original) return "A copy of another preset";
+    const isChanged = !isSamePreset({ ...stored, name: original.name }, original);
+    return `A copy of “${original.name}”${isChanged ? ", with changes" : ""}`;
+  }
   if (!base.blocks.length) return "New in an empty slot";
   const knobs = stored.blocks.flatMap((block, i) => block.params.filter(({ id, value }) =>
-    base.blocks[i]?.params.find((p) => p.id === id)?.value !== value)).length;
+    base.blocks[i]?.params.find((p) => p.id === id)?.value !== value)).map(({ name }) => name);
+  const turned = knobs.length > FEW_KNOBS ? [`${knobs.length} knobs`] : knobs;
   const areSwitched = stored.snapshots.some(({ enabled }, i) => enabled.join() !== base.snapshots[i].enabled.join());
   const words = [
-    !hasSameBlocks(base, stored) && "blocks", knobs > 0 && hasSameBlocks(base, stored) && plural(knobs, "knob"),
-    areSwitched && "what is on", stored.tempo !== base.tempo && "tempo",
+    ...(hasSameBlocks(base, stored) ? turned : ["blocks"]), areSwitched && "blocks switched on or off",
+    stored.tempo !== base.tempo && "tempo",
     stored.name !== base.name && `name (it was “${base.name}”)`,
   ].filter(Boolean);
   return words.length ? `Changed: ${words.join(", ")}` : "Changed";
@@ -81,28 +90,29 @@ function changeInWords(edit) {
 const firstBlank = () => presets.find((preset) => isNew(preset) && !(preset.index in kept.slots));
 
 /** What can be answered to a question of the server: what the button says, and what is sent with it. */
-function answersTo({ why, now, agreed }, edit) {
-  if (why === "playing") return [["Send and load it again", { ...agreed, even_playing: true }]];
+function answersTo({ why, now, agreed }, index, edit) {
   const isGone = isDeletion(edit);
+  if (why === "playing") return [[isGone ? "Delete it now" : "Send it now", { ...agreed, even_playing: true }]];
   const replaced = { ...agreed, replace: now.fingerprint, slot: undefined, only_if_blank: undefined };
-  const answers = [[isGone ? "Delete anyway" : "Replace it", replaced]];
+  const there = now.is_blank ? `Put it in ${asOnPedal(presets[index].label)}` : "Replace the one on the pedal";
+  const answers = why === "taken" ? [] : [[isGone ? `Delete “${now.name}”` : there, replaced]];
   const blank = firstBlank();
   // Without knowing what it was made from, the server could not put it in another slot.
-  if (blank && !isGone && why !== "unknown") {
+  if (blank && !isGone && why !== "unknown" && !now.is_blank) {
     const both = { ...agreed, slot: blank.index, only_if_blank: true, replace: undefined };
-    const keepBoth = [`Keep both, this one in ${asOnPedal(blank.label)}`, both];
-    if (why === "taken") return [keepBoth];
-    answers.push(keepBoth);
+    answers.push([`Keep both, put mine in ${asOnPedal(blank.label)}`, both]);
   }
-  return why === "taken" ? [] : answers;
+  return answers;
 }
 
 /** What a question of the server means for the preset in this slot. */
-function questionInWords({ why, now, words }, edit) {
+function questionInWords({ why, now, words }, index, edit) {
   if (why === "playing" || why === "taken") return asOnPedal(words);
-  const there = now.is_blank ? "The slot is empty now." : `It has “${now.name}” now.`;
-  const copied = now.is_blank || isDeletion(edit) ? "" : " What you replace is backed up first.";
-  return `${asOnPedal(words)} ${there}${copied}`;
+  const moved = presets[now.moved_to];
+  const isIn = moved ? ` The version you started from is in ${asOnPedal(moved.label)} now.` : "";
+  if (now.is_blank) return `${asOnPedal(presets[index].label)} on the pedal is empty now.${isIn}`;
+  const verb = isDeletion(edit) ? "delete" : "replace";
+  return `${asOnPedal(words)} It has “${now.name}” now.${isIn} If you ${verb} that, it is backed up first.`;
 }
 
 /** One preset in the list: a tick, what was changed, and what became of it. */
@@ -125,12 +135,13 @@ function sendingRow([index, edit]) {
     element("label", {}, tick, element("span", {}, element("strong", { textContent: `${label} ${name}` }),
       element("small", { textContent: changeInWords(edit) }))));
   row.dataset.slot = index;
-  const isPartlySaved = edit.playing && !problem && "It also has changes that are not saved. Those stay on this phone.";
-  for (const words of [problem, isPartlySaved, outcome?.why ? questionInWords(outcome, edit) : outcome?.words]) {
+  const isPartlySaved = edit.playing && !problem
+    && "Only what you saved is sent. Your newer changes stay on this phone.";
+  for (const words of [problem, isPartlySaved, outcome?.why ? questionInWords(outcome, index, edit) : outcome?.words]) {
     if (words) row.append(element("p", { textContent: words }));
   }
   if (!outcome?.why) return row;
-  const buttons = answersTo(outcome, edit).map(([textContent, agreed]) => element("button", {
+  const buttons = answersTo(outcome, index, edit).map(([textContent, agreed]) => element("button", {
     type: "button", textContent, disabled: isSending, onclick: () => sendAll([[index, agreed]]),
   }));
   const notNow = element("button", {
@@ -155,12 +166,16 @@ const sentRow = ([index, { name, words }]) => element("div", { className: "sendi
 const chosenEdits = () => pendingEdits().filter(([index, edit]) =>
   !leftOut.has(index) && !outcomes.get(index)?.why && !whyUnsendable(edit)).map(([index]) => index);
 
-/** The button says how many it sends. */
+/** The button says how many it sends, and how many of them are gone then. */
 function drawSendButton() {
-  const count = chosenEdits().length;
-  const isReady = isConnected() && !heard.state.read_only;
-  $("send-edits").disabled = isSending || !count || !isReady;
-  write("send-edits", isSending ? "Sending…" : count ? `Send ${plural(count, "preset")}` : "Send");
+  const chosen = chosenEdits();
+  const gone = chosen.filter((index) => isDeletion(kept.slots[index])).length;
+  const sent = chosen.length - gone;
+  $("send-edits").disabled = isSending || !chosen.length || !isConnected() || heard.state.read_only;
+  const words = [
+    sent > 0 && `send ${plural(sent, "preset")}`, gone > 0 && `delete ${sent ? gone : plural(gone, "preset")}`,
+  ].filter(Boolean).join(", ") || "send";
+  write("send-edits", isSending ? "Sending…" : words[0].toUpperCase() + words.slice(1));
 }
 
 /** The list of what is only on this phone, and of what was sent since it was opened. */
@@ -175,9 +190,11 @@ function drawSending() {
   const isLost = !isConnected() && "The pedal is not connected right now.";
   const needsAnswer = open && !isSending
     && `${plural(open, "preset")} ${open === 1 ? "needs" : "need"} an answer from you.`;
-  write("sending-text", isLost || needsAnswer || (pending.length
-    ? "What you saved offline goes to these slots on your pedal."
-    : "Everything is on your pedal."));
+  const isPartlyDone = sent.length > 0 && `${plural(sent.length, "preset")} ${sent.length === 1 ? "is" : "are"} done.`
+    + " The others are still only on this phone.";
+  const isAllDone = !pending.length && "All your changes are on the pedal.";
+  write("sending-text", isLost || isAllDone || needsAnswer || isPartlyDone
+    || "Each preset you send replaces the one in its slot on the pedal. The old one is backed up first.");
   if (focused && !$("sending").contains(document.activeElement)) {
     ($("sending-list").querySelector(`[data-slot="${focused}"]`) ?? $("close-sending")).focus();
   }
@@ -212,14 +229,18 @@ async function sendEdit(index, agreed = {}) {
   const said = await offer(edit, index, agreed);
   if (said.answer === "done") {
     const slot = agreed.slot ?? index;
+    const there = outcomes.get(index)?.now;
+    const wasEmpty = agreed.only_if_blank || (there ? there.is_blank : !edit.base.blocks.length);
+    const words = wasEmpty ? said.words : `${said.words} The old one is under Earlier versions.`;
     outcomes.delete(index);
-    outcomes.set(slot, { isSent: true, name: isDeletion(edit) ? edit.base.name : edit.stored.name, words: said.words });
+    outcomes.set(slot, { isSent: true, name: isDeletion(edit) ? edit.base.name : edit.stored.name, words });
     markSent(index, slot, said);
     needsBackup = true;
     await handOver();
     return true;
   }
   const { why, now, words } = said;
+  if (said.answer === "refused") leftOut.add(index);
   outcomes.set(index, said.answer === "ask" ? { why, now, words, agreed } : { words: asOnPedal(words) });
   return said.answer !== "wait";
 }
@@ -252,11 +273,13 @@ async function sendAll(edits) {
   if (isSending || isHeld()) return;
   isSending = true;
   drawSending();
-  for (const [index, agreed] of edits) {
+  for (const [at, [index, agreed]] of edits.entries()) {
     const goesOn = await sendEdit(index, agreed);
+    if (!goesOn && at < edits.length - 1) outcomes.get(index).words += " The ones after it were not sent.";
     drawSending();
     if (!goesOn) break;
   }
+  if (edits.some(([, agreed]) => agreed)) await new Promise((done) => { setTimeout(done, AFTER_ANSWER); });
   isSending = false;
   drawSending();
   backUpSent();

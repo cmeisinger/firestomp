@@ -826,7 +826,7 @@ fn what_is_built_in_an_empty_slot_meanwhile_is_not_lost() {
 
 #[test]
 fn the_same_change_in_two_alike_is_no_copy() {
-    let mut rig = rig("offline-twice");
+    let mut rig = rig("offline-twins");
     let bytes = rig.xl().stored[1].1.clone();
     rig.xl().stored[5] = ("Its Twin".into(), bytes);
     let phone = own(&rig);
