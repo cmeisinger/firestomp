@@ -1,4 +1,4 @@
-/* Browsing without the pedal, with a copy of its presets that takes changes and keeps none. */
+/* Browsing without the pedal, with a copy of its presets that takes changes. edits.js keeps them, where it can. */
 
 // Both are fetched at the start, as the server may be gone when they are needed.
 let placeholder = null;
@@ -19,8 +19,13 @@ async function loadPlaceholder() {
 async function loadOwn() {
   own = await ask("/own-presets") ?? own;
   if (own) loadPictures(own);
+  tellOffline();
+}
+
+/** Say on the start page what Offline has. */
+function tellOffline() {
   write("offline-shows", own
-    ? `Offline shows your presets as they were backed up on ${dayOf(own.taken)}.`
+    ? `Offline shows your presets as they were backed up on ${dayOf(own.taken)}.${editedInWords()}`
     : "Offline shows placeholder presets, to look around without the pedal.");
 }
 
@@ -48,13 +53,16 @@ function swap(...messages) {
 $("go-offline").onclick = () => {
   const { stored, presets: listed } = own ?? placeholder;
   offline = { stored: structuredClone(stored), epoch: 0, isOwn: Boolean(own), from: own?.taken };
-  play(0);
+  if (keepsEdits()) bringEdits();
+  else play(0);
   const { starred, noted: written } = ownMarks(listed);
-  swap({ type: "presets", presets: listed }, { type: "favorites", presets: starred },
+  const now = listed.map((entry) => (isEditedHere(entry.index) ? entryNow(entry) : entry));
+  swap({ type: "presets", presets: now }, { type: "favorites", presets: starred },
     { type: "notes", notes: written }, offlineState());
   drawTracks();
   drawIdeas();
   toApp();
+  if (!keepsEdits()) tellHidden();
 };
 
 /** The stars and notes of the listed presets, as far as each is still in the slot that it was backed up from. */
@@ -68,8 +76,10 @@ function ownMarks(listed) {
 
 /** What the bar says about the presets offline. */
 function offlineInWords() {
+  if (keepsEdits()) return "Offline. Changes are not on your pedal.";
   if (isConnected()) return offline?.isOwn ? "Offline copy. Pedal connected." : "Offline. Your pedal is connected.";
-  return offline?.isOwn ? `Offline: your copy from ${dayOf(offline.from)}` : "Offline: placeholder presets";
+  if (offline?.isOwn) return `Offline: your copy from ${dayOf(offline.from)}`;
+  return keeper ? "Offline: placeholder presets. Changes are not kept." : "Offline: placeholder presets";
 }
 
 // The page leaves as much room as the bar takes, which depends on the phone's letters.
@@ -85,7 +95,9 @@ $("leave-offline").onclick = $("to-start").onclick = () => {
     toStart();
     return;
   }
+  keepNow();
   offline = null;
+  tellOffline();
   toStart();
   state = null;
   presets = [];
@@ -115,8 +127,13 @@ function describe({ tempo, fork, snapshots, assignments, footswitches, blocks },
 }
 
 /** Whether the pretend preset that is playing is not as it is stored. */
-const isChangedOffline = () =>
-  JSON.stringify(offline.playing) !== JSON.stringify(offline.stored[offline.preset]);
+function isChangedOffline() {
+  const both = [offline.playing, offline.stored[offline.preset]];
+  // What an app kept can have its parts in another order.
+  if (keepsEdits()) return !isSamePreset(...both);
+  const [playing, stored] = both.map((p) => JSON.stringify(p));
+  return playing !== stored;
+}
 
 /** The saved version offline, with what is different in the snapshots that do not play now. */
 function savedOffline() {
@@ -142,14 +159,14 @@ function offlineState() {
   };
 }
 
-/** List what the slots hold now. */
-function listOffline() {
-  show({
-    type: "presets",
-    presets: offline.stored.map(({ name, blocks }, index) =>
-      ({ ...presets[index], name, unused: name.trim() === "New Preset" && !blocks.length })),
-  });
+/** What the list says of a slot, with what it holds now. */
+function entryNow(entry) {
+  const { name, blocks, is_damaged } = offline.stored[entry.index];
+  return { ...entry, name, unused: name.trim() === "New Preset" && !blocks.length && !is_damaged };
 }
+
+/** List what the slots hold now. */
+const listOffline = () => show({ type: "presets", presets: presets.map(entryNow) });
 
 /** What the pedal does for each command, done to the copy. Adding a block needs the server. */
 const PRETEND = {
@@ -162,7 +179,9 @@ const PRETEND = {
     show({ type: "notes", notes: note ? { ...others, [index]: note } : others });
   },
   rename({ name }) {
-    offline.stored[offline.preset].name = offline.playing.name = name;
+    for (const version of [offline.stored[offline.preset], offline.playing, offline.aside]) {
+      if (version) version.name = name;
+    }
     listOffline();
   },
   rename_snapshot({ index, name }) {
@@ -195,6 +214,11 @@ const PRETEND = {
   copy_preset({ from, to }) {
     offline.stored[to] = structuredClone(offline.stored[from]);
     listOffline();
+  },
+  put_back({ index }) {
+    offline.stored[index] = structuredClone(offline.bases[index].base);
+    listOffline();
+    if (index === offline.preset) play(index);
   },
   compare({ saved }) {
     const { name } = offline.playing;
@@ -273,8 +297,8 @@ const PRETEND = {
 };
 
 /** What does not change the sound that is playing, so it is not undone. */
-const NO_CHANGE = ["set_favorite", "set_note", "rename", "delete_preset", "move_preset", "copy_preset", "select_preset",
-  "select_snapshot", "compare", "undo", "redo", "save", "save_as"];
+const NO_CHANGE = ["set_favorite", "set_note", "rename", "delete_preset", "move_preset", "copy_preset", "put_back",
+  "select_preset", "select_snapshot", "compare", "undo", "redo", "save", "save_as"];
 /** Those that need the version with the changes to be the one that is playing. */
 const FOR_EDITED = ["undo", "redo", "save", "save_as"];
 /** What sends many values for one change, and for how long it is still the same one. */
@@ -301,17 +325,25 @@ function stepOffline(from, to) {
   offline.edited = isChangedOffline();
 }
 
-/** Do what the pedal would, to the copy. Nothing here reaches the server. */
+/** Do what the pedal would, to the copy, and say whether that was possible. Nothing here reaches the server. */
 function pretend(command) {
+  const problem = whyNotHere(command);
+  if (problem) {
+    show({ type: "error", message: problem });
+    return false;
+  }
   if (offline.aside && (FOR_EDITED.includes(command.type) || !NO_CHANGE.includes(command.type))) {
     show({ type: "error", message: "This is the saved version. Go back to your changes first." });
-    return;
+    return false;
   }
+  const playedBefore = offline.preset;
   keepOffline(command);
   PRETEND[command.type](command);
   // What was changed back is no change.
   if (!NO_CHANGE.includes(command.type)) offline.edited &&= isChangedOffline();
+  if (keepsEdits()) keepEdits(command, playedBefore);
   show(offlineState());
+  return true;
 }
 
 /** Where a block is among those of the pretend pedal. */

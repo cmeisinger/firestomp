@@ -55,7 +55,7 @@ function openAssign(block) {
   $("assign-title").textContent = title(block);
   $("bypass").hidden = block.part_of !== null; // a cab goes on and off with its amp
   $("bypass-rows").replaceChildren(footswitch.node, midi.node);
-  const rows = block.params.map((param) => controlRow(param, command));
+  const rows = block.params.map((param) => controlRow(param, isForSnapshots(id, param.id), command));
   $("control-rows").replaceChildren(...rows.map((row) => row.node));
   $("footswitch-list").replaceChildren();
   assigning = { id, epoch, footswitch, midi, rows, switches: new Map() };
@@ -64,12 +64,14 @@ function openAssign(block) {
 }
 
 /** A row for one of a block's controls: what moves it, and from where to where. */
-function controlRow(param, command) {
+function controlRow(param, isLocked, command) {
   const change = (controller) => command("assign_control", { param: param.id, controller });
   const { select, node } = namedMenu(param.name, [
     { value: "", textContent: "None" },
-    ...MOVERS.map((mover) => ({ value: moverKey(mover), textContent: moverName(mover) })),
+    ...MOVERS.filter((mover) => isLocked || mover.kind !== "snapshots" || !keepsEdits())
+      .map((mover) => ({ value: moverKey(mover), textContent: moverName(mover) })),
   ], (value) => change(MOVERS.find((mover) => moverKey(mover) === value) ?? null));
+  select.disabled ||= isLocked;
   const cc = namedMenu(`MIDI number for ${param.name}`, MIDI_NUMBERS,
     (value) => change({ kind: "midi", number: Number(value) }));
   const ends = [["min", "From"], ["max", "To"]].map(([end, word]) => ({

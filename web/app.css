@@ -584,6 +584,10 @@ button:disabled:active {
   cursor: default;
 }
 
+.for-snapshots .slider {
+  opacity: 0.45;
+}
+
 select:disabled {
   color: inherit;
   opacity: 1;
@@ -2783,6 +2787,11 @@ body:has(.menu:not([hidden])) .message {
 .slot-tile {
   position: relative;
   display: grid;
+}
+
+.bank .here {
+  color: var(--signal);
+  font-size: 13px;
 }
 
 .bank .star {

@@ -23,7 +23,7 @@ function drawStage() {
     write(id, `${words}: ${name}`);
   }
   const starred = presets.filter((p) => favorites.has(p.index));
-  $("quick-none").hidden = starred.length > 0;
+  $("quick-none").hidden = starred.length > 0 || keepsEdits();
   reuse($("quick-list"), starred.length).forEach((button, i) => {
     const { index, label, name } = starred[i];
     const words = `${asOnPedal(label)} ${name}`;

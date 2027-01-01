@@ -71,7 +71,8 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
             </button>
             <button id="open-presets" class="current">
-              <span class="slot"><span id="slot"></span><span id="edited" hidden> · Edited</span></span>
+              <span class="slot"><span id="slot"></span><span id="edited" hidden> · Edited</span><span
+                id="edited-here" hidden> · Changed here</span></span>
               <span id="name" class="name"></span>
             </button>
             <button id="next" class="step" aria-label="Next preset">
@@ -121,6 +122,7 @@
             <button id="open-snapshot" aria-haspopup="dialog" aria-label="Rename snapshot, or copy it">Rename
               snapshot…</button>
             <button id="open-paths" aria-haspopup="dialog" hidden></button>
+            <button id="open-put-back" aria-haspopup="dialog" hidden>Back to the backup…</button>
             <button id="add-note" aria-haspopup="dialog">Add a note…</button>
           </div>
         </div>
@@ -1060,6 +1062,15 @@
     <div class="pair">
       <button id="cancel-delete">Keep it</button>
       <button id="confirm-delete" class="danger">Delete</button>
+    </div>
+  </dialog>
+
+  <dialog id="put-back" class="ask" aria-labelledby="put-back-title">
+    <h2 id="put-back-title"></h2>
+    <p id="put-back-text"></p>
+    <div class="pair">
+      <button id="cancel-put-back">Keep changes</button>
+      <button id="confirm-put-back" class="danger">Put back</button>
     </div>
   </dialog>
 
