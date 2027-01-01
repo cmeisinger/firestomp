@@ -75,8 +75,9 @@ It is at http://127.0.0.1:8089, and only this computer can reach it. Add `-- 900
 for that of its [controls](#its-controls). It never looks for a real pedal, and is not in the packages for the Raspberry
 Pi. Stop it with Ctrl+C: it then forgets everything, its backups too.
 
-Its amps and effects are from `sample-data/`. It has sample presets in 01A to 01D and in 03B. The one in 03B is called
-"New Preset" although it has blocks, as when somebody never named their sound. All other slots are blank.
+Its amps and effects are from `sample-data/`. It has sample presets in 01A to 01D, 03B and 03C. The one in 03B is called
+"New Preset" although it has blocks, as when somebody never named their sound. In the one in 03C, the first knob of the
+first block has another value in each of the first three snapshots. All other slots are blank.
 
 To export, or to read earlier versions, tries or the presets of the newest backup, a program has to send a header
 `X-Firewalker` with its request, such as `X-Firewalker: 1`. Without it, the server answers 403, as it does with a real
@@ -174,7 +175,9 @@ edit began from. An update of Firewalker does not change it.
 ### Sending an edit to the pedal
 
 `POST /offline-edits` takes one edit and puts it in its slot. The page does not use it yet, and it was only tried with
-the pretend pedal. It needs the header `X-Firewalker`, with anything in it, and `Content-Type: application/json`.
+the pretend pedal. So the server answers `refused` unless it was started with `--try-offline-edits`. The server with the
+pretend XL always takes them. A request needs the header `X-Firewalker`, with anything in it, and
+`Content-Type: application/json`.
 
     { "id": "a1", "slot": 12, "what": "change", "fingerprint": "1f0c…", "stored": {…} }
 
@@ -184,8 +187,8 @@ the pretend pedal. It needs the header `X-Firewalker`, with anything in it, and 
 | `slot` | Where it goes, from 0 to 127 |
 | `what` | `change` or `delete`. Only `delete` can empty a slot, and it needs no `stored` |
 | `fingerprint`, `stored` | As in the edit. What is not saved yet stays with the app |
-| `base` | As in the edit. Only needed for a `change` if `fingerprint` is `null` or missing. The slot must still have it |
-| `copied_from` | If the preset is a copy of another one: the `fingerprint` of that one in the backup. `fingerprint` stays that of the slot where the copy goes |
+| `base` | As in the edit. Only needed for a `change` if `fingerprint` is `null` or missing, and not with `copied_from`. The slot must still have it |
+| `copied_from` | Only for a copy of another preset: the fingerprint that the original had in the backup. `fingerprint` stays that of the slot where the copy goes |
 | `replace` | The `fingerprint` in `now`, once somebody agreed to replace what is there. If the slot has changed again, the server asks again |
 | `even_playing` | `true` if somebody agreed that the preset that is playing is loaded again |
 | `only_if_blank` | `true` to keep both versions. `slot` is then a blank slot, and `fingerprint` stays that of the edit |
@@ -216,17 +219,19 @@ the one other slot that has what the edit began from. It is `null` if there is n
 looks at slots with the name in `stored`, so it does not find a preset that was renamed offline.
 
 The server can send knobs, switches, the tempo, and the names of the preset and its snapshots. It can also send a copy
-of another preset in a backup, with the same kinds of changes, if `copied_from` says which one it was. Without that,
-only the name of a copy may be another one, and its preset has to be in the newest backup. It refuses:
+of another preset with such changes, if `copied_from` says which one it was made from and a backup still has that one.
+Without `copied_from`, only the name of the copy may differ, and the original has to be in the newest backup. The server
+refuses:
 
 - blocks that were added, changed for others, moved or removed
 - changed footswitches and assignments, and knobs that snapshots change
 - switches in a snapshot that never played, as nobody can tell what it has
 
 It does not build a preset out of `stored`. It takes the bytes that the edit began from, out of the slot or a backup,
-and changes only what differs, so everything that the page cannot show stays as it was. If neither has them any more, it
-refuses the edit. Before it writes, it describes the result, and refuses it unless that is the same as `stored`. Names
-of gear, pictures and values as text, which can be `null`, do not count.
+and changes only what differs, so everything that the page cannot show stays as it was. For a copy, it takes those of
+the original. If neither the slot nor a backup has them any more, it refuses the edit. Before it writes, it describes
+the result, and refuses it unless that is the same as `stored`. Names of gear, pictures and values as text, which can be
+`null`, do not count.
 
 What is replaced is always copied first, into a backup of its own.
 

@@ -101,10 +101,16 @@ fn an_address_in_use_is_explained() {
 
 #[tokio::test]
 async fn a_pretend_pedal_can_be_there_only_to_be_looked_at() {
-    let mut child = program(&["--simulate", "--view-only", "--listen", ANY_PORT])
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = program(&[
+        "--simulate",
+        "--view-only",
+        "--try-offline-edits",
+        "--listen",
+        ANY_PORT,
+    ])
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
     let output = BufReader::new(child.stdout.take().unwrap());
     let _running = Running(child);
     let mut lines = output.lines().map_while(Result::ok);

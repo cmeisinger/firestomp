@@ -136,6 +136,7 @@ async fn its_presets_go_out_as_they_are_stored_and_come_in_again() {
         (2, "More Drive"),
         (3, "Snapshots"),
         (9, "New Preset"),
+        (10, "By Snapshot"),
     ] {
         let (status, file) = server
             .ask(&format!("GET /presets/{slot}"), "")
@@ -502,6 +503,27 @@ async fn old_versions_and_copies_come_out_of_the_backups() {
     let made = Preset::parse(&bytes.unwrap()).unwrap();
     assert_eq!(made.tempo(), Some(133.0));
     assert_eq!(server.print(3).await, own["fingerprints"][3], "left alone");
+
+    // Its snapshots keep their own values of a knob.
+    let was = server.stage.xl().lock().unwrap().stored[10].1.clone();
+    let by_snapshot = edit_of(&server, 10, 120.0).await;
+    let mut moved = by_snapshot.clone();
+    moved["stored"]["tempo"] = own["stored"][10]["tempo"].clone();
+    moved["stored"]["blocks"][0]["params"][0]["value"] = json!(0.9);
+    assert_eq!(sent(&server, &moved).await["answer"], "refused");
+    assert_eq!(server.stage.xl().lock().unwrap().stored[10].1, was);
+    assert_eq!(sent(&server, &by_snapshot).await["answer"], "done");
+    let now = server.stage.xl().lock().unwrap().stored[10].1.clone();
+    let list = |bytes: Option<Vec<u8>>| {
+        let mut preset = Preset::parse(&bytes.unwrap()).unwrap();
+        let all = preset.tone.at_mut(&[10, 10]).unwrap();
+        let hx_proto::msgpack::Value::Array(all) = all else {
+            panic!("a preset has snapshots")
+        };
+        let kept = |snapshot: &mut hx_proto::msgpack::Value| snapshot.at_mut(&[2]).cloned();
+        all.iter_mut().map(kept).collect::<Vec<_>>()
+    };
+    assert_eq!(list(now), list(was));
 
     for (wrong, status) in [
         (json!({}), 422),

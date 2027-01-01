@@ -16,7 +16,8 @@ use crate::models::Models;
 use crate::offline_edits::{Answer, Edit, Held, There, Tried, What, Why};
 
 const GONE: &str = "The version you started from is in none of the backups any more.";
-const NO_ORIGINAL: &str = "The preset that this is a copy of is in none of the backups any more.";
+const NO_ORIGINAL: &str =
+    "The preset that this was copied from is in none of the backups any more.";
 const NO_BASE: &str = "The phone did not say what this was made from.";
 const UNKNOWN_BASE: &str = "The slot no longer has the version you started from.";
 
@@ -39,12 +40,14 @@ impl Slot {
         fingerprint(&self.name, self.bytes.as_deref())
     }
 
-    /// Whether nobody has anything in it. The name alone proves nothing, and one that cannot be read is in use.
+    /// Whether nobody has anything in it. The name alone proves nothing, but one of its own may keep an empty slot for
+    /// something. One that cannot be read is in use.
     fn is_blank(&self) -> bool {
-        let Some(bytes) = &self.bytes else {
-            return true;
-        };
-        is_unnamed(&self.name) && Preset::parse(bytes).is_some_and(|preset| !has_blocks(&preset))
+        let has_none = self
+            .bytes
+            .as_ref()
+            .is_none_or(|bytes| Preset::parse(bytes).is_some_and(|preset| !has_blocks(&preset)));
+        is_unnamed(&self.name) && has_none
     }
 }
 
@@ -162,7 +165,7 @@ impl Pedal {
         let is_agreed = edit.replace.as_ref() == Some(&now.fingerprint());
         if edit.only_if_blank {
             if !now.is_blank() {
-                return Some((Why::Taken, format!("There is a sound in {label}.")));
+                return Some((Why::Taken, format!("{label} is in use.")));
             }
         } else if !is_known && !is_agreed {
             return Some(if edit.fingerprint.is_none() {
@@ -242,7 +245,7 @@ impl Pedal {
             now.bytes.clone()
         };
         let bytes = bytes.ok_or(Unfit::OtherBlocks(
-            "New presets cannot be sent yet. Only copies of other presets can.",
+            "New presets cannot be sent yet, only copies of others.",
         ))?;
         fit(&bytes, wanted, &self.models)
     }
@@ -362,7 +365,8 @@ fn write(
     }
     let Some(old) = was.bytes.as_deref().map(Preset::parse) else {
         store(link, index, &was.name, None)?;
-        let is_back = link.stored_bytes(index)?.is_none();
+        let now = Slot::read(link, index)?;
+        let is_back = now.name == was.name && now.bytes.is_none();
         return Ok(Written::Wrong { is_back });
     };
     // One that the app cannot read cannot be sent either.

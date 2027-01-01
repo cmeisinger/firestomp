@@ -420,6 +420,11 @@ pub fn with_wifi(app: Router, wifi: Wifi) -> Router {
     app.layer(Extension(wifi))
 }
 
+/// Take what phones changed offline. Without this, it is refused.
+pub fn with_offline_edits(app: Router) -> Router {
+    app.layer(Extension(offline_edits::Allowed))
+}
+
 /// The same, for looking for newer versions of the app and checking this one.
 pub fn with_releases(app: Router, releases: Releases) -> Router {
     app.layer(Extension(releases))

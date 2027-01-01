@@ -281,6 +281,10 @@ fn a_copy_goes_to_a_blank_slot_with_all_it_has() {
     wanted["only_if_blank"] = json!(true);
     rig.xl().stored[1].0 = "New Preset".into();
     assert!(!asks(&mut rig, &wanted, Why::Taken).is_blank);
+    // Nor is an empty one with a name, as somebody may keep it for something.
+    wanted["slot"] = json!(7);
+    rig.xl().stored[7] = ("For Tuesday".into(), None);
+    assert!(!asks(&mut rig, &wanted, Why::Taken).is_blank);
 }
 
 /// What somebody did to a preset offline.

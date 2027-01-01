@@ -8,7 +8,7 @@ use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::{Json, Router};
+use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 
 use crate::backup::Library;
@@ -124,6 +124,10 @@ pub enum Tried {
 /// The bytes that a slot had. The inner `None` is an empty slot.
 pub type Held = Option<Vec<u8>>;
 
+/// Somebody started the server with the option to take offline edits. Until this was tried on a real pedal, it is off.
+#[derive(Debug, Clone, Copy)]
+pub struct Allowed;
+
 #[derive(Clone)]
 struct Shared {
     engine: Engine,
@@ -145,6 +149,7 @@ pub fn router(engine: Engine, models: Option<Arc<Models>>, library: Option<Libra
 /// Take one edit, and say what became of it.
 async fn send(
     State(shared): State<Shared>,
+    allowed: Option<Extension<Allowed>>,
     headers: HeaderMap,
     Json(edit): Json<Edit>,
 ) -> Response {
@@ -153,6 +158,10 @@ async fn send(
     }
     if edit.slot >= PRESETS || edit.id.is_empty() || edit.id.len() > LONGEST_ID {
         return StatusCode::BAD_REQUEST.into_response();
+    }
+    if allowed.is_none() {
+        let words = "Changes that were made offline cannot be sent to the pedal yet.".into();
+        return Json(Answer::Refused { words }).into_response();
     }
     let answer = put(shared, edit).await;
     Json(answer.unwrap_or_else(|words| Answer::Wait { words })).into_response()
@@ -192,5 +201,34 @@ async fn put(shared: Shared, edit: Edit) -> Result<Answer> {
     };
     match engine.send_edit(edit, Some(Some(copied))).await? {
         Tried::Answered(answer) | Tried::OtherBlocks(answer) => Ok(answer),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::to_bytes;
+
+    use super::*;
+    use crate::sim::SimulatedPedal;
+
+    /// A real pedal gets nothing by accident, before somebody has tried it on purpose.
+    #[tokio::test]
+    async fn it_is_off_unless_somebody_wants_it() {
+        let ask = async |allowed| {
+            let shared = Shared {
+                engine: Engine::start(Box::new(SimulatedPedal::new())),
+                models: None,
+                library: None,
+            };
+            let edit = serde_json::json!({ "id": "a", "slot": 1, "what": "delete" });
+            let edit = Json(serde_json::from_value(edit).unwrap());
+            let headers = [("x-firewalker".parse().unwrap(), "1".parse().unwrap())];
+            let headers = headers.into_iter().collect();
+            let answer = send(State(shared), allowed, headers, edit).await;
+            let words = to_bytes(answer.into_body(), LARGEST).await.unwrap();
+            String::from_utf8(words.to_vec()).unwrap()
+        };
+        assert!(ask(None).await.contains("to the pedal yet"));
+        assert!(ask(Some(Extension(Allowed))).await.contains("This server"));
     }
 }
