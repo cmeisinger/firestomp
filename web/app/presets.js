@@ -213,7 +213,8 @@ function slotTile(preset) {
   const label = asOnPedal(preset.label);
   const button = element("button", { type: "button" },
     element("span", { className: "label", textContent: label }),
-    element("span", { className: "title", textContent: name }));
+    element("span", { className: "title", textContent: name }),
+    ...isEditedHere(index) ? [element("span", { className: "here", textContent: "Changed here" })] : []);
   button.dataset.index = index;
   if (isDeleting) {
     button.ariaLabel = `Delete ${label} ${name}`;
@@ -243,7 +244,8 @@ function slotTile(preset) {
 /** News comes many times a second, so this leaves the buttons in place. */
 function markPreset() {
   if (!state) return;
-  $("choose-deleted").hidden = $("choose-moved").hidden = state.read_only;
+  $("choose-deleted").hidden = state.read_only;
+  $("choose-moved").hidden = state.read_only || keepsEdits();
   for (const button of $("preset-list").querySelectorAll("[data-index]")) {
     button.ariaCurrent = Number(button.dataset.index) === state.preset ? "true" : null;
     button.disabled = state.read_only || (isDeleting && isNew(presets[button.dataset.index]));

@@ -2785,6 +2785,11 @@ body:has(.menu:not([hidden])) .message {
   display: grid;
 }
 
+.bank .here {
+  color: var(--signal);
+  font-size: 13px;
+}
+
 .bank .star {
   position: absolute;
   top: 0;

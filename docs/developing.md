@@ -86,6 +86,39 @@ Wi-Fi, updates, copies to S3, the look for new firmware, and the page for proces
 preset moves to another slot, its star, note and songs stay behind. The server only shows that a program gets along with
 it: it makes no sound, and takes values that a real pedal may not.
 
+`/own-presets` has the presets of the newest backup, and is `null` until there is one. Send `{"type":"back_up"}` over
+`/live` to make it.
+
+## An app that keeps offline edits
+
+In a browser, what is changed in Offline mode is gone once Offline is left. An app that shows the page in a window of
+its own can keep it. Before the page loads, the app defines:
+
+    window.firewalkerApp = { offline: { edits, keep } };
+
+- `edits` is what `keep` got last, or `null`. The page reads it once, when it loads.
+- `keep(edits)` gets all edits each time, as plain data that can be written as JSON. They replace the ones before. It
+  may return a promise. If that is rejected, the page says so, and passes all of them again with the next change.
+
+The page calls `keep` after each change. While a knob is being turned, it does so every half second, and always with the
+last value, also when the page is hidden or closed. This is version 1 of the format:
+
+    { "format": 1, "slots": { "12": {
+        "taken": 1766923200, "base": {…}, "stored": {…}, "playing": {…}, "snapshot": 0 } } }
+
+| Part | What it is |
+|---|---|
+| `slots` | Only the slots that are not as in the backup, by their number from 0 to 127 |
+| `taken`, `base` | The backup that the edit began from, in seconds since 1970, and the preset as `/own-presets` had it. A newer backup does not change them |
+| `stored` | The preset as it was saved offline, in the same form |
+| `playing`, `snapshot` | The preset with changes that are not saved yet, and the snapshot that is on. At most one slot has them |
+
+If `format` is another number, the page says so, shows the presets without the edits, and never calls `keep`. Without a
+backup it shows placeholder presets, and keeps nothing either.
+
+With such an app, some things cannot be done offline: moving presets to other slots, changing favorites and notes, and
+turning or assigning knobs that snapshots change, as the page only knows one value of those.
+
 ## Trying everything on the real pedal
 
 A longer set uses the app's own server with the real pedal. It never runs with the other tests, and only after the

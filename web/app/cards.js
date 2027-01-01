@@ -99,8 +99,13 @@ function piece(block) {
   const more = moreKnobs(block, () => resize(node, drawPieces));
   let controls = null; // made when first opened
   const makeControls = (params) => {
-    controls = params.map((param) => control(param, state.read_only,
+    const isLocked = ({ id }) => isForSnapshots(block.id, id);
+    controls = params.map((param) => control(param, state.read_only || isLocked(param),
       (value) => send({ type: "set_param", epoch, block: block.id, param: param.id, value })));
+    params.forEach((param, i) => {
+      const textContent = "Snapshots change this knob, so it needs the pedal.";
+      if (isLocked(param)) controls[i].node.append(element("p", { className: "helix", textContent }));
+    });
     // On top, where they stay under the finger however many knobs the next amp has.
     body.replaceChildren(...hasStepper ? [stepper.node] : [],
       ...speaker(block, controls), ...more.arrange(controls.map((c) => c.node)),

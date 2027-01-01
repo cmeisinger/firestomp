@@ -2,6 +2,7 @@ base
 connection
 updates
 offline
+edits
 drawing
 live
 dragging

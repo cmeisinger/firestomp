@@ -39,7 +39,7 @@ function press(event, strip) {
   const held = event.target.closest(".block:not(.add, .begin), .toggle, [data-index], [data-song]");
   if (!held || carried || !event.isPrimary || event.button || state.read_only) return;
   const isAlone = strip === $("pieces") && look === "board"; // the only card there
-  if (strip === $("preset-list") ? isDeleting : moving || isAlone) return;
+  if (strip === $("preset-list") ? isDeleting || keepsEdits() : moving || isAlone) return;
   pressed = {
     strip, node: held.closest(".block, .piece, .slot-tile, .song"), epoch: state.epoch,
     pointer: event.pointerId, mouse: event.pointerType === "mouse", x: event.clientX, y: event.clientY,
