@@ -207,7 +207,7 @@ impl Ideas {
             is_pretend,
         });
         inner.tell_list();
-        inner.tell_recorder(Stage::Idle, &Ok(false));
+        inner.tell_recorder(Stage::Idle, None);
         Self {
             inner,
             list,
@@ -273,8 +273,8 @@ impl Inner {
     }
 
     /// Say how far it is, and how the last one `ended`, as `take_down` gives it. A phone that was locked
-    /// meanwhile cannot know otherwise.
-    fn tell_recorder(&self, stage: Stage, ended: &Result<bool, String>) {
+    /// meanwhile cannot know otherwise. Nothing is said of one that this server did not see end.
+    fn tell_recorder(&self, stage: Stage, ended: Option<&Result<bool, String>>) {
         *lock(&self.stage) = stage;
         let (is_on, seconds) = match stage {
             Stage::Idle => (false, None),
@@ -282,8 +282,9 @@ impl Inner {
             Stage::Running(seconds) => (true, Some(seconds)),
         };
         let recorder = serde_json::json!({
-            "type": "recorder", "is_on": is_on, "seconds": seconds, "is_kept": *ended == Ok(true),
-            "problem": ended.as_ref().err()
+            "type": "recorder", "is_on": is_on, "seconds": seconds,
+            "is_kept": ended.and_then(|ended| ended.as_ref().ok()),
+            "problem": ended.and_then(|ended| ended.as_ref().err())
         });
         self.tell_recorder.send_replace(recorder.to_string().into());
     }
@@ -299,14 +300,14 @@ impl Inner {
             self.is_wanted.store(true, Ordering::SeqCst); // before anybody can want it to stop
         }
         self.turn.set_recording(true);
-        self.tell_recorder(Stage::Starting, &Ok(false));
+        self.tell_recorder(Stage::Starting, None);
         self.tracks.pause();
         let inner = self.clone();
         thread::spawn(move || {
             let ended = inner.take_down(&preset);
             inner.turn.set_recording(false);
             inner.tell_list(); // before the phones hear that it is over, as they look for it then
-            inner.tell_recorder(Stage::Idle, &ended);
+            inner.tell_recorder(Stage::Idle, Some(&ended));
         });
     }
 
@@ -338,7 +339,7 @@ impl Inner {
         }
         let taking = lock(&self.shelf).begin(preset)?;
         let id = taking.id.clone();
-        self.tell_recorder(Stage::Running(0), &Ok(false));
+        self.tell_recorder(Stage::Running(0), None);
         let (to_disk, pieces) = sync_channel(WAITING);
         let ended = thread::scope(|scope| {
             let writing = scope.spawn(|| self.write_down(taking, pieces));
@@ -351,7 +352,7 @@ impl Inner {
                     Err(TrySendError::Disconnected(_)) => break Ok(()), // the other one says why
                 }
                 if count % PIECES == 0 {
-                    self.tell_recorder(Stage::Running(count / PIECES), &Ok(false));
+                    self.tell_recorder(Stage::Running(count / PIECES), None);
                 }
                 if !self.is_wanted.load(Ordering::SeqCst) {
                     break Ok(());
@@ -629,6 +630,11 @@ mod tests {
     #[test]
     fn what_is_played_is_kept_until_somebody_deletes_it() {
         let studio = Studio::new("kept", usize::MAX, LONGEST);
+        assert_eq!(
+            studio.recorder()["is_kept"],
+            Value::Null,
+            "it knows of none"
+        );
         studio.record();
         assert_eq!(studio.recorder()["is_on"], true);
         studio.until("a second", |s| s.recorder()["seconds"].as_u64() > Some(0));

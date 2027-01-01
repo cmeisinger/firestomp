@@ -4637,9 +4637,14 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
   assert.match((await ideaRows())[0], /01A Glass Morning, edited$/, "it would not sound like that preset later");
 
   // One tap too many leaves nothing. A phone that was locked from the start to the end hears that there is an idea.
-  for (const [is_kept, words] of [[false, "Nothing was recorded."], [true, "Kept under Ideas in the menu."]]) {
+  // A server that started again, as after a power cut, cannot say which of the two it is.
+  for (const [is_kept, words] of [
+    [false, "Nothing was recorded."],
+    [true, "Kept under Ideas in the menu."],
+    [null, "The recording stopped, as the server started again. Look under Ideas in the menu for what was kept."],
+  ]) {
     await page.run((kept) => {
-      show({ type: "recorder", is_on: true, seconds: null, is_kept: false, problem: null });
+      show({ type: "recorder", is_on: true, seconds: null, is_kept: null, problem: null });
       show({ type: "recorder", is_on: false, seconds: null, is_kept: kept, problem: null });
     }, is_kept);
     assert.equal(await page.run(() => $("message").textContent), words);
