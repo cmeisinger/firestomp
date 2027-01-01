@@ -7,9 +7,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 **Record** is new, and was not tried yet with somebody playing: make a short recording first, and listen to it. Sending
 offline changes was tried on one real pedal. Most of the rest was tried only with the pretend pedal.
 
-**If you set up HTTPS:** after updating, run this once on the Pi, with your own name: `sudo sh
-/usr/local/lib/firewalker/package/https.sh pedal.example.com`. Otherwise, what an app sends to that name without
-`https://` in front can get lost on the way. It asks first, and restarts the app, so save your preset before.
+**If you set up HTTPS:** after updating, run this once on the Pi, with your own name:
+`sudo sh /usr/local/lib/firewalker/package/https.sh pedal.example.com`. Otherwise, what an app sends to that name
+without `https://` in front can get lost on the way. It asks first, and restarts the app, so save your preset before.
 
 ### New
 
