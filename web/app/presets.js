@@ -103,8 +103,8 @@ function askToDelete({ index, label, name }) {
     : "This empties the slot on the pedal. A copy is kept on the server first, so you can put it back from Backups.";
   $("delete-text").textContent = (offline
     ? "This only changes the copy that you see offline, not your pedal." : onServer)
-    + (isEditedHere(index) ? " What you changed in it on this phone is lost." : "")
-    + (loses ? droppedInWords() : "");
+    + (isEditedHere(index) ? " Everything you changed in it on this phone will be lost."
+      : loses ? droppedInWords() : "");
   $("confirm-delete").onclick = () => {
     $("delete").close();
     send({ type: "delete_preset", index, name, discard: loses });

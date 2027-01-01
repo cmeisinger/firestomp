@@ -76,7 +76,7 @@ function ownMarks(listed) {
 
 /** What the bar says about the presets offline. */
 function offlineInWords() {
-  if (keepsEdits()) return "Offline. Changes are only on this phone, not on the pedal.";
+  if (keepsEdits()) return "Offline. Changes are not on your pedal.";
   if (isConnected()) return offline?.isOwn ? "Offline copy. Pedal connected." : "Offline. Your pedal is connected.";
   if (offline?.isOwn) return `Offline: your copy from ${dayOf(offline.from)}`;
   return keeper ? "Offline: placeholder presets. Changes are not kept." : "Offline: placeholder presets";
@@ -161,8 +161,8 @@ function offlineState() {
 
 /** What the list says of a slot, with what it holds now. */
 function entryNow(entry) {
-  const { name, blocks } = offline.stored[entry.index];
-  return { ...entry, name, unused: name.trim() === "New Preset" && !blocks.length };
+  const { name, blocks, is_damaged } = offline.stored[entry.index];
+  return { ...entry, name, unused: name.trim() === "New Preset" && !blocks.length && !is_damaged };
 }
 
 /** List what the slots hold now. */

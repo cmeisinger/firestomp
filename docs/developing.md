@@ -97,8 +97,9 @@ its own can keep them. Before the page loads, the app defines:
     window.firewalkerApp = { offline: { edits, keep } };
 
 - `edits` is what `keep` got last, or `null`. The page reads it once, when it loads.
-- `keep(edits)` gets all edits each time, as plain data that can be written as JSON. They replace the ones before. It
-  may return a promise. If that is rejected, the page says so, and passes all of them again with the next change.
+- `keep(edits)` gets all edits each time, as plain data that can be written as JSON. They replace the ones before.
+  The app may store the fields in another order. It may return a promise. If that is rejected, the page says so, and
+  passes all of them again with the next change.
 
 The page calls `keep` after each change, but at most every half second while a knob is being turned. The last value
 always comes, also if the page is hidden or closed before that. This is version 1 of the format:
@@ -114,7 +115,7 @@ always comes, also if the page is hidden or closed before that. This is version 
 | `playing`, `snapshot` | The preset with changes that are not saved yet, and the snapshot that is on. At most one slot has them |
 
 If `format` is another number, the page says so, shows the presets without the edits, and never calls `keep`. Without a
-backup it shows placeholder presets, and keeps nothing either. The order of the fields does not matter.
+backup it shows placeholder presets, and keeps nothing either.
 
 While edits are kept, some things cannot be done offline:
 
@@ -122,8 +123,8 @@ While edits are kept, some things cannot be done offline:
 - Turning or assigning a knob that snapshots change, or having snapshots change another one, as the page only knows one
   value of each knob
 - Copying a snapshot, if snapshots change any knob in that preset
-- Changing or copying a preset that could not be read in the backup (`is_damaged`). It looks empty, and the pedal may
-  still have its sound
+- Changing or copying a preset that could not be read in the backup (`is_damaged`): it looks empty here, but the pedal
+  may still have its sound
 
 ## Trying everything on the real pedal
 

@@ -32,8 +32,8 @@ function tellHidden() {
     say("The changes on this phone were made with a newer version of Firewalker, so they do not show here. They are "
       + "still kept, but what you change now is not.");
   } else if (Object.keys(kept.slots).length) {
-    say("Your changes are still on this phone, but your presets could not be loaded. Connect to your server once to "
-      + "see them.");
+    say("Your changes are still on this phone, but the backup they belong to could not be loaded. Connect to your "
+      + "server once to see them. If it has no backup, make one there.");
   }
 }
 
@@ -158,9 +158,9 @@ $("open-put-back").onclick = () => {
   $("put-back-title").textContent = `Put ${asOnPedal(presets[index].label)} back as it was?`;
   const isNewHere = !base.blocks.length && !base.is_damaged;
   $("put-back-text").textContent = isNewHere
-    ? `The slot was empty on ${dayOf(taken)}. “${presets[index].name}” is only on this phone, and is lost then.`
-    : `This brings back “${base.name}”, as it was backed up on ${dayOf(taken)}. All that you changed in this slot is`
-      + " lost, also what you saved.";
+    ? `The slot was empty on ${dayOf(taken)}. “${presets[index].name}” is only on this phone, and will be lost.`
+    : `This brings back “${base.name}”, as it was backed up on ${dayOf(taken)}. Everything you changed in this slot`
+      + " will be lost, also what you saved.";
   $("confirm-put-back").onclick = () => {
     $("put-back").close();
     send({ type: "put_back", index });

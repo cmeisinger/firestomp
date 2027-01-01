@@ -8314,7 +8314,7 @@ test("an app around the page keeps what is changed offline", async () => {
   await withOwnPresets(TAKEN);
   await page.tell({ simulated: false, problem: "Plug the pedal in." });
   await page.tap("#go-offline");
-  assert.equal(await page.text("#offline-text"), "Offline. Changes are only on this phone, not on the pedal.");
+  assert.equal(await page.text("#offline-text"), "Offline. Changes are not on your pedal.");
   assert.equal(await page.shown("#edited-here"), false);
   assert.equal(await page.run(() => window.calls.length), 0, "looking changes nothing");
   assert.equal(await page.run(() => $("open-put-back").disabled), true);
@@ -8342,7 +8342,7 @@ test("an app around the page keeps what is changed offline", async () => {
   assert.equal(await page.run(() => window.calls.length), 2);
   await page.tap("#open-save");
   await page.until("the question", () => $("save").open);
-  assert.match(await page.text("#save-text"), /It is only saved on your phone, not on the pedal\.$/);
+  assert.match(await page.text("#save-text"), /Your changes are saved only on this phone, not on the pedal\.$/);
   await page.tap("#confirm-save");
   const saved = (await lastKept()).slots[0];
   assert.equal(saved.playing, undefined);
@@ -8358,7 +8358,7 @@ test("an app around the page keeps what is changed offline", async () => {
   assert.match(await page.text('[data-index="0"]'), /Better\s*Changed here$/);
   assert.equal(await page.shown("#choose-moved"), false);
   await page.run(() => askToDelete(presets[0]));
-  assert.match(await page.text("#delete-text"), /What you changed in it on this phone is lost\.$/);
+  assert.match(await page.text("#delete-text"), /Everything you changed in it on this phone will be lost\.$/);
   await page.run(() => $("delete").close());
   await visit("sound");
   await page.tap("#open-put-back");
@@ -8449,7 +8449,13 @@ test("a preset that the backup could not read is left alone in the app", async (
   await inApp();
   await withOwnPresets(TAKEN);
   await page.tap("#go-offline");
-  const index = await page.run(() => own.stored.findIndex((p) => p.is_damaged));
+  const index = await page.run(() => {
+    const at = own.stored.findIndex((p) => p.is_damaged);
+    offline.stored[at].name = "New Preset";
+    listOffline();
+    return at;
+  });
+  assert.equal(await page.run((at) => presets[at].unused, index), false, "nobody knows what is in it");
   await offlineDo({ type: "copy_preset", from: index, to: 9, name: "x" });
   await offlineDo({ type: "select_preset", index });
   for (const command of [{ type: "rename", name: "x" }, { type: "set_tempo", bpm: 99 }]) {
