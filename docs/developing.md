@@ -91,40 +91,43 @@ it: it makes no sound, and takes values that a real pedal may not.
 
 ### Its controls
 
-A test can have things go wrong on purpose. The server prints a second address for that, which still answers when the
+A test can make things go wrong on purpose. The server prints a second address for that, which still answers when the
 phones are cut off. It is on any free port unless you say which. `POST /` there plays a scene, such as
 `{"do": "change", "slot": 0}`. The request needs `Content-Type: application/json`. The answer is 204 once it is done, or
-409 with the reason.
+409 with the reason if it cannot be. A request that is wrong itself, such as an unknown scene, gets another 4xx.
 
 | `do` | What happens |
 |---|---|
-| `change` | The stored preset of a `slot` has a knob somewhere else, each time in another place. The pedal only speaks of it if that preset was playing without changes: it then is as if somebody had saved it there |
-| `rename`, `clear` | The preset of a `slot` gets another `name`, or the slot is blank. The pedal does not speak of it |
-| `swap` | The presets of a `slot` and the one in `with` change places. The pedal does not speak of it |
+| `change` | The stored preset of a `slot` has a knob somewhere else, each time in another place. The pedal only announces it if that preset is playing without changes, as if somebody had turned the knob and saved |
+| `rename`, `clear` | The preset in `slot` gets another `name`, or the slot becomes blank. The pedal does not announce it |
+| `swap` | The presets in `slot` and `with` change places. If one of them is playing, `playing` goes along with it. The pedal does not announce it |
 | `fill` | No slot is blank any more |
 | `edit` | Somebody turns a knob of what is playing, and does not save it |
 | `unplug`, `plug` | The cable is pulled, or is back |
-| `cut` | All connections of phones are closed, and new ones too |
-| `mute` | What phones send still arrives, but nothing comes back |
-| `reconnect` | Ends `cut` and `mute` |
-| `restart` | The server stops and starts again. The pedal and the backups stay |
+| `cut` | All connections of phones are closed, and new ones are closed at once |
+| `mute` | What phones send still arrives, but nothing comes back, not even that a connection has ended |
+| `reconnect` | Ends `cut` and `mute`. Connections that missed something meanwhile are closed |
+| `restart` | The server stops and starts again. The pedal and the backups stay, and so does a `cut` or `mute` |
 | `reset` | All is as it was at the start, without backups |
 
-Four more wait for the next preset that the server writes to a slot, as when one is imported. They happen right after
-that, before the pedal has confirmed it, and once. Another one takes the place of one that still waits.
+Four more wait for the next whole preset that the server sends to a slot, as when one is imported or restored, or saved
+to another slot. A plain save, a rename or clearing a slot does not count. They happen right after the preset is stored,
+before the pedal has confirmed it, and once. Another one takes the place of one that still waits.
 
 | `do` | What happens |
 |---|---|
 | `unplug_while_writing` | As `unplug` |
 | `cut_after_writing` | As `cut`. No answer gets out any more |
 | `restart_after_writing` | As `restart`. No answer gets out any more |
-| `rewrite` | The pedal keeps the preset with a knob somewhere else than it was sent, if it has one |
+| `rewrite` | The pedal stores the preset with one knob in another place than it was sent. A preset without knobs stays as it is |
 
-`GET /` tells what the pedal really has: the `name` and [fingerprint](#fingerprints) of each of its `slots`, and which
-one is `playing`. It also says which scene is `waiting`, whether the pedal `is_plugged_in`, whether the server
-`is_running`, and whether the `way` for the phones is `open`, `mute` or `cut`. Once `waiting` is `null`, the scene has
-happened. After `plug`, `restart` and `reset` the server takes a moment to find the pedal: wait until `GET /presets/0`
-is answered with 200.
+`GET /` there tells what the pedal really has, whatever the server knows of it: the `name` and
+[fingerprint](#fingerprints) of each of its `slots`, and which one is `playing`. It also says which scene is `waiting`,
+whether the pedal `is_plugged_in`, whether the server `is_running`, and whether the `way` for the phones is `open`,
+`mute` or `cut`. Once `waiting` is `null`, the scene has happened.
+
+After `plug`, `restart` and `reset` the server takes a moment to find the pedal: wait until `GET /presets/0` is answered
+with 200. If 01A is blank by then, ask for a slot that is not, as a blank one is answered with 409.
 
 ## An app that keeps offline edits
 

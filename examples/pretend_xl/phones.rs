@@ -2,6 +2,7 @@
 //! swallow the answers, without the server knowing.
 
 use std::net::SocketAddr;
+use std::time::Duration;
 
 use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, copy};
@@ -14,7 +15,7 @@ use tokio::sync::watch;
 #[serde(rename_all = "snake_case")]
 pub enum Way {
     Open,
-    /// What phones send arrives, but nothing comes back.
+    /// What phones send arrives, but nothing comes back. A connection that missed something ends with this.
     Mute,
     /// Every connection is closed, new ones too.
     Cut,
@@ -46,7 +47,7 @@ impl Phones {
         self.0.borrow().server.is_some()
     }
 
-    /// From when this returns, nothing that the way does not allow gets to a phone.
+    /// From when this returns, nothing that the server says later gets to a phone unless the way allows it.
     pub fn set_way(&self, way: Way) {
         self.0.send_modify(|now| now.way = way);
     }
@@ -59,9 +60,12 @@ impl Phones {
     /// Connect whoever calls, until this is dropped.
     pub async fn let_in(&self, listener: &TcpListener) {
         loop {
-            if let Ok((phone, _)) = listener.accept().await {
-                tokio::spawn(connect(phone, self.0.subscribe()));
-            }
+            let Ok((phone, _)) = listener.accept().await else {
+                // Such as having too many open. Some may be gone in a moment.
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                continue;
+            };
+            tokio::spawn(connect(phone, self.0.subscribe()));
         }
     }
 }
@@ -94,16 +98,28 @@ async fn connect(phone: TcpStream, mut now: watch::Receiver<Now>) {
 }
 
 /// Pass on what the server says, unless the way swallows it.
-async fn answer(mut server: OwnedReadHalf, mut phone: OwnedWriteHalf, now: watch::Receiver<Now>) {
+async fn answer(
+    mut server: OwnedReadHalf,
+    mut phone: OwnedWriteHalf,
+    mut now: watch::Receiver<Now>,
+) {
     let from = server.peer_addr().ok();
     let mut part = vec![0; 16 * 1024];
-    while let Ok(length @ 1..) = server.read(&mut part).await {
+    loop {
+        // Nothing more comes if this is 0.
+        let length = server.read(&mut part).await.unwrap_or(0);
         // Looked at for each part, as the way may have changed while it was on its way here.
         let Now { way, server } = *now.borrow();
         if way == Way::Cut || server != from {
             return;
         }
-        if way == Way::Open && phone.write_all(&part[..length]).await.is_err() {
+        if way == Way::Mute {
+            // The phone hears nothing, not even that the server is done. It cannot go on after that, as a real
+            // connection never leaves something out.
+            let _ = now.wait_for(|now| now.way != Way::Mute).await;
+            return;
+        }
+        if length == 0 || phone.write_all(&part[..length]).await.is_err() {
             return;
         }
     }

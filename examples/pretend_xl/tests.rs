@@ -272,10 +272,34 @@ async fn phones_are_cut_off() {
     let import = json!({"type": "import", "file": opened["id"], "preset": 0, "slot": 4});
     phone.send(import.to_string().into()).await.unwrap();
     until("it is stored", async || server.print(4).await != blank).await;
-    let answer = server.ask("GET /presets/0", "");
-    assert!(timeout(Duration::from_millis(500), answer).await.is_err());
     server.done(json!({"do": "reconnect"})).await;
     server.found().await; // once the import is over
+
+    // Silence is all there is, until a connection that missed something ends.
+    let live = format!("ws://{}/live", server.address);
+    let (mut phone, _) = tokio_tungstenite::connect_async(live).await.unwrap();
+    server.done(json!({"do": "mute"})).await;
+    let silent = Duration::from_millis(1500);
+    let answer = server.ask("GET /presets/0", "");
+    let heard = async {
+        tokio::time::sleep(Duration::from_millis(300)).await; // what was on its way
+        while timeout(Duration::ZERO, futures_util::StreamExt::next(&mut phone))
+            .await
+            .is_ok()
+        {}
+        timeout(silent, futures_util::StreamExt::next(&mut phone)).await
+    };
+    let (answer, heard) = tokio::join!(timeout(silent, answer), heard);
+    assert!(answer.is_err(), "{answer:?}");
+    assert!(heard.is_err(), "{heard:?}");
+    server.done(json!({"do": "reconnect"})).await;
+    let next = timeout(
+        Duration::from_secs(5),
+        futures_util::StreamExt::next(&mut phone),
+    )
+    .await;
+    assert!(!matches!(next.unwrap(), Some(Ok(_))), "it has to end");
+    assert_eq!(server.ask("GET /presets/0", "").await.unwrap().0, 200);
     server.stage.stop().await;
 }
 
