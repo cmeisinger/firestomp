@@ -10,7 +10,7 @@ use super::layout::{blocks_of, fork_of, spots_of};
 use super::link::Link;
 use super::{MOST_NEWS, Pedal, READ_BACK, REST, SETTLE, SNAPSHOT, settings};
 use crate::device::{Block, Category, Gear, State, is_unnamed};
-use crate::edits::{active_snapshot, is_load, matters};
+use crate::edits::{active_snapshot, elsewhere, is_load, matters};
 use crate::log;
 
 impl Pedal {
@@ -71,6 +71,10 @@ impl Pedal {
                     other => other?,
                 };
                 self.edits.start(preset, stored.as_ref());
+                let is_under = std::mem::take(&mut self.sent_under);
+                if is_under && stored.is_some_and(|s| !elsewhere(preset, &s).is_empty()) {
+                    self.edits.unsaved();
+                }
             } else {
                 let changed = self.edits.look(preset, is_another);
                 if changed && !self.ours && !was_loaded {

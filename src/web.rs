@@ -34,6 +34,7 @@ use crate::keeping::Home;
 use crate::kept_blocks::KeptBlock;
 use crate::models::Models;
 use crate::new_blocks::NewBlocks;
+use crate::offline_edits;
 use crate::passcode::{Guess, Passcode};
 use crate::pedal::known;
 use crate::ready::{self, Ready};
@@ -103,6 +104,7 @@ pub fn router(
     let to_open = library.clone();
     let keeping = library.clone();
     let to_browse = library.clone();
+    let (to_copy, models_to_fit) = (library.clone(), models.clone());
     let models_to_read = models.clone();
     let to_show = models.clone();
     let to_dress = models.clone();
@@ -168,6 +170,11 @@ pub fn router(
             files: files.clone(),
         })
         .merge(exchange::router(engine.clone(), models_to_read, files))
+        .merge(offline_edits::router(
+            engine.clone(),
+            models_to_fit,
+            to_copy,
+        ))
         .merge(most_backups(keeping, remote.clone(), engine))
         .merge(remote::router(remote))
         .merge(crate::wifi::router())
@@ -411,6 +418,11 @@ pub fn with_home(app: Router, home: Home) -> Router {
 /// The same, for a computer whose Wi-Fi can be changed.
 pub fn with_wifi(app: Router, wifi: Wifi) -> Router {
     app.layer(Extension(wifi))
+}
+
+/// Take what phones changed offline. Without this, it is refused.
+pub fn with_offline_edits(app: Router) -> Router {
+    app.layer(Extension(offline_edits::Allowed))
 }
 
 /// The same, for looking for newer versions of the app and checking this one.
@@ -666,13 +678,14 @@ async fn picture(models: Option<Arc<Models>>, name: String, asked: HeaderMap) ->
 /// What makes the pedal or the backups be read. A page elsewhere could not see the answer, but could
 /// ask again and again. Browsers let no other site send a header like this one, and say where a
 /// request comes from only with HTTPS.
-const KEEP_BUSY: [&str; 6] = [
+const KEEP_BUSY: [&str; 7] = [
     "/setlist",
     "/presets/",
     "/saved",
     "/versions/",
     "/tries/",
     "/own-presets",
+    "/offline-edits",
 ];
 const OWN_MARK: &str = "x-firewalker";
 

@@ -136,6 +136,7 @@ async fn its_presets_go_out_as_they_are_stored_and_come_in_again() {
         (2, "More Drive"),
         (3, "Snapshots"),
         (9, "New Preset"),
+        (10, "By Snapshot"),
     ] {
         let (status, file) = server
             .ask(&format!("GET /presets/{slot}"), "")
@@ -373,5 +374,164 @@ async fn things_go_wrong_right_after_a_preset_is_written() {
     .await;
     server.done(json!({"do": "plug"})).await;
     server.found().await;
+    server.stage.stop().await;
+}
+
+/// An edit that gives the preset of a slot another tempo, as an app that keeps edits sends it.
+async fn edit_of(server: &Running, slot: usize, bpm: f32) -> Json {
+    let (_, own) = server.ask("GET /own-presets", "").await.unwrap();
+    let own: Json = serde_json::from_str(&own).unwrap();
+    let mut stored = own["stored"][slot].clone();
+    stored["tempo"] = json!(bpm);
+    json!({
+        "id": format!("{slot} at {bpm}"), "slot": slot, "what": "change",
+        "fingerprint": own["fingerprints"][slot], "stored": stored,
+    })
+}
+
+/// Send an edit until there is an answer other than to wait.
+async fn sent(server: &Running, edit: &Json) -> Json {
+    let mut answer = Json::Null;
+    until("the edit is answered", async || {
+        let said = server.ask("POST /offline-edits", &edit.to_string()).await;
+        let Some((status, said)) = said else {
+            return false;
+        };
+        assert_eq!(status, 200, "{said}");
+        answer = serde_json::from_str(&said).unwrap();
+        answer["answer"] != "wait"
+    })
+    .await;
+    answer
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn offline_edits_arrive_whatever_goes_wrong() {
+    let server = Running::new("offline").await;
+    server.tell(json!({"type": "back_up"})).await;
+    until("the backup is there", async || {
+        server.ask("GET /own-presets", "").await.unwrap().1 != "null"
+    })
+    .await;
+    for (bpm, scene) in [
+        (90.0, None),
+        (91.0, Some("unplug_while_writing")),
+        (92.0, Some("cut_after_writing")),
+        (93.0, Some("restart_after_writing")),
+    ] {
+        // Each begins from what the slot has by then.
+        let mut edit = edit_of(&server, 1, bpm).await;
+        edit["fingerprint"] = server.print(1).await;
+        if let Some(scene) = scene {
+            server.done(json!({"do": scene})).await;
+            let body = edit.to_string();
+            let first = server.ask("POST /offline-edits", &body);
+            let _ = timeout(Duration::from_secs(5), first).await;
+            until(scene, async || server.real().await["waiting"].is_null()).await;
+            server.done(json!({"do": "plug"})).await;
+            server.done(json!({"do": "reconnect"})).await;
+            until("the server runs", async || {
+                server.real().await["is_running"] == true
+            })
+            .await;
+            server.found().await;
+        }
+        let answer = sent(&server, &edit).await;
+        assert_eq!(answer["answer"], "done", "{scene:?}: {answer}");
+        assert_eq!(answer["fingerprint"], server.print(1).await);
+        let stored = server.stage.xl().lock().unwrap().stored[1].1.clone();
+        let stored = Preset::parse(&stored.unwrap()).unwrap();
+        assert_eq!(stored.tempo(), Some(bpm), "{scene:?}");
+    }
+
+    let before = server.print(1).await;
+    let mut edit = edit_of(&server, 1, 94.0).await;
+    edit["fingerprint"] = before.clone();
+    server.done(json!({"do": "rewrite"})).await;
+    assert_eq!(sent(&server, &edit).await["answer"], "failed");
+    assert_eq!(server.print(1).await, before, "the old version is back");
+    server.stage.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn old_versions_and_copies_come_out_of_the_backups() {
+    let server = Running::new("versions").await;
+    server.tell(json!({"type": "back_up"})).await;
+    until("the backup is there", async || {
+        server.ask("GET /own-presets", "").await.unwrap().1 != "null"
+    })
+    .await;
+    let mut edit = edit_of(&server, 1, 90.0).await;
+    server.done(json!({"do": "change", "slot": 1})).await;
+    let answer = sent(&server, &edit).await;
+    assert_eq!(
+        (&answer["answer"], &answer["why"]),
+        (&json!("ask"), &json!("changed"))
+    );
+    assert_eq!(answer["now"]["fingerprint"], server.print(1).await);
+
+    // The phone's version, beside the one on the pedal and then instead of it.
+    edit["slot"] = json!(4);
+    edit["only_if_blank"] = json!(true);
+    assert_eq!(sent(&server, &edit).await["answer"], "done");
+    edit["slot"] = json!(1);
+    edit["id"] = json!("instead");
+    edit["only_if_blank"] = json!(false);
+    edit["replace"] = answer["now"]["fingerprint"].clone();
+    assert_eq!(sent(&server, &edit).await["answer"], "done");
+    assert_eq!(server.print(1).await, server.print(4).await);
+
+    // A copy that was made offline.
+    let mut copy = edit_of(&server, 5, 120.0).await;
+    let (_, own) = server.ask("GET /own-presets", "").await.unwrap();
+    let own: Json = serde_json::from_str(&own).unwrap();
+    copy["stored"] = own["stored"][3].clone();
+    assert_eq!(sent(&server, &copy).await["answer"], "done");
+    assert_eq!(server.print(5).await, server.print(3).await);
+
+    // One that was changed as well. Without what it was made from, it is another preset.
+    let mut changed = edit_of(&server, 6, 120.0).await;
+    changed["stored"] = own["stored"][3].clone();
+    changed["stored"]["name"] = json!("Faster");
+    changed["stored"]["tempo"] = json!(133.0);
+    assert_eq!(sent(&server, &changed).await["answer"], "refused");
+    changed["copied_from"] = json!("of nothing");
+    assert_eq!(sent(&server, &changed).await["answer"], "refused");
+    changed["copied_from"] = own["fingerprints"][3].clone();
+    assert_eq!(sent(&server, &changed).await["answer"], "done");
+    let (_, bytes) = server.stage.xl().lock().unwrap().stored[6].clone();
+    let made = Preset::parse(&bytes.unwrap()).unwrap();
+    assert_eq!(made.tempo(), Some(133.0));
+    assert_eq!(server.print(3).await, own["fingerprints"][3], "left alone");
+
+    // Its snapshots keep their own values of a knob.
+    let was = server.stage.xl().lock().unwrap().stored[10].1.clone();
+    let by_snapshot = edit_of(&server, 10, 120.0).await;
+    let mut moved = by_snapshot.clone();
+    moved["stored"]["tempo"] = own["stored"][10]["tempo"].clone();
+    moved["stored"]["blocks"][0]["params"][0]["value"] = json!(0.9);
+    assert_eq!(sent(&server, &moved).await["answer"], "refused");
+    assert_eq!(server.stage.xl().lock().unwrap().stored[10].1, was);
+    assert_eq!(sent(&server, &by_snapshot).await["answer"], "done");
+    let now = server.stage.xl().lock().unwrap().stored[10].1.clone();
+    let list = |bytes: Option<Vec<u8>>| {
+        let mut preset = Preset::parse(&bytes.unwrap()).unwrap();
+        let all = preset.tone.at_mut(&[10, 10]).unwrap();
+        let hx_proto::msgpack::Value::Array(all) = all else {
+            panic!("a preset has snapshots")
+        };
+        let kept = |snapshot: &mut hx_proto::msgpack::Value| snapshot.at_mut(&[2]).cloned();
+        all.iter_mut().map(kept).collect::<Vec<_>>()
+    };
+    assert_eq!(list(now), list(was));
+
+    for (wrong, status) in [
+        (json!({}), 422),
+        (json!({"id": "", "slot": 1, "what": "delete"}), 400),
+        (json!({"id": "a", "slot": 128, "what": "delete"}), 400),
+    ] {
+        let said = server.ask("POST /offline-edits", &wrong.to_string()).await;
+        assert_eq!(said.unwrap().0, status, "{wrong}");
+    }
     server.stage.stop().await;
 }

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::assignments::{Assignment, Controller, End, Footswitch};
 use crate::backup::{Kept, Version};
 use crate::files::Incoming;
+use crate::offline_edits::{Answer, Edit, Held, Tried};
 use crate::responses::{NewResponse, Response};
 use crate::settings::Settings;
 use crate::undo::{NOTHING_THERE, Turning, Way};
@@ -231,6 +232,12 @@ pub trait Device: Send {
     /// work.
     fn import(&mut self, _presets: Vec<Incoming>) -> Result<()> {
         Err("Only a real pedal can take presets from a file.".into())
+    }
+
+    /// Put what a phone changed offline into its slot. `other` has the bytes to make it from, if the slot does not.
+    fn send_edit(&mut self, _edit: &Edit, _other: Option<Held>) -> Result<Tried> {
+        let words = "Only a real pedal can take changes that were made offline.".into();
+        Ok(Tried::Answered(Answer::Refused { words }))
     }
 
     /// Look up how the pedal itself is set up, as somebody may have changed that on it.
@@ -678,7 +685,7 @@ pub struct Spot {
 
 /// The stretch of the main path that has another one beside it. In positions, as
 /// for a block: from `split` on, and before `join`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fork {
     pub split: u8,
     pub join: u8,

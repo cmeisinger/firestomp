@@ -26,6 +26,7 @@ pub mod mute;
 pub mod my_gear;
 pub mod new_blocks;
 pub mod notes;
+pub mod offline_edits;
 pub mod passcode;
 pub mod pedal;
 pub mod pitch;

@@ -142,7 +142,7 @@ fn server(rig: &mut Rig) -> (Router, Engine) {
         remote,
         None,
     );
-    (app, engine)
+    (web::with_offline_edits(app), engine)
 }
 
 /// Some sample presets. The other slots are blank.
@@ -162,6 +162,13 @@ fn fill(xl: &mut Xl) {
     });
     // Somebody built a sound and never gave it a name, so this slot only looks blank.
     put(xl, 9, "New Preset", "bypassed", |_| {});
+    put(xl, 10, "By Snapshot", "full-rig", |xl| {
+        xl.let_snapshots_move(1, 0);
+        for (snapshot, value) in [(2, 0.75), (1, 0.25), (0, 0.5)] {
+            xl.choose_snapshot(snapshot);
+            xl.turn(1, false, 0, Value::F32(value));
+        }
+    });
     xl.load(0);
 }
 

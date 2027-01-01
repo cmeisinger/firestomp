@@ -39,7 +39,7 @@ firewalker: control an HX pedal from a phone
 
 Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
                   [--view-only] [--simulate] [--no-practice-set]
-                  [--log-level LEVEL] [--log]
+                  [--try-offline-edits] [--log-level LEVEL] [--log]
        firewalker --try-restore
 
   --listen   Where to serve the app. Default 127.0.0.1:8088, which only this
@@ -50,6 +50,8 @@ Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
   --no-passcode Let in every device that can reach the address, without asking.
              Anyone on your network can then change and save presets.
   --view-only Look at the pedal, but refuse to change it.
+  --try-offline-edits Let phones send what they changed offline to the pedal.
+             This was not tried on a real pedal yet. Make a backup first.
   --simulate Use a pretend pedal instead of the one plugged in.
   --no-practice-set With --simulate: do without the small set of amps and
              effects in sample-data, so that the page for Line 6's files shows.
@@ -213,6 +215,11 @@ async fn main() -> ExitCode {
         remote,
         passcode,
     );
+    let app = if options.offline_edits {
+        web::with_offline_edits(app)
+    } else {
+        app
+    };
     let app = web::with_tuner(app, tuner.clone());
     let app = web::with_tracks(app, tracks.clone());
     let app = web::with_ideas(app, ideas.clone());
@@ -474,6 +481,7 @@ struct Options {
     practice_set: bool,
     no_passcode: bool,
     view_only: bool,
+    offline_edits: bool,
     try_restore: bool,
     log: Level,
 }
@@ -490,6 +498,7 @@ fn parse(
     let mut practice_set = true;
     let mut no_passcode = false;
     let mut view_only = false;
+    let mut offline_edits = false;
     let mut try_restore = false;
     let mut log = None;
     while let Some(arg) = args.next() {
@@ -508,6 +517,7 @@ fn parse(
             "--no-practice-set" => practice_set = false,
             "--no-passcode" => no_passcode = true,
             "--view-only" => view_only = true,
+            "--try-offline-edits" => offline_edits = true,
             "--try-restore" => try_restore = true,
             "--log" => log = Some(Level::Debug),
             "--log-level" => {
@@ -538,6 +548,7 @@ fn parse(
         practice_set,
         no_passcode,
         view_only,
+        offline_edits,
         try_restore,
         log,
     }))

@@ -462,6 +462,13 @@ impl Xl {
         (3..self.lists() as i64 - 2).contains(&place)
     }
 
+    /// Have the snapshots move a knob of a block's first half.
+    #[allow(dead_code, reason = "most tests do it with a request")]
+    pub fn let_snapshots_move(&mut self, slot: i64, knob: i64) {
+        let place = self.lists() as i64 - 1;
+        self.move_by(place, (slot, 0, knob), (Value::F32(0.0), Value::F32(1.0)));
+    }
+
     /// Have the controller of this number move a control between two ends.
     fn move_by(&mut self, place: i64, (slot, half, index): (i64, i64, i64), ends: (Value, Value)) {
         let mut number = 0;

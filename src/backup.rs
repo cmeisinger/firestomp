@@ -25,6 +25,7 @@ use serde_json::Value as Json;
 
 use crate::device::{Part, Result, is_unnamed, slot_label};
 use crate::files::Recipe;
+use crate::fingerprint::fingerprint;
 use crate::keeping;
 use crate::log;
 use crate::pedal::has_blocks;
@@ -45,6 +46,10 @@ const NEVER_SAVED: &str = " not saved";
 const UNSAVED: &str = ".unsaved.json";
 /// The file that says when an automatic one last found nothing new.
 const CHECKED: &str = ".checked";
+/// The offline edits that are in the pedal.
+const SENT: &str = ".sent.json";
+/// How many of them are remembered. A phone asks again within minutes, or days at most.
+const MOST_SENT: usize = 500;
 /// How long automatic backups are kept, in seconds: 30 days.
 const KEPT_FOR: i64 = 30 * 24 * 60 * 60;
 /// How the names of backups begin, and how long that is.
@@ -660,6 +665,46 @@ impl Library {
         let bytes = Some(own_file(&self.folder.join(REPLACED), id)?);
         let name = full_name(short, names, &self.finished());
         Ok(Some(Kept { index, name, bytes }))
+    }
+
+    /// The fingerprint that a slot got by the offline edit with this mark, if that is done.
+    pub fn sent(&self, mark: &str) -> Option<String> {
+        let found = self.all_sent().into_iter().find(|(known, _)| known == mark);
+        found.map(|(_, fingerprint)| fingerprint)
+    }
+
+    /// Remember that an offline edit is in the pedal.
+    pub fn note_sent(&self, mark: &str, fingerprint: &str) -> io::Result<()> {
+        let mut all = self.all_sent();
+        all.retain(|(known, _)| known != mark);
+        all.push((mark.into(), fingerprint.into()));
+        let first = all.len().saturating_sub(MOST_SENT);
+        fs::create_dir_all(&self.folder)?;
+        keeping::keep(&self.folder.join(SENT), &all[first..].to_vec())
+    }
+
+    /// Those that are remembered, oldest first.
+    fn all_sent(&self) -> Vec<(String, String)> {
+        let file = self.folder.join(SENT);
+        let read = keeping::read_kept(&file).map(Option::unwrap_or_default);
+        keeping::or_put_aside(&file, read)
+    }
+
+    /// What a slot had that gives this fingerprint, from the newest backup with it. The inner `None` is an empty slot.
+    /// This slot is looked at first, as reading all files of many backups takes a Raspberry Pi long.
+    pub fn with_fingerprint(&self, wanted: &str, slot: usize) -> Option<Option<Vec<u8>>> {
+        let backups = self.finished();
+        let entries = |is_first: bool| {
+            let all = backups.iter().rev().flat_map(|(folder, contents)| {
+                contents.presets.iter().map(move |entry| (folder, entry))
+            });
+            all.filter(move |(_, entry)| (entry.index == slot) == is_first)
+        };
+        entries(true)
+            .chain(entries(false))
+            .filter_map(|(folder, entry)| Some((entry, stored_in(folder, entry).ok()?)))
+            .find(|(entry, bytes)| fingerprint(&entry.name, bytes.as_deref()) == wanted)
+            .map(|(_, bytes)| bytes)
     }
 
     /// The newest finished backup of every preset.

@@ -19,6 +19,7 @@ use crate::device::{
 use crate::files::{Incoming, Sound};
 use crate::kept_blocks::Knob;
 use crate::log;
+use crate::offline_edits::{Edit, Held, Tried};
 use crate::responses::{NewResponse, check_new};
 use crate::undo::{Turning, Way};
 use crate::xl::PRESETS;
@@ -463,6 +464,8 @@ enum Request {
     /// Start writing presets. The flag is as for loading: the person agreed to
     /// lose unsaved changes.
     Import(Vec<Incoming>, bool, oneshot::Sender<Result<()>>),
+    /// Put an offline edit in its slot, made from these bytes if the slot does not have them.
+    SendEdit(Box<Edit>, Option<Held>, oneshot::Sender<Result<Tried>>),
     /// Start writing impulse responses.
     Install(Vec<NewResponse>, oneshot::Sender<Result<()>>),
     /// See that there is a copy of the impulse responses.
@@ -625,6 +628,13 @@ impl Engine {
         answer.await.map_err(|_| STOPPED.into())
     }
 
+    /// Put what a phone changed offline into its slot.
+    pub async fn send_edit(&self, edit: Edit, other: Option<Held>) -> Result<Tried> {
+        let (reply, answer) = oneshot::channel();
+        self.queue(Request::SendEdit(Box::new(edit), other, reply))?;
+        answer.await.unwrap_or_else(|_| Err(STOPPED.into()))
+    }
+
     /// Start putting presets from a file in the slots they name.
     pub fn import(
         &self,
@@ -770,6 +780,12 @@ fn run(
                         }
                         Request::Import(presets, discard, reply) => {
                             let _ = reply.send(import(device.as_mut(), presets, discard));
+                        }
+                        Request::SendEdit(edit, other, reply) => {
+                            // Not if the phone has gone: it sends it again.
+                            if !reply.is_closed() {
+                                let _ = reply.send(device.send_edit(&edit, other));
+                            }
                         }
                         Request::Install(new, reply) => {
                             let done = check_new(&new).and_then(|()| device.install_responses(new));

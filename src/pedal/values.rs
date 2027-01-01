@@ -45,14 +45,36 @@ pub fn can_turn(preset: &Preset, block: u32, param: &Param) -> bool {
         })
 }
 
+const PATH: i64 = 0;
+const SLOTS: i64 = 22;
+const CONTENTS: i64 = 20;
+const FIRST_MODEL: i64 = 11;
+const SECOND_MODEL: i64 = 12;
+const VALUES: i64 = 4;
+
+/// Where a preset keeps what is in a slot, to change it there.
+pub(super) fn slot_contents(tone: &mut Value, slot: usize) -> Option<&mut Value> {
+    match tone.at_mut(&[PATH, SLOTS])? {
+        Value::Array(slots) => slots.get_mut(slot)?.get_mut(CONTENTS),
+        _ => None,
+    }
+}
+
+/// Where it keeps the controls of the block that this one is on, to change them there.
+pub(super) fn values_of(tone: &mut Value, knob: Knob) -> Option<&mut Vec<Value>> {
+    let model = if knob.second {
+        SECOND_MODEL
+    } else {
+        FIRST_MODEL
+    };
+    match slot_contents(tone, knob.slot)?.at_mut(&[model, VALUES])? {
+        Value::Array(values) => Some(values),
+        _ => None,
+    }
+}
+
 /// A control's value exactly as the pedal keeps it.
 pub(super) fn stored_value(preset: &Preset, knob: Knob) -> Option<&Value> {
-    const PATH: i64 = 0;
-    const SLOTS: i64 = 22;
-    const CONTENTS: i64 = 20;
-    const FIRST_MODEL: i64 = 11;
-    const SECOND_MODEL: i64 = 12;
-    const VALUES: i64 = 4;
     fn at(value: &Value, index: usize) -> Option<&Value> {
         match value {
             Value::Array(items) => items.get(index),
