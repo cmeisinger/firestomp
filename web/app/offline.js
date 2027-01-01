@@ -215,7 +215,10 @@ const PRETEND = {
     offline.edited = true;
   },
   delete_preset({ index }) {
-    offline.stored[index] = structuredClone(offline.stored[presets.find(isNew).index]);
+    // What an empty slot has is only known from another one.
+    const blank = presets.find(isNew);
+    if (!blank) return say("Nothing was deleted. Offline, this needs another slot that is empty.");
+    offline.stored[index] = structuredClone(offline.stored[blank.index]);
     noteOrigin(index);
     listOffline();
     if (index === offline.preset) play(index);

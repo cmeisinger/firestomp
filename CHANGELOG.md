@@ -47,6 +47,8 @@ without `https://` in front can get lost on the way. It asks first, and restarts
   ([#69](https://github.com/cmeisinger/firewalker/pull/69))
 - Offline, moving a block over a place where a path parts or joins now does the same as on the pedal
   ([#59](https://github.com/cmeisinger/firewalker/pull/59))
+- **Delete** in Offline says so if it cannot delete, as no slot is empty. Until now, nothing happened
+  ([#77](https://github.com/cmeisinger/firewalker/pull/77))
 - If setting up HTTPS a second time goes wrong, the app can still be reached without it
   ([#77](https://github.com/cmeisinger/firewalker/pull/77))
 - A program that imports a single preset without naming a slot is refused. Until now, that replaced 01A
