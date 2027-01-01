@@ -167,6 +167,7 @@ function askToMove(from, to) {
   const isNext = Math.abs(from - to) === 1;
   const loses = (swap) => state.edited && nowIn({ from, to, swap }, state.preset) !== state.preset;
   const go = (swap) => {
+    if (isHeld()) return;
     $("move").close();
     moveAsked = state.backups?.version ?? null;
     pickToMove(null);

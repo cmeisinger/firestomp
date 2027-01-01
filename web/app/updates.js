@@ -125,17 +125,15 @@ const LATE_IS_FINE = ["stop_recording", "pause_track"];
  * `again` brings the question back that somebody typed it in, if it is refused or cannot be sent.
  */
 function send(command, again = null) {
-  named = again;
-  if (offline) {
-    return pretend(command);
-  }
   const isLookup = command.type.startsWith("read_"); // for what the app only looks up
   if (!isLookup && !LATE_IS_FINE.includes(command.type) && isHeld()) {
     if (state) draw();
-    nameAgain();
+    again?.();
     placeMessage(); // on top of the question
     return false;
   }
+  named = again;
+  if (offline) return pretend(command);
   if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };

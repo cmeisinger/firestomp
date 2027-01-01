@@ -6449,15 +6449,22 @@ test("what is refused while the server is quiet leaves alone what it was asked b
     add({ model: 1, cab: null }, "One");
     toggleTrack(1);
     load(3);
+    give("keep-block-form");
+    askToMove(0, 1);
+    press("confirm-move");
+    // A question that an earlier answer may still need, and the one that is asked again now.
+    named = () => {};
+    send({ type: "back_up" }, () => { window.isBack = true; });
   });
   await page.until("the question about a version", () => $("restore").open);
   await page.run(() => $("hear-version").onclick());
   assert.deepEqual(await page.run(() => window.sent), []);
   assert.equal(await page.run(() => $("name-setlist").open), true, "a question stays, to answer it again");
+  assert.deepEqual(await page.run(() => [window.isBack, Boolean(named), waitingFor, moveAsked]), [true, true, null, null]);
   assert.match(await page.text("#message"), /^The server is not answering right now/);
   await page.run(() => {
     delete socket.send;
-    for (const id of ["restore", "versions", "name-setlist"]) $(id).close();
+    for (const id of ["restore", "versions", "name-setlist", "move"]) $(id).close();
     socket.onmessage = window.hear;
     for (const event of window.missed) window.hear(event);
   });
@@ -7381,6 +7388,13 @@ test("a block is dragged to another path", async () => {
   const upper = whole.find((b) => b.lane === 0 && b.position === lower.position) ?? whole.find((b) => b.lane === 0);
   await page.still();
   const places = [await placeOf(lower.id), await placeOf(upper.id)];
+  // While the server is silent, it goes back at once.
+  await page.run(() => { window.held = isHeld; isHeld = () => true; });
+  await slide(await pickUp(lower.id), places[1]);
+  await drop();
+  assert.equal(await page.run(() => carried), null);
+  await page.run(() => { isHeld = window.held; });
+  await atRest();
   await slide(await pickUp(lower.id), places[1]);
   await sleep(250);
   const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 12;
