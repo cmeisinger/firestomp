@@ -47,8 +47,11 @@ function addFingerprints() {
   const without = Object.entries(kept.slots).filter(([index, { taken, fingerprint, base }]) =>
     fingerprint === undefined && taken === own.taken && fingerprintOf(index) !== undefined
       && isSamePreset(base, own.stored[index]));
-  for (const [index, edit] of without) edit.fingerprint = fingerprintOf(index);
-  if (without.length) handOver();
+  for (const [index, edit] of without) {
+    edit.fingerprint = fingerprintOf(index);
+    if (offline?.bases) offline.bases[index].fingerprint = edit.fingerprint; // the next change is put together from it
+  }
+  if (without.length) handOver(false);
 }
 
 /** Put the edits over the copy of the backup, and play the preset that was being changed. */
@@ -110,17 +113,19 @@ function keepEdits(command, playedBefore) {
   }
   if (!isNews) return;
   if (Object.keys(kept.slots).join() !== marked) drawPresetList();
-  if (TURNED.includes(command.type)) keepTimer ||= setTimeout(handOver, KEEP_EVERY);
+  if (TURNED.includes(command.type)) keepTimer ||= setTimeout(() => handOver(), KEEP_EVERY);
   else handOver();
 }
 
-/** Give the app all of the edits. After a mistake the next change brings them again. */
-async function handOver() {
+/** Give the app all of the edits. After a mistake the next change brings them again. It is only told if somebody
+ *  changed something. */
+async function handOver(isChange = true) {
   clearTimeout(keepTimer);
   keepTimer = 0;
   try {
     await keeper.keep(structuredClone(kept));
   } catch {
+    if (!isChange) return;
     say("Your phone could not keep this change. It tries again with your next one. If you close the app before that, "
       + "the change is lost.");
   }

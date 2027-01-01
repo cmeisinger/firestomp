@@ -111,7 +111,7 @@ always comes, also if the page is hidden or closed before that. This is version 
 |---|---|
 | `slots` | Only the slots that are not as in the backup that their edit began from, by their number from 0 to 127 |
 | `taken`, `base` | The backup that the edit began from, in seconds since 1970, and the preset as `/own-presets` had it. A newer backup does not change them |
-| `fingerprint` | The [fingerprint](#fingerprints) of the slot in that backup |
+| `fingerprint` | The [fingerprint](#fingerprints) of the slot in that backup. It can be `null` or missing |
 | `stored` | The preset as it is saved offline, in the same form. The same as `base` if nothing was saved yet. Where a value was changed offline, `text`, `min_text` or `max_text` is `null`, as only the server can write it |
 | `playing`, `snapshot` | The preset with changes that are not saved yet, and the snapshot that is on. At most one slot has them |
 
@@ -122,15 +122,16 @@ backup it shows placeholder presets, and keeps nothing either.
 
 `/own-presets` has a list of `fingerprints`, one for each slot. Each is a short text made from the name and the exact
 bytes of the preset in that backup. A program can keep it to tell later whether the slot still has the version that an
-edit began from. It is the same after an update of Firewalker.
+edit began from. An update of Firewalker does not change it.
 
-- A blank slot has one too. It is `null` if nobody knows what the slot had: its file cannot be read, or the backup does
-  not have that slot.
+- A blank slot has one too. It is `null` if nobody knows what the slot had: its file is missing or cannot be opened, or
+  the backup does not have that slot. If the file is there but makes no sense, the preset `is_damaged` but has one.
 - Two slots with the same name and the same preset have the same one.
 - Servers up to 1.3.0 have no such list, and an edit made with one has no `fingerprint`. The page adds it once it can,
   as long as the newest backup is still the one that the edit began from, and calls `keep` again.
 
-Nothing sends edits to the pedal yet.
+Nothing sends edits to the pedal yet. Whatever does one day has to ask before it replaces a preset if the `fingerprint`
+of the edit is `null` or missing, as nobody knows then whether the slot has changed.
 
 ### Adding blocks offline
 

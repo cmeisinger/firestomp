@@ -8609,6 +8609,9 @@ test("an edit keeps the fingerprint of what it began from", async () => {
   assert.equal("fingerprint" in (await lastKept()).slots[6], false);
   await page.tap("#leave-offline");
 
+  // While Offline is open, and the phone cannot keep it at first.
+  await page.tap("#go-offline");
+  await page.run(() => { window.isFull = true; say(""); });
   const calls = await page.run(async () => {
     window.own.fingerprints = own.presets.map((_, index) => (index === 5 ? null : `of ${index}`));
     const before = window.calls.length;
@@ -8617,9 +8620,15 @@ test("an edit keeps the fingerprint of what it began from", async () => {
     return window.calls.length - before;
   });
   assert.equal(calls, 1, "once is enough");
+  assert.equal(await page.text("#message"), "", "nobody changed anything");
+  await page.run(() => { window.isFull = false; });
+  await offlineDo({ type: "select_preset", index: 0, discard: true });
+  await offlineDo({ type: "set_tempo", bpm: 70 });
   const kept = async () => Object.entries((await lastKept()).slots).map(([index, edit]) => [index, edit.fingerprint]);
   const known = [["0", "of 0"], ["1", undefined], ["3", undefined], ["4", "its own"], ["5", null], ["6", "of 6"]];
   assert.deepEqual(await kept(), known);
+
+  await page.tap("#leave-offline");
 
   // They stay as they are with a newer backup, and a new edit has one from the start.
   await page.run(async (later) => {
