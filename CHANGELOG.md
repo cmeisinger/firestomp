@@ -2,6 +2,49 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## 1.4.0 – 2027-01-01
+
+Recording was not tried yet with somebody playing: make a short one first, and listen to it. Sending offline changes was
+tried on one real pedal. Most of the rest was tried only with the pretend pedal.
+
+**If you set up HTTPS:** run the new `https.sh` once after updating, as in [the guide](docs/raspberry-pi.md#with-https).
+Otherwise, what an app sends to the name of your Pi without `https://` in front can get lost on the way.
+
+### New
+
+- **Record,** on the Live page, keeps what you play, both the finished sound and the guitar alone. You find it under
+  **Ideas** in the menu, to listen to, rename or download. Ideas are only on the server: no backup has them, and they
+  are not copied to S3 ([#57](https://github.com/cmeisinger/firewalker/pull/57))
+- **For apps that keep offline changes:** in such an app, presets that you change **Offline** are still there after it
+  was closed. Blocks can be added and changed there too, and a preset can be built from an empty slot. In a browser,
+  offline changes are still forgotten ([#58](https://github.com/cmeisinger/firewalker/pull/58),
+  [#59](https://github.com/cmeisinger/firewalker/pull/59), [#72](https://github.com/cmeisinger/firewalker/pull/72))
+- **Such an app can send offline changes to the pedal.** It shows each value before and now, and asks first if the
+  preset has changed on the pedal since. This is off until you [switch it on](docs/manual.md#sending-offline-changes).
+  Presets with blocks that were added, changed, moved or removed cannot be sent yet
+  ([#63](https://github.com/cmeisinger/firewalker/pull/63), [#64](https://github.com/cmeisinger/firewalker/pull/64),
+  [#66](https://github.com/cmeisinger/firewalker/pull/66), [#70](https://github.com/cmeisinger/firewalker/pull/70),
+  [#71](https://github.com/cmeisinger/firewalker/pull/71))
+- **For programmers:** [the API is described](docs/api.md), `/api` says which version of it the server has, and commands
+  can have a number that comes back with the answer ([#73](https://github.com/cmeisinger/firewalker/pull/73),
+  [#74](https://github.com/cmeisinger/firewalker/pull/74)). The server for
+  [testing other programs](docs/developing.md#testing-another-program-with-it) can cause trouble on purpose
+  ([#62](https://github.com/cmeisinger/firewalker/pull/62))
+
+### Repaired
+
+- A tap while the app says "Waiting for the server…" is no longer carried out later, when you do not expect it
+  ([#60](https://github.com/cmeisinger/firewalker/pull/60))
+- Scrolling over a knob with a finger no longer turns it ([#60](https://github.com/cmeisinger/firewalker/pull/60))
+- On a phone on its side, **Undo**, **A/B** and **Save** no longer cover the blocks. Questions stay above the phone's
+  keyboard ([#60](https://github.com/cmeisinger/firewalker/pull/60))
+- The app no longer makes a new automatic backup at every start if nothing is different. That happened with some
+  settings of the pedal. If only a few backups are kept, each of these pushed out an older one. After restoring such a
+  setting, the app also no longer says that the pedal did not take it
+  ([#69](https://github.com/cmeisinger/firewalker/pull/69))
+- Offline, moving a block over a place where a path parts or joins now does the same as on the pedal
+  ([#59](https://github.com/cmeisinger/firewalker/pull/59))
+
 ## 1.3.0 – 2026-12-31
 
 Nearly everything here was tried only with the pretend pedal, not yet with a real one.
