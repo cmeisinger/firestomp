@@ -729,9 +729,9 @@ on one real pedal only, so it is off until you switch it on:
 3. Start Firewalker again with `sudo systemctl restart firewalker`. An update keeps this setting. Take it out before you
    go back to version 1.3.0 or older, which does not start with it.
 
-Once the pedal is there, the start page of such an app asks about your changes, if any of them can be sent. **Review and send** shows them, and
-nothing is sent before you tap **Send** there. If the preset has changed on the pedal since, the app asks which one you
-want to keep. What is replaced is copied into a backup first.
+Once the pedal is there, the start page of such an app asks about your changes, if any of them can be sent. **Review and
+send** shows them, and nothing is sent before you tap **Send** there. If the preset has changed on the pedal since, the
+app asks which one you want to keep. What is replaced is copied into a backup first.
 
 - **Leave the pedal alone while it sends.** If you turn a knob of that preset just then, the slot gets your offline
   change, but the pedal goes on playing the older version and shows it as not saved. Do not save that. Tap the preset in
