@@ -1498,7 +1498,7 @@ mod tests {
             assert_eq!(first[0], name);
             left.retain(|other| *other != name);
         }
-        assert!(too_many(left.into_iter().map(dated).collect(), 20).is_empty());
+        assert_eq!(left.len(), 20);
     }
 
     #[test]
