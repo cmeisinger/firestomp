@@ -126,9 +126,9 @@ before the pedal has confirmed it, and once. Another one takes the place of one 
 | `rewrite` | The pedal stores the preset with one knob in another place than it was sent. A preset without knobs stays as it is |
 
 `GET /` there tells what the pedal really has, whatever the server knows of it: the `name` and
-[fingerprint](#fingerprints) of each of its `slots`, and which one is `playing`. It also says which scene is `waiting`,
-whether the pedal `is_plugged_in`, whether the server `is_running`, and whether the `way` for the phones is `open`,
-`mute` or `cut`. Once `waiting` is `null`, the scene has happened.
+[fingerprint](api-offline.md#fingerprints) of each of its `slots`, and which one is `playing`. It also says which scene
+is `waiting`, whether the pedal `is_plugged_in`, whether the server `is_running`, and whether the `way` for the phones
+is `open`, `mute` or `cut`. Once `waiting` is `null`, the scene has happened.
 
 After `plug`, `restart` and `reset` the server takes a moment to find the pedal: wait until `GET /presets/0` is answered
 with 200. If 01A is blank by then, ask for a slot that is not, as a blank one is answered with 409.
@@ -159,10 +159,10 @@ always comes, also if the page is hidden or closed before that. This is version 
 |---|---|
 | `slots` | Only the slots that are not as in the backup that their edit began from, by their number from 0 to 127, and those that were sent since the last backup |
 | `taken`, `base` | The backup that the edit began from, in seconds since 1970, and the preset as `/own-presets` had it. A newer backup does not change them |
-| `fingerprint` | The [fingerprint](#fingerprints) of the slot in that backup. It can be `null` or missing |
+| `fingerprint` | The [fingerprint](api-offline.md#fingerprints) of the slot in that backup. It can be `null` or missing |
 | `stored` | The preset as it is saved offline, in the same form. The same as `base` if nothing was saved yet. Where a value was changed offline, `text`, `min_text` or `max_text` is `null` if the page does not know how the pedal writes it |
 | `playing`, `snapshot` | The preset with changes that are not saved yet, and the snapshot that is on. At most one slot has them |
-| `copied_from` | The [fingerprint](#fingerprints) of the preset that this is a copy of, or `null` if it is no copy. Missing if nobody knows: older versions of the page did not note it, or the original had no fingerprint |
+| `copied_from` | The [fingerprint](api-offline.md#fingerprints) of the preset that this is a copy of, or `null` if it is no copy. Missing if nobody knows: older versions of the page did not note it, or the original had no fingerprint |
 | `id` | The name that this version of the edit is sent with. It is there from the first try until the edit has arrived or `stored` changes |
 | `sent` | Only there once the pedal has what is in `stored`. It has the `fingerprint` of what the slot got, the time `at` which that was, and `before`, the time of the newest backup then, or `null`. Both times are by the server's clock, in seconds since 1970 |
 
@@ -173,136 +173,21 @@ Only edits without `sent`, and those with `playing`, have something that is not 
 If `format` is another number, the page says so, shows the presets without the edits, and never calls `keep`. Without a
 backup it shows placeholder presets, and keeps nothing either.
 
-### Fingerprints
+### Sending them, and adding blocks
 
-`/own-presets` has a list of `fingerprints`, one for each slot. Each is a short text made from the name and the exact
-bytes of the preset in that backup. A program can keep it to tell later whether the slot still has the version that an
-edit began from. An update of Firewalker does not change it.
+[Offline edits](api-offline.md) says what the server takes and answers: [fingerprints](api-offline.md#fingerprints),
+[sending an edit](api-offline.md#sending-an-edit-to-the-pedal) and [new blocks](api-offline.md#adding-blocks). In such
+an app, the page does all of it:
 
-- A blank slot has one too. It is `null` if nobody knows what the slot had: its file is missing or cannot be opened, or
-  the backup does not have that slot. If the file is there but makes no sense, the preset `is_damaged` but has one.
-- Two slots with the same name and the same preset have the same one.
-- Servers up to 1.3.0 have no such list, and an edit made with one has no `fingerprint`. The page adds it once it can,
-  as long as the newest backup is still the one that the edit began from, and calls `keep` again.
-
-### Sending an edit to the pedal
-
-`POST /offline-edits` takes one edit and puts it in its slot. In an app that keeps offline edits, the start page offers
-to send them. It is not switched on for everybody yet: the server answers `refused` unless it was started with
-`--try-offline-edits`. The server with the pretend XL always takes them. `GET /offline-edits` says whether the server
-takes edits: `{"takes": true}` or `{"takes": false}`. Servers up to 1.3.0 do not know the address. Both need the header
-`X-Firewalker`, with anything in it, and `POST` also needs `Content-Type: application/json`.
-
-    { "id": "a1", "slot": 12, "what": "change", "fingerprint": "1f0c…", "stored": {…} }
-
-| Part | What it is |
-|---|---|
-| `id` | A name that the app gives this version of the edit, of 1 to 100 bytes. Sending the same version again needs the same one, and a later version a new one, even if it has the same contents. The server remembers the last 500 edits that are done, also after a restart, and answers `done` again without writing |
-| `slot` | Where it goes, from 0 to 127 |
-| `what` | `change` or `delete`. Only `delete` can empty a slot, and it needs no `stored` |
-| `fingerprint`, `stored` | As in the edit. What is not saved yet stays with the app |
-| `base` | As in the edit. Needed for a `change` if `fingerprint` is `null` or missing, unless there is a `copied_from`. The slot must still have it then. Otherwise it only helps to find a preset that was moved |
-| `copied_from` | Only for a copy of another preset: the fingerprint that the original had in the backup. `fingerprint` stays that of the slot where the copy goes |
-| `replace` | The `fingerprint` in `now`, once somebody agreed to replace what is there. If the slot has changed again, the server asks again |
-| `even_playing` | `true` if somebody agreed that the preset that is playing is loaded again |
-| `only_if_blank` | `true` to keep both versions. `slot` is then a blank slot, and `fingerprint` stays that of the edit |
-
-The answer has status 200. Its `answer` says what became of the edit, and its `words` say it for people:
-
-| `answer` | What it means |
-|---|---|
-| `done` | The slot has it. `fingerprint` is that of what it got, and `at` is the time by the server's clock, in seconds since 1970. Only after this may an app forget the edit |
-| `ask` | Nothing was written, as somebody has to decide. `why` and `now` say more |
-| `wait` | Not now. The pedal is away, the preset that is playing has unsaved changes, or a backup, a track or a recording is going on, for example. If the connection to the pedal was lost halfway, the slot may have the edit already. Send the same again later to find out |
-| `refused` | Nothing was written, and sending the same again does not help |
-| `failed` | It was written, but the pedal had something else when it was read back. `words` says whether the old version is back in the slot. It is in the backups in any case |
-
-If no answer comes, send the same again. With another status, the server did not take the request: 403 without the
-header, for example, 400 for a slot that does not exist, or 422 if a part is missing.
-
-With `ask`, `why` is one of these:
-
-- `changed`: the slot does not have what the edit began from. Send `replace`, or `only_if_blank` with another `slot`.
-- `unknown`: the edit has no `fingerprint`, so nobody knows whether the slot has changed. Send `replace`, and `base` if
-  it is a `change`.
-- `taken`: the slot was to be blank, and is not. Choose another one.
-- `playing`: the preset is playing, and would be loaded again. Send `even_playing`.
-
-`now` has the `name` and `fingerprint` of what is in the slot, and whether it `is_blank`. With `changed`, `moved_to` is
-the one other slot that has what the edit began from. It is `null` if there is none, or more than one. The server only
-looks at slots with the name in `stored` or in `base`, so send `base` along if the preset was renamed offline.
-
-The server can send knobs, switches, the tempo, and the names of the preset and its snapshots. It can also send a copy
-of another preset with such changes, if `copied_from` says which one it was made from and a backup still has that one.
-Without `copied_from`, only the name of the copy may differ, and the original has to be in the newest backup. If an app
-is not sure whether an edit is a copy, it should not send it, as the server cannot always tell. The server refuses:
-
-- blocks that were added, changed for others, moved or removed
-- changed footswitches and assignments, and knobs that snapshots change
-- switches in a snapshot that never played, as nobody can tell what it has
-- an edit without `copied_from` that may be a copy: to a phone it looks the same as another preset in the newest backup,
-  and has the same blocks as what it began from. Two such presets can still differ in what a phone does not see, such as
-  the knobs of each snapshot. If they do not differ, the edit is sent
-
-It does not build a preset out of `stored`. It takes the bytes that the edit began from, out of the slot or a backup,
-and changes only what differs, so everything that the page cannot show stays as it was. For a copy, it takes those of
-the original. If neither the slot nor a backup has them any more, it refuses the edit. Before it writes, it describes
-the result, and refuses it unless that is the same as `stored`. Names of gear, pictures and values as text, which can be
-`null`, do not count.
-
-What is replaced is always copied first, into a backup of its own. Unless the slot was empty, the old preset also stays
-under **Earlier versions** of that slot, even if only a few backups are kept.
-
-Somebody may use the pedal just then. If they do so right before the edit is written, the answer is `wait`. If they turn
-a knob of this preset or load the slot while it is being written, the slot gets the edit, but the pedal goes on playing
-the older version with what was turned. The app then shows it as not saved.
-
-`POST /offline-edits/values` gives values as people read them, such as 7.5 for a knob that is kept as 0.75. That is the
-`text` in `/own-presets`, which can be `null` where a value was changed offline. The page needs it to list what was
-turned. Send a list with the `model` of the block, the `id` of the knob and the value, for each knob:
-
-    [["HD2_AmpWhoWatt100", 0, 0.75]]
-
-The answer is a list of texts in the same order, here `["7.5"]`. A text is `null` if nobody knows it. The request needs
-the same two headers as `POST /offline-edits`. It writes nothing, and also works where no edits are taken. Servers up
-to 1.3.0 do not know the address.
-
-### Adding blocks offline
-
-With such an app, blocks can also be added offline, and changed for others. For that the page asks for `/new-blocks`
-when it loads. An app that is to work without the server has to keep a copy of it, as it does of the page's other
-addresses. It has an `ETag`, and is about 60 KB compressed with all of Line 6's models. Without them the server answers
-404, as do versions that do not know the address. Then, or if `format` is another number, no blocks can be added or
-changed offline.
-
-    { "format": 1,
-      "blocks": { "272": { "block": {…}, "is_on": false, "assignments": […], "ways": [0, null, 3] } },
-      "ways": [{ "factor": 10.0, "plus": 0.0, "pieces": [{ "pattern": "%.1f" }] }, …] }
-
-| Part | What it is |
-|---|---|
-| `blocks` | Each block by its number, which is the `model` or the `cab` of the `choices` in `/models` |
-| `block` | The block as in `/own-presets`, with every knob where it starts. Its `id`, `part_of`, `lane`, `position` and `enabled` mean nothing yet |
-| `is_on`, `assignments` | What a real XL gives some new blocks by itself. The UK Wah 846, for example, starts switched off, with a footswitch and a pedal. Only a few models were tried, so others may get something too. `block` is 0 in those assignments |
-| `ways` of a block | For each of its knobs, in the same order, its place in the list `ways` at the end, counted from 0. `null` if the knob has `options`, or if nobody knows how it is written |
-| `ways` at the end | How the pedal writes values, see below. Without them, a knob that was turned offline shows its mere value |
-
-A way is one of two things:
-
-- `first` and `words`: a word for each whole number. The first word is for the number `first`.
-- `factor`, `plus` and `pieces`: a number. Multiply the value by `factor` and add `plus`. Take the first of the
-  `pieces` that the result is in: it is at least `from` and less than `below`, where a piece has them. Multiply the
-  result by the `factor` of the piece, if it has one, and write it as the `pattern` of the piece says. Patterns are
-  like those of `printf`, such as `%.1f`, `%+d` or `%03d`. Without a pattern, or if the result is in none of the
-  pieces, write it with up to two decimals.
-
-A way is only for a knob with the same `min` and `max` as in `block`, as the placeholder presets have knobs of their
-own. The server calculates with 32-bit numbers. A program that uses others can get another last digit.
-
-In an edit, the `id` of a block that was added offline is only unique within its preset. `lane` and `position` say where
-it is. The `enabled` of each snapshot says which blocks are on, in the order of `blocks`. Ignore the `enabled` of a
-block itself. Nobody knows offline whether the pedal has enough processing power for all blocks. The page says so once
-there is more than one, and again before saving if there are others than before.
+- The start page offers to send the edits. To list what was turned, it asks for
+  [values as people read them](api-offline.md#values-as-people-read-them).
+- An edit made with a server up to 1.3.0 has no `fingerprint`. The page adds it once it can, as long as the newest
+  backup is still the one that the edit began from, and calls `keep` again.
+- Blocks can be added offline, and changed for others. For that the page asks for `/new-blocks` when it loads. An app
+  that is to work without the server has to keep a copy of it, as it does of the page's other addresses. That copy is
+  Line 6's data: [an app can fetch it, but never have it built in](api.md#whose-data-it-is).
+- Nobody knows offline whether the pedal has enough processing power for all blocks. The page says so once there is more
+  than one, and again before saving if there are others than before.
 
 ### What cannot be done offline
 
