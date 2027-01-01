@@ -123,10 +123,9 @@ function changeOffline({ block: id, model, cab, keep, step }) {
 }
 
 /** Whether the arrows are back at the amp they began with, so that all is as it was before them. */
-function isBackAtFirst({ block: id, model, cab, step }) {
-  if (!step) return false;
-  const began = offline.before.at(-1).playing.blocks.filter((b) => isPartOf(b, id));
-  return began[0].name === newBlocks[model].block.name && began.length === (cab === null ? 1 : 2);
+function isBackAtFirst({ block: id, model, step }) {
+  const began = step && offline.before.at(-1).playing.blocks.find((b) => b.id === id);
+  return Boolean(began) && began.name === newBlocks[model].block.name;
 }
 
 /** Say once that a phone cannot know what the pedal has the power for. */

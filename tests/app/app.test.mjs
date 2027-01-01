@@ -8675,6 +8675,11 @@ test("a block is changed for another in the app", async () => {
   const [, its] = await page.run((id) => offline.playing.blocks.filter((b) => isPartOf(b, id)), amp);
   assert.equal(its.category, "cab");
   assert.equal(await isOn(), true);
+  const paired = await built();
+  await page.tap(`#piece-${amp} [data-step="1"]`);
+  assert.equal((await built()).length, paired.length, "it comes with its own cab");
+  await page.tap(`#piece-${amp} [data-step="-1"]`);
+  assert.deepEqual(await built(), paired);
   await page.run(() => { $("keep-knobs").checked = false; });
   await offlineDo({ type: "change_block", block: amp, model: wah, cab: null, keep: false });
   assert.equal((await now()).name, "UK Wah 846");
