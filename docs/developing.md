@@ -303,10 +303,10 @@ first. If it loses the pedal, it writes nothing more and says which backup and s
 
 Every slot that is put back is copied first, so a run makes dozens of backups. If the server only keeps some of its
 backups, older ones would go for that. So the tests stop right away then, except with `--only look`. To run them all the
-same, stop that server, copy the program and `line6-data` to an empty folder, and start the program there. Use real
-copies and no links, as it keeps its files beside the program. It begins without any backups, favorites or remote
-storage, and leaves those of the other one alone. Delete the folder afterwards, but only once all 128 slots are as they
-were, as the backups of that run are in it.
+same, stop that server, copy the program and `line6-data` to an empty folder, and start the program there. Copy them,
+and do not link to them: through a link, the program would use the folder of the other server. In its own folder, it
+begins without any backups, favorites or remote storage, and leaves those of the other one alone. Delete the folder
+afterwards, but only once all 128 slots are as they were, as the backups of that run are in it.
 
 The tests cannot give a passcode. Started without `--listen`, the program asks for none, and the tests then have to run
 on the same computer.

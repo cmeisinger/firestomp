@@ -1,7 +1,7 @@
 /* Sending what was changed offline to the pedal, once somebody asks for it. The server checks each slot first, and
    asks before it replaces something that nobody here has seen. docs/developing.md has what is sent and answered. */
 
-/** How long the server can take for one preset, in milliseconds. The pedal needs about a second. */
+/** How long the server can take for one preset, in milliseconds. A real pedal needed about three seconds. */
 const SEND_PATIENCE = 45000;
 
 const FEW_KNOBS = 3; // as many as are named

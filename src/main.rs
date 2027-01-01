@@ -51,7 +51,7 @@ Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
              Anyone on your network can then change and save presets.
   --view-only Look at the pedal, but refuse to change it.
   --try-offline-edits Let phones send what they changed offline to the pedal.
-             This was not tried on a real pedal yet. Make a backup first.
+             This is not switched on for everybody yet. Make a backup first.
   --simulate Use a pretend pedal instead of the one plugged in.
   --no-practice-set With --simulate: do without the small set of amps and
              effects in sample-data, so that the page for Line 6's files shows.
