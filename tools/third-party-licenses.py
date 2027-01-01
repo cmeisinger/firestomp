@@ -44,9 +44,17 @@ WHAT COMES WITH RUST ITSELF
 
 The program also has parts of the Rust standard library (https://github.com/rust-lang/rust, MIT OR Apache-2.0,
 Copyright (c) The Rust Project Contributors), used here under MIT, and of musl (https://musl.libc.org, MIT,
-Copyright (c) 2005-2020 Rich Felker, et al.). Both are under these terms:
+Copyright (c) 2005-2020 Rich Felker, et al.). Both are under these terms. What musl and the tables for Unicode in
+the standard library say themselves follows.
 
 """
+# Their own words, in tools/licenses. Those of musl are from version 1.2.5, which Rust 1.100 has: look again when RUST in
+# .github/workflows/tests.yml changes. Only the 32-bit program has the part from Android.
+NOTICES = (
+    ("musl 1.2.5", "musl.txt"),
+    ("memcpy for 32-bit ARM, in musl", "musl-arm-memcpy.txt"),
+    ("The tables for Unicode in the Rust standard library, Copyright (c) 1991-2024 Unicode, Inc.", "unicode.txt"),
+)
 
 MIT_TERMS = """\
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
@@ -107,6 +115,12 @@ def texts(library):
     return ["\n".join(line.rstrip() for line in p.read_text(encoding="utf-8").strip().splitlines()) for p in found]
 
 
+def notices():
+    """The notices of what comes with Rust, each under what it is for."""
+    folder = ROOT / "tools" / "licenses"
+    return [f"{what}\n\n{(folder / name).read_text(encoding='utf-8').strip()}\n" for what, name in NOTICES]
+
+
 def described(library):
     """One line about it."""
     source = library["repository"] or library["homepage"] or f"https://crates.io/crates/{library['name']}"
@@ -121,7 +135,7 @@ def whole():
     exact = [
         f"  {one['name']} {one['version']} - https://crates.io/crates/{one['name']}/{one['version']}" for one in is_mpl
     ]
-    parts += [MPL + "\n" + "\n".join(exact) + "\n", BUILT_IN + MIT_TERMS]
+    parts += [MPL + "\n" + "\n".join(exact) + "\n", BUILT_IN + MIT_TERMS, *notices()]
     by_text, without = {}, []
     for one in found:
         name = f"{one['name']} {one['version']}"
