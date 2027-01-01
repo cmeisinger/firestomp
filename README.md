@@ -22,12 +22,13 @@ Firewalker is a free, open source project, not made, endorsed or supported by Li
 
 ## What you can do with it
 
-- **Play:** change presets and snapshots, and switch blocks on and off. What you do on the pedal shows in the app, too
+- **Play:** change presets and snapshots, and switch blocks on and off. Put your songs in a set list, and go from one to
+  the next. What you do on the pedal shows in the app, too
 - **Try things out:** go from one amp to the next, drag blocks around, or split the signal in two. If it was better
   before, undo it
 - **Know your gear:** see which real amp or pedal a model is based on, and what each knob does
-- **Play along:** backing tracks come out of the same amp as your guitar. Slow them down to learn the hard parts. There
-  is a tuner, too
+- **Play along:** backing tracks come out of the same amp as your guitar. Slow them down to learn the hard parts, or
+  let a loop get faster each time around. There is a tuner, too
 - **Keep your sounds safe:** back up the whole pedal, and go back to an earlier version of a preset
 - **Make it yours:** choose from three looks and fifteen color palettes, and add your own notes and photos
 
@@ -43,8 +44,8 @@ Firewalker is a free, open source project, not made, endorsed or supported by Li
 - **Keep it on your own network.** Do not make it reachable from the internet. Everybody in your network can use it,
   unless you [switch the passcode on](docs/raspberry-pi.md#how-it-runs).
 - **It is made for the HX Stomp XL,** and was tried with one, on firmware 3.80, and with no other pedal.
-- **Some of it is still waiting for its first real pedal,** such as importing a whole setlist, adding impulse responses,
-  changing the pedal's own settings, and restoring anything but presets.
+- **Some of it is still waiting for its first real pedal,** such as set lists, kept blocks, importing a whole setlist,
+  adding impulse responses, changing the pedal's own settings, and restoring anything but presets.
   [Here is the whole list](docs/pedal.md#not-tried-on-a-real-pedal).
 
 ## From nothing to a working pedal

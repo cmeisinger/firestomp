@@ -413,9 +413,8 @@ A set list has songs in the order you play them, each with its preset. Use one f
 you practice each day. Set lists are kept on the server, not on the pedal, so every phone has the same ones.
 
 - **Make one:** tap **New set list…** and give it a name.
-- **Add songs:** tap **Add songs…**, choose a preset, and tap **Add**. If the song has another name
-  than the preset, type that first. You can go on adding songs until you tap **Done**. A preset can be in a list more
-  than once.
+- **Add songs:** tap **Add songs…**, choose a preset, and tap **Add**. If the song has another name than the preset,
+  type that first. You can go on adding songs until you tap **Done**. A preset can be in a list more than once.
 - **Change the order:** press a song for a moment until it lifts, and drag it. Or tap **…** beside it, choose its
   **Place in the list**, and tap **Save**.
 - **Change or remove a song:** tap **…** beside it. There you can give it another name or preset, or tap **Remove…**.
@@ -671,9 +670,9 @@ off. Networks with a page to sign in on, as in many hotels, do not work.
 ## Without the pedal: Offline
 
 **Offline** on the start page opens the app with a copy of your own presets, as they are in the newest
-[backup](backups.md), so you can look at them while the pedal is off or somewhere else. The start page and the line
-above the bottom bar say which day the copy is from. Later changes on the pedal are not in it. If there is no backup
-yet, or you use the pretend pedal, you see placeholder presets instead, to look around or to learn the app.
+[backup](backups.md), so you can look at them while the pedal is off or somewhere else. The start page says which day
+the copy is from. Later changes on the pedal are not in it. If there is no backup yet, or you use the pretend pedal, you
+see placeholder presets instead, to look around or to learn the app.
 
 Another snapshot switches blocks on and off here too, but its knobs do not move: they stay as they were in the snapshot
 that the preset was saved with. Favorites and notes only show for presets that are still in the same slot.
@@ -770,5 +769,7 @@ first and leave out what is private, and do not send Line 6's files along.
 - **Not tried on a real pedal yet**, only on the pretend one: changing device settings and preset numbering, adding,
   renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block to the other path
   while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
-  changed for another. Make a full backup before you use those.
+  changed for another. The same goes for what is new since version 1.2.2: set lists, several tries, kept blocks,
+  **Surprise me**, a preset for a track, the speed trainer, and the tuner's two new views. Make a full backup before you
+  use those.
 - **Firmware:** it was tried with 3.80.
