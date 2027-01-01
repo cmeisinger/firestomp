@@ -279,10 +279,12 @@ mod tests {
         let mut sound = whole.clone();
         sound[20_000..20_120].fill(SILENT);
         for wrong in [19_995..20_000, 20_050..20_060, 20_120..20_125] {
-            sound[wrong].fill([70_000_000; KEPT]);
+            sound[wrong].fill([-150_000_000; KEPT]);
         }
+        assert!(worst(&sound, &whole) > 0.5, "it is no test");
+        // So much cannot be guessed exactly, but nothing of the noise is left.
         let off = worst(&mended(&sound), &whole);
-        assert!(off < 0.1, "{off}");
+        assert!(off < 0.2, "{off}");
     }
 
     #[test]

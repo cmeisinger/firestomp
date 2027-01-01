@@ -98,7 +98,11 @@ If you add something, say honestly where it is from.
   turns (`src/card.rs`).
 - All eight channels come in one stream. Before the app could record, this was tried on a Raspberry Pi 3: channels 1, 2
   and 5 were written to its memory card for two minutes, with nothing reported lost, 7% of the processor in use, and no
-  wait longer than 0.13 s. Nobody played meanwhile, and the app's own recording was not measured.
+  wait longer than 0.13 s. That was not so: a Pi 3 loses 1 ms of it once or twice a second without saying so, which is
+  there as zeros on all channels, also if nothing else runs. At its full speed it loses more.
+- Each keep-alive during a recording costs the Pi 3 more: 2 to 5 ms in which pieces are missing and others are in the
+  wrong order. Reading presets costs far more. `src/calm.rs` avoids both, and `src/ideas/mend.rs` fills in the rest. In
+  a recording of somebody playing for 22 s, 51 sudden jumps became 13, most of them where a string was picked.
 - MIDI controller 68 on channel 1 opens its tuner, and also closes it. It only switches: the value says nothing. With
   the tuner open, channels 1 and 2 are silent (below -170 dB, else the noise is at about -90), and 5 and 6 go on. A loud
   strum can crackle when it is cut off. Once its tuner stayed open when told to close about a second after it opened, so
@@ -118,8 +122,7 @@ offline edits. Not tried yet:
 - Importing a whole setlist (**Import all**)
 - Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
-- Recording ideas in the app (**Record**): with somebody playing, for 15 minutes, or while presets change. Only the
-  technique was measured, for two minutes
+- Recording ideas in the app (**Record**) for 15 minutes, or while presets change. The longest one was half a minute
 - What came after version 1.2.2, above all set lists, several tries, kept blocks, **Surprise me**, a preset for a track,
   the speed trainer, and the tuner's views **Strobe** and **Like the pedal**. Which arrow of the pedal's own tuner is
   lit when a string is too low is a guess. How much each of its large boxes stands for was measured from a picture

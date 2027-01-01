@@ -403,9 +403,9 @@ track plays with whatever preset is on.
 **Tracks in stereo** under Settings is for headphones or two speakers. Leave it off with one amp or speaker, or you
 may miss half of the song.
 
-**It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. The app makes the Pi do less,
-and more slowly, while a track plays, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the pedal
-can also take up to a quarter of a second longer to show in the app while a track plays or an idea is recorded.
+**It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. While a track plays, the app
+makes the Pi run slower and do less, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the
+pedal can also take up to a quarter of a second longer to show in the app while a track plays or an idea is recorded.
 
 ## Ideas
 
