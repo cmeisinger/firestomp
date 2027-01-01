@@ -107,8 +107,10 @@ If you add something, say honestly where it is from.
 
 ## Not tried on a real pedal
 
-The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80. Not tried yet:
+The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80, and so has `--only offline`, which sends
+offline edits. Not tried yet:
 
+- Using the pedal while an offline edit is being written, such as turning a knob or loading that slot
 - Changing device settings and preset numbering (`--also settings`)
 - Installing, renaming and deleting impulse responses (`--also irs`)
 - Restoring settings, impulse responses and favorites
