@@ -120,8 +120,11 @@ const isForSnapshots = (block, param) => keepsEdits() && state.assignments
   .some((a) => a.block === block && a.param === param && a.controller.kind === "snapshots");
 
 /** Why something cannot be done to edits that stay, if so. */
-function whyNotHere({ type, block, param, controller, from }) {
+function whyNotHere({ type, block, param, controller, from, model, cab }) {
   if (!keepsEdits()) return null;
+  if ([model, cab].some((number) => number != null && !newBlocks?.[number])) {
+    return "This phone does not know that block yet. Connect to your server once.";
+  }
   const isOfPlaying = !NO_CHANGE.includes(type) || type === "rename" || type === "save_as";
   if (isOfPlaying && offline.playing.is_damaged || type === "copy_preset" && offline.stored[from].is_damaged) {
     return "The copy of this preset in the backup cannot be read, so it cannot be changed or copied here.";

@@ -29,7 +29,7 @@ use crate::xl::{self, FOOTSWITCHES, MOST_BLOCKS, PRESETS, SNAPSHOTS};
 pub const TEMPO: std::ops::RangeInclusive<f32> = 40.0..=240.0;
 
 /// The footswitch that a real XL puts on some new blocks by itself.
-const ITS_SWITCH: u8 = 8;
+pub const ITS_SWITCH: u8 = 8;
 
 /// What a real XL gives a new block of some models by itself, besides footswitch 8.
 #[derive(Debug, Clone, Copy, PartialEq)]

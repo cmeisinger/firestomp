@@ -8526,6 +8526,186 @@ test("what the copy does not know cannot be changed in the app", async () => {
   assert.equal(await page.run(() => offline.before.length), 0);
 });
 
+/** Choose something in the list of gear, as in `"With cab: Fender Bassman"`. */
+const choose = async (start) => {
+  await page.until("the list", () => $("models").open);
+  await page.run((label) => document.querySelector(`#model-list [aria-label^="${label}"]`).click(), start);
+};
+/** What plays, short enough to compare: each block's name, place, and whether it is on in each snapshot. */
+const built = () => page.run(() => offline.playing.blocks.map(({ name, lane, position }, i) =>
+  [name, lane, position, offline.playing.snapshots.map((s) => Number(s.enabled[i])).join("")]));
+const spotsNow = () => page.run(() => state.spots.map(({ lane, position }) => [lane, position]));
+const numberOf = (id) => page.run((wanted) => models.find((m) => m.id === wanted).choices[0].model, id);
+
+test("a preset is built from an empty slot in the app, without the server", async () => {
+  await inApp();
+  await withOwnPresets(TAKEN);
+  await page.tap("#go-offline");
+  const index = await page.run(() => presets.find(isNew).index);
+  await offlineDo({ type: "select_preset", index });
+  await page.run(() => { window.fetch = () => Promise.reject(new Error("no network")); });
+  assert.deepEqual(await spotsNow(), [[0, 6]], "in the middle");
+  await page.tap("#chain .add");
+  await choose("With cab: ");
+  assert.match(await page.text("#message"), /^This phone cannot tell whether your pedal has enough power/);
+  const [amp, cab] = await built();
+  assert.deepEqual([amp.slice(1), cab.slice(1)], [[0, 6, "1111"], [0, 7, "1111"]]);
+  assert.deepEqual(await spotsNow(), [[0, 2], [0, 10]]);
+
+  await page.run(() => $("message").click());
+  await page.tap("#chain .add:last-child");
+  await choose("Stereo: ");
+  await page.run(() => document.querySelector("#chain .add").click());
+  await choose("Mono: ");
+  const names = (await built()).map(([name, , position]) => [position, name]).sort(([a], [b]) => a - b);
+  assert.deepEqual(names.map(([position]) => position), [2, 6, 7, 10]);
+  const kept = (await lastKept()).slots[index];
+  assert.equal(kept.playing.blocks.length, 4);
+  assert.equal(kept.stored.blocks.length, 0);
+  assert.equal(new Set(kept.playing.blocks.map((b) => b.id)).size, 4);
+
+  // At the start, the others move up. A wah comes as the pedal brings it: off, on a footswitch and a pedal.
+  const wah = await numberOf("HD2_WahUKWah846");
+  const ids = await page.run(() => ({ first: wholeBlocks().sort((a, b) => a.position - b.position)[0].id,
+    spot: state.spots.at(-1).id }));
+  await offlineDo({ type: "add_block", spot: ids.spot, before: ids.first, model: wah, cab: null });
+  assert.deepEqual((await built()).at(-1), ["UK Wah 846", 0, 2, "0000"]);
+  const { assignments } = await state();
+  assert.deepEqual(assignments.map(({ controller }) => controller),
+    [{ kind: "footswitch", number: 8 }, { kind: "pedal", number: 1 }]);
+  assert.ok(assignments.every((a) => a.block === ids.spot));
+
+  // All of it is undone one by one, and made again.
+  await offlineDo({ type: "undo" });
+  assert.equal((await built()).length, 4);
+  await offlineDo({ type: "redo" });
+
+  // There is room for eight, and that is said.
+  const gate = await numberOf("HD2_GateNoiseGate");
+  while ((await spotsNow()).length) {
+    const spot = await page.run(() => state.spots[0].id);
+    await offlineDo({ type: "add_block", spot, model: gate, cab: null });
+  }
+  assert.equal(await page.run(() => wholeBlocks().length), 8);
+  assert.deepEqual(await page.run(() => wholeBlocks().map((b) => b.position).sort((a, b) => a - b)),
+    [0, 2, 4, 6, 8, 10, 12, 14]);
+  assert.equal(await page.shown("#full"), true);
+  await page.run(() => { $("message").textContent = ""; });
+  await offlineDo({ type: "add_block", spot: 1, model: 99999, cab: null });
+  assert.match(await page.text("#message"), /^This phone does not know that block yet/);
+});
+
+test("blocks are added to two paths in the app", async () => {
+  await inApp();
+  await withOwnPresets(TAKEN);
+  await page.run(() => {
+    const [first] = own.stored;
+    const [one, two, three] = first.blocks.filter((b) => b.part_of === null);
+    Object.assign(first, { fork: { split: 4, join: 10 }, blocks: [one, two, three], assignments: [] });
+    for (const snapshot of first.snapshots) snapshot.enabled = [true, true, false];
+    Object.assign(one, { lane: 0, position: 0 });
+    Object.assign(two, { lane: 0, position: 4 });
+    Object.assign(three, { lane: 1, position: 6 });
+  });
+  await page.tap("#go-offline");
+  // Not beside a block, and not past the end of a path.
+  assert.deepEqual(await spotsNow(), [[0, 2], [0, 8], [1, 8], [0, 12]]);
+  const ids = await page.run(() => ({ beside: state.spots[2].id, near: state.spots[1].id, one: state.blocks[0].id }));
+  const gate = await numberOf("HD2_GateNoiseGate");
+  await offlineDo({ type: "add_block", spot: ids.beside, model: gate, cab: null });
+  assert.deepEqual((await built()).at(-1), ["Noise Gate", 1, 8, "1111"]);
+
+  // A block moves to a free place too. Those on the way move up by one, past what the other path has.
+  await offlineDo({ type: "undo" });
+  await offlineDo({ type: "move_block", block: ids.one, to: ids.near });
+  assert.deepEqual((await built()).map(([, lane, position]) => [lane, position]), [[0, 8], [0, 2], [1, 6]]);
+});
+
+test("a block is changed for another in the app", async () => {
+  await inApp();
+  await withOwnPresets(TAKEN);
+  await page.tap("#go-offline");
+  const wah = await numberOf("HD2_WahUKWah846");
+  const was = (await built()).length;
+  const amp = await page.run(() => state.blocks.find((b) => b.category === "amp").id);
+  const now = () => page.run((id) => offline.playing.blocks.find((b) => b.id === id), amp);
+  const knob = (block, name) => block.params.find((p) => p.name === name).value;
+  // The placeholder's amp has knobs of its own.
+  await offlineDo({ type: "change_block", block: amp, model: await numberOf("HD2_AmpBrit2204"), cab: null });
+  await offlineDo({ type: "save" });
+  const first = await now();
+  const drive = first.params.find((p) => p.name === "Drive");
+  const master = first.params.find((p) => p.name === "Master");
+  await offlineDo({ type: "assign_control", block: amp, param: drive.id, controller: { kind: "pedal", number: 1 } });
+  await offlineDo({ type: "assign_switch", block: amp, number: 3 });
+  await offlineDo({ type: "set_param", block: amp, param: drive.id, value: 0.33 });
+  await offlineDo({ type: "set_param", block: amp, param: master.id, value: 0.11 });
+  await offlineDo({ type: "set_enabled", block: amp, enabled: false });
+  await openCard(amp);
+
+  // One after another with the arrows. The knobs stay, but not how loud it is, and it stays off.
+  await page.tap(`#piece-${amp} [data-step="1"]`);
+  const second = await now();
+  assert.notEqual(second.name, first.name);
+  assert.ok(Math.abs(knob(second, "Drive") - 0.33) < 0.001);
+  assert.notEqual(knob(second, "Master"), 0.11);
+  const isOn = () => page.run((id) => state.blocks.find((b) => b.id === id).enabled, amp);
+  assert.equal(await isOn(), false);
+  const controllers = (await state()).assignments.filter((a) => a.block === amp).map((a) => a.controller.kind);
+  assert.deepEqual(controllers, ["footswitch"], "it has other knobs now");
+  const [bass] = second.params.filter((p) => p.name === "Bass");
+  await offlineDo({ type: "set_param", block: amp, param: bass.id, value: 0.12 });
+  await page.tap(`#piece-${amp} [data-step="1"]`);
+  await page.tap(`#piece-${amp} [data-step="-1"]`);
+  assert.deepEqual([(await now()).name, knob(await now(), "Bass")], [second.name, 0.12], "as it was left");
+  await page.tap(`#piece-${amp} [data-step="1"]`);
+  await page.tap(`#piece-${amp} [data-step="1"]`);
+  await page.tap(`#piece-${amp} [data-step="-1"]`);
+  await offlineDo({ type: "save" });
+  await page.tap(`#piece-${amp} [data-step="1"]`);
+  const edited = (await lastKept()).slots[0];
+  const nameIn = ({ blocks }) => blocks.find((b) => b.id === amp).name;
+  assert.notEqual(nameIn(edited.playing), nameIn(edited.stored));
+  await offlineDo({ type: "undo" });
+  assert.equal((await state()).edited, false, "what was saved is not undone along with it");
+
+  // From the list, with a cab and without. It is on then, and its cab too.
+  await page.tap(`#piece-${amp} .all-amps`);
+  await choose("With cab: ");
+  const [, its] = await page.run((id) => offline.playing.blocks.filter((b) => isPartOf(b, id)), amp);
+  assert.equal(its.category, "cab");
+  assert.equal(await isOn(), true);
+  await page.run(() => { $("keep-knobs").checked = false; });
+  await offlineDo({ type: "change_block", block: amp, model: wah, cab: null, keep: false });
+  assert.equal((await now()).name, "UK Wah 846");
+  const { blocks: after, snapshots } = await page.run(() => offline.playing);
+  assert.ok(snapshots.every((s) => s.enabled.length === after.length));
+  assert.equal(after.length, was);
+  await page.run((id) => send({ type: "remove_block", epoch: state.epoch, block: id }), amp);
+  assert.equal(await now(), undefined);
+});
+
+test("without the list of new blocks, nothing is added in the app", async () => {
+  await inApp();
+  await page.before(() => {
+    const before = window.fetch;
+    window.asked = 0;
+    window.fetch = async (path, options) => {
+      if (path !== "/new-blocks") return before(path, options);
+      window.asked += 1;
+      throw new TypeError("no network");
+    };
+  });
+  await withOwnPresets(TAKEN);
+  await page.tap("#go-offline");
+  assert.deepEqual(await spotsNow(), []);
+  await openCard(0);
+  assert.equal(await page.shown("#piece-0 .change"), false);
+  await page.tap("#leave-offline");
+  await page.tap("#go-offline");
+  assert.equal(await page.run(() => window.asked), 1, "once is enough");
+});
+
 test("the own presets fit small phones offline", async () => {
   await withOwnPresets(1766923200);
   for (const width of [320, 393]) {

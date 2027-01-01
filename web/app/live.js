@@ -165,7 +165,8 @@ function drawChain() {
   const had = $("chain").contains(document.activeElement) ? document.activeElement.dataset.place : null;
   const hadBegin = Boolean($("chain").querySelector(".begin"));
   $("empty").hidden = blocks.length > 0;
-  $("full").hidden = Boolean(offline) || state.read_only || !models.length || !blocks.length || state.spots.length > 0;
+  const canAdd = !(offline && !canBuild()) && !state.read_only && models.length > 0;
+  $("full").hidden = !canAdd || !blocks.length || state.spots.length > 0;
   $("chain").hidden = blocks.length + spots.length === 0;
   // Close up empty columns, but keep parallel blocks lined up.
   const columns = [...new Set([...blocks, ...spots].map((b) => b.position))].sort((a, b) => a - b);

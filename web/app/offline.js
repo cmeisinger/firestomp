@@ -10,7 +10,7 @@ let offline = null; // the pretend pedal, while there is one
 async function loadPlaceholder() {
   placeholder = await ask("/placeholder");
   if (!placeholder) return;
-  await loadOwn();
+  await Promise.all([loadOwn(), loadNewBlocks()]);
   if (!own) loadPictures(placeholder);
   $("go-offline").disabled = false;
 }
@@ -111,7 +111,7 @@ function play(preset) {
   Object.assign(offline, {
     preset, playing, snapshot: playing.snapshot ?? 0, edited: false, epoch: offline.epoch - 1,
     before: [], after: [], turned: null,
-    aside: null,
+    aside: null, replaced: [],
   });
 }
 
@@ -155,6 +155,7 @@ function offlineState() {
   const { playing, preset, snapshot, edited, epoch } = offline;
   return {
     ...placeholder.state, type: "state", preset, edited, epoch, ...describe(playing, snapshot),
+    spots: freePlaces(playing),
     comparing: Boolean(offline.aside), can_undo: offline.before.length > 0, can_redo: offline.after.length > 0,
   };
 }
@@ -168,7 +169,7 @@ function entryNow(entry) {
 /** List what the slots hold now. */
 const listOffline = () => show({ type: "presets", presets: presets.map(entryNow) });
 
-/** What the pedal does for each command, done to the copy. Adding a block needs the server. */
+/** What the pedal does for each command, done to the copy. */
 const PRETEND = {
   set_favorite({ index, starred }) {
     const others = [...favorites].filter((other) => other !== index);
@@ -287,12 +288,25 @@ const PRETEND = {
     offline.epoch--;
   },
   remove_block({ block }) {
-    const { playing } = offline;
-    const staying = playing.blocks.map((b) => !isPartOf(b, block));
-    for (const snapshot of playing.snapshots) snapshot.enabled = snapshot.enabled.filter((_, i) => staying[i]);
-    playing.blocks = playing.blocks.filter((_, i) => staying[i]);
-    playing.assignments = playing.assignments.filter((a) => playing.blocks.some((b) => b.id === a.block));
+    takeOut((b) => isPartOf(b, block));
+    offline.replaced = [];
     offline.edited = true;
+  },
+  add_block(command) {
+    addOffline(command);
+    offline.edited = true;
+    offline.epoch--;
+    tellOfPower();
+  },
+  change_block(command) {
+    if (isBackAtFirst(command)) {
+      Object.assign(offline, comeBack(offline.before.pop()));
+      return;
+    }
+    changeOffline(command);
+    offline.edited = true;
+    offline.epoch--;
+    tellOfPower();
   },
 };
 
@@ -306,22 +320,30 @@ const TURNED = ["set_param", "set_travel", "set_tempo"];
 const SAME_CHANGE = 1000;
 
 /** Keep the pretend preset as it is before a change, unless this is more of the last one. */
-function keepOffline({ type, block, param, end }) {
-  if (NO_CHANGE.includes(type)) return;
-  const what = TURNED.includes(type) ? [type, block, param, end].join() : null;
-  const isMore = what && what === offline.turned?.what && Date.now() - offline.turned.at < SAME_CHANGE;
+function keepOffline({ type, block, param, end, step }) {
+  if (NO_CHANGE.includes(type)) {
+    if (type === "save") offline.turned = null;
+    return;
+  }
+  const what = step || TURNED.includes(type) ? [type, block, param, end].join() : null;
+  // One amp after another, to hear which is best, may take a while.
+  const isInTime = step || Date.now() - offline.turned?.at < SAME_CHANGE;
+  const isMore = what && what === offline.turned?.what && isInTime;
   offline.turned = { what, at: Date.now() };
   if (isMore) return;
   offline.before.push(structuredClone({ playing: offline.playing, snapshot: offline.snapshot }));
   offline.after = [];
 }
 
-/** Go one change back or forth. A new name is stored at once, and is no part of this. */
+/** What is different when an earlier version plays again. A new name is stored at once, and is no part of this. */
+const comeBack = ({ playing, snapshot }) => (
+  { playing: { ...playing, name: offline.playing.name }, snapshot, epoch: offline.epoch - 1, turned: null });
+
+/** Go one change back or forth. */
 function stepOffline(from, to) {
-  const { playing, snapshot } = from.pop();
+  const other = from.pop();
   to.push({ playing: offline.playing, snapshot: offline.snapshot });
-  playing.name = offline.playing.name;
-  Object.assign(offline, { playing, snapshot, epoch: offline.epoch - 1, turned: null });
+  Object.assign(offline, comeBack(other));
   offline.edited = isChangedOffline();
 }
 
@@ -362,20 +384,29 @@ function assignOffline(assignment, kind) {
   offline.edited = true;
 }
 
-/** Along one path the blocks between make room. Otherwise the two change places. A cab goes along with its amp. */
+/** Along one path the blocks between move up by one place, past those where the other path has a block. Otherwise the
+ *  two change places. A cab goes along with its amp. */
 function moveOffline(id, toId) {
   const { blocks } = offline.playing;
-  const [moving, target] = [id, toId].map((which) => blocks[placeOf(which)]);
-  const between = blocks.filter((b) => b.part_of === null && b.lane === moving.lane
-    && (b.position - moving.position) * (b.position - target.position) <= 0);
-  const distance = (block) => Math.abs(block.position - moving.position);
-  const passed = moving.lane === target.lane ? between.sort((a, b) => distance(a) - distance(b)) : [moving, target];
-  const places = passed.map(({ lane, position }) => ({ lane, position }));
-  passed.forEach((block, i) => {
-    const to = places.at(i - 1);
+  const whole = blocks.filter((b) => b.part_of === null);
+  const moving = blocks[placeOf(id)];
+  const from = { lane: moving.lane, position: moving.position };
+  const { lane, position } = [...whole, ...freePlaces(offline.playing)].find((place) => place.id === toId);
+  const isAcross = (at) => whole.some((b) => b.lane !== from.lane && b.position === at);
+  const apart = Math.sign(position - from.position) * (offline.isOwn ? APART : 1);
+  const steps = [];
+  for (let at = from.position; at !== position; at += apart) if (!isAcross(at)) steps.push(at);
+  steps.push(position);
+  const going = whole.map((block) => {
+    if (block === moving) return { lane, position };
+    if (lane !== from.lane) return block.id === toId ? from : block;
+    const step = block.lane === lane ? steps.indexOf(block.position) : -1;
+    return step > 0 ? { lane, position: steps[step - 1] } : block;
+  }).map((to) => ({ lane: to.lane, position: to.position }));
+  whole.forEach((block, i) => {
     for (const cab of blocks.filter((b) => b.part_of === block.id)) {
-      Object.assign(cab, { lane: to.lane, position: to.position + cab.position - block.position });
+      Object.assign(cab, { lane: going[i].lane, position: going[i].position + cab.position - block.position });
     }
-    Object.assign(block, to);
+    Object.assign(block, going[i]);
   });
 }
