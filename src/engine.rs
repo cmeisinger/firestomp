@@ -670,8 +670,10 @@ impl Engine {
 fn broken(state: &str) -> Arc<str> {
     let mut state: serde_json::Value = serde_json::from_str(state).unwrap_or_default();
     state["problem"] = BROKEN.into();
-    // Nothing is being copied any more either.
+    // Nothing is being copied any more either, and whoever waits for that hears that it is over.
     if let Some(backups) = state["backups"].as_object_mut() {
+        let version = backups["version"].as_u64().unwrap_or_default();
+        backups.insert("version".into(), (version + 1).into());
         backups.insert("running".into(), serde_json::Value::Null);
         backups.insert("restoring".into(), serde_json::Value::Null);
     }
@@ -1530,6 +1532,16 @@ mod tests {
         let _a_phone = engine.clone();
         engine.stop();
         assert!(released.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn nobody_waits_for_a_backup_after_a_panic() {
+        let told =
+            broken(r#"{"problem":null,"backups":{"running":40,"restoring":null,"version":3}}"#);
+        let told: serde_json::Value = serde_json::from_str(&told).unwrap();
+        let over = serde_json::json!({ "running": null, "restoring": null, "version": 4 });
+        assert_eq!(told["backups"], over);
+        assert!(broken(r#"{"problem":null,"backups":null}"#).contains(r#""backups":null"#));
     }
 
     /// A mistake in the program must not leave an app that looks well and does nothing.

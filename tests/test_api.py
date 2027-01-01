@@ -33,14 +33,17 @@ def body(name, kind, called):
 
 def fields(text):
     """The names of the fields in a struct or a variant."""
-    return set(re.findall(r"(?:^|[{,])\s*(?:pub )?([a-z_]+):", text, re.MULTILINE))
+    return set(re.findall(r"(?:^|[{,])\s*(?:pub )?([a-z_][a-z0-9_]*):", text, re.MULTILINE))
 
 
 def commands():
     """Every command as phones call it, with its fields."""
     known = {}
     for name, called in COMMANDS:
-        text = re.sub(r"#\[[^\]]*\]", "", body(name, "enum", called))
+        text = body(name, "enum", called)
+        if re.search(r"\brename\s*=", text):
+            raise AssertionError(f"{called} in src/{name} calls something by another name, which this does not read")
+        text = re.sub(r"#\[[^\]]*\]", "", text)
         for variant, inside in re.findall(r"^    ([A-Z]\w+)(?:\([^)]*\)| \{(.*?)\})?,", text, re.MULTILINE | re.DOTALL):
             known[re.sub(r"(?<!^)(?=[A-Z])", "_", variant).lower()] = fields(inside)
     for command, (name, called) in ELSEWHERE.items():
@@ -71,7 +74,7 @@ class Api(unittest.TestCase):
     def setUp(self):
         text = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
         rows = re.findall(r"^\| `([a-z_]+)` \|([^|]*)\| [^|]+ \|$", text, re.MULTILINE)
-        self.commands = {command: set(re.findall(r"`([a-z_]+)`", named)) for command, named in rows}
+        self.commands = {command: set(re.findall(r"`([a-z_][a-z0-9_]*)`", named)) for command, named in rows}
         self.addresses = {address for row in re.findall(r"^\| (`(?:GET|POST) [^|]*) \|", text, re.MULTILINE)
                           for address in re.findall(r"`([^`]+)`", row)}
 

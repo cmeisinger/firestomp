@@ -177,6 +177,8 @@ impl Pedal {
         }
         let backups = self.backups();
         backups.running = None;
+        // Somebody may wait for it, and it can fail before anybody heard that it runs.
+        backups.version += 1;
         backups.problem = Some(format!("The backup was not finished. {problem}"));
     }
 

@@ -120,7 +120,7 @@ saved in a slot.** So let the person confirm that in the app.
 | Command | Fields | What it does |
 |---|---|---|
 | `set_connected` | `connected` | `false` lets go of the pedal, so that HX Edit can have it. `true` connects anew. That is `accepted` before the pedal is found, so wait until `problem` is `null` |
-| `bring_back` | `wanted` | `true` loads their preset and plays the changes, which are still not saved then. It is refused if what is playing has changes that are not saved. `false` leaves them among the earlier versions of their preset |
+| `bring_back` | `wanted` | `true` loads their preset and plays the changes, which are still not saved then. It is refused if what is playing has changes that are not saved. If the slot has something else by now, it is refused too, and the changes go to the earlier versions. `false` leaves them among the earlier versions of their preset |
 
 ## The list of presets
 
@@ -166,22 +166,22 @@ and come in messages of their own:
 | `restoring` | The same for restoring, importing, moving and copying |
 | `latest` | When the last finished one was made, in seconds since 1970 |
 | `checked` | When the server last looked by itself and found nothing new |
-| `version` | Goes up when a restore, an import, a move or a copy ends, well or not, and when there is something new in the list of backups or the earlier versions. Not when a backup fails |
+| `version` | Goes up when a backup that somebody asked for, a restore, an import, a move or a copy ends, well or not, and when something changes in the list of backups or the earlier versions |
 | `problem` | What went wrong the last time. `null` again once the next one begins |
 | `restored` | How the last restore, import, move or copy went, if it went well |
 | `stopped` | Why there was no automatic one for days |
 | `dropped` | How often changes were let go of that were not saved, and are kept among the earlier versions |
 
-The `accepted` of `move_preset` can come before `restoring` has a number. So remember `version` before you send it.
-After the `accepted`, the move has ended once `version` is higher and `restoring` is `null`. Then `restored` or
-`problem` says how it went. The same goes for copying, restoring, importing and impulse responses. With `--simulate`, a
-move or a copy has ended with the `accepted`.
+The `accepted` of `move_preset` can come before `restoring` has a number, and a quick one may never show a number. So
+remember `version` before you send it. After the `accepted`, the move has ended once `version` is higher, `restoring` is
+`null`, and `restored` or `problem` says how it went. The same goes for copying, restoring, importing and impulse
+responses. A `back_up` has ended once `version` is higher and `running` is `null`. If it failed, `problem` says why.
+Servers up to 1.3.0 leave `version` as it was if a backup fails. With `--simulate`, whatever is `accepted` has ended.
 
-A `back_up` has ended once `version` is higher, or once `running` had a number and is `null` again. Look at both, as a
-quick backup may never show a number, and one that failed leaves `version` as it was. `problem` then says why.
-
-If the server restarts meanwhile, `version` begins again. Then look at the slots, and do not wait any longer. A move
-that was cut off can have written some of them, and what they had before is in the newest backup.
+If the server restarts meanwhile, `version` begins again. Then do not wait any longer, and look at the slots. If a move
+was cut off, some of them can have something else already. What they had before is in the newest backup in `/backups`
+that has `replaced`, if it was `taken` after you sent the move. If there is none, nothing was written. **Do not just
+take the newest backup:** the server soon makes one by itself after a restart, of what is in the slots then.
 
 | Command | Fields | What it does |
 |---|---|---|
@@ -341,7 +341,7 @@ what it got and ask with `If-None-Match`.
 | `GET /tries/{number}` | The same for a try, beside what is playing |
 | `GET /backups` | All backups |
 | `GET /backups/{id}` | The slots in one of them, by its `id` |
-| `GET /most-backups`, `POST /most-backups` | How many are kept, as `{ "most": 20 }`, or all with `null`. It can be 2 to 1000. **With fewer than there are, the oldest ones are deleted,** also those that somebody made |
+| `GET /most-backups`, `POST /most-backups` | How many are kept, as `{ "most": 20 }`, or all with `null`. It can be 2 to 1000. **With fewer than there are, the oldest ones are deleted,** also those that somebody made, and those in S3 |
 | `GET /most-backups/{most}` | How many would be deleted with another number, in `going`, and in `until` the date of the newest of those. Ask this first |
 | `GET /presets/{index}` | A preset as a file |
 | `GET /setlist` | All presets as one file. It begins with spaces while they are read. A problem takes the place of the file |

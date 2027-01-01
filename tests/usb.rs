@@ -2405,6 +2405,23 @@ fn an_automatic_backup_waits_longer_once_somebody_may_be_playing() {
 }
 
 #[test]
+fn a_backup_that_fails_at_once_is_over_for_whoever_waits() {
+    let mut rig = Rig::new("asked-failed");
+    rig.settle();
+    let backups = |rig: &Rig| rig.pedal.state().backups.unwrap();
+    let before = backups(&rig).version;
+    rig.xl().refuse.insert(op::FETCH_PRESET, -3);
+    rig.pedal.back_up(false).unwrap();
+    rig.until("it is over", |s| {
+        s.backups.as_ref().unwrap().running.is_none()
+    });
+    rig.xl().refuse.clear();
+    let after = backups(&rig);
+    assert!(after.problem.unwrap().contains("not finished"));
+    assert!(after.version > before, "an app may never hear that it ran");
+}
+
+#[test]
 fn an_automatic_backup_that_fails_worries_nobody() {
     let mut rig = Rig::new("automatic-failed");
     rig.settle();
