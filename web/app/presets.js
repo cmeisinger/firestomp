@@ -60,7 +60,8 @@ function drawPresetList() {
     && (!onlyFavorites || favorites.has(p.index)));
   // The one playing always shows, so the list never loses its place. So do favorites.
   // An empty slot is as good a place as any to move one to.
-  const isKept = (p) => isMoving || !isNew(p) || p.index === listedFor || favorites.has(p.index);
+  const isKept = (p) => isMoving || !isNew(p) || p.index === listedFor || favorites.has(p.index)
+    || isEditedHere(p.index);
   const canHide = matching.filter((p) => !isKept(p)).length;
   const found = matching.filter((p) => showNew || isKept(p));
   $("no-match").hidden = found.length > 0 || !presets.length;
@@ -102,6 +103,7 @@ function askToDelete({ index, label, name }) {
     : "This empties the slot on the pedal. A copy is kept on the server first, so you can put it back from Backups.";
   $("delete-text").textContent = (offline
     ? "This only changes the copy that you see offline, not your pedal." : onServer)
+    + (isEditedHere(index) ? " What you changed in it on this phone is lost." : "")
     + (loses ? droppedInWords() : "");
   $("confirm-delete").onclick = () => {
     $("delete").close();
@@ -234,7 +236,7 @@ function slotTile(preset) {
   const starred = favorites.has(index);
   const star = element("button", {
     type: "button", className: "star", textContent: starred ? "★" : "☆",
-    ariaLabel: `Favorite ${label} ${name}`, ariaPressed: String(starred),
+    ariaLabel: `Favorite ${label} ${name}`, ariaPressed: String(starred), disabled: keepsEdits(),
     onclick: () => send({ type: "set_favorite", index, starred: !starred }),
   });
   star.dataset.star = index;

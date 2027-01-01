@@ -104,7 +104,9 @@ function piece(block) {
       (value) => send({ type: "set_param", epoch, block: block.id, param: param.id, value })));
     params.forEach((param, i) => {
       const textContent = "Snapshots change this knob, so it needs the pedal.";
-      if (isLocked(param)) controls[i].node.append(element("p", { className: "helix", textContent }));
+      if (!isLocked(param)) return;
+      controls[i].node.classList.add("for-snapshots");
+      controls[i].node.append(element("p", { className: "helix", textContent }));
     });
     // On top, where they stay under the finger however many knobs the next amp has.
     body.replaceChildren(...hasStepper ? [stepper.node] : [],

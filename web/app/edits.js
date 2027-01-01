@@ -8,7 +8,8 @@ const EDITS_FORMAT = 1;
 const KEEP_EVERY = 500;
 
 const keeper = window.firewalkerApp?.offline ?? null;
-let kept = keeper?.edits ?? { format: EDITS_FORMAT, slots: {} }; // as the app has them, or will soon
+// As the app has them, or will soon.
+const kept = structuredClone(keeper?.edits ?? { format: EDITS_FORMAT, slots: {} });
 let keepTimer = 0;
 
 /** Whether the edits of a newer version of the page are there, which this one must leave alone. */
@@ -17,6 +18,24 @@ const isKeptByNewer = () => kept.format !== EDITS_FORMAT;
 const keepsEdits = () => Boolean(keeper && offline?.isOwn && !isKeptByNewer());
 /** Whether the preset in this slot is not as the backup has it. */
 const isEditedHere = (index) => keepsEdits() && index in kept.slots;
+
+/** How many presets have edits, as the start page says it. */
+function editedInWords() {
+  const count = isKeptByNewer() ? 0 : Object.keys(kept.slots).length;
+  return count ? ` ${plural(count, "preset")} ${count === 1 ? "has" : "have"} changes that are only on this phone. Tap`
+    + " Offline to see them." : "";
+}
+
+/** Say why the edits that the app has do not show. */
+function tellHidden() {
+  if (isKeptByNewer()) {
+    say("The changes on this phone were made with a newer version of Firewalker, so they do not show here. They are "
+      + "still kept, but what you change now is not.");
+  } else if (Object.keys(kept.slots).length) {
+    say("Your changes are still on this phone, but your presets could not be loaded. Connect to your server once to "
+      + "see them.");
+  }
+}
 
 /** Put the edits over the copy of the backup, and play the preset that was being changed. */
 function bringEdits() {
@@ -32,11 +51,17 @@ function bringEdits() {
   if (last) Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
 }
 
-/** Whether two presets are the same. How a value is written does not matter, as only the server knows that. */
-const isSamePreset = (...both) => {
-  const [one, other] = both.map((p) => JSON.stringify(p, (key, value) => (key.endsWith("text") ? undefined : value)));
+/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it. Nor does how
+ *  a value is written, as only the server knows that. */
+function isSamePreset(...both) {
+  const inOrder = (key, value) => {
+    if (key.endsWith("text")) return undefined;
+    const isPlain = value && typeof value === "object" && !Array.isArray(value);
+    return isPlain ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+  };
+  const [one, other] = both.map((p) => JSON.stringify(p, inOrder));
   return one === other;
-};
+}
 
 /** What there is to keep of a slot. Nothing if it is as it was in the backup. */
 function editOf(index) {
@@ -78,7 +103,8 @@ async function handOver() {
   try {
     await keeper.keep(structuredClone(kept));
   } catch {
-    say("Your phone could not keep this change. It is lost if you close the app now.");
+    say("Your phone could not keep this change. It tries again with your next one. If you close the app before that, "
+      + "the change is lost.");
   }
 }
 
@@ -94,8 +120,12 @@ const isForSnapshots = (block, param) => keepsEdits() && state.assignments
   .some((a) => a.block === block && a.param === param && a.controller.kind === "snapshots");
 
 /** Why something cannot be done to edits that stay, if so. */
-function whyNotHere({ type, block, param, controller }) {
+function whyNotHere({ type, block, param, controller, from }) {
   if (!keepsEdits()) return null;
+  const isOfPlaying = !NO_CHANGE.includes(type) || type === "rename" || type === "save_as";
+  if (isOfPlaying && offline.playing.is_damaged || type === "copy_preset" && offline.stored[from].is_damaged) {
+    return "The copy of this preset in the backup cannot be read, so it cannot be changed or copied here.";
+  }
   if (type === "move_preset") return "Presets cannot be moved to other slots offline.";
   if (type === "set_favorite" || type === "set_note") {
     return "Your server keeps favorites and notes, so they cannot be changed offline.";
@@ -123,11 +153,14 @@ let puttingBack = null; // the preset load that the question is about
 /** Ask before a preset is as in the backup again. */
 $("open-put-back").onclick = () => {
   const { preset: index, epoch } = state;
-  const { label, name } = presets[index];
+  const { taken, base } = offline.bases[index];
   puttingBack = epoch;
-  $("put-back-title").textContent = `Put ${asOnPedal(label)} ${name} back?`;
-  $("put-back-text").textContent = `It is as it was backed up on ${dayOf(offline.bases[index].taken)} again. What you`
-    + " changed on this phone is lost.";
+  $("put-back-title").textContent = `Put ${asOnPedal(presets[index].label)} back as it was?`;
+  const isNewHere = !base.blocks.length && !base.is_damaged;
+  $("put-back-text").textContent = isNewHere
+    ? `The slot was empty on ${dayOf(taken)}. “${presets[index].name}” is only on this phone, and is lost then.`
+    : `This brings back “${base.name}”, as it was backed up on ${dayOf(taken)}. All that you changed in this slot is`
+      + " lost, also what you saved.";
   $("confirm-put-back").onclick = () => {
     $("put-back").close();
     send({ type: "put_back", index });

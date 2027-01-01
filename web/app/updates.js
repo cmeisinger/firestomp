@@ -113,8 +113,7 @@ function askPasscode() {
 function send(command, again = null) {
   named = again;
   if (offline) {
-    pretend(command);
-    return true;
+    return pretend(command);
   }
   if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {

@@ -18,7 +18,8 @@ function drawNote() {
   const isNew = noted !== null && note !== $("open-note").textContent;
   $("open-note").textContent = note;
   $("open-note").hidden = !note;
-  $("add-note").hidden = Boolean(note);
+  $("add-note").hidden = Boolean(note) || keepsEdits();
+  $("open-note").disabled = keepsEdits(); // the server has them
   if (!isNew) return;
   // It is written at the bottom of the page and shown at the top, so go where it is, or where it was.
   noted = null;

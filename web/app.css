@@ -584,6 +584,10 @@ button:disabled:active {
   cursor: default;
 }
 
+.for-snapshots .slider {
+  opacity: 0.45;
+}
+
 select:disabled {
   color: inherit;
   opacity: 1;

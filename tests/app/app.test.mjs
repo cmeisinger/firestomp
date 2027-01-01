@@ -8314,7 +8314,7 @@ test("an app around the page keeps what is changed offline", async () => {
   await withOwnPresets(TAKEN);
   await page.tell({ simulated: false, problem: "Plug the pedal in." });
   await page.tap("#go-offline");
-  assert.match(await page.text("#offline-text"), /^Offline: your copy from .*\. Changes stay on this phone$/);
+  assert.equal(await page.text("#offline-text"), "Offline. Changes are only on this phone, not on the pedal.");
   assert.equal(await page.shown("#edited-here"), false);
   assert.equal(await page.run(() => window.calls.length), 0, "looking changes nothing");
   assert.equal(await page.run(() => $("open-put-back").disabled), true);
@@ -8322,8 +8322,9 @@ test("an app around the page keeps what is changed offline", async () => {
   // A knob that is turned comes in groups, and its last value in any case.
   const { id: block, params: [{ id: param, min, max }] } = (await state()).blocks[0];
   const first = (min + max) / 2;
-  await offlineDo({ type: "set_param", block, param, value: first });
-  await offlineDo({ type: "set_param", block, param, value: max });
+  await page.run((command, values) => {
+    for (const value of values) send({ ...command, epoch: state.epoch, value });
+  }, { type: "set_param", block, param }, [first, max]);
   assert.deepEqual([await page.shown("#edited"), await page.shown("#edited-here")], [true, false], "one says enough");
   await page.until("it is kept", () => window.calls.length === 1);
   const { format, slots } = await lastKept();
@@ -8339,7 +8340,10 @@ test("an app around the page keeps what is changed offline", async () => {
   await offlineDo({ type: "compare", saved: true });
   await offlineDo({ type: "compare", saved: false });
   assert.equal(await page.run(() => window.calls.length), 2);
-  await offlineDo({ type: "save" });
+  await page.tap("#open-save");
+  await page.until("the question", () => $("save").open);
+  assert.match(await page.text("#save-text"), /It is only saved on your phone, not on the pedal\.$/);
+  await page.tap("#confirm-save");
   const saved = (await lastKept()).slots[0];
   assert.equal(saved.playing, undefined);
   assert.equal(await page.shown("#edited-here"), true);
@@ -8353,9 +8357,12 @@ test("an app around the page keeps what is changed offline", async () => {
   await visit("presets");
   assert.match(await page.text('[data-index="0"]'), /Better\s*Changed here$/);
   assert.equal(await page.shown("#choose-moved"), false);
+  await page.run(() => askToDelete(presets[0]));
+  assert.match(await page.text("#delete-text"), /What you changed in it on this phone is lost\.$/);
+  await page.run(() => $("delete").close());
   await visit("sound");
   await page.tap("#open-put-back");
-  assert.match(await page.text("#put-back-text"), /^It is as it was backed up on .* again\./);
+  assert.match(await page.text("#put-back-text"), /^This brings back “My Lead”, as it was backed up on /);
   await page.tap("#cancel-put-back");
   await page.tap("#open-put-back");
   await page.tap("#confirm-put-back");
@@ -8368,16 +8375,17 @@ test("an app around the page keeps what is changed offline", async () => {
   await offlineDo({ type: "set_tempo", bpm: 99 });
   await page.until("the trouble", () => /^Your phone could not keep this change/.test($("message").textContent));
   await page.run(() => { window.isFull = false; });
-  await offlineDo({ type: "set_tempo", bpm: 98 });
-  const count = await page.run(() => window.calls.length);
-  await page.tap("#leave-offline");
-  assert.equal(await page.run(() => window.calls.length), count + 1, "leaving keeps it at once");
+  const isAtOnce = await page.run(() => {
+    send({ type: "set_tempo", epoch: state.epoch, bpm: 98 });
+    const count = window.calls.length;
+    $("leave-offline").click();
+    return window.calls.length === count + 1;
+  });
+  assert.ok(isAtOnce, "leaving keeps it");
+  assert.match(await page.text("#offline-shows"), /\. 3 presets have changes that are only on this phone\./);
   assert.equal((await lastKept()).slots[0].playing.tempo, 98);
   await page.tap("#go-offline");
   assert.equal((await state()).tempo, 98);
-  assert.equal(await page.text("#offline-text"), await page.run(() => offlineInWords()));
-  await page.tell({ simulated: false, problem: null });
-  assert.equal(await page.text("#offline-text"), "Offline copy. Changes stay on this phone.");
 });
 
 test("kept edits come back, also over a newer backup", async () => {
@@ -8390,14 +8398,21 @@ test("kept edits come back, also over a newer backup", async () => {
     999: { taken: TAKEN, base, stored },
   } });
   await withOwnPresets(TAKEN);
-  await page.run(() => { own.stored[1].name = own.presets[1].name = "Newer"; own.stored[2].name = "Also newer"; });
+  await page.run(() => { own.stored[1].name = own.presets[1].name = "Newer"; own.stored[3].name = "Also newer"; });
   await page.tap("#go-offline");
   const { preset, tempo, snapshot, edited } = await state();
   assert.deepEqual([preset, tempo, snapshot, edited], [1, 77, 2, true], "where it was left");
   assert.equal(await page.text("#name"), "Mine now");
-  await offlineDo({ type: "select_preset", index: 2, discard: true });
+  await offlineDo({ type: "select_preset", index: 3, discard: true });
   const { slots } = await lastKept();
   assert.deepEqual([slots[1].playing, slots[1].base.name, slots[1].taken], [undefined, base.name, TAKEN - DAY]);
+  await offlineDo({ type: "set_tempo", bpm: 66 });
+  await offlineDo({ type: "save_as", to: 9, name: "Slower" });
+  const { 3: left, 9: made } = (await lastKept()).slots;
+  assert.deepEqual([left, made.stored.name, made.stored.tempo, made.playing], [undefined, "Slower", 66, undefined]);
+  await page.tap("#open-put-back");
+  assert.match(await page.text("#put-back-text"), /^The slot was empty on .* “Slower” is only on this phone/);
+  await page.tap("#cancel-put-back");
   await offlineDo({ type: "put_back", index: 1 });
   assert.equal(await page.run(() => presets[1].name), base.name, "what the edit began from");
   assert.equal((await lastKept()).slots[1], undefined);
@@ -8406,14 +8421,65 @@ test("kept edits come back, also over a newer backup", async () => {
   assert.equal(await page.run(() => presets[1].name), "Newer", "once it is no edit any more");
 });
 
+test("edits come back whatever the order of their parts, and with the last name", async () => {
+  const turnedAround = (value) => (Array.isArray(value) ? value.map(turnedAround)
+    : value && typeof value === "object"
+      ? Object.fromEntries(Object.entries(value).reverse().map(([key, part]) => [key, turnedAround(part)])) : value);
+  const { stored: [base] } = await ownPresets(TAKEN);
+  const other = turnedAround(base);
+  await inApp({ format: 1, slots: {
+    0: { taken: TAKEN, base, stored: other, playing: { ...other, tempo: base.tempo + 1 }, snapshot: 0 },
+  } });
+  await withOwnPresets(TAKEN);
+  assert.match(await page.text("#offline-shows"), /\. 1 preset has changes that are only on this phone\./);
+  await page.tap("#go-offline");
+  await offlineDo({ type: "set_tempo", bpm: base.tempo });
+  assert.equal((await state()).edited, false, "changed back");
+  await page.run(() => dispatchEvent(new Event("pagehide")));
+  assert.deepEqual((await lastKept()).slots, {});
+
+  await offlineDo({ type: "set_tempo", bpm: base.tempo + 1 });
+  await offlineDo({ type: "compare", saved: true });
+  await offlineDo({ type: "rename", name: "Better" });
+  const { stored, playing } = (await lastKept()).slots[0];
+  assert.deepEqual([stored.name, playing.name, playing.tempo], ["Better", "Better", base.tempo + 1]);
+});
+
+test("a preset that the backup could not read is left alone in the app", async () => {
+  await inApp();
+  await withOwnPresets(TAKEN);
+  await page.tap("#go-offline");
+  const index = await page.run(() => own.stored.findIndex((p) => p.is_damaged));
+  await offlineDo({ type: "copy_preset", from: index, to: 9, name: "x" });
+  await offlineDo({ type: "select_preset", index });
+  for (const command of [{ type: "rename", name: "x" }, { type: "set_tempo", bpm: 99 }]) {
+    await offlineDo(command);
+    assert.match(await page.text("#message"), /in the backup cannot be read, so it cannot be changed/);
+  }
+  assert.equal(await page.run(() => window.calls.length), 0);
+});
+
 test("edits of a newer app are left alone", async () => {
   await inApp({ format: 2, things: [] });
   await withOwnPresets(TAKEN);
   await page.tap("#go-offline");
-  assert.match(await page.text("#message"), /^A newer version of Firewalker made the changes/);
+  assert.match(await page.text("#message"), /^The changes on this phone were made with a newer version/);
   await offlineDo({ type: "set_tempo", bpm: 99 });
   await offlineDo({ type: "save" });
   await page.tap("#leave-offline");
+  assert.equal(await page.run(() => window.calls.length), 0);
+});
+
+test("edits without their presets are not forgotten", async () => {
+  const [base] = (await ownPresets(TAKEN)).stored;
+  await inApp({ format: 1, slots: { 0: { taken: TAKEN, base, stored: { ...base, name: "Mine" } } } });
+  await page.open(server.address);
+  await page.until("the placeholder", () => !$("go-offline").disabled);
+  await page.tap("#go-offline");
+  assert.match(await page.text("#message"), /^Your changes are still on this phone/);
+  await page.tell({ simulated: false, problem: "Plug the pedal in." });
+  assert.equal(await page.text("#offline-text"), "Offline: placeholder presets. Changes are not kept.");
+  await offlineDo({ type: "rename", name: "Nobody's" });
   assert.equal(await page.run(() => window.calls.length), 0);
 });
 
@@ -8434,9 +8500,10 @@ test("what the copy does not know cannot be changed in the app", async () => {
     .map((select) => [select.disabled, [...select.options].some((option) => option.value === "snapshots")]));
   assert.deepEqual(menus.slice(0, 2), [[true, true], [false, false]]);
   await page.run(() => $("assign").close());
-  const { blocks: [{ id: block, params: [{ id: param, max }] }] } = await state();
+  const { blocks: [{ id: block, params: [{ id: param, max }, { id: another }] }] } = await state();
   for (const [command, reason] of [
     [{ type: "set_param", block, param, value: max }, /^Knobs that snapshots change need the pedal/],
+    [{ type: "assign_control", block, param: another, controller: { kind: "snapshots" } }, /^Knobs that snapshots/],
     [{ type: "copy_snapshot", from: 0, to: 1 }, /does not have all of their values/],
     [{ type: "set_favorite", index: 3, starred: true }, /^Your server keeps favorites and notes/],
     [{ type: "set_note", index: 3, note: "x" }, /^Your server keeps favorites and notes/],
@@ -8445,6 +8512,10 @@ test("what the copy does not know cannot be changed in the app", async () => {
     await offlineDo(command);
     assert.match(await page.run(() => $("message").textContent), reason);
   }
+  await page.tap("#open-snapshot");
+  await page.tap("#snapshot-copies button");
+  assert.match(await page.text("#message"), /does not have all of their values/, "and not that it is being done");
+  assert.equal(await page.shown("#add-note"), false);
   assert.equal(await page.run(() => window.calls.length), 0);
   assert.equal(await page.run(() => offline.before.length), 0);
 });

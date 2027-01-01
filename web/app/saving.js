@@ -165,7 +165,8 @@ $("open-save").onclick = async () => {
   const label = asOnPedal(preset.label);
   $("confirm-save").textContent = `Save to ${label}`;
   $("save-text").textContent = `Saving to ${label} replaces the stored “${preset.name}”.`
-    + (state.simulated ? "" : " The old version is copied to the server first.");
+    + (keepsEdits() ? " It is only saved on your phone, not on the pedal."
+      : state.simulated ? "" : " The old version is copied to the server first.");
   savedVersion = saved ?? null;
   listedChanges = "";
   $("save-changes").style.height = "";
