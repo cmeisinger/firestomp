@@ -7,9 +7,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 **Record** is new, and was not tried yet with somebody playing: make a short recording first, and listen to it. Sending
 offline changes was tried on one real pedal. Most of the rest was tried only with the pretend pedal.
 
-**If you set up HTTPS:** after updating, run this once on the Pi, with your own name:
-`sudo sh /usr/local/lib/firewalker/package/https.sh pedal.example.com`. Otherwise, what an app sends to that name
-without `https://` in front can get lost on the way.
+**If you set up HTTPS:** after updating, run this once on the Pi, with your own name: `sudo sh
+/usr/local/lib/firewalker/package/https.sh pedal.example.com`. Otherwise, what an app sends to that name without
+`https://` in front can get lost on the way. It asks first, and restarts the app, so save your preset before.
 
 ### New
 
@@ -47,6 +47,10 @@ without `https://` in front can get lost on the way.
   ([#69](https://github.com/cmeisinger/firewalker/pull/69))
 - Offline, moving a block over a place where a path parts or joins now does the same as on the pedal
   ([#59](https://github.com/cmeisinger/firewalker/pull/59))
+- If setting up HTTPS a second time goes wrong, the app can still be reached without it
+  ([#77](https://github.com/cmeisinger/firewalker/pull/77))
+- A program that imports a single preset without naming a slot is refused. Until now, that replaced 01A
+  ([#76](https://github.com/cmeisinger/firewalker/pull/76))
 
 ### Going back
 

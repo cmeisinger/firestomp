@@ -49,7 +49,8 @@ itself. It installs nothing but the newest release of this project, never an old
 right. It fetches the same kind of package as the one that is installed, 64-bit or 32-bit. Opening Settings asks GitHub
 by itself whether there is a newer one, at most once an hour.
 
-- **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
+- **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`. Before you go
+  back to 1.3.0 or older, take `--try-offline-edits` out of `/etc/firewalker.conf` if it is there
 - **What it did** is shown by `journalctl -u firewalker-update`.
 - **To switch it off**: `sudo systemctl disable --now firewalker-update.path`. Installing a version by hand switches it
   on again
