@@ -8702,6 +8702,14 @@ test("a block is changed for another in the app", async () => {
   await goTo("Tweed Blues Nrm", true);
   assert.ok(Math.abs(knob(await now(), "Drive") - 0.44) < 0.001, "not as when it was passed by");
 
+  // Once a block was added before it, as on the server, none is remembered.
+  await page.run((model) => send({ type: "add_block", epoch: state.epoch, model, cab: null, spot: state.spots[0].id,
+    before: offline.playing.blocks.find((b) => b.part_of === null).id }), wah);
+  await goTo(here, true);
+  assert.notEqual(knob(await now(), "Master"), 0.07);
+  await offlineDo({ type: "undo" });
+  await offlineDo({ type: "undo" });
+
   // The same switch again is no change.
   await offlineDo({ type: "assign_switch", block: 0, number: 2 });
   await offlineDo({ type: "save" });

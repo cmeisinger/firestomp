@@ -285,7 +285,6 @@ const PRETEND = {
   },
   move_block({ block, to }) {
     moveOffline(block, to);
-    offline.replaced = [];
     offline.edited = true;
     offline.epoch--;
   },
@@ -393,6 +392,7 @@ function moveOffline(id, toId) {
   const moving = blocks[placeOf(id)];
   const from = { lane: moving.lane, position: moving.position };
   const { lane, position } = [...whole, ...freePlaces(offline.playing)].find((place) => place.id === toId);
+  offline.replaced = [];
   const isAcross = (at) => whole.some((b) => b.lane !== from.lane && b.position === at);
   const apart = Math.sign(position - from.position) * (offline.isOwn ? APART : 1);
   const steps = [];
