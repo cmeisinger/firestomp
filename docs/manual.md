@@ -436,8 +436,8 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
 - Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
   is kept. After a power cut, the last moments may be missing.
-- A Raspberry Pi 3 loses a tiny bit of the sound now and then, which used to click. The app fills those bits in, so
-  there should be little to hear. A soft click can still be left.
+- A Raspberry Pi 3 loses a tiny bit of the sound now and then. The app fills these gaps in a recording, but a soft click
+  can still be left.
 
 ## Set lists
 
@@ -829,6 +829,6 @@ first and leave out what is private, and do not send Line 6's files along.
   renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block to the other path
   while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
   changed for another. The same goes for what is new since version 1.2.2: set lists, several tries, kept blocks,
-  **Surprise me**, a preset for a track, the speed trainer, the tuner's two new views, and recording ideas. Make a full
-  backup before you use those.
+  **Surprise me**, a preset for a track, the speed trainer, and the tuner's two new views. Ideas were only recorded for
+  up to a minute and a half. Make a full backup before you use those.
 - **Firmware:** it was tried with 3.80.

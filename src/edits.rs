@@ -9,6 +9,7 @@ use hx_proto::msgpack::{Key, Value};
 use hx_proto::{Preset, rpc};
 
 use crate::pedal::{assignments_of, footswitches_of};
+use crate::xl::VOLUME_KNOB;
 use crate::xl::announced::{
     BLOCK, KNOB, LOADED, LOADING, SAVED, SNAPSHOT_CHANGED, SNAPSHOT_CHANGING,
 };
@@ -416,13 +417,19 @@ pub fn differs(loaded: &Preset, stored: &Preset) -> bool {
             })
 }
 
+/// Which setting an announcement is about.
+const SETTING: i64 = 118;
+
 /// Whether an announcement means the preset should be read again: everything
-/// except finished requests, a block being highlighted, and a steady tick with
-/// nothing in it.
+/// except finished requests, a block being highlighted, a steady tick with
+/// nothing in it, and where the volume knob stands, which no preset has.
 pub fn matters(event: i64, args: &Value) -> bool {
     match event {
         20 | 21 | 39 => false,
-        22 => !matches!(args.get(rpc::key::EVENT_ARGS), None | Some(Value::Nil)),
+        22 => match args.get(rpc::key::EVENT_ARGS) {
+            None | Some(Value::Nil) => false,
+            Some(about) => about.get(SETTING).and_then(Value::as_i64) != Some(VOLUME_KNOB),
+        },
         _ => true,
     }
 }
@@ -588,6 +595,9 @@ mod tests {
         let change = |args| msgmap! { 82 => Value::Int(0), rpc::key::EVENT_ARGS => args };
         let tempo = msgmap! { 118 => Value::Int(16), 119 => Value::F32(90.0) };
         assert!(matters(22, &change(tempo)));
+        // As a real one said it again and again, with nobody near it.
+        let volume = msgmap! { 118 => Value::Int(157), 119 => Value::F32(0.66005) };
+        assert!(!matters(22, &change(volume)), "the volume knob");
         assert!(!matters(22, &change(Value::Nil)), "the steady tick");
         assert!(!matters(20, &Value::Nil));
         assert!(matters(30, &change(Value::Nil)), "a knob");

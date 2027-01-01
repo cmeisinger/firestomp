@@ -390,6 +390,7 @@ impl Inner {
         pieces: Receiver<Vec<Moment>>,
     ) -> Result<(), &'static str> {
         let mut mender = Mender::default();
+        let mut ended = Ok(());
         for (count, piece) in (1_usize..).zip(pieces) {
             let ready = Both::of(&mender.add(&piece));
             taking.write(&ready).map_err(|_| FILLED_UP)?;
@@ -397,11 +398,13 @@ impl Inner {
                 taking.sync().map_err(|_| FILLED_UP)?;
             }
             if count.is_multiple_of(LOOK) && !self.has_spare_room() {
-                return Err(FILLED_UP);
+                ended = Err(FILLED_UP);
+                break;
             }
         }
         let rest = Both::of(&mender.finish());
-        taking.write(&rest).map_err(|_| FILLED_UP)
+        taking.write(&rest).map_err(|_| FILLED_UP)?;
+        ended
     }
 
     fn has_spare_room(&self) -> bool {
@@ -530,7 +533,7 @@ mod tests {
 
     use super::*;
 
-    /// Hears a sound faster than it is played, for so many pieces. A bit of each is lost.
+    /// Hears a sound faster than it is played, for so many pieces. A bit of some is lost.
     struct Quick {
         left: usize,
         wait: Duration,
@@ -542,7 +545,9 @@ mod tests {
             thread::sleep(self.wait);
             let all = shelf::tests::frame().repeat(RATE / PIECES);
             let mut piece = kept_of(&all, 8);
-            piece[100..148].fill([0; 3]);
+            if self.left.is_multiple_of(20) {
+                piece[100..148].fill([0; 3]);
+            }
             Some(piece)
         }
     }

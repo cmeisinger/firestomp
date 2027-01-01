@@ -39,7 +39,9 @@ If you add something, say honestly where it is from.
 - No request to move a preset is known. Every slot that changes is written again, with its name.
 - A rename is stored at once. It does not store unsaved edits, or undo them.
 - Settings are numbered. Numbers 16 (tempo), 28 (current preset) and 157 (where the volume knob
-  stands) are not treated as settings.
+  stands) are not treated as settings. A volume knob that stands between two steps is announced again and again, such
+  as 0.66 and 0.67 by turns, with nobody near the pedal. The app passes over that (`matters` in `src/edits.rs`), as each
+  look at the preset costs a recording some sound, and as it kept the automatic backup waiting.
 - From HX Edit's program: it has a table with the number, name and kind of every setting up to 136, which
   matches a real XL. Its device settings for an XL are 95 (tip) and 96 (ring) of the EXP/FS
   jack, 129 (Tap), 130 (FS7) and 131 (FS8). 97 to 99 are for a Stomp, not an XL.
@@ -71,7 +73,7 @@ If you add something, say honestly where it is from.
 - A pedal stops answering on a channel that has been quiet for some seconds, until it is connected again. That was
   measured on a Helix Floor, and is the likely reason here. So `Link` sends a keep-alive on all channels at least
   every 0.7 s between requests (`HEARTBEAT`), however long a job is. While a track plays or an idea is recorded, it does
-  so every 2 s (`CALM_HEARTBEAT`): an XL with 3.80 went on answering with 3 s between them, and stopped with 5 and 8 s.
+  so about every 2 s (`CALM_HEARTBEAT`): an XL with 3.80 still answered with 3 s between them, but not with 5 or 8 s.
 - A preset lists what each controller moves: 0 is none, 1 and 2 the expression pedals, then the footswitches, MIDI
   and snapshots. In all presets of a real XL there are 13 lists: footswitches 1 to 8 are 3 to 10, which their own lists
   confirm, snapshots are 12, and MIDI is 11. The USB library has the numbers of an HX
@@ -98,11 +100,14 @@ If you add something, say honestly where it is from.
   turns (`src/card.rs`).
 - All eight channels come in one stream. Before the app could record, this was tried on a Raspberry Pi 3: channels 1, 2
   and 5 were written to its memory card for two minutes, with nothing reported lost, 7% of the processor in use, and no
-  wait longer than 0.13 s. That was not so: a Pi 3 loses 1 ms of it once or twice a second without saying so, which is
-  there as zeros on all channels, also if nothing else runs. At its full speed it loses more.
+  wait longer than 0.13 s. But sound was lost without a word: a Pi 3 loses 1 ms of it once to three times a second, also
+  if nothing else runs. All channels are zero there. At its full speed it loses more.
 - Each keep-alive during a recording costs the Pi 3 more: 2 to 5 ms in which pieces are missing and others are in the
-  wrong order. Reading presets costs far more. `src/calm.rs` avoids both, and `src/ideas/mend.rs` fills in the rest. In
-  a recording of somebody playing for 22 s, 51 sudden jumps became 13, most of them where a string was picked.
+  wrong order. Reading presets costs far more. So while `src/calm.rs` asks for it, keep-alives are fewer, and what
+  nobody waits for is read later. `src/ideas/mend.rs` fills the gaps that are left, up to 6 ms. Of four recordings of
+  20 s with the pedal at rest, two without the filling had 1.4 and 2.8 damaged spots a second, and two with it 0.2 and
+  0.3. Now and then a stretch of up to 0.1 s is scrambled, nobody knows why, and that stays. In a recording of somebody
+  playing for 22 s, 51 sudden jumps became 13, most of them where a string was picked.
 - MIDI controller 68 on channel 1 opens its tuner, and also closes it. It only switches: the value says nothing. With
   the tuner open, channels 1 and 2 are silent (below -170 dB, else the noise is at about -90), and 5 and 6 go on. A loud
   strum can crackle when it is cut off. Once its tuner stayed open when told to close about a second after it opened, so
@@ -122,7 +127,9 @@ offline edits. Not tried yet:
 - Importing a whole setlist (**Import all**)
 - Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
-- Recording ideas in the app (**Record**) for 15 minutes, or while presets change. The longest one was half a minute
+- Recording ideas in the app (**Record**) for 15 minutes, or while presets change. The longest one was a minute and a
+  half, without anybody playing
+- Playing a track since keep-alives are fewer meanwhile. That was only tried while recording
 - What came after version 1.2.2, above all set lists, several tries, kept blocks, **Surprise me**, a preset for a track,
   the speed trainer, and the tuner's views **Strobe** and **Like the pedal**. Which arrow of the pedal's own tuner is
   lit when a string is too low is a guess. How much each of its large boxes stands for was measured from a picture

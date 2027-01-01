@@ -16,8 +16,9 @@ const KEPT: usize = 3;
 pub(super) type Moment = [i32; KEPT];
 
 const SILENT: Moment = [0; KEPT];
-/// A gap has at least so many moments. Fewer in a row can be a very quiet pedal.
-const SHORTEST: usize = 3;
+/// A gap has at least so many silent moments in a row, as that many come at once over USB. Fewer can be a guitar at
+/// rest, with the pedal's volume down.
+const SHORTEST: usize = 6;
 /// And at most so many, 6 ms. What is longer cannot be guessed.
 const LONGEST: usize = 6 * RATE / 1000;
 /// Two with no more than this between them, 2 ms, count as one. What is left between them is often out of order.
@@ -79,8 +80,10 @@ impl Mender {
     /// Fill the gaps, and say up to where all is ready. The rest needs what comes after it, unless this is the end.
     fn mend(&mut self, is_end: bool) -> usize {
         let mut at = self.given;
-        while let Some(begin) = self.next(at, true) {
-            let (end, is_broken) = self.end_of_gap(begin);
+        while let Some((begin, end)) = self.next_silence(at) {
+            let (all, silent) = self.with_others_near(begin, end);
+            let is_broken = all > end;
+            let end = all;
             let left = self.moments.len() - end;
             let length = end - begin;
             let edge = if is_broken { EDGE } else { 0 };
@@ -89,7 +92,7 @@ impl Mender {
             if !is_longer && !is_end && left < AROUND {
                 return begin.saturating_sub(EDGE).max(self.given);
             }
-            if !is_longer && length >= SHORTEST && left > edge {
+            if !is_longer && silent >= SHORTEST && left > edge {
                 self.fill(begin.saturating_sub(edge).max(self.given), end + edge);
             }
             at = end;
@@ -103,32 +106,30 @@ impl Mender {
         self.moments.get(at) == Some(&SILENT)
     }
 
-    /// The first moment from here on that is silent, or that is not.
-    fn next(&self, from: usize, silent: bool) -> Option<usize> {
+    /// Where it is next silent from here on, if only for a moment, and where that ends.
+    fn next_silence(&self, from: usize) -> Option<(usize, usize)> {
         let rest = self.moments.get(from..)?;
-        let first = rest.iter().position(|m| (*m == SILENT) == silent)?;
-        Some(from + first)
+        let begin = from + rest.iter().position(|moment| *moment == SILENT)?;
+        let silent = self.moments.iter().skip(begin);
+        let length = silent.take_while(|moment| **moment == SILENT).count();
+        Some((begin, begin + length))
     }
 
-    /// Where the gap ends that begins here, with others that are near, and whether there are any.
-    fn end_of_gap(&self, begin: usize) -> (usize, bool) {
-        let mut end = begin;
-        let mut is_broken = false;
-        loop {
-            end = self.next(end, false).unwrap_or(self.moments.len());
-            match self.next(end, true) {
-                Some(other) if other - end <= NEAR => {
-                    end = other;
-                    is_broken = true;
-                }
-                _ => return (end, is_broken),
-            }
+    /// Where this one ends together with others that are near, and how long the longest silence in it is.
+    fn with_others_near(&self, begin: usize, end: usize) -> (usize, usize) {
+        let (mut all, mut longest) = (end, end - begin);
+        while let Some((begin, end)) = self.next_silence(all)
+            && begin - all <= NEAR
+        {
+            all = end;
+            longest = longest.max(end - begin);
         }
+        (all, longest)
     }
 
     fn fill(&mut self, begin: usize, end: usize) {
-        let until = self.next(end, true).unwrap_or(self.moments.len());
-        let until = until.min(end + AROUND);
+        let until = self.next_silence(end).map(|(begin, _)| begin);
+        let until = until.unwrap_or(self.moments.len()).min(end + AROUND);
         for channel in 0..KEPT {
             let of = |part: &[Moment]| -> Vec<f64> {
                 let samples = part.iter().filter_map(|moment| moment.get(channel));
@@ -295,6 +296,19 @@ mod tests {
         let ready = one.add(&whole[..100]);
         assert_eq!(ready, whole[..100 - EDGE], "little waits");
         assert_eq!(mended(&[]), Vec::<Moment>::new());
+    }
+
+    /// With the pedal's volume down, only the guitar at rest is left, which is silent for a moment by chance.
+    #[test]
+    fn a_guitar_at_rest_stays_as_it_is() {
+        let mut number = 1_u32;
+        let mut noise = || {
+            number = number.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            [0, 0, ((number >> 24) as i32 % 21 - 10) << 8]
+        };
+        let sound: Vec<Moment> = (0..RATE).map(|_| noise()).collect();
+        assert!(sound.contains(&SILENT), "it is no test");
+        assert_eq!(mended(&sound), sound);
     }
 
     #[test]

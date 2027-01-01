@@ -15,7 +15,8 @@ dated folder in `backups/`:
   so each program can only restore its own.
 - **Automatic** ones are the same as full ones. The server makes one each day, once nobody has
   touched the pedal for a minute in the first 10 minutes after it is switched on, or for half an hour later on. It
-  takes about 20 seconds, and stops at once if somebody uses the pedal. It keeps it only if something is
+  takes about 20 seconds, and stops at once if somebody uses the pedal. It waits while a track plays or an idea is
+  recorded. It keeps it only if something is
   different from the last full one. After about a month it goes again, but the newest one from before that stays, and so
   does any whose folder you gave a name of your own.
 
