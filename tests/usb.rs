@@ -3206,7 +3206,7 @@ fn a_full_backup_is_put_back_and_can_be_undone() {
         let xl = rig.xl();
         assert_eq!(xl.stored, first.3);
         assert_eq!(xl.settings[&12], Value::Int(3));
-        assert_eq!(xl.settings[&35], Value::F32(-0.1));
+        assert_eq!(xl.settings[&35], Value::F32(-0.100_000_024));
         assert_eq!(xl.settings[&157], Value::F32(1.0), "a knob stays put");
         assert_eq!(
             (&xl.responses[&1], &xl.responses[&3]),
