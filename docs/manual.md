@@ -714,26 +714,6 @@ path, backups, tracks, ideas, set lists and the tuner need the pedal. Nothing re
 changes are forgotten when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open
 already if the server is switched off: it cannot load without it.
 
-### Sending offline changes
-
-Some apps keep what you change offline, and can send it to the pedal later. A browser cannot. This is new and was tried
-on one real pedal only, so it is off until you switch it on:
-
-1. Make a full backup with HX Edit.
-2. On the Raspberry Pi, open the settings with `sudo nano /etc/firewalker.conf`. Put `--try-offline-edits` and a space
-   right after `OPTIONS="`, and keep the rest as it is.
-3. Start Firewalker again with `sudo systemctl restart firewalker`. An update keeps this setting.
-
-Once the pedal is there, the start page of such an app asks about your changes. **Review and send** shows them, and
-nothing is sent before you tap **Send** there. If the preset has changed on the pedal since, the app asks which one you
-want to keep. What is replaced is copied into a backup first.
-
-- **Leave the pedal alone while it sends.** If you turn a knob of that preset just then, the slot gets your offline
-  change, but the pedal goes on playing the older version and shows it as not saved. Load the preset again instead of
-  saving it.
-- Presets with blocks that were added, changed for others, moved or removed cannot be sent yet. Nor can changed
-  footswitches, or knobs that snapshots change. They stay in the app.
-
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
 `/etc/firewalker.conf` on the Raspberry Pi and start it again.
 
