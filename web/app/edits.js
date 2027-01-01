@@ -51,7 +51,7 @@ function addFingerprints() {
     edit.fingerprint = fingerprintOf(index);
     if (offline?.bases) offline.bases[index].fingerprint = edit.fingerprint; // the next change is put together from it
   }
-  if (without.length) handOver(false);
+  if (without.length) handOver(Boolean(keepTimer)); // a knob that was just turned may go along
 }
 
 /** Put the edits over the copy of the backup, and play the preset that was being changed. */

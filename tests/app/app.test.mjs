@@ -8621,6 +8621,15 @@ test("an edit keeps the fingerprint of what it began from", async () => {
   });
   assert.equal(calls, 1, "once is enough");
   assert.equal(await page.text("#message"), "", "nobody changed anything");
+  await offlineDo({ type: "select_preset", index: 0, discard: true });
+  await page.run(async () => {
+    const { id, params: [{ id: param, min, max }] } = state.blocks[0];
+    send({ type: "set_param", epoch: state.epoch, block: id, param, value: (min + max) / 2 });
+    say("");
+    delete kept.slots[6].fingerprint;
+    await loadOwn();
+  });
+  await page.until("the trouble", () => /^Your phone could not keep this change/.test($("message").textContent));
   await page.run(() => { window.isFull = false; });
   await offlineDo({ type: "select_preset", index: 0, discard: true });
   await offlineDo({ type: "set_tempo", bpm: 70 });
