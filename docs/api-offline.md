@@ -142,8 +142,8 @@ the original. If neither the slot nor a backup has them any more, it refuses the
 the result, and refuses it unless that is the same as `stored`. Names of gear, pictures and values as text, which can be
 `null`, do not count.
 
-What is replaced is always copied first, into a backup of its own. Unless the slot was empty, the old preset also stays
-among the earlier versions of that slot, even if only a few backups are kept.
+What is replaced is always copied first, into a backup of its own, called "before sending". Unless the slot was empty,
+the old preset also stays among the earlier versions of that slot, even if only a few backups are kept.
 
 Somebody may use the pedal just then. If they do so right before the edit is written, the answer is `wait`. If they turn
 a knob of this preset or load the slot while it is being written, the slot gets the edit, but the pedal goes on playing

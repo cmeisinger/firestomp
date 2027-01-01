@@ -114,6 +114,12 @@ internet is gone. The app then no longer has the right to use low ports. To do w
 `--listen 127.0.0.1:8088` out of `/etc/firewalker.conf`, switch nginx off and run `install.sh`. Every certificate is in
 public lists, so the name can be found there, but not the app.
 
+If you set this up with version 1.3.0 or older, do it once more after updating, with your own name:
+
+    sudo sh /usr/local/lib/firewalker/package/https.sh pedal.example.com
+
+Otherwise, what an app sends to that name without `https://` in front can get lost on the way.
+
 Do not make it reachable from the internet, not even with HTTPS: it is made for the devices in your own network.
 
 ## A Wi-Fi of its own

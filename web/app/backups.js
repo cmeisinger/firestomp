@@ -145,7 +145,7 @@ async function chooseMost() {
   $("fewer-backups-text").textContent = [
     going ? `This deletes ${going === 1 ? "an old backup" : `${going} old backups`} from the server, up to ${day}.`
       : "Nothing is deleted from the server now.",
-    isOnS3 && `On S3 only the newest ${most} stay, too.`,
+    isOnS3 && `On S3 only ${most} stay, too.`,
     "From then on, each new backup pushes out an old one, also one you made yourself. Earlier versions of a preset that"
       + " were only in it go too. This cannot be undone.",
   ].filter(Boolean).join(" ");

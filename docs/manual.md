@@ -430,7 +430,8 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 
 - Ideas are only on the server. No backup has them, and they are not copied to S3, so download the ones you want to
   keep.
-- One idea can last 15 minutes, and all together can take 5 GB, which is about 4 hours. A minute takes about 20 MB.
+- One idea can last 15 minutes. There can be 1000, and all together can take 5 GB, which is about 4 hours. A minute
+  takes about 20 MB.
 - When the server's storage is nearly full, it stops recording, so that there is room left for backups.
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
 - Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
