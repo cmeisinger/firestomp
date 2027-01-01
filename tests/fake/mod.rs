@@ -122,7 +122,8 @@ impl Xl {
             settings: BTreeMap::from([
                 (12, Value::Int(3)),
                 (28, Value::Int(0)),
-                (35, Value::F32(-0.1)),
+                // A number that is easily read back with another last digit.
+                (35, Value::F32(-0.100_000_024)),
                 (64, Value::Nil),
                 (157, Value::F32(0.49)),
                 (203, Value::Bool(true)),
