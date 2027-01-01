@@ -114,7 +114,8 @@ Without `request`, only errors are answered. Servers up to 1.3.0 do not know it,
 has it. So ask for `/api` first. If `request` is anything but such a number, or the message is not JSON, the error has
 no number either.
 
-- **`message` is for people.** Show it as it is, as plain text. Its words can change, so an app should not look for them.
+- **`message` is for people.** Show it as it is, as plain text. Its words can change, so an app should not look for
+  them.
 - **"That request was not understood." points to a mistake in the app.** The command does not exist, a field is missing,
   unknown or of the wrong kind, or a number is far out of bounds.
 - **`accepted` does not always mean finished.** Backing up, restoring, importing, moving or copying a preset, and
@@ -166,8 +167,8 @@ number. So do not wait for one:
 4. If `problem` in `backups` is not `null`, show it. Otherwise it went well. `restored` then says so in words, but for a
    backup, where it is `null`.
 
-With `--simulate`, `backups` is `null`. Moving, copying and `install_responses` have ended there with the `accepted`, and
-the others are refused.
+With `--simulate`, `backups` is `null`. Moving, copying and `install_responses` have ended there with the `accepted`,
+and the others are refused.
 
 If the server restarts meanwhile, `version` begins again. Then do not wait any longer, and look at the slots. If a move
 was cut off, some of them can have something else already. What they had before is in the newest backup in `/backups`
