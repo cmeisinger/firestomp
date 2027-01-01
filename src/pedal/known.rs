@@ -12,6 +12,7 @@ use crate::assignments::{Assignment, Footswitch};
 use crate::backup::{Contents, Entry, stored_in};
 use crate::device::{Block, Fork, PresetEntry, is_unnamed, slot_label};
 use crate::edits::{active_snapshot, recalled};
+use crate::fingerprint::fingerprint;
 use crate::models::Models;
 use crate::xl::{FOOTSWITCHES, PRESETS, SNAPSHOTS};
 
@@ -22,6 +23,8 @@ pub struct Known {
     taken: i64,
     presets: Vec<PresetEntry>,
     stored: Vec<Whole>,
+    /// One for each slot, of what the backup has for it. `None` where that is not known.
+    fingerprints: Vec<Option<String>>,
 }
 
 impl Known {
@@ -58,10 +61,11 @@ struct Snapshot {
 /// Describe the presets of the backup in this `folder`.
 pub fn known(folder: &Path, contents: &Contents, models: &Models) -> Known {
     let mut stored: Vec<Whole> = (0..PRESETS).map(|_| empty("New Preset", false)).collect();
+    let mut fingerprints = vec![None; PRESETS];
     for entry in &contents.presets {
         // Whatever somebody may have written in its list.
         if let Some(place) = stored.get_mut(entry.index) {
-            *place = read(folder, entry, models);
+            (*place, fingerprints[entry.index]) = read(folder, entry, models);
         }
     }
     let presets = stored.iter().enumerate().map(|(index, preset)| {
@@ -77,19 +81,21 @@ pub fn known(folder: &Path, contents: &Contents, models: &Models) -> Known {
         taken: contents.taken,
         presets: presets.collect(),
         stored,
+        fingerprints,
     }
 }
 
-/// What a backup has for one slot.
-fn read(folder: &Path, entry: &Entry, models: &Models) -> Whole {
-    match stored_in(folder, entry) {
-        Ok(None) => empty(&entry.name, false),
-        Ok(Some(bytes)) => match Preset::parse(&bytes) {
-            Some(preset) => whole(&entry.name, &preset, models),
-            None => empty(&entry.name, true),
-        },
-        Err(_) => empty(&entry.name, true),
-    }
+/// What a backup has for one slot, and its fingerprint if the file is there.
+fn read(folder: &Path, entry: &Entry, models: &Models) -> (Whole, Option<String>) {
+    let Ok(bytes) = stored_in(folder, entry) else {
+        return (empty(&entry.name, true), None);
+    };
+    let shown = match bytes.as_deref().map(Preset::parse) {
+        None => empty(&entry.name, false),
+        Some(Some(preset)) => whole(&entry.name, &preset, models),
+        Some(None) => empty(&entry.name, true),
+    };
+    (shown, Some(fingerprint(&entry.name, bytes.as_deref())))
 }
 
 fn empty(name: &str, is_damaged: bool) -> Whole {

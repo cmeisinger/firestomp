@@ -570,6 +570,7 @@ async fn an_app_can_have_what_new_blocks_are_like() {
 #[tokio::test]
 async fn the_own_presets_can_be_looked_through_without_a_pedal() {
     use firewalker::backup::{Kind, Library};
+    use firewalker::fingerprint::fingerprint;
     let address = server_with_gear().await;
     let none = fetch_with(address, "/own-presets", OWN_MARK).await.1;
     assert_eq!(none, b"null", "a pretend pedal has no backups");
@@ -618,6 +619,20 @@ async fn the_own_presets_can_be_looked_through_without_a_pedal() {
     let damaged = [0, 1, 2, 3].map(|index| first["stored"][index]["is_damaged"] == true);
     assert_eq!(damaged, [false, false, true, false]);
     assert_eq!(second["presets"][0]["name"], "Lead again", "the newest one");
+    let prints = |own: &Value| -> Vec<Option<String>> {
+        serde_json::from_value(own["fingerprints"].clone()).unwrap()
+    };
+    let (before, after) = (prints(&first), prints(&second));
+    assert_eq!(before.len(), 128);
+    assert_eq!(before[0], Some(fingerprint("Lead", Some(rig))));
+    assert_eq!(before[1], Some(fingerprint("New Preset", None)));
+    assert_eq!(
+        before[2],
+        Some(fingerprint("Broken", Some(b"cannot be read")))
+    );
+    assert_eq!(before[3], None, "the backup says nothing of that slot");
+    assert_ne!(before[0], after[0], "it has another name now");
+    assert_eq!(before[1..], after[1..]);
 
     let preset = &first["stored"][0];
     let blocks = preset["blocks"].as_array().unwrap();

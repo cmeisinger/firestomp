@@ -285,6 +285,7 @@ dependencies = [
  "nusb",
  "serde",
  "serde_json",
+ "sha1",
  "symphonia",
  "tokio",
  "tokio-tungstenite",
