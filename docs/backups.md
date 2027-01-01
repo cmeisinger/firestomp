@@ -40,6 +40,8 @@ whenever there are more:
 
 - The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the
   one made last, and the one that was last restored from.
+- Those of what was replaced or deleted go before the others if they are more than half of your number. Each change that
+  an app sends makes one, and many of them could otherwise push out nearly all of the full ones.
 - If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here,
   and otherwise only the newest of all.
 - S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder

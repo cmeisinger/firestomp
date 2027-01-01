@@ -3224,7 +3224,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await choose("10");
   await isOpen(true);
   assert.equal(await page.text("#fewer-backups-title"), "Keep only 10 backups?");
-  assert.match(await words(), /deletes the 7 oldest backups from the server, up to Dec 12, 2026\. From then on/);
+  assert.match(await words(), /deletes 7 old backups from the server, up to Dec 12, 2026\. From then on/);
   assert.equal(await shown(), "", "not before the yes");
   await page.tap("#cancel-fewer");
   assert.deepEqual(await page.run(() => window.chosen), []);
@@ -3232,7 +3232,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await page.run(() => { window.onS3 = true; window.going = 1; });
   await choose("10");
   await isOpen(true);
-  assert.match(await words(), /the oldest backup from the server, up to .+\. On S3 only the newest 10 /);
+  assert.match(await words(), /an old backup from the server, up to .+\. On S3 only the newest 10 /);
   assert.equal(await page.text("#confirm-fewer"), "Delete 1");
   await page.tap("#confirm-fewer");
   await isKept("10");
