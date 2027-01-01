@@ -62,7 +62,8 @@ function addFingerprints() {
 /** Put the edits over the copy of the backup, and play the preset that was being changed. */
 function bringEdits() {
   // A newer backup does not touch an edit. What it began from comes along with it.
-  offline.bases = own.stored.map((base, index) => ({ taken: own.taken, fingerprint: fingerprintOf(index), base }));
+  offline.bases = own.stored.map((base, index) =>
+    ({ taken: own.taken, fingerprint: fingerprintOf(index), base, copied_from: null }));
   const edited = Object.entries(kept.slots).filter(([index]) => offline.stored[index]);
   for (const [index, { stored, playing: _, snapshot: __, id: ___, ...from }] of edited) {
     offline.bases[index] = from;
@@ -113,8 +114,8 @@ const STORED_IN = {
 function noteOrigin(to, from = null) {
   if (!offline.bases) return;
   const { copied_from: origin, fingerprint } = offline.bases[from] ?? {};
-  delete offline.bases[to].copied_from;
-  if (origin ?? fingerprint) offline.bases[to].copied_from = origin ?? fingerprint;
+  // Without one it is missing, as with edits from before this was noted: nobody knows then.
+  offline.bases[to].copied_from = from === null ? null : origin ?? fingerprint ?? undefined;
 }
 
 /** Keep what a command changed. Another preset may have played before it. */

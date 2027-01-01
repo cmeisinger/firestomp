@@ -51,6 +51,10 @@ function whyUnsendable(edit) {
   if (!isDeletion(edit) && original && !hasSameBlocks(original, stored)) {
     return "New and changed blocks cannot be sent yet. It stays on this phone.";
   }
+  // An older version of the page did not note it. A copy can look the same, and differ in what snapshots do.
+  if (edit.copied_from === undefined && base.blocks.length && stored.name !== base.name && !isDeletion(edit)) {
+    return "This phone did not note whether this is a copy of another preset, so it cannot be sent.";
+  }
   const names = [stored.name, ...stored.snapshots.map((s) => s.name)];
   return names.every(isShowable) ? null : `${UNSHOWABLE} Rename it in Offline first.`;
 }
@@ -178,8 +182,8 @@ function drawSending() {
 async function offer(edit, index, agreed) {
   const { id, fingerprint, base, copied_from, stored } = edit;
   const body = {
-    id, slot: index, what: isDeletion(edit) ? "delete" : "change", fingerprint: fingerprint ?? null,
-    base: fingerprint ? undefined : base, copied_from, stored, ...agreed,
+    id, what: isDeletion(edit) ? "delete" : "change", fingerprint: fingerprint ?? null,
+    base, copied_from: copied_from ?? undefined, stored, ...agreed, slot: agreed.slot ?? index,
   };
   const patience = new AbortController();
   const timer = setTimeout(() => patience.abort(), SEND_PATIENCE);
@@ -223,7 +227,7 @@ function markSent(index, slot, { fingerprint, at }) {
   const { stored, playing, snapshot } = kept.slots[index];
   delete kept.slots[index];
   kept.slots[slot] = {
-    taken: at, fingerprint, base: stored, sent: { fingerprint, at, before: latestBackup ?? null },
+    taken: at, fingerprint, base: stored, copied_from: null, sent: { fingerprint, at, before: latestBackup ?? null },
     stored: structuredClone(stored), ...(playing && { playing, snapshot }),
   };
 }

@@ -8370,12 +8370,18 @@ test("the placeholder can be used without a pedal", async () => {
 });
 
 /** Presets as from a backup: the placeholder's, but for an amp with its cab, wide gaps and a damaged one. */
-const ownPresets = async (taken) => {
+const ownPresets = async (taken, isFull) => {
   const own = await (await fetch(`${server.address}placeholder`)).json();
   delete own.state;
   own.taken = taken;
   const names = { 0: "My Lead", 1: "My Rhythm", 2: "My Mishap" };
   for (const [index, name] of Object.entries(names)) own.presets[index].name = own.stored[index].name = name;
+  // The pretend pedal has only a few. Some tests need more.
+  for (let index = 4; isFull && index < 8; index++) {
+    const name = `Preset ${index}`;
+    own.stored[index] = { ...structuredClone(own.stored[[0, 1, 3][index % 3]]), name };
+    own.presets[index].name = name;
+  }
   const [first, , broken] = own.stored;
   for (const block of first.blocks) block.position *= 2;
   const amp = first.blocks[3];
@@ -8391,13 +8397,13 @@ const ownPresets = async (taken) => {
 };
 
 /** Have the server answer with these. */
-const withOwnPresets = async (taken) => {
+const withOwnPresets = async (taken, isFull) => {
   await page.before((own) => {
     window.own = own;
     const ask = window.fetch;
     window.fetch = async (path, options) =>
       (path === "/own-presets" ? new Response(JSON.stringify(window.own)) : ask(path, options));
-  }, await ownPresets(taken));
+  }, await ownPresets(taken, isFull));
   await page.open(server.address);
   await page.until("ready", () => isOnline && !$("go-offline").disabled);
 };
@@ -8674,6 +8680,212 @@ test("edits come back whatever the order of their parts, and with the last name"
   await offlineDo({ type: "rename", name: "Better" });
   const { stored, playing } = (await lastKept()).slots[0];
   assert.deepEqual([stored.name, playing.name, playing.tempo], ["Better", "Better", base.tempo + 1]);
+});
+
+/** A server that takes offline edits, and answers each with the next of `window.answers`. */
+const withTaker = async () => {
+  await page.before(() => {
+    window.posted = [];
+    window.answers = [];
+    const before = window.fetch;
+    window.fetch = async (path, options) => {
+      if (path !== "/offline-edits") return before(path, options);
+      if (options.method !== "POST") return Response.json({ takes: true });
+      const edit = JSON.parse(options.body);
+      window.posted.push(edit);
+      const answer = window.answers.shift() ?? {};
+      if (answer === "lost") throw new TypeError("no line");
+      const done = { answer: "done", fingerprint: `new ${edit.slot}`, at: 2e9, words: "It is there." };
+      return Response.json({ ...done, ...answer });
+    };
+  });
+  await withOwnPresets(TAKEN, true);
+  await page.run(() => {
+    window.told = [];
+    socket.send = (text) => window.told.push(JSON.parse(text));
+    window.own.fingerprints = own.presets.map((_, index) => `of ${index}`);
+  });
+  await page.run(() => loadOwn());
+};
+/** The words in the list of what is to be sent, by slot. */
+const sendingRows = () => page.run(() => [...document.querySelectorAll(".sending-row")].map((row) => row.innerText));
+/** Tap the button with these words in the list. */
+const answerRow = async (words) => {
+  await page.run((text) => {
+    const all = [...document.querySelectorAll(".sending-answers button")];
+    const button = all.find((b) => b.textContent.startsWith(text));
+    button.focus();
+    button.click();
+  }, words);
+  await page.until("it is sent", () => !isSending);
+};
+const sendThem = async () => {
+  await page.tap("#send-edits");
+  await page.until("all are sent", () => !isSending);
+};
+const posted = () => page.run(() => window.posted);
+
+test("what was changed offline is sent when somebody asks for it", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const edited = (index, change, more) => {
+    const base = own.stored[index];
+    return { taken: TAKEN, fingerprint: `of ${index}`, base, stored: { ...structuredClone(base), ...change },
+      copied_from: null, ...more };
+  };
+  const empty = { ...own.stored[9], name: "New Preset", blocks: [], assignments: [] };
+  const other = structuredClone(own.stored[4]);
+  other.blocks[0].params[0].value += 0.01;
+  other.snapshots[1].enabled[0] = !other.snapshots[1].enabled[0];
+  await inApp({ format: 1, slots: {
+    0: edited(0, { tempo: 77 }, { playing: { ...own.stored[0], tempo: 78 }, snapshot: 0 }),
+    1: edited(1, empty),
+    3: edited(3, { blocks: own.stored[3].blocks.slice(1) }),
+    4: edited(4, { blocks: other.blocks, snapshots: other.snapshots, name: "Better" }),
+    5: edited(5, { name: "Höher" }),
+    6: edited(6, {}, { playing: { ...own.stored[6], tempo: 61 }, snapshot: 0 }),
+    7: { ...edited(7, { name: "Not noted" }), copied_from: undefined },
+  } });
+  await withTaker();
+  assert.equal(await page.text("#open-sending"), "Send to the pedal…");
+  await page.tap("#open-sending");
+  const rows = (await sendingRows()).join("\n\n");
+  assert.match(rows, /My Lead\s+Changed: tempo\s+It also has changes that are not saved\./);
+  assert.match(rows, /My Rhythm\s+Delete “My Rhythm” on the pedal/);
+  assert.match(rows, /New and changed blocks cannot be sent yet\./);
+  assert.match(rows, /Better\s+Changed: 1 knob, what is on, name, was “/);
+  assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
+  assert.match(rows, /Nothing in it is saved yet\./);
+  assert.match(rows, /did not note whether this is a copy/);
+  assert.equal(await page.text("#send-edits"), "Send 2 presets", "a preset is not deleted without a tick");
+  await page.tap('[data-slot="4"] input');
+  assert.equal(await page.text("#send-edits"), "Send 1 preset");
+  await page.tap('[data-slot="4"] input');
+  await page.tap('[data-slot="1"] input');
+  await sendThem();
+  const sent = await posted();
+  assert.deepEqual(sent.map(({ slot, what, fingerprint }) => [slot, what, fingerprint]),
+    [[0, "change", "of 0"], [1, "delete", "of 1"], [4, "change", "of 4"]]);
+  assert.ok(sent[0].id && sent[0].id !== sent[1].id);
+  assert.equal(sent[0].stored.tempo, 77, "not what is not saved");
+  assert.deepEqual(await page.run(() => window.told), [{ type: "back_up" }], "once, at the end");
+
+  // They stay until a backup has them, but are no news any more.
+  const { slots } = await lastKept();
+  assert.deepEqual([slots[0].sent.fingerprint, slots[0].playing.tempo, slots[0].fingerprint], ["new 0", 78, "new 0"]);
+  assert.deepEqual([slots[4].sent, slots[4].base.name], [{ fingerprint: "new 4", at: 2e9, before: null }, "Better"]);
+  await page.tap("#close-sending");
+  await page.until("it counts again", () => /\. 5 presets have changes/.test($("offline-shows").textContent));
+  await page.tap("#go-offline");
+  assert.equal(await page.run(() => presets[4].name), "Better");
+  assert.equal(await page.shown("#open-sending"), false);
+  await page.tap("#leave-offline");
+  await page.run(async () => {
+    window.own.fingerprints[0] = "new 0";
+    await loadOwn();
+  });
+  const after = (await lastKept()).slots;
+  assert.deepEqual([after[0].sent, after[0].playing.tempo, Boolean(after[4].sent)], [undefined, 78, true]);
+  await page.run(async () => {
+    window.own.taken = 2e9 + 1;
+    await loadOwn();
+  });
+  assert.deepEqual(Object.keys((await lastKept()).slots), ["0", "3", "5", "6", "7"], "also if it has changed since");
+});
+
+test("nothing that nobody here has seen is replaced without a question", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const tempo = (index, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], tempo: 77 }, copied_from: null, ...more });
+  await inApp({ format: 1, slots: {
+    0: tempo(0), 1: tempo(1), 3: tempo(3, { fingerprint: null }), 4: tempo(4),
+    5: { ...tempo(5), stored: { ...own.stored[9], name: "New Preset", blocks: [], assignments: [] } },
+  } });
+  await withTaker();
+  const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
+  await page.run((there) => {
+    const words = "01A has changed.";
+    window.answers = [
+      { answer: "ask", why: "changed", now: there, words }, { answer: "ask", why: "changed", now: there, words },
+      { answer: "ask", why: "unknown", now: there, words }, { answer: "ask", why: "playing", now: there, words },
+      { answer: "ask", why: "changed", now: { ...there, is_blank: true }, words },
+    ];
+  }, now);
+  await page.tap("#open-sending");
+  await page.tap('[data-slot="5"] input');
+  await sendThem();
+  const asked = () => page.run(() => [...document.querySelectorAll(".sending-row")]
+    .map((row) => [...row.querySelectorAll("button")].map((b) => b.textContent.replace(/\d\d[A-D]$/, "…"))));
+  assert.deepEqual(await asked(), [
+    ["Not now", "Replace it", "Keep both, this one in …"], ["Not now", "Replace it", "Keep both, this one in …"],
+    ["Not now", "Replace it"], ["Not now", "Send and load it again"], ["Not now", "Delete anyway"],
+  ]);
+  assert.match((await sendingRows())[0], /It has “Theirs” now\. What you replace is backed up first\./);
+  assert.match((await sendingRows())[4], /The slot is empty now\./);
+  assert.equal(await page.run(() => $("send-edits").disabled), true);
+  assert.deepEqual(await page.run(() => window.told), []);
+
+  // Yes, but by now it plays. Both yeses go along.
+  const nextAsks = (why) => page.run((ask) => { window.answers = [ask]; }, { answer: "ask", why, now, words: "Well." });
+  await nextAsks("playing");
+  await answerRow("Replace it");
+  await answerRow("Send and load it again");
+  const last = (await posted()).at(-1);
+  assert.deepEqual([last.slot, last.replace, last.even_playing], [0, "theirs", true]);
+
+  // Keep both: the slot was taken meanwhile, so it asks with another one.
+  await nextAsks("taken");
+  await answerRow("Keep both");
+  await answerRow("Keep both");
+  const both = (await posted()).at(-1);
+  assert.deepEqual([both.only_if_blank, both.fingerprint, both.replace], [true, "of 1", undefined]);
+  assert.notEqual(both.slot, 1);
+  const { slots } = await lastKept();
+  assert.deepEqual([slots[1], slots[both.slot].sent.fingerprint], [undefined, `new ${both.slot}`]);
+  await answerRow("Not now");
+  assert.equal(await page.run(() => document.activeElement.className), "sending-row", "the focus stays");
+  assert.ok((await lastKept()).slots[3], "it stays on the phone");
+  await page.tap("#close-sending");
+  await page.until("what was sent is backed up", () => window.told.length);
+  assert.deepEqual(await page.run(() => window.told), [{ type: "back_up" }]);
+});
+
+test("sending stops where it cannot go on, and nothing is lost", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const edited = (index) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], tempo: 77 }, copied_from: null });
+  await inApp({ format: 1, slots: { 0: edited(0), 1: edited(1) } });
+  await withTaker();
+  await page.run(() => { window.answers = ["lost"]; });
+  await page.tap("#open-sending");
+  await sendThem();
+  assert.match((await sendingRows())[0], /The server did not answer\. Send it again/);
+  const [{ id }] = await posted();
+  assert.equal((await lastKept()).slots[0].id, id, "the phone has it, also after it was closed");
+  await page.run(() => { window.answers = [{ answer: "refused", words: "Not this one." }]; });
+  await sendThem();
+  const all = await posted();
+  assert.deepEqual(all.map((edit) => edit.slot), [0, 0, 1]);
+  assert.equal(all[1].id, id, "the same again");
+  assert.match((await sendingRows()).join(), /Not this one\./);
+  await page.tell({ problem: "Plug the pedal in." });
+  assert.equal(await page.text("#sending-text"), "The pedal is not connected right now.");
+  assert.equal(await page.run(() => $("send-edits").disabled), true);
+  await page.tap("#close-sending");
+  assert.equal(await page.shown("#open-sending"), false);
+
+  // What is changed again gets another name, and a copy says of what it is.
+  await page.tap("#go-offline");
+  await offlineDo({ type: "copy_preset", from: 3, to: 9, name: "Copy" });
+  await offlineDo({ type: "copy_preset", from: 9, to: 10, name: "Copy" });
+  const copies = (await lastKept()).slots;
+  assert.deepEqual([copies[9].copied_from, copies[10].copied_from, copies[0].id], ["of 3", "of 3", id]);
+  await offlineDo({ type: "set_tempo", bpm: 78 });
+  await offlineDo({ type: "save" });
+  assert.equal((await lastKept()).slots[0].id, undefined);
+  await offlineDo({ type: "rename", name: "Höher" });
+  assert.equal(await page.text("#message"), "The pedal can only show plain letters, numbers and signs.");
+  await offlineDo({ type: "delete_preset", index: 9 });
+  assert.equal((await lastKept()).slots[9], undefined);
 });
 
 test("a preset that the backup could not read is left alone in the app", async () => {
