@@ -49,10 +49,12 @@ letter by letter, also if they look like code.
 
 ### With HTTPS
 
-Some servers also have a name with HTTPS, and send whoever asks at `http://` on to it. The status is 307, so a `POST`
-arrives there too, but everything in it has then gone through the network in the open first. So begin with `GET /api`.
-If that leads to `https://` with the same name, use and remember that address for everything, `/live` too. Do not go
-back to `http://` without asking, and do not follow to another name.
+Some servers also have a name with HTTPS. Whoever asks for that name at `http://` is sent on. The IP address and the
+`.local` name are not, and stay without HTTPS. The status is 307, so a `POST` arrives there too, but everything in it
+has then gone through the network in the open first. If HTTPS was set up with version 1.3.0 or older, the status is 302,
+and what a `POST` sends can get lost. So begin with `GET /api`. If that leads to `https://` with the same
+name, use and remember that address for everything, `/live` too. Do not go back to `http://` without asking, and do not
+follow to another name.
 
 ## Who may ask
 

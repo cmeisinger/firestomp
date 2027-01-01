@@ -266,6 +266,15 @@ sudo sh "$work/firewalker/install.sh" | grep -q "Open https://$name" || fail "an
 cmp /etc/firewalker.conf "$work/before" || fail "the options were changed again"
 secure --fail --output /dev/null "https://$name/" || fail "no HTTPS after an update"
 [ -z "$(rights)" ] || fail "an update gives the app more rights again"
+# A second time that goes wrong, as nothing answers where the script looks.
+if echo y | sudo env HTTPS_AT="127.0.0.5:443" sh "$work/firewalker/https.sh" "$name" >/dev/null 2>"$work/said"; then
+    fail "HTTPS that does not answer is taken for good"
+fi
+grep -q "goes on without it" "$work/said" || { cat "$work/said" >&2; fail "HTTPS went wrong in another way"; }
+sleep 3
+curl --silent --fail --output /dev/null "http://$address/" || fail "nobody can reach the app after HTTPS went wrong"
+echo y | set_up >/dev/null || fail "HTTPS cannot be set up after it went wrong"
+secure --fail --output /dev/null "https://$name/" || fail "no HTTPS after it went wrong once"
 
 # What sets up a new Pi is left out once it is done, and not before. Here a pretend one says so.
 rehearse() {

@@ -215,8 +215,7 @@ or the server has a pretend pedal without backups.
 ## How many backups are kept
 
 Automatic backups go after about a month, but the newest one from before that stays. Somebody can also choose how many
-backups are kept in all.
-`GET /most-backups` tells it, and `null` stands for all:
+backups are kept in all. `GET /most-backups` tells it, and `null` stands for all:
 
     { "most": 20 }
 

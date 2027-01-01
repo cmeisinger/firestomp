@@ -16,7 +16,8 @@ dated folder in `backups/`:
 - **Automatic** ones are the same as full ones. The server makes one each day, once nobody has
   touched the pedal for a minute in the first 10 minutes after it is switched on, or for half an hour later on. It
   takes about 20 seconds, and stops at once if somebody uses the pedal. It keeps it only if something is
-  different from the last full one, and removes it after about a month, unless you gave its folder a name of your own.
+  different from the last full one. After about a month it goes again, but the newest one from before that stays, and so
+  does any whose folder you gave a name of your own.
 
 Each time you save from the app, the version being replaced is copied to
 `backups/before saving/` first. If that fails, nothing is saved. Saving on the
@@ -41,7 +42,7 @@ whenever there are more, the oldest first:
 - The newest full one of each pedal always stays, as ten copies of single presets could otherwise push it out. So do the
   one made last, and the one that was last restored from.
 - Each offline change that an app sends makes one of what it replaces, called "before sending". If these are more than
-  half of your number, they go before the others. What they have also stays under **Earlier versions**.
+  half of your number, the oldest of them go before the others. What they have also stays under **Earlier versions**.
 - If the backups of several pedals are on one server, S3 keeps the newest full one of each as long as it is also here,
   and otherwise only the newest of all.
 - S3 is counted by itself, and only if copying is on. What is gone here is no reason to delete it there, so a folder

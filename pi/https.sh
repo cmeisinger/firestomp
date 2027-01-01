@@ -154,9 +154,11 @@ until curl --silent --fail --max-time 2 --output /dev/null --insecure \
         why
         systemctl disable --quiet --now nginx || true
         cp -p "$before" "$conf"
+        # If there was HTTPS before, the app would still wait for nginx, and nobody could reach it.
+        sed -i "/^OPTIONS=/s/ *--listen $inside//" "$conf"
         sh "$here/ports.sh"
         systemctl restart firewalker
-        echo "It did not answer with HTTPS, so everything is as it was, without it." >&2
+        echo "It did not answer with HTTPS, so the app goes on without it." >&2
         exit 1
     fi
     sleep 1

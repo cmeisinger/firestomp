@@ -3232,7 +3232,7 @@ test("how many backups to keep is chosen, and asked about before any goes", asyn
   await page.run(() => { window.onS3 = true; window.going = 1; });
   await choose("10");
   await isOpen(true);
-  assert.match(await words(), /an old backup from the server, up to .+\. On S3 only the newest 10 /);
+  assert.match(await words(), /an old backup from the server, up to .+\. On S3 only 10 /);
   assert.equal(await page.text("#confirm-fewer"), "Delete 1");
   await page.tap("#confirm-fewer");
   await isKept("10");
@@ -8528,6 +8528,15 @@ test("an app around the page keeps what is changed offline", async () => {
   await offlineDo({ type: "copy_preset", from: 0, to: 9, name: "Better" });
   await offlineDo({ type: "delete_preset", index: 1 });
   assert.deepEqual(Object.keys((await lastKept()).slots), ["0", "1", "9"]);
+  const left = await page.run(() => {
+    const listed = presets;
+    presets = presets.map((p) => ({ ...p, unused: false }));
+    send({ type: "delete_preset", index: 2, epoch: state.epoch });
+    presets = listed;
+    return offline.stored[2].name === listed[2].name && $("message").textContent;
+  });
+  assert.equal(left, "Nothing was deleted. Offline, this needs another slot that is empty.");
+  await page.run(() => say(""));
   await visit("presets");
   assert.match(await page.text('[data-index="0"]'), /Better\s*Changed here$/);
   assert.equal(await page.shown("#choose-moved"), false);
@@ -9044,6 +9053,17 @@ test("the list says what each preset was made from, and when all is sent", async
   const last = (await posted()).at(-1);
   assert.deepEqual([last.what, last.replace, last.even_playing], ["delete", "theirs", true]);
   assert.match((await sendingRows()).join(), /The old one is under Earlier versions\./);
+
+  // With another name alone, the server keeps no earlier version.
+  await page.run(([base, taken]) => {
+    kept.slots = { 2: { taken, fingerprint: "of 2", base, stored: { ...base, name: "Renamed" }, copied_from: null } };
+    outcomes.clear();
+    drawSending();
+  }, [own.stored[2], TAKEN]);
+  await sendThem();
+  const renamed = (await sendingRows()).join();
+  assert.match(renamed, /Renamed/);
+  assert.doesNotMatch(renamed, /Earlier versions/);
 });
 
 test("once the pedal is there, it asks whether to send what was changed offline", async () => {

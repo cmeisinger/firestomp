@@ -49,7 +49,8 @@ itself. It installs nothing but the newest release of this project, never an old
 right. It fetches the same kind of package as the one that is installed, 64-bit or 32-bit. Opening Settings asks GitHub
 by itself whether there is a newer one, at most once an hour.
 
-- **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`
+- **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`. Before you go
+  back to 1.3.0 or older, take `--try-offline-edits` out of `/etc/firewalker.conf` if it is there
 - **What it did** is shown by `journalctl -u firewalker-update`.
 - **To switch it off**: `sudo systemctl disable --now firewalker-update.path`. Installing a version by hand switches it
   on again
@@ -113,6 +114,12 @@ The name then leads to HTTPS. The Pi's address and its `.local` name go on worki
 internet is gone. The app then no longer has the right to use low ports. To do without nginx again, take
 `--listen 127.0.0.1:8088` out of `/etc/firewalker.conf`, switch nginx off and run `install.sh`. Every certificate is in
 public lists, so the name can be found there, but not the app.
+
+If you set this up with version 1.3.0 or older, do it once more after updating, with your own name:
+
+    sudo sh /usr/local/lib/firewalker/package/https.sh pedal.example.com
+
+Otherwise, what an app sends to that name without `https://` in front can get lost on the way.
 
 Do not make it reachable from the internet, not even with HTTPS: it is made for the devices in your own network.
 

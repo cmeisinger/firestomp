@@ -1,0 +1,2 @@
+Its folder src/lexical is derived from the lexical crate, https://github.com/Alexhuszagh/rust-lexical.
+Copyright Alexander Huszagh. Used under MIT, whose terms are above.

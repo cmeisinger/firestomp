@@ -72,7 +72,7 @@ Below, the Pi is called `firewalker`, and `you` is your login there.
    The last line shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of
    the [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
 
-   The 32-bit package is new: releases up to 1.2.2 do not have it, and nobody has tried it on a real Pi yet.
+   Nobody has tried the 32-bit package on a real Pi yet. Releases up to 1.2.2 do not have one.
 4. **Install it,** still there:
 
        tar -xf firewalker-pi-64bit.tar.gz
@@ -97,6 +97,7 @@ here. You can install later versions [from the app](docs/manual.md#updates).
 | know where backups go, or copy them to S3 | [Backups, S3 and files](docs/backups.md) |
 | correct a name, or add your own photos | [Names, notes and pictures](docs/gear.md) |
 | build it yourself, also on a PC or a Mac | [Building](docs/building.md) |
+| write an app of your own that talks to the server | [The API](docs/api.md) |
 | change the code, or help | [Working on it](docs/developing.md) and [CONTRIBUTING.md](CONTRIBUTING.md) |
 | report a security hole | [SECURITY.md](SECURITY.md) |
 

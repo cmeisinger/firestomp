@@ -81,9 +81,9 @@ Its amps and effects are from `sample-data/`. It has sample presets in 01A to 01
 "New Preset" although it has blocks, as when somebody never named their sound. In the one in 03C, the first knob of the
 first block has another value in each of the first three snapshots. All other slots are blank.
 
-To export, or to read earlier versions, tries or the presets of the newest backup, a program has to send a header
-`X-Firewalker` with its request, such as `X-Firewalker: 1`. Without it, the server answers 403, as it does with a real
-pedal.
+To export, to read earlier versions, tries or the presets of the newest backup, or to send offline edits, a program has
+to send a header `X-Firewalker` with its request, such as `X-Firewalker: 1`. Without it, the server answers 403, as it
+does with a real pedal.
 
 To the app it is a real pedal. Only the page for remote storage says that it is a pretend one. The tuner, tracks, ideas,
 Wi-Fi, updates, copies to S3, the look for new firmware, and the page for processor and memory do not work with it. If a

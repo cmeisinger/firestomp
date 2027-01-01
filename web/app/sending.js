@@ -390,7 +390,10 @@ async function sendEdit(index, agreed = {}) {
   if (said.answer === "done") {
     const slot = agreed.slot ?? index;
     const wasEmpty = agreed.only_if_blank || (there ? there.is_blank : !edit.base.blocks.length);
-    const words = wasEmpty ? said.words : `${said.words} The old one is under Earlier versions.`;
+    // The server keeps no earlier version of a sound that stays.
+    const [before, after] = [edit.base, edit.stored].map((preset) => ({ ...preset, name: "" }));
+    const isOnlyName = !there && isSamePreset(before, after);
+    const words = wasEmpty || isOnlyName ? said.words : `${said.words} The old one is under Earlier versions.`;
     outcomes.delete(index);
     outcomes.set(slot, { isSent: true, name: isDeletion(edit) ? edit.base.name : edit.stored.name, words });
     markSent(index, slot, said);
