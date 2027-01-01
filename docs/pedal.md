@@ -111,6 +111,6 @@ The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80. No
 - Importing a whole setlist (**Import all**)
 - Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
-- What came after version 1.2.2, above all set lists, several tries, kept blocks, **Surprise me**, a preset for a track, the speed
-  trainer, and the tuner's views **Strobe** and **Like the pedal**. Which arrow of the pedal's own tuner is lit when a
-  string is too low is a guess. How much each of its large boxes stands for was measured from a picture
+- What came after version 1.2.2, above all set lists, several tries, kept blocks, **Surprise me**, a preset for a track,
+  the speed trainer, and the tuner's views **Strobe** and **Like the pedal**. Which arrow of the pedal's own tuner is
+  lit when a string is too low is a guess. How much each of its large boxes stands for was measured from a picture

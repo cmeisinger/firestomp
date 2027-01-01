@@ -49,7 +49,8 @@ Nearly everything here was tried only with the pretend pedal, not yet with a rea
   The pictures show real photos of gear, and [a list](docs/photo-credits.md) says who took them
   ([#35](https://github.com/cmeisinger/firewalker/pull/35), [#41](https://github.com/cmeisinger/firewalker/pull/41))
 - **For programmers:** a server with a pretend pedal, for
-  [testing other programs](docs/developing.md#testing-another-program-with-it) ([#55](https://github.com/cmeisinger/firewalker/pull/55))
+  [testing other programs](docs/developing.md#testing-another-program-with-it)
+  ([#55](https://github.com/cmeisinger/firewalker/pull/55))
 
 Set lists and kept blocks are copied to S3 too, if you use that.
 
