@@ -772,3 +772,76 @@ fn what_was_replaced_stays_when_few_backups_are_kept() {
     assert!(kept[0].to_str().unwrap().contains("Precious"));
     assert_eq!(fs::read(&kept[0]).unwrap(), precious);
 }
+
+#[test]
+fn another_snapshot_that_plays_is_no_change() {
+    let mut rig = two_alike("offline-snapshot", ["Target", "Source"]);
+    let own = own(&rig);
+    let play = |rig: &mut Rig, snapshot| {
+        let mut xl = rig.xl();
+        xl.load(2);
+        xl.announce(8);
+        xl.announce(4);
+        xl.choose_snapshot(snapshot);
+        xl.announce(42);
+        xl.announce(46);
+    };
+    play(&mut rig, 1);
+    let state = rig.settle_long();
+    assert_eq!((state.preset, state.snapshot, state.edited), (2, 1, false));
+    let mut wanted = edit(&own, 2, |stored| stored["tempo"] = json!(97.5));
+    wanted["even_playing"] = json!(true);
+    is_done(&mut rig, &wanted);
+    assert!(!rig.settle_long().edited);
+}
+
+#[test]
+fn what_is_built_in_an_empty_slot_meanwhile_is_not_lost() {
+    let mut rig = rig("offline-built");
+    rig.xl().load(10);
+    rig.restart();
+    let own = own(&rig);
+    let mut wanted = edit(&own, 10, |_| ());
+    wanted["stored"] = own["stored"][1].clone();
+    let print = own["fingerprints"][1].as_str().unwrap();
+    wanted["copied_from"] = json!(print);
+    wanted["even_playing"] = json!(true);
+    wanted["only_if_blank"] = json!(true);
+    let original = library(&rig).with_fingerprint(print, 10);
+    let model = Preset::parse(&fixture("bypassed")).unwrap().slots[1].model;
+    let build = move |xl: &mut Xl| {
+        xl.place(5, i64::from(model.unwrap()), -1);
+        xl.turn(5, false, 0, Value::F32(0.123));
+        xl.announce(30);
+    };
+    rig.xl().meanwhile = Some(("build", Box::new(build)));
+    let tried = send_with(&mut rig, &wanted, original);
+    assert!(
+        matches!(tried, Tried::Answered(Answer::Done { .. })),
+        "{tried:?}"
+    );
+    assert!(rig.settle_long().edited);
+    assert!((rig.xl().sound().slots[5].values[0] - 0.123).abs() < 1e-6);
+}
+
+#[test]
+fn the_same_change_in_two_alike_is_no_copy() {
+    let mut rig = rig("offline-twice");
+    let bytes = rig.xl().stored[1].1.clone();
+    rig.xl().stored[5] = ("Its Twin".into(), bytes);
+    let phone = own(&rig);
+    let edits = [1, 5].map(|slot| edit(&phone, slot, |stored| stored["tempo"] = json!(97.5)));
+    let is_unsure = |rig: &Rig| {
+        edits.iter().any(|edit| {
+            let edit: Edit = serde_json::from_value(edit.clone()).unwrap();
+            may_be_another(&library(rig), &edit, &models())
+        })
+    };
+    for edit in &edits {
+        assert!(!is_unsure(&rig));
+        is_done(&mut rig, edit);
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        own(&rig);
+    }
+    assert!(!is_unsure(&rig));
+}

@@ -194,7 +194,12 @@ async fn put(shared: Shared, edit: Edit) -> Result<Answer> {
     };
     if edit.what == What::Change && edit.copied_from.is_none() {
         let (library, edit, models) = (library.clone(), edit.clone(), models.clone());
-        if in_the_back(move || Ok(may_be_another(&library, &edit, &models))).await? {
+        let is_unsure = move || {
+            // What is done stays done, whatever the backups have by now.
+            let is_sent = library.sent(&edit.mark()).is_some();
+            Ok(!is_sent && may_be_another(&library, &edit, &models))
+        };
+        if in_the_back(is_unsure).await? {
             let words =
                 "This may be a copy of another preset, and the phone did not say so.".into();
             return Ok(Answer::Refused { words });

@@ -234,7 +234,8 @@ app that is not sure whether an edit is a copy should not send it. The server re
 - changed footswitches and assignments, and knobs that snapshots change
 - switches in a snapshot that never played, as nobody can tell what it has
 - an edit without `copied_from` that looks like another preset in the newest backup, if the slot has a preset with the
-  same blocks: two presets can look the same to a phone, and differ in what snapshots do
+  same blocks: two presets can look the same to a phone, and differ in what snapshots do. It is only refused
+  if they do differ
 
 It does not build a preset out of `stored`. It takes the bytes that the edit began from, out of the slot or a backup,
 and changes only what differs, so everything that the page cannot show stays as it was. For a copy, it takes those of
