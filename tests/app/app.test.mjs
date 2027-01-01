@@ -679,6 +679,93 @@ test("a knob follows the finger from where it was", async () => {
   assert.equal((await state()).blocks[0].params[0].value, value);
 });
 
+test("scrolling over a knob does not turn it", async () => {
+  await page.ask("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await enter();
+  await page.intercept();
+  const before = await page.text("#tempo output");
+  const tempos = async () => (await page.asked()).filter((c) => c.type === "set_tempo").map((c) => c.bpm);
+  /** Move a finger from the middle of the knob, in steps. */
+  const swipe = async (across, down) => {
+    const box = await middle("#tempo .slider");
+    await page.touch("touchStart", box);
+    for (let step = 1; step <= 10; step++) {
+      await page.touch("touchMove", { x: box.x + across * step / 10, y: box.y + down * step / 10 });
+      await sleep(15);
+    }
+    await page.touch("touchEnd");
+  };
+  await swipe(40, -120);
+  await sleep(300);
+  assert.equal(await page.text("#tempo output"), before);
+  await swipe(5, 0);
+  assert.deepEqual(await tempos(), [], "nor does a finger that only trembles");
+  await swipe(80, 10);
+  assert.ok((await tempos()).at(-1) > 92, "sideways it turns");
+  await page.until("it settles", (was) => document.querySelector("#tempo output").textContent === was, before);
+
+  // The browser can still decide later that it was scrolling. What was sent is then taken back.
+  const turnAndStop = async (wait) => page.run(async ({ x, y }, ms) => {
+    const track = document.querySelector("#tempo .slider");
+    track.setPointerCapture = () => {};
+    const event = (type, clientX) => track.dispatchEvent(
+      new PointerEvent(type, { pointerId: 7, pointerType: "touch", clientX, clientY: y }),
+    );
+    event("pointerdown", x);
+    event("pointermove", x + 10);
+    event("pointermove", x + 60);
+    await new Promise((done) => setTimeout(done, ms));
+    event("pointermove", x + 90);
+    event("pointercancel", x + 90);
+  }, await middle("#tempo .slider"), wait);
+  await turnAndStop(200);
+  assert.equal(await page.text("#tempo output"), before);
+  assert.equal((await tempos()).at(-1), 92);
+  await turnAndStop(0);
+  assert.equal(await page.text("#tempo output"), before);
+  await sleep(300);
+  assert.equal((await tempos()).at(-1) ?? 92, 92, "nothing is sent afterward");
+});
+
+test("on its side, a phone keeps Undo and Save in the bar at the bottom", async () => {
+  await enter();
+  await page.size(667, 375);
+  const isFree = (selector) => page.run((s) => {
+    const node = document.querySelector(s);
+    node.scrollIntoView({ block: "end" });
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  }, selector);
+  await page.tap("#pieces .switch");
+  await page.until("something to save", () => !$("open-save").hidden);
+  const [bar, afloat] = await page.run(() =>
+    ["bottom-bar", "afloat"].map((id) => $(id).getBoundingClientRect().toJSON()));
+  assert.ok(afloat.top >= bar.top && afloat.bottom <= bar.bottom, "over nothing else");
+  assert.equal(await isFree("#pieces .switch"), true);
+  for (const button of ["#undo", "#open-save", "#open-menu", "#to-start"]) {
+    assert.equal(await isFree(button), true, button);
+  }
+});
+
+test("a question stays above the phone's keyboard", async () => {
+  await enter();
+  await page.run(() => { $("save-as").showModal(); });
+  const end = () => page.run(() => $("confirm-save-as").getBoundingClientRect().bottom);
+  const before = await end();
+  /** As if a keyboard came, or somebody zoomed in. */
+  const see = (seen) => page.run((now) => {
+    for (const [name, value] of Object.entries(now)) {
+      Object.defineProperty(visualViewport, name, { value, configurable: true });
+    }
+    visualViewport.dispatchEvent(new Event("resize"));
+  }, seen);
+  await see({ height: 420, offsetTop: 20, scale: 1 });
+  assert.ok(await end() < 440, "above it");
+  assert.ok(await page.run(() => $("save-as").getBoundingClientRect().top) >= 20);
+  await see({ height: 200, offsetTop: 100, scale: 2 });
+  assert.equal(await end(), before, "zooming in moves nothing");
+});
+
 test("a knob the pedal did not move goes back", async () => {
   await enter();
   await page.intercept();
@@ -6331,8 +6418,15 @@ test("a server that goes quiet is noticed soon", async () => {
   await page.until("it says so", () => !$("link").hidden);
   assert.equal(await page.text("#link"), "Waiting for the server…");
   assert.equal(await page.run(() => $("app").inert), false, "it may be over at once");
+  // What is tapped now would be done much later, when nobody expects it any more.
+  assert.equal(await page.run(() => $("app").classList.contains("late")), true);
+  await page.run(() => { window.sent = []; socket.send = (words) => window.sent.push(words); });
+  await page.tap(".snapshots button:nth-child(2)");
+  assert.match(await page.text("#message"), /^There is no connection right now, so nothing was changed/);
+  assert.deepEqual(await page.run(() => { delete socket.send; return window.sent; }), []);
   await page.run(() => { socket.onmessage = window.hear; });
   await page.until("it is back", () => $("link").hidden);
+  assert.equal(await page.run(() => $("app").classList.contains("late")), false);
   // Some seconds in a pocket are no silence.
   assert.equal(await page.run(() => {
     lastHeard = Date.now() - 2 * QUIET;

@@ -19,8 +19,21 @@ soundFirst();
 /** Nothing on the page can be used without a connection, or behind the menu. */
 function holdPage() {
   $("app").inert = (!isOnline && !offline) || !$("menu").hidden;
+  $("app").classList.toggle("late", isLate());
   $("offline").inert = !$("menu").hidden; // that is over it
 }
+
+/** Say how much of the screen the phone's keyboard covers, so that questions stay above it. Not while somebody has
+ *  zoomed in, as what is out of sight then is so on purpose. */
+function leaveRoom() {
+  const { height, offsetTop, scale } = visualViewport;
+  const isWhole = scale < 1.01;
+  const above = isWhole ? Math.max(0, offsetTop) : 0;
+  const below = isWhole ? Math.max(0, document.documentElement.clientHeight - height - offsetTop) : 0;
+  document.documentElement.style.setProperty("--above", `${above}px`);
+  document.documentElement.style.setProperty("--keyboard", `${below}px`);
+}
+for (const change of ["resize", "scroll"]) visualViewport.addEventListener(change, leaveRoom);
 
 /** Open or close the menu. The bar can be used meanwhile. */
 function showMenu(isOpen) {

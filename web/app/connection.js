@@ -139,6 +139,9 @@ function checkConnection() {
   toStart();
 }
 
+/** Whether the page says that the server is not heard. What is sent now could be carried out much later. */
+const isLate = () => !$("link").hidden;
+
 /** Show whether what is on screen is live, out of date, or a placeholder. */
 function drawConnection() {
   const isQuiet = Date.now() - lastHeard > QUIET;

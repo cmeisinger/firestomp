@@ -115,7 +115,8 @@ function send(command, again = null) {
   if (offline) {
     return pretend(command);
   }
-  if (socket?.readyState === WebSocket.OPEN) {
+  const isLookup = command.type.startsWith("read_"); // for what the app only looks up
+  if (socket?.readyState === WebSocket.OPEN && (isLookup || !isLate())) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };
     }
@@ -124,8 +125,7 @@ function send(command, again = null) {
   }
   forgetAnswers();
   if (state) draw();
-  // Nobody asked for what the app only looks up.
-  if (!command.type.startsWith("read_")) say("There is no connection right now, so nothing was changed. Try again.");
+  if (!isLookup) say("There is no connection right now, so nothing was changed. Try again.");
   nameAgain();
   placeMessage(); // on top of the question
   return false;
