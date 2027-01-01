@@ -1150,7 +1150,7 @@ mod tests {
         assert_eq!(request, Some(7));
         let command: Value = serde_json::from_str(&command).unwrap();
         assert_eq!(command, serde_json::json!({ "type": "undo", "epoch": 3 }));
-        for bad in [r#"{"request":"7"}"#, r#"{"request":-1}"#, "[]", "nonsense"] {
+        for bad in [r#"{"request":"7"}"#, r#"{"request":-1}"#, "[7]", "nonsense"] {
             assert_eq!(numbered(bad), Err(NOT_UNDERSTOOD.into()), "{bad}");
         }
     }

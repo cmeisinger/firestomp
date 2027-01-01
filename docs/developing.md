@@ -5,7 +5,7 @@ lists what each file is for. [CONTRIBUTING.md](../CONTRIBUTING.md) says what can
 [style-code.md](style-code.md), how the app looks and talks in [style-app.md](style-app.md), and what is known about
 the pedal in [pedal.md](pedal.md).
 
-[api.md](api.md) describes the API, for an app that talks to the server directly.
+[api.md](api.md) is for an app that talks to the server directly, without the web page.
 
 [building.md](building.md) says what you need, and how to build and start it with a pretend pedal. Neither a pedal nor
 HX Edit is needed for any of this. If you have a `line6-data/` of your own, `--simulate` uses that one. Tests never need
