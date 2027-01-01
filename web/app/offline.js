@@ -2,13 +2,17 @@
 
 // Both are fetched at the start, as the server may be gone when they are needed.
 let placeholder = null;
+let isFetching = false; // the placeholder, so that it is not done twice
 let own = null; // the presets of the newest backup, if there is one
 let latestBackup; // when the server last said the newest one was made
 let offline = null; // the pretend pedal, while there is one
 
 /** Fetch all that is needed offline, with its pictures. */
 async function loadPlaceholder() {
+  if (isFetching) return;
+  isFetching = true;
   placeholder = await ask("/placeholder");
+  isFetching = false;
   if (!placeholder) return;
   await Promise.all([loadOwn(), loadNewBlocks()]);
   if (!own) loadPictures(placeholder);

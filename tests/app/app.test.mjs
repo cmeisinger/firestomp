@@ -9176,6 +9176,62 @@ test("an app that was opened without the server asks once it is there", async ()
   assert.deepEqual(await again(404), [false, true, true], "a server that is too old");
 });
 
+/** An app with a change, whose server answers nothing at all, not even the live connection, until `isThere`. */
+async function withNobodyThere() {
+  const theirs = await ownPresets(TAKEN, true);
+  await inApp({ format: 1, slots: { 0: { taken: TAKEN, fingerprint: "of 0", base: theirs.stored[0],
+    stored: { ...theirs.stored[0], tempo: 77 }, copied_from: null } } });
+  theirs.fingerprints = theirs.presets.map((_, index) => `of ${index}`);
+  await page.before((answer) => {
+    const [Socket, before] = [window.WebSocket, window.fetch];
+    window.isThere = false;
+    window.asked = [];
+    window.WebSocket = class {
+      static OPEN = 1;
+      constructor(url) {
+        if (window.isThere) return new Socket(url);
+        setTimeout(() => this.onclose?.({}), 20);
+      }
+      close() {}
+      send() {}
+    };
+    window.fetch = async (path, options) => {
+      if (!window.isThere) throw new TypeError("no line");
+      window.asked.push(path);
+      if (path === "/own-presets") return Response.json(answer);
+      return path === "/offline-edits" ? Response.json({ takes: true }) : before(path, options);
+    };
+  }, theirs);
+  await page.open(server.address);
+}
+
+test("an app that was opened while nothing answers has all of it once the server is there", async () => {
+  await withNobodyThere();
+  await page.until("it tried", () => retryTimer);
+  assert.deepEqual(await page.run(() => [placeholder, own, $("go-offline").disabled]), [null, null, true]);
+  await page.run(() => { window.isThere = true; });
+  await page.until("it asks", () => $("ask-sending").open);
+  await page.until("Offline works, too", () => !$("go-offline").disabled);
+  assert.equal(await page.run(() => window.asked.filter((path) => path === "/placeholder").length), 1);
+});
+
+test("who goes offline after an update is not taken to another page later", async () => {
+  await withNobodyThere();
+  await page.run(async () => {
+    window.isThere = true;
+    clearTimeout(retryTimer);
+    await loadPlaceholder();
+    place = { page: "sound", scrolled: 0, at: Date.now(), cards: [], openIn: null, isEditing: false };
+  });
+  await page.tap("#go-offline");
+  await page.run(() => connect());
+  await page.until("online", () => isOnline);
+  await page.tap("#leave-offline");
+  await page.until("it asks", () => $("ask-sending").open);
+  await page.run(() => receive(heard.state));
+  assert.equal(await page.shown("#start"), true);
+});
+
 test("the list says which preset is being sent", async () => {
   const own = await ownPresets(TAKEN, true);
   const as = (index) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
