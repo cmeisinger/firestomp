@@ -4,6 +4,7 @@
 //! Given the user's own copy of those, it uses them instead.
 
 use std::collections::VecDeque;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -472,6 +473,21 @@ impl SimulatedPedal {
         }
     }
 
+    /// Runs of places with no path parting or joining in between, each with its path. As on the real pedal, a gap is
+    /// two where one does.
+    fn stretches(&self) -> Vec<(u8, Range<u8>)> {
+        let most = MOST_BLOCKS as u8;
+        match self.buffer.fork() {
+            Some(Fork { split, join }) => vec![
+                (0, 0..split),
+                (0, split..join),
+                (1, split..join),
+                (0, join..most),
+            ],
+            None => vec![(0, 0..most)],
+        }
+    }
+
     /// Where a block can be added, worked out as for the real pedal.
     fn spots(&self) -> Vec<Spot> {
         let blocks = &self.buffer.blocks;
@@ -479,20 +495,7 @@ impl SimulatedPedal {
         if whole().count() >= MOST_BLOCKS {
             return vec![];
         }
-        // As on the real pedal: where a path parts or they meet again, a gap is two.
-        let most = MOST_BLOCKS as u8;
-        let stretches = match self.buffer.fork() {
-            Some(Fork { split, join }) => {
-                vec![
-                    (0, 0..split),
-                    (0, split..join),
-                    (1, split..join),
-                    (0, join..most),
-                ]
-            }
-            None => vec![(0, 0..most)],
-        };
-        stretches
+        self.stretches()
             .into_iter()
             .flat_map(|(lane, places)| {
                 let in_lane = |place, wanted: bool| {
@@ -759,11 +762,17 @@ impl Device for SimulatedPedal {
         if from.1 > to.1 {
             steps.reverse();
         }
+        // Past where a path parts or joins, others would move in or out of it. So the two change places there.
+        let is_one_stretch = self.stretches().iter().any(|(lane, places)| {
+            [from, to]
+                .iter()
+                .all(|at| at.0 == *lane && places.contains(&at.1))
+        });
         for b in &mut self.buffer.blocks {
             let now = place(b);
             (b.lane, b.position) = if now == from {
                 to
-            } else if from.0 != to.0 {
+            } else if !is_one_stretch {
                 if now == to { from } else { now }
             } else {
                 let step = steps.iter().position(|column| now == (from.0, *column));
@@ -1854,6 +1863,23 @@ mod tests {
         pedal.select_preset(2).unwrap();
         pedal.move_block(0, 3).unwrap();
         assert_eq!(order(&pedal), [3, 1, 2, 4, 6, 7, 0, 5]);
+
+        // So do they where a path parts on the way, as on the real pedal: nobody else gets in or out of that part.
+        pedal.select_preset(2).unwrap();
+        let places = |pedal: &SimulatedPedal| -> Vec<_> {
+            let blocks = pedal.state().blocks;
+            blocks.iter().map(|b| (b.lane, b.position)).collect()
+        };
+        let Fork { split, join } = pedal.state().fork.unwrap();
+        let mut expected = places(&pedal);
+        let first = expected.iter().position(|p| p.0 == 0 && p.1 < split);
+        let last = expected.iter().rposition(|p| p.0 == 0 && p.1 >= join);
+        let (first, last) = (first.unwrap(), last.unwrap());
+        expected.swap(first, last);
+        let id = |place: usize| pedal.state().blocks[place].id;
+        let (moving, to) = (id(first), id(last));
+        pedal.move_block(moving, to).unwrap();
+        assert_eq!(places(&pedal), expected);
 
         let before = pedal.state();
         for (block, to) in [(0, 0), (0, 99), (99, 0)] {

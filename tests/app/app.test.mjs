@@ -8618,10 +8618,22 @@ test("blocks are added to two paths in the app", async () => {
   await offlineDo({ type: "add_block", spot: ids.beside, model: gate, cab: null });
   assert.deepEqual((await built()).at(-1), ["Noise Gate", 1, 8, "1111"]);
 
-  // A block moves to a free place too. Those on the way move up by one, past what the other path has.
+  // A block moves to a free place too.
   await offlineDo({ type: "undo" });
   await offlineDo({ type: "move_block", block: ids.one, to: ids.near });
-  assert.deepEqual((await built()).map(([, lane, position]) => [lane, position]), [[0, 8], [0, 2], [1, 6]]);
+  assert.deepEqual((await built()).map(([, lane, position]) => [lane, position]), [[0, 8], [0, 4], [1, 6]],
+    "nobody gets out of the part beside the other path");
+  await offlineDo({ type: "undo" });
+  await page.run(() => { offline.playing.blocks[0].position = 8; show(offlineState()); });
+  await offlineDo({ type: "move_block", block: ids.one, to: await page.run(() => state.blocks[1].id) });
+  assert.deepEqual((await built()).map(([, lane, position]) => [lane, position]), [[0, 4], [0, 8], [1, 6]]);
+
+  // Without anything on it, there is no second path.
+  await offlineDo({ type: "remove_block", block: await page.run(() => state.blocks[2].id) });
+  assert.equal((await state()).fork, null);
+  assert.ok((await spotsNow()).every(([lane]) => lane === 0));
+  await offlineDo({ type: "undo" });
+  assert.deepEqual((await state()).fork, { split: 4, join: 10 });
 });
 
 test("a block is changed for another in the app", async () => {
@@ -8662,11 +8674,11 @@ test("a block is changed for another in the app", async () => {
   await page.tap(`#piece-${amp} [data-step="-1"]`);
   assert.deepEqual([(await now()).name, knob(await now(), "Bass")], [second.name, 0.12], "as it was left");
   await page.tap(`#piece-${amp} [data-step="1"]`);
-  await page.tap(`#piece-${amp} [data-step="1"]`);
   const { snapshot } = await state();
   await offlineDo({ type: "select_snapshot", index: 3 - snapshot });
   await page.tap(`#piece-${amp} [data-step="-1"]`);
   assert.equal((await state()).snapshot, 3 - snapshot, "nobody asked for another one");
+  assert.equal((await state()).can_redo, true);
   await offlineDo({ type: "save" });
   await page.tap(`#piece-${amp} [data-step="1"]`);
   const edited = (await lastKept()).slots[0];
@@ -8674,6 +8686,27 @@ test("a block is changed for another in the app", async () => {
   assert.notEqual(nameIn(edited.playing), nameIn(edited.stored));
   await offlineDo({ type: "undo" });
   assert.equal((await state()).edited, false, "what was saved is not undone along with it");
+
+  // One from the list is remembered for the arrows too. One that was only passed by is not.
+  await page.run(() => { offline.replaced = []; });
+  const loud = (await now()).params.find((p) => p.name === "Master").id;
+  await offlineDo({ type: "set_param", block: amp, param: loud, value: 0.07 });
+  const here = (await now()).name;
+  const goTo = async (wanted, step) => offlineDo({ type: "change_block", block: amp, cab: null, keep: true, step,
+    model: await page.run((name) => models.find((m) => m.name === name).choices[1].model, wanted) });
+  await goTo("US Double Nrm", false);
+  await goTo("Tweed Blues Nrm", true);
+  await goTo(here, true);
+  assert.equal(knob(await now(), "Master"), 0.07);
+  await offlineDo({ type: "set_param", block: amp, param: drive.id, value: 0.44 });
+  await goTo("Tweed Blues Nrm", true);
+  assert.ok(Math.abs(knob(await now(), "Drive") - 0.44) < 0.001, "not as when it was passed by");
+
+  // The same switch again is no change.
+  await offlineDo({ type: "assign_switch", block: 0, number: 2 });
+  await offlineDo({ type: "save" });
+  await offlineDo({ type: "assign_switch", block: amp, number: 3 });
+  assert.equal((await state()).edited, false);
 
   // From the list, with a cab and without. It is on then, and its cab too.
   await page.tap(`#piece-${amp} .all-amps`);

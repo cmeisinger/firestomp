@@ -116,12 +116,13 @@ function play(preset) {
 }
 
 /** One of the pretend pedal's presets, as the server would describe it. */
-function describe({ tempo, fork, snapshots, assignments, footswitches, blocks }, snapshot) {
+function describe(preset, snapshot) {
+  const { tempo, snapshots, assignments, footswitches, blocks } = preset;
   const { enabled } = snapshots[snapshot];
   const isUsed = ({ number }) => assignments
     .some(({ controller }) => controller.kind === "footswitch" && controller.number === number);
   return {
-    tempo, fork, snapshot, assignments, snapshots: snapshots.map((s) => s.name),
+    tempo, fork: forkIn(preset), snapshot, assignments, snapshots: snapshots.map((s) => s.name),
     footswitches: footswitches.filter(isUsed), blocks: blocks.map((block, i) => ({ ...block, enabled: enabled[i] })),
   };
 }
@@ -284,6 +285,7 @@ const PRETEND = {
   },
   move_block({ block, to }) {
     moveOffline(block, to);
+    offline.replaced = [];
     offline.edited = true;
     offline.epoch--;
   },
@@ -300,8 +302,9 @@ const PRETEND = {
   },
   change_block(command) {
     if (isBackAtFirst(command)) {
-      // The snapshot stays the one that plays now.
-      Object.assign(offline, comeBack(offline.before.pop()), { snapshot: offline.snapshot });
+      const { snapshot } = offline;
+      stepOffline(offline.before, offline.after);
+      offline.snapshot = snapshot; // nobody asked for another one
       return;
     }
     changeOffline(command);
@@ -329,22 +332,19 @@ function keepOffline({ type, block, param, end, step }) {
   const what = step || TURNED.includes(type) ? [type, block, param, end].join() : null;
   // One amp after another, to hear which is best, may take a while.
   const isInTime = step || Date.now() - offline.turned?.at < SAME_CHANGE;
-  const isMore = what && what === offline.turned?.what && isInTime;
-  offline.turned = { what, at: Date.now() };
+  const isMore = Boolean(what) && what === offline.turned?.what && isInTime;
+  Object.assign(offline, { turned: { what, at: Date.now() }, isMore });
   if (isMore) return;
   offline.before.push(structuredClone({ playing: offline.playing, snapshot: offline.snapshot }));
   offline.after = [];
 }
 
-/** What is different when an earlier version plays again. A new name is stored at once, and is no part of this. */
-const comeBack = ({ playing, snapshot }) => (
-  { playing: { ...playing, name: offline.playing.name }, snapshot, epoch: offline.epoch - 1, turned: null });
-
-/** Go one change back or forth. */
+/** Go one change back or forth. A new name is stored at once, and is no part of this. */
 function stepOffline(from, to) {
-  const other = from.pop();
+  const { playing, snapshot } = from.pop();
   to.push({ playing: offline.playing, snapshot: offline.snapshot });
-  Object.assign(offline, comeBack(other));
+  playing.name = offline.playing.name;
+  Object.assign(offline, { playing, snapshot, epoch: offline.epoch - 1, turned: null });
   offline.edited = isChangedOffline();
 }
 
@@ -385,8 +385,8 @@ function assignOffline(assignment, kind) {
   offline.edited = true;
 }
 
-/** Along one path the blocks between move up by one place, past those where the other path has a block. Otherwise the
- *  two change places. A cab goes along with its amp. */
+/** The blocks between move up by one place, past those where the other path has a block. Where a path parts or joins on
+ *  the way, they would get in or out of it, so then the two change places. A cab goes along with its amp. */
 function moveOffline(id, toId) {
   const { blocks } = offline.playing;
   const whole = blocks.filter((b) => b.part_of === null);
@@ -398,9 +398,11 @@ function moveOffline(id, toId) {
   const steps = [];
   for (let at = from.position; at !== position; at += apart) if (!isAcross(at)) steps.push(at);
   steps.push(position);
+  const isOneStretch = stretchesOf(offline.playing).some(([path, start, end]) =>
+    [from, { lane, position }].every((at) => at.lane === path && at.position >= start && at.position < end));
   const going = whole.map((block) => {
     if (block === moving) return { lane, position };
-    if (lane !== from.lane) return block.id === toId ? from : block;
+    if (!isOneStretch) return block.id === toId ? from : block;
     const step = block.lane === lane ? steps.indexOf(block.position) : -1;
     return step > 0 ? { lane, position: steps[step - 1] } : block;
   }).map((to) => ({ lane: to.lane, position: to.position }));

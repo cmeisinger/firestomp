@@ -134,7 +134,8 @@ changed offline.
 | `is_on`, `assignments` | What a real XL gives some new blocks by itself. The UK Wah 846, for example, starts switched off, with a footswitch and a pedal. Only a few models were tried, so others may get something too. `block` is 0 in those assignments |
 
 In an edit, the `id` of a block that was added offline is only unique within its preset. `lane` and `position` say where
-it is. Nobody knows offline whether the pedal has enough power for all blocks, and the page says so.
+it is. Whether a block is on is in the `enabled` of each snapshot, not in that of the block. Nobody knows
+offline whether the pedal has enough power for all blocks, and the page says so.
 
 ### What cannot be done offline
 

@@ -51,11 +51,15 @@ function bringEdits() {
   if (last) Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
 }
 
-/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it. Nor does how
- *  a value is written, as only the server knows that. */
+/** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it, nor that of
+ *  the assignments. Nor does how a value is written, as only the server knows that. Its snapshots say whether a block
+ *  is on. */
 function isSamePreset(...both) {
+  const whatItIs = ({ block, param, controller }) =>
+    JSON.stringify([block, param, controller.kind, controller.number]);
   const inOrder = (key, value) => {
-    if (key.endsWith("text")) return undefined;
+    if (key.endsWith("text") || (key === "enabled" && !Array.isArray(value))) return undefined;
+    if (key === "assignments") return value.toSorted((a, b) => (whatItIs(a) < whatItIs(b) ? -1 : 1));
     const isPlain = value && typeof value === "object" && !Array.isArray(value);
     return isPlain ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
   };

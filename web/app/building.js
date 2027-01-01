@@ -28,15 +28,25 @@ function middles(places, isFree) {
   return runs.filter((run) => run.length).map((run) => run[Math.floor((run.length - 1) / 2)]);
 }
 
+/** Where the two paths part and meet again, if there is anything on the second. */
+const forkIn = ({ blocks, fork }) => (blocks.some((b) => b.lane > 0) ? fork : null);
+
+/** Runs of places with no path parting or joining in between: the path, the first place, and the one after the last. */
+function stretchesOf(preset) {
+  const end = COLUMNS * APART;
+  const fork = forkIn(preset);
+  if (!fork) return [[0, 0, end]];
+  const { split, join } = fork;
+  return [[0, 0, split], [0, split, join], [1, split, join], [0, join, end]];
+}
+
 /** Where a block can be added. Where a second path begins or ends, a gap is two, as its sides sound different. */
-function freePlaces({ blocks, fork }) {
+function freePlaces(preset) {
+  const { blocks } = preset;
   const whole = blocks.filter((b) => b.part_of === null);
   if (!canBuild() || whole.length >= MOST_BLOCKS) return [];
-  const end = COLUMNS * APART;
-  const stretches = fork
-    ? [[0, 0, fork.split], [0, fork.split, fork.join], [1, fork.split, fork.join], [0, fork.join, end]] : [[0, 0, end]];
   const ids = new Set(blocks.map((b) => b.id));
-  return stretches.flatMap(([lane, from, to]) => {
+  return stretchesOf(preset).flatMap(([lane, from, to]) => {
     const columns = Array.from({ length: (to - from) / APART }, (_, i) => from + i * APART);
     const isTaken = (position, inLane) => whole.some((b) => b.position === position && (b.lane === lane) === inLane);
     // A column has room for one block, on either path.
@@ -107,7 +117,8 @@ function changeOffline({ block: id, model, cab, keep, step }) {
     && one[0].id === other[0].id && one[0].name === other[0].name;
   // With the arrows, an amp that was here already comes back as it was left, and one that is off stays off.
   const left = step && replaced.find((r) => isSame(r, parts));
-  if (step) offline.replaced = [...replaced.filter((r) => !isSame(r, was)), structuredClone(was)];
+  // While one is tried after another, only the one that somebody began with.
+  if (!offline.isMore) offline.replaced = [...replaced.filter((r) => !isSame(r, was)), structuredClone(was)];
   if (left) {
     for (const part of parts) turnLike(part.params, left.find((p) => p.name === part.name)?.params ?? []);
   } else if (keep) {
