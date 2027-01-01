@@ -36,7 +36,7 @@ impl Known {
 
 /// A preset with all of its snapshots, in the words of `State`.
 #[derive(Serialize)]
-struct Whole {
+pub(super) struct Whole {
     name: String,
     tempo: f32,
     blocks: Vec<Block>,
@@ -98,7 +98,7 @@ fn read(folder: &Path, entry: &Entry, models: &Models) -> (Whole, Option<String>
     (shown, Some(fingerprint(&entry.name, bytes.as_deref())))
 }
 
-fn empty(name: &str, is_damaged: bool) -> Whole {
+pub(super) fn empty(name: &str, is_damaged: bool) -> Whole {
     let snapshots = (1..=SNAPSHOTS).map(|n| Snapshot {
         name: format!("SNAPSHOT {n}"),
         enabled: vec![],
@@ -116,7 +116,7 @@ fn empty(name: &str, is_damaged: bool) -> Whole {
     }
 }
 
-fn whole(name: &str, preset: &Preset, models: &Models) -> Whole {
+pub(super) fn whole(name: &str, preset: &Preset, models: &Models) -> Whole {
     let blocks = blocks_of(preset, models);
     let snapshots = preset.snapshots().into_iter().enumerate();
     let mut snapshots: Vec<Snapshot> = snapshots

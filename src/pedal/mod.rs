@@ -7,12 +7,14 @@
 //! of a preset, `changes` and `assigning` alter one, and `building` puts one together from a file.
 //! `undoing` takes changes back, and compares them with what is saved.
 //! `known` describes a backup for a phone without the pedal.
+//! `sending` puts what a phone changed offline into its slot, which `description` makes sense of.
 //! `following` keeps up with the pedal, and `copying`, `keeping` and `restoring` are backups.
 
 mod assigning;
 mod building;
 mod changes;
 mod copying;
+mod description;
 mod following;
 mod jobs;
 mod keeping;
@@ -21,6 +23,7 @@ mod layout;
 mod link;
 mod responses;
 mod restoring;
+mod sending;
 mod settings;
 mod undoing;
 mod unreadable;
@@ -58,14 +61,17 @@ use crate::edits::Edits;
 use crate::files::{Incoming, Sound};
 use crate::log;
 use crate::models::Models;
+use crate::offline_edits::{Edit, Held, Tried};
 use crate::responses::{NewResponse, response_name};
 use crate::settings::{NOT_A_CHOICE, Settings, has_choice};
 use crate::undo::{History, Turning, Way};
 
 pub use self::assigning::{assignments_of, footswitches_of};
+pub use self::description::Description;
 pub use self::known::{Known, known};
 pub use self::layout::{blocks_of, fork_of, has_blocks, spots_of};
 pub use self::link::{Connect, Reached, within_limits};
+pub use self::sending::like;
 pub use self::values::can_turn;
 
 /// The pedal drops a quiet connection, and too much traffic has locked pedals
@@ -970,6 +976,10 @@ impl Device for Pedal {
         self.state.edited = false;
         self.unknown.insert(preset);
         Ok(())
+    }
+
+    fn send_edit(&mut self, edit: &Edit, other: Option<Held>) -> Result<Tried> {
+        self.send(edit, other)
     }
 
     fn save_as(&mut self, to: usize, name: &str) -> Result<()> {

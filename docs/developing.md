@@ -41,6 +41,7 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 | `cargo test --lib` | Commands, backups, files, favorites, impulse responses, the passcode, S3, unsaved changes, tracks, ideas, the tuner, updates, Wi-Fi, and the processor and memory |
 | `cargo test --test live` | The server as phones use it: live updates, sign-in, limits, and refusing other sites |
 | `cargo test --test usb` | The USB side, against a pretend XL that answers with the pedal's own messages |
+| `cargo test --test offline` | Sending offline edits to a pretend XL, and everything that is asked, refused or put back |
 | `cargo test --test models` | Names, pictures and control descriptions of the practice set, or of all models with your own files |
 | `cargo test --test setup` | The page that asks for Line 6's files, and what it refuses |
 | `cargo test --test program` | Starting and stopping the program |
@@ -170,8 +171,62 @@ edit began from. An update of Firewalker does not change it.
 - Servers up to 1.3.0 have no such list, and an edit made with one has no `fingerprint`. The page adds it once it can,
   as long as the newest backup is still the one that the edit began from, and calls `keep` again.
 
-Nothing sends edits to the pedal yet. Whatever does one day has to ask before it replaces a preset if the `fingerprint`
-of the edit is `null` or missing, as nobody knows then whether the slot has changed.
+### Sending an edit to the pedal
+
+`POST /offline-edits` takes one edit and puts it in its slot. The page does not use it yet, and it was only tried with
+the pretend pedal. It needs the header `X-Firewalker`, with anything in it, and `Content-Type: application/json`.
+
+    { "id": "a1", "slot": 12, "what": "change", "fingerprint": "1f0c…", "stored": {…} }
+
+| Part | What it is |
+|---|---|
+| `id` | A name that the app gives this version of the edit, of 1 to 100 bytes. Sending the same version again needs the same one, and a later version a new one, even if it has the same contents. The server remembers the last 500 edits that are done, also after a restart, and answers `done` again without writing |
+| `slot` | Where it goes, from 0 to 127 |
+| `what` | `change` or `delete`. Only `delete` can empty a slot, and it needs no `stored` |
+| `fingerprint`, `stored` | As in the edit. What is not saved yet stays with the app |
+| `base` | As in the edit. Only needed for a `change` if `fingerprint` is `null` or missing. The slot must still have it |
+| `replace` | The `fingerprint` in `now`, once somebody agreed to replace what is there. If the slot has changed again, the server asks again |
+| `even_playing` | `true` if somebody agreed that the preset that is playing is loaded again |
+| `only_if_blank` | `true` to keep both versions. `slot` is then a blank slot, and `fingerprint` stays that of the edit |
+
+The answer has status 200. Its `answer` says what became of the edit, and its `words` say it for people:
+
+| `answer` | What it means |
+|---|---|
+| `done` | The slot has it, and `fingerprint` is that of what it got. Only after this may an app forget the edit |
+| `ask` | Nothing was written, as somebody has to decide. `why` and `now` say more |
+| `wait` | Not now. The pedal is away, the preset that is playing has unsaved changes, or a backup, a track or a recording is going on, for example. If the connection to the pedal was lost halfway, the slot may have the edit already. Send the same again later to find out |
+| `refused` | Nothing was written, and sending the same again does not help |
+| `failed` | It was written, but the pedal had something else when it was read back. `words` says whether the old version is back in the slot. It is in the backups in any case |
+
+If no answer comes, send the same again. With another status, the server did not take the request: 403 without the
+header, for example, 400 for a slot that does not exist, or 422 if a part is missing.
+
+With `ask`, `why` is one of these:
+
+- `changed`: the slot does not have what the edit began from. Send `replace`, or `only_if_blank` with another `slot`.
+- `unknown`: the edit has no `fingerprint`, so nobody knows whether the slot has changed. Send `replace`, and `base` if
+  it is a `change`.
+- `taken`: the slot was to be blank, and is not. Choose another one.
+- `playing`: the preset is playing, and would be loaded again. Send `even_playing`.
+
+`now` has the `name` and `fingerprint` of what is in the slot, and whether it `is_blank`. With `changed`, `moved_to` is
+the one other slot that has what the edit began from. It is `null` if there is none, or more than one. The server only
+looks at slots with the name in `stored`, so it does not find a preset that was renamed offline.
+
+The server can send knobs, switches, the tempo, and the names of the preset and its snapshots. It can also send a copy
+of a preset in the newest backup, if only the name was changed. It refuses:
+
+- blocks that were added, changed for others, moved or removed
+- changed footswitches and assignments, and knobs that snapshots change
+- switches in a snapshot that never played, as nobody can tell what it has
+
+It does not build a preset out of `stored`. It takes the bytes that the edit began from, out of the slot or a backup,
+and changes only what differs, so everything that the page cannot show stays as it was. If neither has them any more, it
+refuses the edit. Before it writes, it describes the result, and refuses it unless that is the same as `stored`. Names
+of gear, pictures and values as text, which can be `null`, do not count.
+
+What is replaced is always copied first, into a backup of its own.
 
 ### Adding blocks offline
 
@@ -331,6 +386,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/unsaved.rs` | The file with unsaved changes, for after the pedal was switched off |
 | `src/line6.rs` | Takes in Line 6's files from the browser of the computer with HX Edit, while there are none |
 | `src/fingerprint.rs` | A short text for the version of a preset, to tell later whether its slot has changed |
+| `src/offline_edits.rs` | Takes offline edits from an app, and answers what became of each |
 | `src/new_blocks.rs` | What each block is like when it has just been added, for apps that add them offline |
 | `src/models.rs` | Real names, controls, units and pictures, read from `line6-data/` |
 | `src/engine.rs` | Owns the pedal on one thread, queues commands, publishes the latest state |
