@@ -176,12 +176,13 @@ The `accepted` of `move_preset` can come before `restoring` has a number, and a 
 remember `version` before you send it. After the `accepted`, the move has ended once `version` is higher, `restoring` is
 `null`, and `restored` or `problem` says how it went. The same goes for copying, restoring, importing and impulse
 responses. A `back_up` has ended once `version` is higher and `running` is `null`. If it failed, `problem` says why.
-Servers up to 1.3.0 leave `version` as it was if a backup fails. With `--simulate`, whatever is `accepted` has ended.
+With `--simulate`, a move or a copy has ended with the `accepted`.
 
 If the server restarts meanwhile, `version` begins again. Then do not wait any longer, and look at the slots. If a move
 was cut off, some of them can have something else already. What they had before is in the newest backup in `/backups`
-that has `replaced`, if it was `taken` after you sent the move. If there is none, nothing was written. **Do not just
-take the newest backup:** the server soon makes one by itself after a restart, of what is in the slots then.
+whose `replaced` is `true`, if it was not in that list before the move. So ask for the list before you send a move.
+`restore` with the `id` of that backup puts it back. If there is no new one, nothing was written. **Do not just take the
+newest backup:** the server soon makes one by itself after a restart, of what is in the slots then.
 
 | Command | Fields | What it does |
 |---|---|---|
@@ -341,7 +342,7 @@ what it got and ask with `If-None-Match`.
 | `GET /tries/{number}` | The same for a try, beside what is playing |
 | `GET /backups` | All backups |
 | `GET /backups/{id}` | The slots in one of them, by its `id` |
-| `GET /most-backups`, `POST /most-backups` | How many are kept, as `{ "most": 20 }`, or all with `null`. It can be 2 to 1000. **With fewer than there are, the oldest ones are deleted,** also those that somebody made, and those in S3 |
+| `GET /most-backups`, `POST /most-backups` | How many are kept, as `{ "most": 20 }`, or all with `null`. It can be 2 to 1000. **With fewer than there are, the oldest ones are deleted,** also those that somebody made, and those in S3 if the key there may delete |
 | `GET /most-backups/{most}` | How many would be deleted with another number, in `going`, and in `until` the date of the newest of those. Ask this first |
 | `GET /presets/{index}` | A preset as a file |
 | `GET /setlist` | All presets as one file. It begins with spaces while they are read. A problem takes the place of the file |
