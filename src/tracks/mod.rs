@@ -44,6 +44,8 @@ const STOPPING: usize = 75;
 
 const LOOK_ONLY: &str = "This server was started to look at the pedal, so it does not play.";
 const TUNER_OPEN: &str = "The tuner is open, so the track cannot play. Close the tuner first.";
+const RECORDING: &str =
+    "An idea is being recorded, so nothing else can play. Stop the recording first.";
 
 /// What a phone asks for.
 #[derive(Debug, Deserialize)]
@@ -212,9 +214,7 @@ impl Tracks {
         match order {
             Order::PlayTrack { id } => inner.play(&id),
             Order::PauseTrack => {
-                let mut deck = lock(&inner.deck);
-                deck.wants_to_play = false;
-                inner.tell_player(&mut deck);
+                self.pause();
                 Ok(())
             }
             Order::SeekTrack { id, at } => {
@@ -263,6 +263,22 @@ impl Tracks {
             }
             Order::DeleteTrack { id } => inner.delete(&id),
         }
+    }
+
+    pub(crate) fn pause(&self) {
+        let mut deck = lock(&self.inner.deck);
+        deck.wants_to_play = false;
+        self.inner.tell_player(&mut deck);
+    }
+
+    /// Play something that is in this file and not in the list, such as an idea. It can be paused like a track.
+    pub(crate) fn play_other(&self, about: &Track, file: PathBuf) -> Result<(), String> {
+        self.inner.start(about, file, true)
+    }
+
+    /// Play this no longer, as it was deleted.
+    pub(crate) fn let_go(&self, id: &str) {
+        self.inner.let_go(id);
     }
 
     /// A preset was moved, and its tracks go along.
@@ -356,6 +372,12 @@ impl Inner {
 
     fn delete(&self, id: &str) -> Result<(), String> {
         lock(&self.shelf).delete(id)?;
+        self.let_go(id);
+        self.tell_list();
+        Ok(())
+    }
+
+    fn let_go(&self, id: &str) {
         let mut deck = lock(&self.deck);
         if let Some(song) = deck.song().filter(|song| song.id == id) {
             // What is in memory fades away, and then there is nothing.
@@ -363,25 +385,36 @@ impl Inner {
             deck.wants_to_play = false;
         }
         self.tell_player(&mut deck);
-        drop(deck);
-        self.tell_list();
-        Ok(())
     }
 
     fn play(self: &Arc<Self>, id: &str) -> Result<(), String> {
-        if !self.may_play {
-            return Err(LOOK_ONLY.into());
-        }
         let (track, file) = {
             let shelf = lock(&self.shelf);
             (shelf.find(id)?.clone(), shelf.file(id))
         };
+        self.start(&track, file, false)
+    }
+
+    /// Play what is in this file. `is_as_recorded` keeps left and right apart, whatever was chosen for tracks.
+    fn start(
+        self: &Arc<Self>,
+        track: &Track,
+        file: PathBuf,
+        is_as_recorded: bool,
+    ) -> Result<(), String> {
+        if !self.may_play {
+            return Err(LOOK_ONLY.into());
+        }
+        if self.turn.is_recording() {
+            return Err(RECORDING.into());
+        }
+        let id = &track.id;
         let mut deck = lock(&self.deck);
         deck.problem = None;
         deck.wants_to_play = true;
         let sound = Arc::new(Sound::default());
         let is_on = match deck.song() {
-            Some(song) if song.id == id => {
+            Some(song) if song.id == *id => {
                 let is_here = song.sound.is_some();
                 if !is_here {
                     song.sound = Some(sound.clone());
@@ -392,7 +425,9 @@ impl Inner {
                 if let Some(before) = other.and_then(|song| song.sound.as_ref()) {
                     before.give_up();
                 }
-                deck.next = Some(Loaded::new(&track, sound.clone()));
+                let mut next = Loaded::new(track, sound.clone());
+                next.is_as_recorded = is_as_recorded;
+                deck.next = Some(next);
                 false
             }
         };
@@ -400,7 +435,7 @@ impl Inner {
         drop(deck);
         self.wake.notify_all();
         if !is_on {
-            let (inner, id) = (self.clone(), id.to_string());
+            let (inner, id) = (self.clone(), id.clone());
             thread::spawn(move || {
                 if let Err(problem) = sound.fill(inner.reader.as_deref(), &file) {
                     let mut deck = lock(&inner.deck);

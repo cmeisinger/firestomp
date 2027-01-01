@@ -1,7 +1,7 @@
-//! Keeps the Raspberry Pi calm while a track plays.
+//! Keeps the Raspberry Pi calm while a track plays or an idea is recorded.
 //!
 //! A Raspberry Pi 3 loses bits of sound on USB when other things go on there, which crackles. The faster its
-//! processor is, and the more often the pedal is asked for news, the more it loses. So for as long as something plays,
+//! processor is, and the more often the pedal is asked for news, the more it loses. So for as long as either goes on,
 //! the processor is slow and the pedal is asked less. The rest of the time all is as fast as ever.
 
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use crate::log;
 /// Where Linux keeps the speed of the processor. firewalker.service lets the app change it, where that helps.
 const PROCESSOR: &str = "/sys/devices/system/cpu/cpufreq/policy0";
 
-/// Whether something plays, for everybody who can be quieter then.
+/// Whether something plays or is recorded, for everybody who can be quieter then.
 #[derive(Clone)]
 pub struct Calm {
     is_on: Arc<AtomicBool>,

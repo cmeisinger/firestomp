@@ -38,7 +38,7 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 
 | Command | What it tests |
 |---|---|
-| `cargo test --lib` | Commands, backups, files, favorites, impulse responses, the passcode, S3, unsaved changes, tracks, the tuner, updates, Wi-Fi, and the processor and memory |
+| `cargo test --lib` | Commands, backups, files, favorites, impulse responses, the passcode, S3, unsaved changes, tracks, ideas, the tuner, updates, Wi-Fi, and the processor and memory |
 | `cargo test --test live` | The server as phones use it: live updates, sign-in, limits, and refusing other sites |
 | `cargo test --test usb` | The USB side, against a pretend XL that answers with the pedal's own messages |
 | `cargo test --test models` | Names, pictures and control descriptions of the practice set, or of all models with your own files |
@@ -81,10 +81,10 @@ To export, or to read earlier versions, tries or the presets of the newest backu
 `X-Firewalker` with its request, such as `X-Firewalker: 1`. Without it, the server answers 403, as it does with a real
 pedal.
 
-To the app it is a real pedal. Only the page for remote storage says that it is a pretend one. The tuner, tracks, Wi-Fi,
-updates, copies to S3, the look for new firmware, and the page for processor and memory do not work with it. If a preset
-moves to another slot, its star, note and songs stay behind. The server only shows that a program gets along with it: it
-makes no sound, and takes values that a real pedal may not.
+To the app it is a real pedal. Only the page for remote storage says that it is a pretend one. The tuner, tracks, ideas,
+Wi-Fi, updates, copies to S3, the look for new firmware, and the page for processor and memory do not work with it. If a
+preset moves to another slot, its star, note and songs stay behind. The server only shows that a program gets along with
+it: it makes no sound, and takes values that a real pedal may not.
 
 ## Trying everything on the real pedal
 
@@ -197,9 +197,10 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/kept_blocks.rs` | Amps and effects that somebody kept with their knobs, in `blocks.json` |
 | `src/setlists.rs` | Set lists: songs in order, each with the slot of its preset, in `setlists.json` |
 | `src/tracks/` | Backing tracks: takes in songs, keeps them, and plays them through the pedal at any tempo |
+| `src/ideas/` | Ideas: records the finished sound and the guitar alone, keeps both as WAV files, and sends them to the phone |
 | `src/tuner.rs`, `src/pitch.rs`, `src/strobe.rs`, `src/mute.rs` | The tuner: listens to the string, finds its note, compares the two for the strobe, and mutes the pedal |
-| `src/card.rs` | The pedal as a sound card, and whether the tuner or a track has it |
-| `src/calm.rs` | Slows a Raspberry Pi 3 down while a track plays, so that less of the sound is lost |
+| `src/card.rs` | The pedal as a sound card, and whether the tuner, a track or a recording has it |
+| `src/calm.rs` | Slows a Raspberry Pi 3 down while a track plays or an idea is recorded, so that less of the sound is lost |
 | `src/wifi.rs` | Shows which Wi-Fi the Raspberry Pi is on, and asks `pi/wifi.sh` for another |
 | `src/keeping.rs` | Writes small files so that a power cut does not leave half of one, and puts aside those that can no longer be read |
 | `src/log.rs` | What the server prints, and how much of it |

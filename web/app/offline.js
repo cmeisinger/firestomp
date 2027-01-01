@@ -53,6 +53,7 @@ $("go-offline").onclick = () => {
   swap({ type: "presets", presets: listed }, { type: "favorites", presets: starred },
     { type: "notes", notes: written }, offlineState());
   drawTracks();
+  drawIdeas();
   toApp();
 };
 

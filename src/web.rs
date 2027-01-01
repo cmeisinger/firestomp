@@ -29,6 +29,7 @@ use crate::engine::{Command, Engine};
 use crate::exchange::{self, Files, Import, Install};
 use crate::favorites::Favorites;
 use crate::firmware::Newest;
+use crate::ideas::{self, Ideas};
 use crate::keeping::Home;
 use crate::kept_blocks::KeptBlock;
 use crate::models::Models;
@@ -172,6 +173,7 @@ pub fn router(
         .merge(crate::releases::router())
         .merge(crate::usage::router())
         .merge(tracks::router())
+        .merge(ideas::router())
         .layer(middleware::from_fn_with_state(
             passcode.clone(),
             known_phones,
@@ -374,6 +376,11 @@ pub fn with_tuner(app: Router, tuner: Tuner) -> Router {
 /// Let phones play these. Without them, there is nothing to play.
 pub fn with_tracks(app: Router, tracks: Tracks) -> Router {
     app.layer(Extension(tracks))
+}
+
+/// The same, for recording what somebody plays.
+pub fn with_ideas(app: Router, ideas: Ideas) -> Router {
+    app.layer(Extension(ideas))
 }
 
 /// The same, for saying which of the server's own files were damaged.
@@ -765,6 +772,7 @@ fn small_messages(ws: WebSocketUpgrade) -> WebSocketUpgrade {
 async fn live(
     State(shared): State<Shared>,
     tracks: Option<Extension<Tracks>>,
+    ideas: Option<Extension<Ideas>>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -772,18 +780,31 @@ async fn live(
         return StatusCode::FORBIDDEN.into_response();
     }
     small_messages(ws).on_upgrade(move |socket| {
-        serve_phone(socket, shared, tracks.map(|Extension(tracks)| tracks))
+        let players = Players {
+            tracks: tracks.map(|Extension(tracks)| tracks),
+            ideas: ideas.map(|Extension(ideas)| ideas),
+        };
+        serve_phone(socket, shared, players)
     })
 }
 
+/// What plays and records, as far as it is there.
+struct Players {
+    tracks: Option<Tracks>,
+    ideas: Option<Ideas>,
+}
+
 /// Tell a phone all the news and pass on its commands, until it is gone.
-async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Tracks>) {
+async fn serve_phone(mut socket: WebSocket, shared: Shared, players: Players) {
+    let Players { tracks, ideas } = &players;
     let (mut engine, mut favorites) = (shared.engine.clone(), shared.favorites.clone());
     let mut notes = favorites.notes.news.clone();
     let mut blocks = favorites.blocks.news.clone();
     let mut setlists = favorites.setlists.news.clone();
     let mut songs = tracks.as_ref().map(|tracks| tracks.list.clone());
     let mut player = tracks.as_ref().map(|tracks| tracks.player.clone());
+    let mut recorded = ideas.as_ref().map(|ideas| ideas.list.clone());
+    let mut recorder = ideas.as_ref().map(|ideas| ideas.recorder.clone());
     let (errors_tx, mut errors) = mpsc::channel::<String>(16);
     let mut tick = tokio::time::interval(TICK);
     favorites.news.mark_changed();
@@ -792,7 +813,8 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Track
     setlists.mark_changed();
     engine.presets.mark_changed();
     engine.state.mark_changed();
-    for news in [&mut songs, &mut player].into_iter().flatten() {
+    let all = [&mut songs, &mut player, &mut recorded, &mut recorder];
+    for news in all.into_iter().flatten() {
         news.mark_changed();
     }
     loop {
@@ -825,10 +847,12 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, tracks: Option<Track
             },
             Some(message) = next(&mut songs) => message,
             Some(message) = next(&mut player) => message,
+            Some(message) = next(&mut recorded) => message,
+            Some(message) = next(&mut recorder) => message,
             Some(message) = errors.recv() => error_json(&message),
             _ = tick.tick() => r#"{"type":"tick"}"#.into(),
             incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Text(text))) => match handle(&shared, tracks.as_ref(), &text, &errors_tx).await {
+                Some(Ok(Message::Text(text))) => match handle(&shared, &players, &text, &errors_tx).await {
                     Ok(()) => continue,
                     Err(message) => error_json(&message),
                 },
@@ -942,13 +966,18 @@ enum Ours {
 /// and be thinned out. What is kept here is done when this returns, which can take the disk a moment.
 async fn handle(
     shared: &Shared,
-    tracks: Option<&Tracks>,
+    players: &Players,
     text: &str,
     errors: &mpsc::Sender<String>,
 ) -> Result<(), String> {
+    let Players { tracks, ideas } = players;
     if let (Some(tracks), Ok(order)) = (tracks, serde_json::from_str::<Order>(text)) {
         let tracks = tracks.clone();
         return in_the_back(move || tracks.follow(order)).await;
+    }
+    if let (Some(ideas), Ok(order)) = (ideas, serde_json::from_str::<ideas::Order>(text)) {
+        let ideas = ideas.clone();
+        return in_the_back(move || ideas.follow(order)).await;
     }
     if let Ok(wish) = serde_json::from_str(text) {
         let setlists = shared.favorites.setlists.clone();
@@ -985,7 +1014,7 @@ async fn handle(
     };
     let errors = errors.clone();
     let notes = shared.favorites.notes.clone();
-    let tracks = tracks.cloned();
+    let tracks = tracks.clone();
     tokio::spawn(async move {
         let outcome = match (answer.await, deleted) {
             // The note was about what is gone, and the tracks were for it.

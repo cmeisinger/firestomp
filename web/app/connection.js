@@ -85,7 +85,8 @@ function connect() {
 /** A phone that just woke up needs a moment. Longer than this is a lost connection. */
 const PATIENCE = 3000;
 // The last of each from the server.
-const heard = { presets: null, favorites: null, notes: null, setlists: null, tracks: null, player: null, state: null };
+const heard = { presets: null, favorites: null, notes: null, setlists: null, tracks: null, player: null,
+  ideas: null, recorder: null, state: null };
 let isOnline = false;
 let lostTimer = 0;
 const WAY_BACK_LASTS = 15 * 60 * 1000;

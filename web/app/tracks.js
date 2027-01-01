@@ -19,8 +19,7 @@ const trackNow = () => tracks.tracks.find((track) => track.id === player.id);
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 /** Where the track is by now, in seconds. The server only says so once in a while. */
-function trackPlace() {
-  const track = trackNow();
+function trackPlace(track = trackNow()) {
   const gone = player.playing ? (performance.now() - player.since) / 1000 : 0;
   const at = player.at + gone * (player.tempo / 100);
   const [from, to] = track.loop ?? [0, Infinity];
@@ -101,12 +100,19 @@ for (const [name, least, most, step, sign] of [["from", 50, 115, 5, ""], ["step"
   select.onchange = () => train({ ...trackNow().trainer, [name]: Number(select.value) });
 }
 
-/** The sliders for a track. */
-function makePlayer({ id, seconds, volume, tempo }) {
-  const place = slider({
-    name: "Position", value: trackPlace(), min: 0, max: seconds, step: 1, patient: true,
+/** The slider to go elsewhere in a track or an idea. */
+function placeSlider(song) {
+  const { id, seconds } = song;
+  return slider({
+    name: "Position", value: trackPlace(song), min: 0, max: seconds, step: 1, patient: true,
     words: (at) => `${clock(at)} of ${clock(seconds)}`,
   }, false, (at) => send({ type: "seek_track", id, at }));
+}
+
+/** The sliders for a track. */
+function makePlayer(track) {
+  const { id, volume, tempo } = track;
+  const place = placeSlider(track);
   const loud = slider({ name: "Track volume", value: volume, min: 0, max: 100, step: 1, unit: "%" }, false,
     (value) => send({ type: "set_track_volume", id, volume: value }));
   const speed = slider({ name: "Tempo", value: tempo, min: 50, max: 120, step: 5, unit: "%" }, false,
@@ -151,12 +157,12 @@ function drawTrackList() {
   giveBack();
 }
 
-/** Play a track, or pause it if it plays. Its own preset comes first, but not on the Live page, where somebody has
- *  just chosen one. */
+/** Play a track or an idea, or pause it if it plays. A track's own preset comes first, but not on the Live page, where
+ *  somebody has just chosen one. */
 function toggleTrack(id) {
   const isPause = id === player.id && player.playing;
   const isHere = pageNow() === "tracks";
-  isPutAway = isPause && isHere;
+  isPutAway = isPause && (isHere || pageNow() === "ideas");
   toPlay = null;
   if (isPause) {
     send({ type: "pause_track" });
@@ -164,7 +170,7 @@ function toggleTrack(id) {
   }
   const sound = isHere ? soundOf(tracks.tracks.find((track) => track.id === id)) : null;
   if (sound && sound.index !== state.preset) load(sound.index, false, id);
-  else send({ type: "play_track", id });
+  else send({ type: ideas.some((idea) => idea.id === id) ? "play_idea" : "play_track", id });
 }
 $("play-track").onclick = () => toggleTrack(player.id);
 $("restart-track").onclick = () => {
@@ -172,13 +178,14 @@ $("restart-track").onclick = () => {
   send({ type: "seek_track", id, at: part?.[0] ?? 0 });
 };
 
-/** Let somebody pause the track without leaving the Live page, and play it on or again. */
+/** Let somebody pause the track or idea without leaving the Live page, and play it on or again. */
 function drawLiveTrack() {
-  const track = offline ? null : trackNow();
+  const idea = ideaNow();
+  const track = offline ? null : trackNow() ?? idea;
   if (player.playing) lastPlayed = player.id;
   $("live-track").hidden = !track || !(player.playing || (track.id === lastPlayed && !isPutAway));
   if (!track) return;
-  const words = `${player.playing ? "Pause" : "Play"} ${track.name}`;
+  const words = `${player.playing ? "Pause" : "Play"} ${idea ? ideaName(idea) : track.name}`;
   write("live-track", player.problem ? `${words}\n${player.problem}` : words);
 }
 $("live-track").onclick = () => toggleTrack(player.id);

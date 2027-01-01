@@ -246,6 +246,14 @@ impl Resources {
     }
 }
 
+/// How much room is left on the disk with this folder, in bytes. `None` if the computer does not say.
+pub(crate) fn free_room(folder: &Path) -> Option<u64> {
+    let mut asking = Command::new("df");
+    asking.args(["-kP", "--"]).arg(folder);
+    let told = answer_of(&mut asking, PATIENCE, &mut None)?;
+    room_in(&told).map(|room| room.free)
+}
+
 /// What a program says, if it is done in time. It has to be short. One that cannot be stopped is left in `stuck`, and
 /// until it is gone there is no other one.
 fn answer_of(

@@ -1,0 +1,474 @@
+//! Keeps the ideas as files on the server. Each has two: the finished sound, and the guitar alone.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::card::SAMPLE;
+use crate::keeping::{keep, or_put_aside, read_kept, remove};
+use crate::log;
+use crate::pitch::RATE;
+use crate::xl::{DRY, SOUND};
+
+/// The list of the ideas, in the server's own folder.
+const LIST: &str = "ideas.json";
+/// The folder with the ideas themselves.
+const FOLDER: &str = "ideas";
+const LONGEST_NAME: usize = 100;
+/// How much all of them together may take, so that the backups keep some room.
+const LARGEST_ALL: u64 = 5 * 1024 * 1024 * 1024;
+/// How long the part of a WAV file is that says what is in the rest of it, in bytes.
+const HEADER: u64 = 44;
+
+const GONE: &str = "That idea is no longer there.";
+const FULL: &str = "The server keeps 5 GB of ideas at most. Delete some first.";
+const NOT_STORED: &str = "The idea could not be stored on the server. Its storage may be full.";
+
+/// Which of its two sounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Which {
+    /// What came out of the pedal, left and right.
+    Sound,
+    /// What went into it, before any amp or effect.
+    Guitar,
+}
+
+impl Which {
+    const BOTH: [Self; 2] = [Self::Sound, Self::Guitar];
+
+    /// How many channels it has, and how many bytes there are for each sample. The guitar alone gets more, as it is
+    /// quieter and may go through an amp later.
+    fn shape(self) -> (u16, u16) {
+        match self {
+            Self::Sound => (2, 2),
+            Self::Guitar => (1, 3),
+        }
+    }
+
+    /// How many bytes one moment takes.
+    fn frame(self) -> u64 {
+        let (channels, bytes) = self.shape();
+        u64::from(channels * bytes)
+    }
+
+    /// The first bytes of its file, for so many moments.
+    fn header(self, frames: u64) -> Vec<u8> {
+        let (channels, bytes) = self.shape();
+        let size = (frames * self.frame()) as u32;
+        let each_second = RATE as u32 * self.frame() as u32;
+        let mut header = b"RIFF".to_vec();
+        header.extend((size + HEADER as u32 - 8).to_le_bytes());
+        header.extend(b"WAVEfmt \x10\0\0\0\x01\0");
+        header.extend(channels.to_le_bytes());
+        header.extend((RATE as u32).to_le_bytes());
+        header.extend(each_second.to_le_bytes());
+        header.extend((channels * bytes).to_le_bytes());
+        header.extend((bytes * 8).to_le_bytes());
+        header.extend(b"data");
+        header.extend(size.to_le_bytes());
+        header
+    }
+
+    /// This one out of all that the pedal sends, of so many channels.
+    fn pick(self, all: &[u8], channels: usize) -> Vec<u8> {
+        let wanted: &[usize] = match self {
+            Self::Sound => &SOUND,
+            Self::Guitar => &[DRY],
+        };
+        // The last bytes of a sample are the ones that count most.
+        let skipped = SAMPLE - usize::from(self.shape().1);
+        let mut picked = vec![];
+        for frame in all.chunks_exact(channels * SAMPLE) {
+            for channel in wanted {
+                let sample = frame.iter().skip(channel * SAMPLE).take(SAMPLE);
+                picked.extend(sample.skip(skipped));
+            }
+        }
+        picked
+    }
+}
+
+/// What both files get of a piece of sound.
+pub(super) struct Both([Vec<u8>; 2]);
+
+impl Both {
+    pub fn of(all: &[u8], channels: usize) -> Self {
+        Self(Which::BOTH.map(|which| which.pick(all, channels)))
+    }
+}
+
+/// What is known about an idea.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Idea {
+    /// Made up here, as it is in the names of the files.
+    pub id: String,
+    /// When it was begun, in seconds since 1970.
+    pub made: u64,
+    /// The slot and the name of the preset that was on when it began. Nothing if that is not known.
+    pub preset: String,
+    /// Until somebody gives it one, the phones call it by the two above.
+    pub name: Option<String>,
+    /// None for as long as it is recorded.
+    pub seconds: f64,
+}
+
+impl Idea {
+    fn is_fine(&self) -> bool {
+        let is_digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+        self.id.len() == 16 && self.id.bytes().all(is_digit) && self.seconds >= 0.0
+    }
+
+    /// How many bytes its files take.
+    fn size(&self) -> u64 {
+        let frames = (self.seconds * RATE as f64) as u64;
+        Which::BOTH.map(|which| frames * which.frame()).iter().sum()
+    }
+}
+
+/// An idea that is being recorded.
+pub(super) struct Taking {
+    pub id: String,
+    files: [File; 2],
+}
+
+impl Taking {
+    pub fn write(&mut self, piece: &Both) -> io::Result<()> {
+        let mut parts = self.files.iter_mut().zip(&piece.0);
+        parts.try_for_each(|(file, part)| file.write_all(part))
+    }
+
+    /// Have it all on the disk, so that a power cut takes no more than what comes after this.
+    pub fn sync(&self) -> io::Result<()> {
+        self.files.iter().try_for_each(File::sync_data)
+    }
+}
+
+pub(super) struct Shelf {
+    home: PathBuf,
+    pub ideas: Vec<Idea>,
+}
+
+impl Shelf {
+    /// Read the list, and bring it in line with the files. What was being recorded when the power went is there up to
+    /// then, and what is in no list any more is found again.
+    pub fn load(home: PathBuf) -> Self {
+        let list = home.join(LIST);
+        let kept: Option<Vec<Idea>> = or_put_aside(&list, read_kept(&list));
+        let before = kept.unwrap_or_default();
+        let mut shelf = Self {
+            home,
+            ideas: vec![],
+        };
+        for idea in before.iter().filter(|idea| idea.is_fine()) {
+            if shelf.find(&idea.id).is_err() && shelf.file(&idea.id, Which::Sound).is_file() {
+                shelf.ideas.push(idea.clone());
+            }
+        }
+        shelf.find_again();
+        shelf.ideas = std::mem::take(&mut shelf.ideas)
+            .into_iter()
+            .filter_map(|idea| shelf.mended(idea))
+            .collect();
+        if shelf.ideas != before
+            && let Err(problem) = shelf.store()
+        {
+            log::error(format_args!("{problem}"));
+        }
+        shelf
+    }
+
+    /// Take in the files that are in no list.
+    fn find_again(&mut self) {
+        let there = fs::read_dir(self.home.join(FOLDER));
+        for entry in there.into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let Some(id) = name
+                .to_str()
+                .and_then(|name| name.strip_suffix("-sound.wav"))
+            else {
+                continue;
+            };
+            let written = entry.metadata().and_then(|about| about.modified());
+            let idea = Idea {
+                id: id.into(),
+                made: seconds_since_1970(written.unwrap_or(UNIX_EPOCH)),
+                preset: String::new(),
+                name: None,
+                seconds: 0.0,
+            };
+            if idea.is_fine() && self.find(id).is_err() {
+                self.ideas.push(idea);
+            }
+        }
+    }
+
+    /// The same idea, with files that say how long they are if it was never finished. `None` if nothing is in it.
+    fn mended(&self, mut idea: Idea) -> Option<Idea> {
+        if idea.seconds > 0.0 {
+            return Some(idea);
+        }
+        let frames = self.close(&idea.id).unwrap_or_else(|error| {
+            log::error(format_args!("An idea could not be finished: {error}"));
+            0
+        });
+        if frames == 0 {
+            self.remove_files(&idea.id);
+            return None;
+        }
+        idea.seconds = frames as f64 / RATE as f64;
+        Some(idea)
+    }
+
+    /// Have both files say how much is in them, and end with a whole moment. Gives the moments of the finished sound.
+    fn close(&self, id: &str) -> io::Result<u64> {
+        let [sound, _] = Which::BOTH.map(|which| -> io::Result<u64> {
+            let mut file = OpenOptions::new().write(true).open(self.file(id, which))?;
+            let frames = file.metadata()?.len().saturating_sub(HEADER) / which.frame();
+            file.set_len(HEADER + frames * which.frame())?;
+            file.seek(SeekFrom::Start(0))?;
+            file.write_all(&which.header(frames))?;
+            file.sync_all()?;
+            Ok(frames)
+        });
+        sound
+    }
+
+    pub fn home(&self) -> &Path {
+        &self.home
+    }
+
+    pub fn file(&self, id: &str, which: Which) -> PathBuf {
+        let which = match which {
+            Which::Sound => "sound",
+            Which::Guitar => "guitar",
+        };
+        self.home.join(FOLDER).join(format!("{id}-{which}.wav"))
+    }
+
+    fn remove_files(&self, id: &str) {
+        for which in Which::BOTH {
+            if let Err(error) = remove(&self.file(id, which)) {
+                log::error(format_args!("An idea could not be deleted: {error}"));
+            }
+        }
+    }
+
+    pub fn find(&self, id: &str) -> Result<&Idea, String> {
+        let found = self.ideas.iter().find(|idea| idea.id == id);
+        found.ok_or_else(|| GONE.into())
+    }
+
+    fn store(&self) -> Result<(), String> {
+        keep(&self.home.join(LIST), &self.ideas).map_err(|_| NOT_STORED.into())
+    }
+
+    /// Whether another one may begin.
+    pub fn has_room(&self) -> Result<(), String> {
+        let size: u64 = self.ideas.iter().map(Idea::size).sum();
+        if size >= LARGEST_ALL {
+            return Err(FULL.into());
+        }
+        Ok(())
+    }
+
+    /// Get ready for a new one.
+    pub fn begin(&mut self, preset: &str) -> Result<Taking, String> {
+        let number = getrandom::u64().map_err(|e| format!("No name for the file: {e}"))?;
+        let id = format!("{number:016x}");
+        let begun = fs::create_dir_all(self.home.join(FOLDER)).and_then(|()| {
+            let [sound, guitar] = Which::BOTH.map(|which| {
+                let mut file = File::create_new(self.file(&id, which))?;
+                file.write_all(&which.header(0))?;
+                Ok::<_, io::Error>(file)
+            });
+            Ok([sound?, guitar?])
+        });
+        self.ideas.push(Idea {
+            id: id.clone(),
+            made: seconds_since_1970(SystemTime::now()),
+            preset: tidy(preset),
+            name: None,
+            seconds: 0.0,
+        });
+        let begun = begun.map_err(|_| NOT_STORED.to_string());
+        match begun.and_then(|files| self.store().map(|()| files)) {
+            Ok(files) => Ok(Taking { id, files }),
+            Err(problem) => {
+                self.ideas.pop();
+                self.remove_files(&id);
+                Err(problem)
+            }
+        }
+    }
+
+    /// All of it is there. If the list cannot be stored now, the next start finds out how long it is.
+    pub fn finish(&mut self, id: &str) {
+        let at = self.ideas.iter().position(|idea| idea.id == id);
+        if let Some(at) = at {
+            let idea = self.ideas.remove(at);
+            self.ideas.extend(self.mended(idea));
+        }
+        if let Err(problem) = self.store() {
+            log::error(format_args!("{problem}"));
+        }
+    }
+
+    pub fn rename(&mut self, id: &str, name: &str) -> Result<(), String> {
+        let name = tidy(name);
+        if name.is_empty() {
+            return Err("An idea needs a name.".into());
+        }
+        let found = self.ideas.iter_mut().find(|idea| idea.id == id);
+        let found = found.ok_or(GONE)?;
+        let before = found.name.replace(name);
+        self.store().inspect_err(|_| {
+            if let Some(idea) = self.ideas.iter_mut().find(|idea| idea.id == id) {
+                idea.name = before;
+            }
+        })
+    }
+
+    /// The files go first. That makes room for the list, which could not be written on a full disk otherwise.
+    pub fn delete(&mut self, id: &str) -> Result<(), String> {
+        if self.find(id)?.seconds == 0.0 {
+            return Err("That idea is still being recorded. Stop it first.".into());
+        }
+        self.remove_files(id);
+        self.ideas.retain(|idea| idea.id != id);
+        self.store()
+    }
+}
+
+fn seconds_since_1970(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// A name without what does not show, and not too long.
+fn tidy(name: &str) -> String {
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let name: String = name.trim().chars().take(LONGEST_NAME).collect();
+    name.trim_end().into()
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+
+    /// A moment of eight channels, each with its own number in every byte but the last, which says how loud it is.
+    pub fn frame() -> Vec<u8> {
+        let sample = |channel: u8| [channel, channel + 10, channel + 20, 1];
+        (0..8).flat_map(sample).collect()
+    }
+
+    pub fn shelf(name: &str) -> Shelf {
+        let home = format!("firewalker-ideas-{name}-{}", std::process::id());
+        let home = std::env::temp_dir().join(home);
+        let _ = fs::remove_dir_all(&home);
+        fs::create_dir_all(&home).unwrap();
+        Shelf::load(home)
+    }
+
+    /// Begin one, and write so many seconds of it.
+    fn take(shelf: &mut Shelf, seconds: usize) -> String {
+        let mut taking = shelf.begin("01A Green Push").unwrap();
+        let piece = Both::of(&frame().repeat(RATE * seconds), 8);
+        taking.write(&piece).unwrap();
+        taking.sync().unwrap();
+        taking.id
+    }
+
+    #[test]
+    fn both_sounds_are_kept_as_files_that_others_can_read() {
+        let mut shelf = shelf("both");
+        let id = take(&mut shelf, 2);
+        assert!(shelf.delete(&id).is_err(), "it is not over yet");
+        shelf.finish(&id);
+        let idea = shelf.find(&id).unwrap();
+        assert_eq!(
+            (idea.seconds, idea.preset.as_str()),
+            (2.0, "01A Green Push")
+        );
+        assert_eq!(idea.size(), 2 * 48_000 * 7);
+        let sound = fs::read(shelf.file(&id, Which::Sound)).unwrap();
+        assert_eq!(sound[..4], *b"RIFF");
+        assert_eq!(sound[4..8], (sound.len() as u32 - 8).to_le_bytes());
+        assert_eq!(sound[22..24], [2, 0], "left and right");
+        assert_eq!(sound[34..36], [16, 0], "bits");
+        assert_eq!(sound[40..44], (2 * 48_000 * 4_u32).to_le_bytes());
+        assert_eq!(sound[44..48], [20, 1, 21, 1], "the first two channels");
+        let guitar = fs::read(shelf.file(&id, Which::Guitar)).unwrap();
+        assert_eq!((guitar[22], guitar[34]), (1, 24));
+        assert_eq!(guitar[44..50], [14, 24, 1, 14, 24, 1], "the fifth");
+        assert_eq!(guitar.len(), 44 + 2 * 48_000 * 3);
+
+        shelf.rename(&id, "  Riff in E\n").unwrap();
+        assert!(shelf.rename(&id, " \n").is_err() && shelf.rename("x", "x").is_err());
+        let again = Shelf::load(shelf.home.clone());
+        assert_eq!(again.ideas, shelf.ideas);
+        assert_eq!(again.ideas[0].name.as_deref(), Some("Riff in E"));
+        shelf.delete(&id).unwrap();
+        assert!(shelf.delete(&id).is_err());
+        assert_eq!(fs::read_dir(shelf.home.join(FOLDER)).unwrap().count(), 0);
+        assert_eq!(Shelf::load(shelf.home.clone()).ideas, vec![]);
+        fs::remove_dir_all(&shelf.home).unwrap();
+    }
+
+    #[test]
+    fn a_power_cut_or_a_lost_list_takes_no_idea_away() {
+        let mut shelf = shelf("cut");
+        let id = take(&mut shelf, 1);
+        // The last moment got there only in part.
+        let file = shelf.file(&id, Which::Sound);
+        let mut file = OpenOptions::new().append(true).open(file).unwrap();
+        file.write_all(&[1, 2, 3]).unwrap();
+        let empty = shelf.begin("").unwrap().id;
+        let again = Shelf::load(shelf.home.clone());
+        assert_eq!(again.ideas.len(), 1, "{empty} had nothing in it");
+        let idea = again.find(&id).unwrap();
+        assert_eq!(
+            (idea.seconds, idea.preset.as_str()),
+            (1.0, "01A Green Push")
+        );
+        let sound = fs::read(again.file(&id, Which::Sound)).unwrap();
+        assert_eq!(sound[40..44], (48_000 * 4_u32).to_le_bytes());
+
+        fs::write(shelf.home.join(LIST), "{").unwrap();
+        let again = Shelf::load(shelf.home.clone());
+        let idea = again.find(&id).unwrap();
+        assert_eq!((idea.seconds, idea.preset.as_str()), (1.0, ""));
+        assert!(idea.made > 1_700_000_000);
+
+        // What is in the list without files, or could lead somewhere else, is of no use.
+        let list = ["../../passcode.txt", "0123456789abcdef"].map(|id| Idea {
+            id: id.into(),
+            ..idea.clone()
+        });
+        keep(&shelf.home.join(LIST), &list).unwrap();
+        let ids: Vec<_> = Shelf::load(shelf.home.clone()).ideas;
+        assert!(ids.len() == 1 && ids[0].id == id);
+        fs::remove_dir_all(&shelf.home).unwrap();
+    }
+
+    #[test]
+    fn there_is_only_so_much_room() {
+        let mut shelf = shelf("room");
+        let id = take(&mut shelf, 1);
+        shelf.finish(&id);
+        assert!(shelf.has_room().is_ok());
+        shelf.ideas[0].seconds = 5.0 * 60.0 * 60.0;
+        assert_eq!(shelf.has_room(), Err(FULL.into()));
+        fs::remove_dir_all(&shelf.home).unwrap();
+        // Where nothing can be written, nothing begins, and nothing stays in the list.
+        fs::write(&shelf.home, "a file").unwrap();
+        let before = shelf.ideas.len();
+        assert_eq!(shelf.begin("").err(), Some(NOT_STORED.into()));
+        assert!(shelf.rename(&id, "New").is_err());
+        assert_eq!((shelf.ideas.len(), &shelf.ideas[0].name), (before, &None));
+        fs::remove_file(&shelf.home).unwrap();
+    }
+}

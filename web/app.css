@@ -2015,7 +2015,9 @@ dialog p.message.good {
 
 #tracks-note:empty,
 #track-problem:empty,
-#tracks-status:empty {
+#tracks-status:empty,
+#ideas-status:empty,
+#idea-problem:empty {
   display: none;
 }
 
@@ -2046,7 +2048,8 @@ dialog p.message.good {
 }
 
 /* There is no doubt what this one is. A screen reader still says its name. */
-#track-place .param-head span {
+#track-place .param-head span,
+#idea-place .param-head span {
   display: none;
 }
 
@@ -2087,6 +2090,40 @@ dialog p.message.good {
 .track-row button:last-child {
   padding: 0;
   text-align: center;
+}
+
+/* Records what somebody plays. The dot is a square while it does, as on other recorders. */
+.record {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+.record[hidden] {
+  display: none;
+}
+
+.record::before {
+  width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--signal);
+  content: "";
+}
+
+.record.on {
+  background: var(--signal);
+  color: var(--on-signal);
+  font-weight: 650;
+}
+
+.record.on::before {
+  border-radius: 2px;
+  background: currentcolor;
 }
 
 /* The song that is on, and the way to the next one */
@@ -3826,6 +3863,7 @@ body:has(.menu:not([hidden])) .message {
   .viewing,
   .stopped,
   #live-track,
+  .record,
   .unsaved {
     grid-column: 1 / -1;
   }

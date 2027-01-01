@@ -17,6 +17,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::{MissedTickBehavior, interval};
 
 use self::linux::Files;
+pub(crate) use self::resources::free_room;
 use self::resources::{Resources, Told};
 use self::rings::{Rings, Sample, Span};
 use crate::log;

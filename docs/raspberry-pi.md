@@ -13,16 +13,17 @@ package.
 
 Firewalker starts with the Pi, and again if it ever stops. It uses the standard port, 80, so there is no number to
 type. It does not run as root: it has a user of its own, `firewalker-app`, which gets only the right to that port, to
-Line 6 pedals and, for the tuner and the tracks, to sound.
+Line 6 pedals and, for the tuner, the tracks and the ideas, to sound.
 
 - **What it keeps** is in `/opt/firewalker`, and an update leaves it alone. To move from another computer, copy
-  `backups/`, `favorites.json`, `notes.json`, `blocks.json`, `setlists.json`, `tracks/` and `tracks.json` there while it
-  is stopped, as far as you have them. Then run `install.sh` again, which gives them to its user and starts it.
+  `backups/`, `favorites.json`, `notes.json`, `blocks.json`, `setlists.json`, `tracks/`, `tracks.json`, `ideas/` and
+  `ideas.json` there while it is stopped, as far as you have them. Then run `install.sh` again, which gives them to its
+  user and starts it.
 - **How it runs** is in `/etc/firewalker.conf`. It lets in every device on the network, without a passcode, unless
   `--no-passcode` is taken out there. Then phones have to give the passcode in `passcode.txt` once. Delete that file for
   a new one. You also get a new one if the file is damaged. `--view-only` there lets everybody look at the pedal without
   being able to change it. What the server keeps can still be changed: favorites, notes, kept blocks, set lists, tracks,
-  remote storage and the Pi's Wi-Fi. After a change: `sudo systemctl restart firewalker`.
+  ideas, remote storage and the Pi's Wi-Fi. After a change: `sudo systemctl restart firewalker`.
 - **Who can reach it.** The connection is not encrypted, so use it on a network you trust. Other websites cannot
   reach it, even from a browser on the same network, and it serves no files but its own.
   No one device can take all of its connections.
@@ -30,8 +31,8 @@ Line 6 pedals and, for the tuner and the tracks, to sound.
 - **Another name** needs a DNS record that leads to the Pi's address at home, and the server has to know it:
   `sudo sh firewalker/install.sh pedal.example.com` the first time, or `--name pedal.example.com` in that file.
   All other public names are refused, so that a hostile website cannot reach the pedal through one.
-- **The tuner and the tracks** need `alsa-utils`, which the installer adds. If it could not: `sudo apt install
-  alsa-utils`.
+- **The tuner, the tracks and the ideas** need `alsa-utils`, which the installer adds. If it could not: `sudo apt
+  install alsa-utils`.
 - **What it says** is shown by `journalctl -u firewalker`.
 - **To start sooner**, `install.sh` leaves out what the app does not need, from the next start on: cloud-init, once it
   has set up a new Pi, and with HTTPS the wait for a network. If something else on that Pi needs them, undo it with

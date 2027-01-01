@@ -10,6 +10,7 @@ use firewalker::connections::Limits;
 use firewalker::device::{Device, Gear, Move, Paths, PresetEntry, Result, State};
 use firewalker::files::Incoming;
 use firewalker::firmware::Newest;
+use firewalker::ideas::Ideas;
 use firewalker::keeping::Home;
 use firewalker::releases::{Places, Releases};
 use firewalker::remote::Remote;
@@ -2460,6 +2461,57 @@ async fn a_song_is_sent_in_pieces_and_played() {
         .await;
     phone.until(|m| m["type"] == "error").await;
     tokio::task::spawn_blocking(move || tracks.stop())
+        .await
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idea_is_recorded_and_both_of_its_sounds_can_be_fetched() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let app = web::router(
+        Engine::start(Box::new(SimulatedPedal::new())),
+        Favorites::load(None),
+        None,
+        None,
+        no_website(),
+        no_storage(),
+        None,
+    );
+    let tuner = Tuner::pretend(true);
+    let tracks = Tracks::pretend(tuner.turn(), true, None).unwrap();
+    let ideas = Ideas::pretend(tuner.turn(), tracks.clone()).unwrap();
+    let app = web::with_tracks(web::with_tuner(app, tuner), tracks.clone());
+    let app = web::with_ideas(app, ideas.clone());
+    tokio::spawn(web::serve(listener, app, Limits::default()));
+    let socket = tokio_tungstenite::connect_async(format!("ws://{address}/live"));
+    let mut phone = Phone(socket.await.unwrap().0);
+    phone
+        .until(|m| m["type"] == "ideas" && m["ideas"] == json!([]))
+        .await;
+    let record = json!({"type": "record_idea", "preset": "01A Green Push"});
+    phone.send(record).await;
+    phone
+        .until(|m| m["type"] == "recorder" && m["seconds"] == 1)
+        .await;
+    phone.send(json!({"type": "stop_recording"})).await;
+    let list = phone
+        .until(|m| m["type"] == "ideas" && m["ideas"][0]["seconds"].as_f64() >= Some(1.0))
+        .await;
+    let id = list["ideas"][0]["id"].as_str().unwrap();
+    phone
+        .until(|m| m["type"] == "recorder" && m["is_on"] == false)
+        .await;
+    for which in ["sound", "guitar"] {
+        let file = asked(address, &format!("GET /ideas/{id}/{which}"), b"").await;
+        assert!(file.contains(" 200 ") && file.contains("RIFF"), "{which}");
+        assert!(file.contains("attachment") && file.contains("no-store"));
+    }
+    for gone in [format!("{id}/list"), "0000000000000000/sound".into()] {
+        let refused = asked(address, &format!("GET /ideas/{gone}"), b"").await;
+        assert!(!refused.contains(" 200 "), "{gone}");
+    }
+    tokio::task::spawn_blocking(move || (ideas.stop(), tracks.stop()))
         .await
         .unwrap();
 }

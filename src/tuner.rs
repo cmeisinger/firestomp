@@ -71,7 +71,7 @@ pub struct Tuner {
     is_stopping: Arc<AtomicBool>,
     /// The program that gets the sound, to end it if nothing comes from it any more.
     recorder: Arc<Mutex<Option<Child>>>,
-    /// So that a track makes way.
+    /// So that a track or a recording makes way.
     turn: Turn,
     /// Held by whoever listens, as only one can.
     at_work: Arc<Mutex<()>>,
@@ -101,7 +101,7 @@ impl Tuner {
         }
     }
 
-    /// Whose turn it is to send the pedal sound, for the tracks.
+    /// Whose turn it is to send the pedal sound, for the tracks and the ideas.
     pub fn turn(&self) -> Turn {
         self.turn.clone()
     }
@@ -315,7 +315,7 @@ fn sample(frame: &[u8], channel: usize) -> f32 {
 }
 
 /// The programs that get the sound from the pedal. They stop when this is dropped.
-struct Recorder {
+pub(crate) struct Recorder {
     card: Card,
     bytes: Vec<u8>,
     /// Sends the pedal silence. It gives no sound to a computer that sends it none.
@@ -326,7 +326,8 @@ struct Recorder {
 }
 
 impl Recorder {
-    fn start(place: Arc<Mutex<Option<Child>>>) -> Result<Self, &'static str> {
+    /// Begin to listen. The program that gets the sound goes into this `place`, for whoever may have to end it.
+    pub(crate) fn start(place: Arc<Mutex<Option<Child>>>) -> Result<Self, &'static str> {
         let card = find_card(Path::new(CARDS)).ok_or(NO_PEDAL)?;
         let mut silence = run("aplay", &card, card.outputs)
             .arg("/dev/zero")
@@ -358,13 +359,24 @@ impl Recorder {
             sound,
         })
     }
+
+    /// Wait for the next piece, as it comes: a sample of each channel, and so on.
+    pub(crate) fn read(&mut self) -> Result<&[u8], &'static str> {
+        self.sound
+            .read_exact(&mut self.bytes)
+            .map_err(|_| NO_SOUND)?;
+        Ok(&self.bytes)
+    }
+
+    /// How many channels there are in it.
+    pub(crate) fn channels(&self) -> usize {
+        self.card.channels
+    }
 }
 
 impl Source for Recorder {
     fn next(&mut self) -> Result<(Vec<f32>, bool), &'static str> {
-        self.sound
-            .read_exact(&mut self.bytes)
-            .map_err(|_| NO_SOUND)?;
+        self.read()?;
         let frames = || self.bytes.chunks_exact(self.card.channels * SAMPLE);
         let is_silent =
             frames().all(|frame| SOUND.iter().all(|&c| sample(frame, c).abs() < SILENT));

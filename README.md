@@ -29,6 +29,7 @@ Firewalker is a free, open source project, not made, endorsed or supported by Li
 - **Know your gear:** see which real amp or pedal a model is based on, and what each knob does
 - **Play along:** backing tracks come out of the same amp as your guitar. Slow them down to learn the hard parts, or
   let a loop get faster each time around. There is a tuner, too
+- **Keep your ideas:** record what you play with one tap, both the finished sound and the guitar alone
 - **Keep your sounds safe:** back up the whole pedal, and go back to an earlier version of a preset
 - **Make it yours:** choose from three looks and fifteen color palettes, and add your own notes and photos
 

@@ -225,6 +225,15 @@ function show(message) {
     case "player":
       player = { ...message, since: performance.now() };
       drawTracks();
+      drawIdeas();
+      break;
+    case "ideas":
+      ({ ideas } = message);
+      drawTracks(); // the Live page names the one that is on
+      drawIdeas();
+      break;
+    case "recorder":
+      takeRecorder(message);
       break;
     case "state": {
       const wasNumbered = isNumbered();
