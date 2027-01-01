@@ -129,7 +129,14 @@ async fn a_browser_sends_the_files_and_the_app_can_begin() {
     assert_eq!(status, 200);
     assert!(page.contains("<h1>One thing is missing</h1>"));
     assert!(page.contains("content-security-policy"));
-    for file in ["/setup.js", "/app.css", "/icon-180.png", "/build", "/line6"] {
+    for file in [
+        "/setup.js",
+        "/app.css",
+        "/icon-180.png",
+        "/build",
+        "/api",
+        "/line6",
+    ] {
         let (status, _) = server.ask(&format!("GET {file}"), &[], &[]).await;
         assert_eq!(status, 200, "{file}");
     }

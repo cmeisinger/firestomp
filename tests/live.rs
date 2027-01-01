@@ -224,6 +224,79 @@ async fn mistakes_are_explained_and_the_connection_survives() {
 }
 
 #[tokio::test]
+async fn a_phone_can_number_its_commands() {
+    let address = server().await;
+    let (mut phone, state) = Phone::join(address).await;
+    let (mut other, _) = Phone::join(address).await;
+    let epoch = &state["epoch"];
+    let preset = json!({ "type": "select_preset", "index": 2 });
+    let fine = [
+        json!({ "type": "set_enabled", "epoch": epoch, "block": 0, "enabled": false }),
+        json!({ "type": "set_favorite", "index": 3, "starred": true }),
+        json!({ "type": "set_note", "index": 3, "note": "Loud" }),
+        json!({ "type": "add_setlist", "name": "Friday" }),
+    ];
+    let wrong = [
+        json!({ "type": "set_enabled", "epoch": 0, "block": 0, "enabled": false }),
+        json!({ "type": "no_such_thing" }),
+        json!({ "type": "set_favorite", "index": 200, "starred": true }),
+        preset.clone(), // there are unsaved changes
+    ];
+    let all = (fine.iter().map(|c| (c, "accepted"))).chain(wrong.iter().map(|c| (c, "error")));
+    for (number, (command, kind)) in (1..).zip(all) {
+        let mut command = command.clone();
+        command["request"] = number.into();
+        phone.send(command.clone()).await;
+        let answer = phone.until(|m| m["request"] == number).await;
+        assert_eq!(answer["type"], kind, "{command}: {answer}");
+        assert_eq!(answer["message"].is_string(), kind == "error", "{answer}");
+    }
+
+    // A phone that gives no numbers hears of mistakes only, and nobody hears the answers of others.
+    phone.send(preset).await;
+    assert_eq!(phone.next("error").await.get("request"), None);
+    phone.send(json!({ "type": "undo", "epoch": epoch })).await;
+    other.send(json!({ "type": "undo", "epoch": 0 })).await;
+    other
+        .until(|m| m["type"] == "error" && m.get("request").is_none())
+        .await;
+    phone
+        .send(json!({ "type": "undo", "epoch": 0, "request": 99 }))
+        .await;
+    let last = phone
+        .until(|m| m["type"] == "accepted" || m["type"] == "error")
+        .await;
+    assert_eq!(last["request"], 99);
+}
+
+#[tokio::test]
+async fn a_fast_knob_gets_an_answer_to_each_command() {
+    let (mut phone, state) = Phone::join(server().await).await;
+    for number in 0..20 {
+        phone
+            .send(
+                json!({ "type": "set_param", "epoch": state["epoch"], "block": 0, "param": 0,
+                "value": number as f32 / 40.0, "request": number }),
+            )
+            .await;
+    }
+    for number in 0..20 {
+        let answer = phone.until(|m| m["request"] == number).await;
+        assert_eq!(answer["type"], "accepted");
+    }
+}
+
+#[tokio::test]
+async fn an_app_can_ask_whether_it_fits() {
+    let passcode = Some(Passcode::new("12345678", "test-key"));
+    let (head, body) = fetch(server_with(passcode).await, "/api").await;
+    assert!(head.starts_with("http/1.1 200"), "{head}");
+    let api: Value = serde_json::from_slice(&body).unwrap();
+    assert!(api["oldest"].as_u64().unwrap() >= 1);
+    assert!(api["oldest"].as_u64() <= api["version"].as_u64());
+}
+
+#[tokio::test]
 async fn other_websites_cannot_connect() {
     let address = server().await;
     let attempt = async |header: &'static str, value: String| {
