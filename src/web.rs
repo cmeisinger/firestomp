@@ -1,9 +1,9 @@
 //! Serves the phone app and its live connection.
 
-use std::borrow::Borrow;
+use std::borrow::{Borrow, Cow};
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::service::TowerToHyperService;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 
@@ -337,9 +338,23 @@ fn most_backups(library: Option<Library>, remote: Remote, engine: Engine) -> Rou
         .route("/most-backups/{most}", get(count))
 }
 
-/// What everybody may ask, whichever page there is: which build this is, and to be let in.
+/// Which apps fit this server. `docs/api.md` says what belongs to it, and when these go up.
+#[derive(Serialize)]
+struct Api {
+    /// Goes up with everything that is new.
+    version: u32,
+    /// The oldest version that still works as it did. An app made for an older one does not fit.
+    oldest: u32,
+}
+const API: Api = Api {
+    version: 1,
+    oldest: 1,
+};
+
+/// What everybody may ask, whichever page there is: which build and which API this is, and to be let in.
 fn way_in(passcode: Option<Passcode>) -> Router {
     Router::new()
+        .route("/api", get(async || Json(API)))
         .route("/build", get(|| async { env!("FIREWALKER_BUILD") }))
         .route("/passcode", post(sign_in).with_state(passcode))
 }
@@ -838,7 +853,7 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, players: Players) {
     let mut player = tracks.as_ref().map(|tracks| tracks.player.clone());
     let mut recorded = ideas.as_ref().map(|ideas| ideas.list.clone());
     let mut recorder = ideas.as_ref().map(|ideas| ideas.recorder.clone());
-    let (errors_tx, mut errors) = mpsc::channel::<String>(16);
+    let (later, mut answers) = mpsc::channel::<String>(16);
     let mut tick = tokio::time::interval(TICK);
     favorites.news.mark_changed();
     notes.mark_changed();
@@ -882,12 +897,12 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, players: Players) {
             Some(message) = next(&mut player) => message,
             Some(message) = next(&mut recorded) => message,
             Some(message) = next(&mut recorder) => message,
-            Some(message) = errors.recv() => error_json(&message),
+            Some(answer) = answers.recv() => answer,
             _ = tick.tick() => r#"{"type":"tick"}"#.into(),
             incoming = socket.recv() => match incoming {
-                Some(Ok(Message::Text(text))) => match handle(&shared, &players, &text, &errors_tx).await {
-                    Ok(()) => continue,
-                    Err(message) => error_json(&message),
+                Some(Ok(Message::Text(text))) => match hear(&shared, &players, &text, &later).await {
+                    Some(answer) => answer,
+                    None => continue,
                 },
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 Some(Ok(_)) => continue,
@@ -977,9 +992,87 @@ fn latest(channel: &mut watch::Receiver<Arc<str>>) -> String {
     channel.borrow_and_update().to_string()
 }
 
-/// How a phone hears that something went wrong.
-fn error_json(message: &str) -> String {
-    serde_json::json!({ "type": "error", "message": message }).to_string()
+/// How a phone hears what became of its command: always if something went wrong, and otherwise only if it gave the
+/// command a number.
+fn answer_json(request: Option<u64>, outcome: &Result<(), String>) -> Option<String> {
+    let mut answer = match (outcome, request) {
+        (Ok(()), None) => return None,
+        // A backup or a move only begins here. The state says how it goes on.
+        (Ok(()), Some(_)) => serde_json::json!({ "type": "accepted" }),
+        (Err(message), _) => serde_json::json!({ "type": "error", "message": message }),
+    };
+    if let Some(request) = request {
+        answer["request"] = request.into();
+    }
+    Some(answer.to_string())
+}
+
+/// What is said about a command that nobody knows.
+const NOT_UNDERSTOOD: &str = "That request was not understood.";
+
+/// The number that a phone gave its command, and the command without it. Most have none.
+fn numbered(text: &str) -> (Option<u64>, Result<Cow<'_, str>, String>) {
+    #[derive(Deserialize)]
+    struct Numbered {
+        #[serde(default)]
+        request: Option<Value>,
+    }
+    // Only an object can have one. What else there is gets refused later, as ever.
+    let found = if text.trim_start().starts_with('{') {
+        serde_json::from_str(text).map(|Numbered { request }| request)
+    } else {
+        Ok(None)
+    };
+    let request = match found {
+        Ok(None) => return (None, Ok(text.into())),
+        Ok(Some(request)) => request.as_u64(),
+        Err(_) => None,
+    };
+    let Some(request) = request else {
+        return (None, Err(NOT_UNDERSTOOD.into()));
+    };
+    // The rest may still make no sense. Whoever sent it hears that with its number.
+    let command = match serde_json::from_str::<Map<String, Value>>(text) {
+        Ok(mut command) => {
+            command.remove("request");
+            Ok(Value::Object(command).to_string().into())
+        }
+        Err(_) => Err(NOT_UNDERSTOOD.into()),
+    };
+    (Some(request), command)
+}
+
+/// Do what a phone asks. Gives the answer if there is one right away. Others go to `later`.
+async fn hear(
+    shared: &Shared,
+    players: &Players,
+    text: &str,
+    later: &mpsc::Sender<String>,
+) -> Option<String> {
+    let (request, command) = numbered(text);
+    let command = match command {
+        Ok(command) => command,
+        Err(problem) => return answer_json(request, &Err(problem)),
+    };
+    let pending = match handle(shared, players, &command).await {
+        Ok(None) => return answer_json(request, &Ok(())),
+        Err(problem) => return answer_json(request, &Err(problem)),
+        Ok(Some(pending)) => pending,
+    };
+    let later = later.clone();
+    tokio::spawn(async move {
+        let outcome = match (pending.await, request) {
+            (Some(outcome), _) => outcome,
+            (None, Some(_)) => {
+                Err("The server stopped before it could say whether that was done.".into())
+            }
+            (None, None) => return,
+        };
+        if let Some(answer) = answer_json(request, &outcome) {
+            let _ = later.send(answer).await;
+        }
+    });
+    None
 }
 
 /// The requests that are not for the pedal as they are: it knows nothing of
@@ -995,82 +1088,91 @@ enum Ours {
     InstallResponses { files: Vec<Install> },
 }
 
+/// What becomes of a command for the pedal. `None` if nobody will ever know.
+type Pending = Pin<Box<dyn Future<Output = Option<Result<(), String>>> + Send>>;
+
 /// Pass a command for the pedal on without waiting for it, so a fast-moving knob can queue up
-/// and be thinned out. What is kept here is done when this returns, which can take the disk a moment.
-async fn handle(
-    shared: &Shared,
-    players: &Players,
-    text: &str,
-    errors: &mpsc::Sender<String>,
-) -> Result<(), String> {
+/// and be thinned out. What is kept here is done when this returns `None`, which can take the disk a moment.
+async fn handle(shared: &Shared, players: &Players, text: &str) -> Result<Option<Pending>, String> {
+    let done = |outcome: Result<(), String>| outcome.map(|()| None);
     let Players { tracks, ideas } = players;
     if let (Some(tracks), Ok(order)) = (tracks, serde_json::from_str::<Order>(text)) {
         let tracks = tracks.clone();
-        return in_the_back(move || tracks.follow(order)).await;
+        return done(in_the_back(move || tracks.follow(order)).await);
     }
     if let (Some(ideas), Ok(order)) = (ideas, serde_json::from_str::<ideas::Order>(text)) {
         let ideas = ideas.clone();
-        return in_the_back(move || ideas.follow(order)).await;
+        return done(in_the_back(move || ideas.follow(order)).await);
     }
     if let Ok(wish) = serde_json::from_str(text) {
         let setlists = shared.favorites.setlists.clone();
-        return in_the_back(move || setlists.follow_wish(wish)).await;
+        return done(in_the_back(move || setlists.follow_wish(wish)).await);
     }
     let mut deleted = None;
     let answer = match serde_json::from_str(text) {
         Ok(Ours::SetFavorite { index, starred }) => {
             let favorites = shared.favorites.clone();
-            return in_the_back(move || favorites.set(index, starred)).await;
+            return done(in_the_back(move || favorites.set(index, starred)).await);
         }
         Ok(Ours::SetNote { index, note }) => {
             let notes = shared.favorites.notes.clone();
-            return in_the_back(move || notes.set(index, &note)).await;
+            return done(in_the_back(move || notes.set(index, &note)).await);
         }
         Ok(Ours::KeepBlock { block }) => {
             let blocks = shared.favorites.blocks.clone();
-            return in_the_back(move || blocks.keep(block)).await;
+            return done(in_the_back(move || blocks.keep(block)).await);
         }
         Ok(Ours::ForgetBlock { name }) => {
             let blocks = shared.favorites.blocks.clone();
-            return in_the_back(move || blocks.forget(&name)).await;
+            return done(in_the_back(move || blocks.forget(&name)).await);
         }
         Ok(Ours::Import(wanted)) => shared.files.import(&shared.engine, &wanted)?,
         Ok(Ours::InstallResponses { files }) => shared.files.install(&shared.engine, files)?,
         Err(_) => {
-            let command: Command =
-                serde_json::from_str(text).map_err(|_| "That request was not understood.")?;
+            let command: Command = serde_json::from_str(text).map_err(|_| NOT_UNDERSTOOD)?;
             if let Command::DeletePreset { index, .. } = &command {
                 deleted = u8::try_from(*index).ok();
             }
             shared.engine.send(command)?
         }
     };
-    let errors = errors.clone();
     let notes = shared.favorites.notes.clone();
     let tracks = tracks.clone();
-    tokio::spawn(async move {
-        let outcome = match (answer.await, deleted) {
+    Ok(Some(Box::pin(async move {
+        match (answer.await, deleted) {
             // The note was about what is gone, and the tracks were for it.
-            (Ok(Ok(())), Some(index)) => {
-                in_the_back(move || {
-                    let forgotten = tracks.map_or(Ok(()), |tracks| tracks.forget_preset(index));
-                    notes.set(index, "").and(forgotten)
-                })
-                .await
-            }
-            (Ok(outcome), _) => outcome,
-            (Err(_), _) => Ok(()),
-        };
-        if let Err(message) = outcome {
-            let _ = errors.send(message).await;
+            (Ok(Ok(())), Some(index)) => in_the_back(move || {
+                let forgotten = tracks.map_or(Ok(()), |tracks| tracks.forget_preset(index));
+                notes.set(index, "").and(forgotten)
+            })
+            .await
+            .into(),
+            (Ok(outcome), _) => Some(outcome),
+            (Err(_), _) => None,
         }
-    });
-    Ok(())
+    })))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_is_the_same_without_its_number() {
+        for plain in [r#"{"type":"undo","epoch":3}"#, r#"["undo",3]"#, "nonsense"] {
+            assert_eq!(numbered(plain), (None, Ok(plain.into())));
+        }
+        let (request, command) = numbered(r#"{"request":7,"type":"undo","epoch":3}"#);
+        assert_eq!(request, Some(7));
+        let command: Value = serde_json::from_str(&command.unwrap()).unwrap();
+        assert_eq!(command, serde_json::json!({ "type": "undo", "epoch": 3 }));
+        let refused = || Err(NOT_UNDERSTOOD.into());
+        for bad in [r#"{"request":"7"}"#, r#"{"request":-1}"#, r#"{"request""#] {
+            assert_eq!(numbered(bad), (None, refused()), "{bad}");
+        }
+        let too_large = r#"{"request":7,"type":"set_tempo","epoch":3,"bpm":1e999}"#;
+        assert_eq!(numbered(too_large), (Some(7), refused()));
+    }
 
     #[test]
     fn linux_says_how_long_it_has_been_on() {

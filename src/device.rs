@@ -564,9 +564,8 @@ pub struct State {
     pub problem: Option<String>,
     /// Somebody disconnected the pedal in the app, so it is not looked for.
     pub released: bool,
-    /// Goes up each time a preset is loaded. An edit names the epoch it was
-    /// made against, so one sent just before a preset change cannot land on
-    /// the wrong preset.
+    /// Goes up each time a preset is loaded, and when its blocks are others or elsewhere. An edit names
+    /// the epoch it was made against, so one sent just before that cannot land on the wrong preset or block.
     pub epoch: u64,
     pub preset: usize,
     pub edited: bool,
