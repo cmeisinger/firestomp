@@ -24,7 +24,7 @@ function versionFor({ kind, choices }, now) {
 
 /** Put another amp, drive and reverb in, in place of the first of each, or where one belongs if there is none. */
 $("surprise").onclick = () => {
-  if (stepping === state.epoch) return; // a second tap, before the first is done
+  if (stepping === state.epoch || isHeld()) return; // a second tap, before the first is done
   const inOrder = wholeBlocks().sort((a, b) => a.lane - b.lane || a.position - b.position);
   const amp = inOrder.find((b) => b.category === "amp");
   const chosen = [];

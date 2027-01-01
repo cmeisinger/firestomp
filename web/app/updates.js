@@ -106,6 +106,17 @@ function askPasscode() {
   toStart(); // with this in its place
 }
 
+/**
+ * Whether nothing can be sent for now, as the server is silent, and say so. What was asked before may still be
+ * answered. So whoever notes what it waits for asks this first, and leaves those notes alone.
+ */
+function isHeld() {
+  if (offline || socket?.readyState !== WebSocket.OPEN || !isLate()) return false;
+  say("The server is not answering right now, so this was not done. Try again.");
+  placeMessage();
+  return true;
+}
+
 /** What is still wanted if the server only hears it later. */
 const LATE_IS_FINE = ["stop_recording", "pause_track"];
 
@@ -119,8 +130,13 @@ function send(command, again = null) {
     return pretend(command);
   }
   const isLookup = command.type.startsWith("read_"); // for what the app only looks up
-  const isOpen = socket?.readyState === WebSocket.OPEN;
-  if (isOpen && (isLookup || LATE_IS_FINE.includes(command.type) || !isLate())) {
+  if (!isLookup && !LATE_IS_FINE.includes(command.type) && isHeld()) {
+    if (state) draw();
+    nameAgain();
+    placeMessage(); // on top of the question
+    return false;
+  }
+  if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };
     }
@@ -129,10 +145,7 @@ function send(command, again = null) {
   }
   forgetAnswers();
   if (state) draw();
-  if (!isLookup) {
-    say(isOpen ? "The server is not answering right now, so this was not done. Try again."
-      : "There is no connection right now, so nothing was changed. Try again.");
-  }
+  if (!isLookup) say("There is no connection right now, so nothing was changed. Try again.");
   nameAgain();
   placeMessage(); // on top of the question
   return false;

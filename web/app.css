@@ -2638,6 +2638,10 @@ body:has(.offline-bar:not([hidden])) .afloat {
     scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom));
   }
 
+  html:has(.offline-bar:not([hidden])) {
+    scroll-padding-bottom: calc(60px + var(--offline-bar, 58px) + env(safe-area-inset-bottom));
+  }
+
   .afloat,
   body:has(.offline-bar:not([hidden])) .afloat {
     position: fixed;

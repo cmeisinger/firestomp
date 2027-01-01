@@ -6416,6 +6416,54 @@ test("the page finds the server again", async () => {
   assert.equal(await page.shown("#app"), true);
 });
 
+test("what is refused while the server is quiet leaves alone what it was asked before", async () => {
+  await enter();
+  await page.tap(`${card(0)} .switch`);
+  await page.until("edited", () => state.edited);
+  await page.tap("#next");
+  await page.run(() => {
+    window.hear = socket.onmessage;
+    window.missed = [];
+    socket.onmessage = (event) => window.missed.push(event);
+  });
+  await page.tap("#save-first");
+  await page.until("it waits for the server", () => isLate());
+  // Each of these notes what it waits for, and would put that in place of what is still to come.
+  await page.run(() => {
+    window.sent = [];
+    socket.send = (words) => window.sent.push(words);
+    const press = (id) => $(id).onclick();
+    const give = (id) => $(id).onsubmit(new Event("submit", { cancelable: true }));
+    const notes = ["undo", "redo", "compare", "lose", "save-first", "confirm-save", "bring-back", "surprise"];
+    for (const id of notes) press(id);
+    for (const id of ["note-form", "save-as-form"]) give(id);
+    askForName(null);
+    give("name-setlist-form");
+    differenceOf = async () => []; // it is made up
+    const version = versionRow(presets[0], { id: "1", taken: 1, name: "One" });
+    $("versions").append(version);
+    $("versions").showModal();
+    version.onclick();
+    swapAmp(state.blocks[0], 1);
+    add({ model: 1, cab: null }, "One");
+    toggleTrack(1);
+    load(3);
+  });
+  await page.until("the question about a version", () => $("restore").open);
+  await page.run(() => $("hear-version").onclick());
+  assert.deepEqual(await page.run(() => window.sent), []);
+  assert.equal(await page.run(() => $("name-setlist").open), true, "a question stays, to answer it again");
+  assert.match(await page.text("#message"), /^The server is not answering right now/);
+  await page.run(() => {
+    delete socket.send;
+    for (const id of ["restore", "versions", "name-setlist"]) $(id).close();
+    socket.onmessage = window.hear;
+    for (const event of window.missed) window.hear(event);
+  });
+  await page.until("it saved, and went on", () => state.preset === 1 && !state.edited);
+  assert.equal(await page.run(() => saving), false);
+});
+
 test("a server that goes quiet is noticed soon", async () => {
   await enter();
   await page.run(() => { window.hear = socket.onmessage; socket.onmessage = null; });

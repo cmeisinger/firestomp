@@ -77,7 +77,7 @@ function arrowsAt(block) {
 
 /** Put the amp that many steps on in place of this one. Taps before that is done do nothing. */
 function swapAmp(block, step) {
-  if (swapping || state.comparing) return;
+  if (swapping || state.comparing || isHeld()) return;
   const to = ampAfter(block, step);
   const hasCab = partsOf(block).length > 0;
   // Every amp can be had with its cab and without.
@@ -173,6 +173,7 @@ function modelRow(m) {
 
 /** Put a model in the place that was tapped, or where the block to change is, with its `knobs` where they were kept. */
 function add({ model, cab }, name, { knobs = [], cab: paired = null } = {}) {
+  if (isHeld()) return;
   const { spot, before, block, epoch } = adding;
   leaveModels(name);
   const had = state.blocks.length;

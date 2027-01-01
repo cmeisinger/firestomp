@@ -70,6 +70,7 @@ function connect() {
   };
   socket.onmessage = (event) => {
     lastHeard = Date.now();
+    if (isLate()) drawConnection(); // first, as what follows may send something
     receive(JSON.parse(event.data));
   };
   socket.onclose = () => {

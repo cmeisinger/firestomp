@@ -196,6 +196,7 @@ function askForName(list) {
   $("confirm-name-setlist").textContent = list ? "Rename" : "Create";
   $("name-setlist-form").onsubmit = (event) => {
     event.preventDefault();
+    if (isHeld()) return;
     $("name-setlist").close();
     const name = $("setlist-name").value.trim();
     if (name === list?.name) return;
