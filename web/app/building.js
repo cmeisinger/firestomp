@@ -140,18 +140,26 @@ function isBackAtFirst({ block: id, model, step }) {
 }
 
 /** What nobody knows before a preset is on the pedal. */
-const POWER = "Your pedal may not have enough processing power for all of these blocks. This phone cannot tell.";
+const POWER = "Your pedal may not have enough processing power for all blocks in this preset. This phone cannot tell.";
+
+/** Whether there is at most one block, which every pedal has the power for. */
+const isOneBlock = ({ blocks }) => blocks.filter((b) => b.part_of === null).length < 2;
 
 /** Say once what nobody knows, as soon as there is more than one block. */
 function tellOfPower() {
-  if (isToldOfPower || offline.playing.blocks.filter((b) => b.part_of === null).length < 2) return;
+  if (isToldOfPower || isOneBlock(offline.playing)) return;
   isToldOfPower = true;
   say(POWER, true);
 }
 
-/** The same for the question before saving, if the preset has other blocks than before. */
+/** The same for the question before saving, if the preset has a block that it did not have before. */
 function powerInWords() {
   const { playing, stored, preset } = offline;
-  const [now, before] = [playing, stored[preset]].map(({ blocks }) => blocks.map((b) => b.name).sort());
-  return now.length > 1 && now.join() !== before.join() ? ` ${POWER}` : "";
+  const before = stored[preset].blocks.map((b) => b.name);
+  const hasMore = playing.blocks.some(({ name }) => {
+    const at = before.indexOf(name);
+    if (at >= 0) before.splice(at, 1);
+    return at < 0;
+  });
+  return hasMore && !isOneBlock(playing) ? ` ${POWER}` : "";
 }

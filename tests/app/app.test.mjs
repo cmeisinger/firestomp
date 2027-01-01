@@ -8725,8 +8725,12 @@ test("a block is changed for another in the app", async () => {
   const { blocks: after, snapshots } = await page.run(() => offline.playing);
   assert.ok(snapshots.every((s) => s.enabled.length === after.length));
   assert.equal(after.length, was);
+  await offlineDo({ type: "save" });
   await page.run((id) => send({ type: "remove_block", epoch: state.epoch, block: id }), amp);
   assert.equal(await now(), undefined);
+  await page.tap("#open-save");
+  await page.until("the question", () => $("save").open);
+  assert.match(await page.text("#save-text"), /not on the pedal\.$/, "fewer blocks need less power");
 });
 
 test("without the list of new blocks, nothing is added in the app", async () => {
