@@ -194,7 +194,7 @@ is: `{"takes": true}` or `{"takes": false}`. Servers up to 1.3.0 do not know the
 | `slot` | Where it goes, from 0 to 127 |
 | `what` | `change` or `delete`. Only `delete` can empty a slot, and it needs no `stored` |
 | `fingerprint`, `stored` | As in the edit. What is not saved yet stays with the app |
-| `base` | As in the edit. Only needed for a `change` if `fingerprint` is `null` or missing, and not with `copied_from`. The slot must still have it |
+| `base` | As in the edit. Needed for a `change` if `fingerprint` is `null` or missing, unless there is a `copied_from`. The slot must still have it then. Otherwise it only helps to find a preset that was moved |
 | `copied_from` | Only for a copy of another preset: the fingerprint that the original had in the backup. `fingerprint` stays that of the slot where the copy goes |
 | `replace` | The `fingerprint` in `now`, once somebody agreed to replace what is there. If the slot has changed again, the server asks again |
 | `even_playing` | `true` if somebody agreed that the preset that is playing is loaded again |
@@ -227,15 +227,15 @@ looks at slots with the name in `stored` or in `base`, so send `base` along if t
 
 The server can send knobs, switches, the tempo, and the names of the preset and its snapshots. It can also send a copy
 of another preset with such changes, if `copied_from` says which one it was made from and a backup still has that one.
-Without `copied_from`, only the name of the copy may differ, and the original has to be in the newest backup. So an
-app that is not sure whether an edit is a copy should not send it. The server refuses:
+Without `copied_from`, only the name of the copy may differ, and the original has to be in the newest backup. If an app
+is not sure whether an edit is a copy, it should not send it, as the server cannot always tell. The server refuses:
 
 - blocks that were added, changed for others, moved or removed
 - changed footswitches and assignments, and knobs that snapshots change
 - switches in a snapshot that never played, as nobody can tell what it has
-- an edit without `copied_from` that looks like another preset in the newest backup, if the slot has a preset with the
-  same blocks: two presets can look the same to a phone, and differ in what snapshots do. It is only refused
-  if they do differ
+- an edit without `copied_from` that may be a copy: to a phone it looks the same as another preset in the newest backup,
+  and has the same blocks as what it began from. Two such presets can still differ in what a phone does not see, such as
+  the knobs of each snapshot. If they do not differ, the edit is sent
 
 It does not build a preset out of `stored`. It takes the bytes that the edit began from, out of the slot or a backup,
 and changes only what differs, so everything that the page cannot show stays as it was. For a copy, it takes those of
@@ -243,11 +243,12 @@ the original. If neither the slot nor a backup has them any more, it refuses the
 the result, and refuses it unless that is the same as `stored`. Names of gear, pictures and values as text, which can be
 `null`, do not count.
 
-What is replaced is always copied first, into a backup of its own and among the earlier versions of the preset. Those
-stay, even if only a few backups are kept.
+What is replaced is always copied first, into a backup of its own. Unless the slot was empty, the old preset also stays
+under **Earlier versions** of that slot, even if only a few backups are kept.
 
-Somebody may use the pedal while an edit is being written. If a knob was turned, or the slot was loaded, in that moment,
-the preset is not loaded again. The slot has the edit then, and what plays counts as not saved.
+Somebody may use the pedal just then. If they do so right before the edit is written, the answer is `wait`. If they turn
+a knob of this preset or load the slot while it is being written, the slot gets the edit, but the pedal goes on playing
+the older version with what was turned. The app then shows it as not saved.
 
 ### Adding blocks offline
 
