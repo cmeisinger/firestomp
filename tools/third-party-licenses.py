@@ -45,13 +45,15 @@ WHAT COMES WITH RUST ITSELF
 The program also has parts of the Rust standard library (https://github.com/rust-lang/rust, MIT OR Apache-2.0,
 Copyright (c) The Rust Project Contributors), used here under MIT, and of musl (https://musl.libc.org, MIT,
 Copyright (c) 2005-2020 Rich Felker, et al.). Both are under these terms. After them come musl and the parts of the
-standard library that others made, each with its own words. The library also has adler2, cfg-if, libc, memchr and
+standard library that others made, each with its own words, and last a part of serde_json that its own license file does
+not name. Rust's library also has adler2, cfg-if, libc, memchr and
 miniz_oxide. Their licenses are further below, as the program uses them too.
 
 """
 # Their own words, in tools/licenses, for the versions that Rust 1.100 has: look again when RUST in
 # .github/workflows/tests.yml changes. Rust's library/Cargo.lock has the versions. Only the 32-bit program has the part
-# from Android.
+# from Android. The one of serde_json is there as its license files do not name whom that part came from: look again
+# when serde_json changes.
 NOTICES = (
     ("musl 1.2.5", "musl.txt"),
     ("memcpy for 32-bit ARM, in musl", "musl-arm-memcpy.txt"),
@@ -60,6 +62,7 @@ NOTICES = (
     ("compiler-builtins 0.1.160, in the Rust standard library", "compiler-builtins.txt"),
     ("libm, in compiler-builtins", "libm.txt"),
     ("libunwind of LLVM, which comes with Rust", "libunwind.txt"),
+    ("The code for reading decimals in serde_json 1.0.157", "serde-json-lexical.txt"),
 )
 
 MIT_TERMS = """\
@@ -122,7 +125,7 @@ def texts(library):
 
 
 def notices():
-    """The notices of what comes with Rust, each under what it is for."""
+    """The notices of what comes with Rust, and of what a library does not name itself, each under what it is for."""
     folder = ROOT / "tools" / "licenses"
     return [f"{what}\n\n{(folder / name).read_text(encoding='utf-8').strip()}\n" for what, name in NOTICES]
 

@@ -140,7 +140,8 @@ WHAT COMES WITH RUST ITSELF
 The program also has parts of the Rust standard library (https://github.com/rust-lang/rust, MIT OR Apache-2.0,
 Copyright (c) The Rust Project Contributors), used here under MIT, and of musl (https://musl.libc.org, MIT,
 Copyright (c) 2005-2020 Rich Felker, et al.). Both are under these terms. After them come musl and the parts of the
-standard library that others made, each with its own words. The library also has adler2, cfg-if, libc, memchr and
+standard library that others made, each with its own words, and last a part of serde_json that its own license file does
+not name. Rust's library also has adler2, cfg-if, libc, memchr and
 miniz_oxide. Their licenses are further below, as the program uses them too.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
@@ -1299,6 +1300,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+================================================================================
+
+The code for reading decimals in serde_json 1.0.157
+
+Its folder src/lexical is derived from the lexical crate, https://github.com/Alexhuszagh/rust-lexical.
+Copyright Alexander Huszagh. Used under MIT, whose terms are above.
 
 ================================================================================
 
