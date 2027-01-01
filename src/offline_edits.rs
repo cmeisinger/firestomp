@@ -16,7 +16,7 @@ use crate::device::Result;
 use crate::engine::Engine;
 use crate::fingerprint::fingerprint;
 use crate::models::Models;
-use crate::pedal::{Description, like};
+use crate::pedal::{Description, like, may_be_another};
 use crate::web::{in_the_back, is_own_page};
 use crate::xl::PRESETS;
 
@@ -192,6 +192,14 @@ async fn put(shared: Shared, edit: Edit) -> Result<Answer> {
         let words = "This server cannot take changes that were made offline.".into();
         return Ok(Answer::Refused { words });
     };
+    if edit.what == What::Change && edit.copied_from.is_none() {
+        let (library, edit, models) = (library.clone(), edit.clone(), models.clone());
+        if in_the_back(move || Ok(may_be_another(&library, &edit, &models))).await? {
+            let words =
+                "This may be a copy of another preset, and the phone did not say so.".into();
+            return Ok(Answer::Refused { words });
+        }
+    }
     // The slot may not have what the edit began from any more, and somebody agreed to that.
     let is_elsewhere = edit.replace.is_some() || edit.only_if_blank;
     let began = edit.fingerprint.as_ref().filter(|_| is_elsewhere);

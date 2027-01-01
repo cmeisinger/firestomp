@@ -99,6 +99,19 @@ impl Description {
         self.name == other.name && self.sounds_like(other)
     }
 
+    /// The same, but for what is on in these snapshots: a phone leaves those that never played as they were.
+    pub fn is_same_but_for(&self, other: &Self, snapshots: &[usize]) -> bool {
+        let mut like = self.clone();
+        for &index in snapshots {
+            if let (Some(mine), Some(theirs)) =
+                (like.snapshots.get_mut(index), other.snapshots.get(index))
+            {
+                mine.enabled.clone_from(&theirs.enabled);
+            }
+        }
+        like.is_same(other)
+    }
+
     /// Whether only their names can differ.
     pub fn sounds_like(&self, other: &Self) -> bool {
         let without = |one: &Self| Self {
@@ -122,7 +135,7 @@ impl Description {
     }
 
     /// Whether both have the same blocks in the same places, whatever their knobs are.
-    fn has_blocks_of(&self, other: &Self) -> bool {
+    pub fn has_blocks_of(&self, other: &Self) -> bool {
         let without = |one: &Self| -> Vec<Block> {
             let blocks = one.blocks.iter().cloned();
             blocks
@@ -293,6 +306,22 @@ fn switch(
     Ok(never_played)
 }
 
+/// The snapshots that never played. They show the blocks as they are in the one that plays.
+pub fn never_played(preset: &Preset) -> Vec<usize> {
+    let active = active_snapshot(preset);
+    let details = preset.snapshot_details().into_iter().enumerate();
+    let never = details.filter(|(index, one)| *index != active && !one.valid);
+    never.map(|(index, _)| index).collect()
+}
+
+/// What the snapshot that plays has of its own, which nothing else compares: its tempo and its color.
+pub fn own_of_active(preset: &Preset) -> [Option<Value>; 2] {
+    const OWN: [i64; 2] = [5, 12];
+    let mut tone = preset.tone.clone();
+    let active = active_snapshot(preset);
+    OWN.map(|key| snapshot_entry(&mut tone, active)?.get_mut(key).cloned())
+}
+
 /// An entry of a snapshot.
 fn snapshot_entry(tone: &mut Value, snapshot: usize) -> Option<&mut Value> {
     const SNAPSHOTS: [i64; 2] = [10, 10];
@@ -320,7 +349,9 @@ fn set_tempo(preset: &mut Preset, bpm: f32) -> bool {
     const TEMPO: i64 = 5;
     let active = active_snapshot(preset);
     let entry = snapshot_entry(&mut preset.tone, active);
-    if let Some(tempo @ Value::F32(_)) = entry.and_then(|entry| entry.get_mut(TEMPO)) {
+    let own = entry.and_then(|entry| entry.get_mut(TEMPO));
+    // A zero says that the snapshot has none of its own, and follows the preset's.
+    if let Some(tempo) = own.filter(|own| matches!(own, Value::F32(bpm) if *bpm != 0.0)) {
         *tempo = Value::F32(bpm);
     }
     preset.set_tempo(bpm)

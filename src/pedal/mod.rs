@@ -71,7 +71,7 @@ pub use self::description::Description;
 pub use self::known::{Known, known};
 pub use self::layout::{blocks_of, fork_of, has_blocks, spots_of};
 pub use self::link::{Connect, Reached, within_limits};
-pub use self::sending::like;
+pub use self::sending::{like, may_be_another};
 pub use self::values::can_turn;
 
 /// The pedal drops a quiet connection, and too much traffic has locked pedals
@@ -176,6 +176,8 @@ pub struct Pedal {
     stale: bool,
     /// An announcement could not be read, so anything may have changed.
     missed: bool,
+    /// What plays is the older version of a slot that an offline edit was just put in.
+    sent_under: bool,
     /// Something was announced that has not been read yet, and may be an edit.
     is_news: bool,
     /// Until then, news of a loaded preset is about the app loading the same one again. What was
@@ -283,6 +285,7 @@ impl Pedal {
             loaded: None,
             stale: false,
             missed: false,
+            sent_under: false,
             is_news: false,
             loads_again: None,
             read_at: None,

@@ -10,7 +10,7 @@ use firewalker::backup::{Kind, Library};
 use firewalker::device::Device;
 use firewalker::fingerprint::fingerprint;
 use firewalker::offline_edits::{Answer, Edit, Held, There, Tried, Why};
-use firewalker::pedal::{Description, known, like};
+use firewalker::pedal::{Description, known, like, may_be_another};
 use hx_proto::Preset;
 use hx_proto::msgpack::Value;
 use hx_proto::rpc::op;
@@ -565,4 +565,210 @@ fn the_simulated_pedal_says_no_at_once() {
         matches!(tried, Ok(Tried::Answered(Answer::Refused { .. }))),
         "{tried:?}"
     );
+}
+
+/// A preset whose first knob is moved by snapshots, with this value in the second one. A phone sees the same whatever
+/// that is.
+fn hidden(rig: &mut Rig, value: f32) -> Vec<u8> {
+    rig.xl().load(0);
+    rig.restart();
+    rig.pedal
+        .assign_control(1, 0, Some(firewalker::assignments::Controller::Snapshots))
+        .unwrap();
+    let mut xl = rig.xl();
+    xl.choose_snapshot(1);
+    xl.turn(1, false, 0, Value::F32(value));
+    xl.choose_snapshot(0);
+    xl.buffer.clone()
+}
+
+/// What the first knob is in the second snapshot.
+fn in_second(rig: &Rig, slot: usize) -> f32 {
+    let mut xl = rig.xl();
+    xl.load(slot);
+    xl.choose_snapshot(1);
+    let value = xl.sound().slots[1].values[0];
+    xl.load(PRESETS - 1);
+    value
+}
+
+/// Two presets that look the same to a phone, in the third and the fourth slot.
+fn two_alike(name: &str, names: [&str; 2]) -> Rig {
+    let mut rig = rig(name);
+    for (slot, value) in [(2, 0.25), (3, 0.875)] {
+        let bytes = hidden(&mut rig, value);
+        rig.xl().stored[slot] = (names[slot - 2].into(), Some(bytes));
+    }
+    rig.xl().load(PRESETS - 1);
+    rig.restart();
+    rig
+}
+
+#[test]
+fn a_copy_that_looks_like_what_it_replaces_is_still_a_copy() {
+    for names in [["Target", "Source"], ["Same", "Same"]] {
+        let mut rig = two_alike(&format!("offline-alike-{}", names[1]), names);
+        let own = own(&rig);
+        let mut wanted = edit(&own, 2, |_| ());
+        wanted["stored"] = own["stored"][3].clone();
+        let asked = |wanted: &Json| serde_json::from_value::<Edit>(wanted.clone()).unwrap();
+        let is_unsure = may_be_another(&library(&rig), &asked(&wanted), &models());
+        assert_eq!(
+            is_unsure,
+            names[0] != names[1],
+            "with one name, nothing was changed"
+        );
+        wanted["stored"]["blocks"][0]["params"][1]["value"] = json!(0.625);
+        assert!(!may_be_another(&library(&rig), &asked(&wanted), &models()));
+        wanted["stored"] = own["stored"][3].clone();
+
+        let print = own["fingerprints"][3].as_str().unwrap();
+        wanted["copied_from"] = json!(print);
+        let original = library(&rig).with_fingerprint(print, 2);
+        let tried = send_with(&mut rig, &wanted, original.clone());
+        assert!(
+            matches!(tried, Tried::Answered(Answer::Done { .. })),
+            "{tried:?}"
+        );
+        assert!((in_second(&rig, 2) - 0.875).abs() < 1e-6, "{names:?}");
+        // Without the note, the slot tells.
+        fs::remove_file(rig.folder.join(".sent.json")).unwrap();
+        let before = writes(&rig);
+        let tried = send_with(&mut rig, &wanted, original);
+        assert!(
+            matches!(tried, Tried::Answered(Answer::Done { .. })),
+            "{tried:?}"
+        );
+        assert_eq!(writes(&rig), before);
+    }
+
+    // A new name alone is no copy, and nor is a knob.
+    let rig = two_alike("offline-alike-renamed", ["Target", "Source"]);
+    let own = own(&rig);
+    let changes: [Change; 2] = [|p| p["name"] = json!("Mine"), |p| p["tempo"] = json!(97.5)];
+    for change in changes {
+        let edit: Edit = serde_json::from_value(edit(&own, 2, change)).unwrap();
+        assert!(!may_be_another(&library(&rig), &edit, &models()));
+    }
+}
+
+#[test]
+fn what_somebody_does_on_the_pedal_meanwhile_is_not_lost() {
+    let mut rig = rig("offline-turned");
+    let own = own(&rig);
+    rig.xl().load(1);
+    rig.restart();
+    let mut wanted = edit(&own, 1, |stored| stored["tempo"] = json!(97.5));
+    wanted["even_playing"] = json!(true);
+    let turn = |xl: &mut Xl| {
+        xl.turn(1, false, 1, Value::F32(0.125));
+        xl.announce(30);
+    };
+    rig.xl().meanwhile = Some(("turn", Box::new(turn)));
+    is_done(&mut rig, &wanted);
+    assert!(rig.settle().edited);
+    assert!((rig.xl().sound().slots[1].values[1] - 0.125).abs() < 1e-6);
+
+    // Somebody loads the slot right after it was read, so its older version plays.
+    let mut rig = self::rig("offline-loaded");
+    let own = self::own(&rig);
+    let wanted = edit(&own, 1, |stored| stored["tempo"] = json!(97.5));
+    let load = |xl: &mut Xl| {
+        xl.playing = 1;
+        xl.buffer = fixture("bypassed");
+        xl.announce(8);
+        xl.announce(4);
+    };
+    rig.xl().meanwhile = Some(("load", Box::new(load)));
+    is_done(&mut rig, &wanted);
+    let state = rig.settle_long();
+    assert_eq!(
+        (state.preset, state.edited),
+        (1, true),
+        "it is not what the slot has"
+    );
+}
+
+/// One of the parts of a snapshot.
+fn part(preset: &mut Preset, snapshot: usize, key: i64) -> &mut Value {
+    let Some(Value::Array(all)) = preset.tone.at_mut(&[10, 10]) else {
+        panic!("a preset has snapshots")
+    };
+    all[snapshot].at_mut(&[key]).unwrap()
+}
+
+#[test]
+fn what_only_the_pedal_knows_of_a_snapshot_has_to_come_out_right_too() {
+    let tries = [
+        ("tempo", 0, 5, Value::F32(61.0)),
+        ("color", 0, 12, Value::Int(7)),
+        ("tempo-elsewhere", 1, 5, Value::F32(61.0)),
+        ("played", 1, 0, Value::Bool(false)),
+    ];
+    for (what, snapshot, key, value) in tries {
+        let mut rig = two_alike(&format!("offline-wrong-{what}"), ["Target", "Source"]);
+        let own = own(&rig);
+        let wanted = edit(&own, 2, |stored| stored["tempo"] = json!(97.5));
+        let meddle = move |xl: &mut Xl| {
+            let mut preset = Preset::parse(&xl.stored[2].1.clone().unwrap()).unwrap();
+            *part(&mut preset, snapshot, key) = value.clone();
+            xl.stored[2].1 = Some(preset.encode());
+        };
+        let before = rig.xl().stored[2].clone();
+        rig.xl().meanwhile = Some(("meddle", Box::new(meddle)));
+        let answer = send(&mut rig, &wanted);
+        assert!(
+            matches!(answer, Answer::Failed { .. }),
+            "{what}: {answer:?}"
+        );
+        assert_eq!(rig.xl().stored[2], before, "{what}");
+    }
+}
+
+#[test]
+fn a_snapshot_without_a_tempo_of_its_own_gets_none() {
+    let mut rig = rig("offline-tempo");
+    let bytes = rig.xl().stored[0].1.clone().unwrap();
+    let mut preset = Preset::parse(&bytes).unwrap();
+    for snapshot in 0..4 {
+        *part(&mut preset, snapshot, 5) = Value::F32(0.0);
+    }
+    rig.xl().stored[0].1 = Some(preset.encode());
+    let own = own(&rig);
+    is_done(&mut rig, &edit(&own, 0, |p| p["tempo"] = json!(97.0)));
+    let stored = rig.xl().stored[0].1.clone().unwrap();
+    let stored = Preset::parse(&stored).unwrap();
+    let tempos: Vec<_> = stored.snapshot_details().iter().map(|d| d.tempo).collect();
+    assert_eq!((stored.tempo(), tempos), (Some(97.0), vec![Some(0.0); 4]));
+}
+
+#[test]
+fn a_snapshot_that_never_played_does_not_hide_that_it_arrived() {
+    let mut rig = rig("offline-never");
+    let own = own(&rig);
+    let wanted = edit(&own, 0, |p| p["snapshots"][0]["enabled"][0] = json!(false));
+    is_done(&mut rig, &wanted);
+    fs::remove_file(rig.folder.join(".sent.json")).unwrap();
+    let before = writes(&rig);
+    is_done(&mut rig, &wanted);
+    assert_eq!(writes(&rig), before);
+}
+
+#[test]
+fn what_was_replaced_stays_when_few_backups_are_kept() {
+    let mut rig = rig("offline-few");
+    let own = own(&rig);
+    library(&rig).keep_at_most(Some(2)).unwrap();
+    rig.xl().stored[1].0 = "Precious".into();
+    let precious = rig.xl().stored[1].1.clone().unwrap();
+    let mut wanted = edit(&own, 1, |stored| stored["tempo"] = json!(97.5));
+    wanted["replace"] = json!(now(&rig, 1));
+    let print = own["fingerprints"][1].as_str().unwrap();
+    let began = library(&rig).with_fingerprint(print, 1);
+    send_with(&mut rig, &wanted, began);
+    let folder = fs::read_dir(rig.folder.join("before saving")).unwrap();
+    let kept: Vec<_> = folder.map(|file| file.unwrap().path()).collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(kept[0].to_str().unwrap().contains("Precious"));
+    assert_eq!(fs::read(&kept[0]).unwrap(), precious);
 }

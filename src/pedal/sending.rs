@@ -5,7 +5,7 @@ use hx_proto::Preset;
 use hx_usb::Error;
 
 use super::Pedal;
-use super::description::{Description, Unfit, fit};
+use super::description::{Description, Unfit, fit, never_played, own_of_active};
 use super::layout::{fork_of, has_blocks};
 use super::link::Link;
 use crate::backup::{Kind, Library, stored_in};
@@ -51,6 +51,16 @@ impl Slot {
     }
 }
 
+/// What the pedal plays once a slot is written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Plays {
+    /// The slot, which was loaded again.
+    Loaded,
+    /// The slot as it was before, maybe with changes, as somebody did something on the pedal meanwhile.
+    Older,
+    Another,
+}
+
 /// How writing a slot went.
 enum Written {
     /// As it is now.
@@ -70,6 +80,36 @@ pub fn like(library: &Library, wanted: &Description, models: &Models) -> Option<
     let mut alike = all.filter(|b| Description::of("", Some(b), models).sounds_like(wanted));
     let found = alike.next()?;
     alike.all(|other| other == found).then_some(found)
+}
+
+/// Whether what a phone wants may be another preset of the newest backup, rather than a changed version of what the
+/// edit began from. The two can look the same to a phone, and differ in what only the pedal knows.
+pub fn may_be_another(library: &Library, edit: &Edit, models: &Models) -> bool {
+    let (Some(wanted), Some(print)) = (&edit.stored, &edit.fingerprint) else {
+        return false;
+    };
+    let Some((folder, contents)) = library.latest() else {
+        return false;
+    };
+    let Some(Some(base)) = library.with_fingerprint(print, edit.slot) else {
+        return false;
+    };
+    let began = Description::of("", Some(&base), models);
+    if !wanted.has_blocks_of(&began) {
+        return false; // so it is no version of it in any case
+    }
+    let kept_name = fingerprint(&wanted.name, Some(&base)) == *print;
+    let is_version = began.sounds_like(wanted);
+    contents.presets.iter().any(|entry| {
+        let is_candidate =
+            entry.index != edit.slot && (!is_version || (!kept_name && entry.name == wanted.name));
+        is_candidate
+            && stored_in(&folder, entry).is_ok_and(|bytes| {
+                bytes.is_some_and(|b| {
+                    b != base && Description::of("", Some(&b), models).sounds_like(wanted)
+                })
+            })
+    })
 }
 
 impl Pedal {
@@ -112,7 +152,17 @@ impl Pedal {
                         "Nothing is left in this preset. Delete it instead.",
                     ));
                 }
-                self.in_words(&now).is_same(wanted)
+                match (&edit.copied_from, &other) {
+                    // Two can look the same to a phone, so only what it would be made into tells.
+                    (Some(_), Some(Some(bytes))) => {
+                        fit(bytes, wanted, &self.models).is_ok_and(|made| {
+                            now.name == wanted.name
+                                && is_kept(Some(&made), now.bytes.as_deref(), &self.models)
+                        })
+                    }
+                    (Some(_), _) => false,
+                    (None, _) => self.has_arrived(edit, &now, wanted),
+                }
             }
         };
         if is_there {
@@ -154,6 +204,17 @@ impl Pedal {
         Ok(self.state.blocks.is_empty() && self.ask(|link| link.stored_bytes(playing))?.is_none())
     }
 
+    /// Whether the slot is as an edit wants it.
+    fn has_arrived(&self, edit: &Edit, now: &Slot, wanted: &Description) -> bool {
+        let shown = self.in_words(now);
+        if edit.fingerprint.as_ref() == Some(&now.fingerprint()) {
+            return shown.is_same(wanted); // nobody has written anything yet
+        }
+        let preset = now.bytes.as_deref().and_then(Preset::parse);
+        let never = preset.as_ref().map_or_else(Vec::new, never_played);
+        shown.is_same_but_for(wanted, &never)
+    }
+
     fn in_words(&self, slot: &Slot) -> Description {
         Description::of(&slot.name, slot.bytes.as_deref(), &self.models)
     }
@@ -187,8 +248,8 @@ impl Pedal {
         })
     }
 
-    /// The one other slot that has what the edit began from. Only those with its name are read, as all would take
-    /// long.
+    /// The one other slot that has what the edit began from. Only those with its name, or the one from before, are
+    /// read, as all would take long.
     fn moved_to(&mut self, edit: &Edit) -> Result<Option<usize>> {
         let (Some(wanted), Some(stored)) = (&edit.fingerprint, &edit.stored) else {
             return Ok(None);
@@ -197,7 +258,9 @@ impl Pedal {
             let names = link.preset_names()?;
             let mut found = vec![];
             for (index, name) in names.iter().enumerate() {
-                let is_candidate = index != edit.slot && *name == stored.name && !is_unnamed(name);
+                let is_named = *name == stored.name
+                    || edit.base.as_ref().is_some_and(|base| *name == base.name);
+                let is_candidate = index != edit.slot && is_named && !is_unnamed(name);
                 if is_candidate
                     && fingerprint(name, link.stored_bytes(index)?.as_deref()) == *wanted
                 {
@@ -266,6 +329,10 @@ impl Pedal {
             if !copy.holds(index, &was.name, was.bytes.as_deref())? {
                 return Err("The copy did not come out right.".into());
             }
+            if let Some(bytes) = &was.bytes {
+                // Old backups are thrown away, and each edit makes one. This stays.
+                self.library.keep(index, &was.name, bytes)?;
+            }
             copy.finish()
         };
         if let Err(problem) = copy() {
@@ -282,20 +349,37 @@ impl Pedal {
             if (&now.name, &now.bytes) != (&was.name, &was.bytes) {
                 return Ok(None);
             }
-            let written = write(link, index, was, name, wanted, &models)?;
-            if is_playing {
-                link.load_preset(index)?;
+            // Nobody agreed to lose what was turned since, or to change what was loaded since.
+            if is_untouched(link, &now, index)? != is_playing.then_some(true) {
+                return Ok(None);
             }
-            Ok(Some((written, link.preset_names()?)))
+            let written = write(link, index, was, name, wanted, &models)?;
+            let plays = is_untouched(link, &now, index)?;
+            if is_playing && plays == Some(true) {
+                link.load_preset(index)?;
+                return Ok(Some((written, link.preset_names()?, Plays::Loaded)));
+            }
+            let plays = if plays.is_some() {
+                Plays::Older
+            } else {
+                Plays::Another
+            };
+            Ok(Some((written, link.preset_names()?, plays)))
         })?;
         // Even if it went wrong there may be something else in it now.
         self.unknown.insert(index);
-        let Some((written, names)) = outcome else {
+        let Some((written, names, plays)) = outcome else {
             let words = format!("{} was changing just then. Try again.", slot_label(index));
             return Ok(Tried::Answered(Answer::Wait { words }));
         };
         self.take_names(names);
-        if is_playing {
+        if plays == Plays::Older {
+            // It has to be compared with what the slot has now, or the next one to save would undo this unawares.
+            self.missed = true;
+            self.sent_under = true;
+            self.read_at = Some(std::time::Instant::now());
+        }
+        if plays == Plays::Loaded {
             self.edits.loaded();
             self.forget_changes();
             self.state.edited = false;
@@ -344,6 +428,20 @@ fn done(edit: &Edit, fingerprint: String) -> Answer {
 fn refused(words: &str) -> Tried {
     let words = words.into();
     Tried::Answered(Answer::Refused { words })
+}
+
+/// Whether what plays is still as it is stored. `None` if it is another slot that plays.
+fn is_untouched(link: &mut Link, stored: &Slot, index: usize) -> hx_usb::Result<Option<bool>> {
+    if link.info()?.preset != index {
+        return Ok(None);
+    }
+    let Some(stored) = stored.bytes.as_deref().and_then(Preset::parse) else {
+        return Ok(Some(true)); // it has nothing to compare with, and was not edited when this began
+    };
+    let plays = link.loaded_preset()?;
+    Ok(Some(
+        !differs(&plays, &stored) && elsewhere(&plays, &stored).is_empty(),
+    ))
 }
 
 /// Write a slot and read it back. If it is not as wanted, put back what was there.
@@ -408,8 +506,12 @@ fn is_kept(sent: Option<&Preset>, read: Option<&[u8]>, models: &Models) -> bool 
         return false;
     };
     let described = |preset: &Preset| Description::of("", Some(&preset.encode()), models);
+    crate::log::info(format_args!(
+        "The pedal wrote parts of a preset in its own way."
+    ));
     !differs(&read, sent)
         && elsewhere(&read, sent).is_empty()
+        && own_of_active(&read) == own_of_active(sent)
         && fork_of(&read) == fork_of(sent)
         && described(&read).is_same(&described(sent))
 }
