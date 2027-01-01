@@ -45,12 +45,13 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 | `cargo test --test setup` | The page that asks for Line 6's files, and what it refuses |
 | `cargo test --test program` | Starting and stopping the program |
 | `cargo test --test remote` | Copying to S3 and restoring from it, against a pretend one |
+| `cargo test --example pretend_xl` | The [server for testing other programs](#testing-another-program-with-it): its presets go out as files and come in again |
 | `node tests/app/run.mjs` | The app, used in several copies of Chrome or Edge at once, on ten screen sizes |
 | `python -m unittest discover tests` | The scripts for Line 6's files, for updates and for Wi-Fi, the links in the documents, the [style of the code](style-code.md), and that no secret gets into git |
 
 None of them needs a pedal or Line 6's files. They use `sample-data/`.
 
-`cargo test` runs all of the first seven. The app's tests need `cargo build` first and Node 22
+`cargo test` runs all of the first eight. The app's tests need `cargo build` first and Node 22
 or later, and fail if any part of `web/app/` is never used. GitHub runs everything, along
 with `cargo fmt --check` and `cargo clippy`, on every pull request and every merge to `main`.
 None of it touches a real pedal, even if one is plugged in.
@@ -61,6 +62,27 @@ One more test is for a real pedal:
 
 It reads every preset, without loading or changing any, and compares them with the latest
 backup. A preset saved since then shows up as different. Stop the server first.
+
+## Testing another program with it
+
+`--simulate` cannot export or import presets. For a program that needs that, such as an app of your own, there is a
+server with the pretend XL of the USB tests:
+
+    cargo run --locked --example pretend_xl
+
+It is at http://127.0.0.1:8089, and only this computer can reach it. Add `-- 9000` for another port. It never looks for
+a real pedal, and is not in the packages for the Raspberry Pi. Stop it with Ctrl+C: it then forgets everything, its
+backups too.
+
+Its amps and effects are from `sample-data/`. It has sample presets in 01A to 01D and in 03B. The one in 03B is called
+"New Preset" although it has blocks, as when somebody never named their sound. All other slots are blank.
+
+To export, a program has to send a header `X-Firewalker` with its request, such as `X-Firewalker: 1`. Without it, the
+server answers 403, as it does with a real pedal.
+
+To the app it is a real pedal. Only the page for remote storage says that it is a pretend one. The tuner, tracks, Wi-Fi,
+updates, copies to S3, the look for new firmware, and the page for processor and memory do not work with it. It only
+shows that a program gets along with the server: it makes no sound, and takes values that a real pedal may not.
 
 ## Trying everything on the real pedal
 
@@ -197,6 +219,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `photos/` | Photos of gear by others, each with its own license |
 | `drawings/` | This project's own drawings of gear without a photo |
 | `tools/` | Scripts for Line 6's files, those drawings, the practice set, the drum tracks, the licenses of the libraries, the checksums of the package, and screenshots |
+| `examples/` | The [server for testing other programs](#testing-another-program-with-it) |
 | `tests/` | The tests. [Tests](#tests) says what each is for |
 | `pi/` | What installs it on a Raspberry Pi |
 | `web/` | The phone app: plain HTML, CSS and JavaScript, built into the server. `web/app/` has a file for each page, and `setup.html` asks for Line 6's files |

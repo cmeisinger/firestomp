@@ -29,6 +29,11 @@ tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "
 futures-util = "0.3"
 tokio-tungstenite = "0.29"
 
+# A server for trying out other programs. Its test runs with the others.
+[[example]]
+name = "pretend_xl"
+test = true
+
 [lints.rust]
 unsafe_code = "forbid"
 unused_qualifications = "warn"

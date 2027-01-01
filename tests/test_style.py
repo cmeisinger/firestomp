@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FOLDERS = ["src", "tests", "tools", "web", ".github", "docs"]
+FOLDERS = ["src", "tests", "examples", "tools", "web", ".github", "docs"]
 CODE = {".rs", ".js", ".mjs", ".css", ".html", ".py", ".yml"}
 LONGEST_LINE = 120
 # How each kind of file starts to say what it is for.
