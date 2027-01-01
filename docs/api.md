@@ -76,8 +76,8 @@ from gets that answer:
     { "type": "error", "message": "This preset has unsaved changes, so it was not switched.", "request": 7 }
 
 Without `request`, only errors are answered. Servers up to 1.3.0 do not know it, and refuse nearly every command that
-has it. So ask for `/api` first. If `request` is anything but such a number, or the message is not JSON, the error has no
-number either.
+has it. So ask for `/api` first. If `request` is anything but such a number, or the message is not JSON, the error has
+no number either.
 
 - **`message` is for people.** Show it as it is. Its words can change, so an app should not look for them.
 - **`accepted` does not always mean finished.** Backing up, restoring, importing, moving or copying a preset, and
