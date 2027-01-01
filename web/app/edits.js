@@ -37,13 +37,27 @@ function tellHidden() {
   }
 }
 
+/** What tells whether a slot of the pedal still has what the newest backup has for it. `null` if nobody knows, and
+ *  `undefined` if the server is too old to say. */
+const fingerprintOf = (index) => own.fingerprints?.[index];
+
+/** Give edits from before there were fingerprints the one of what they began from, while the newest backup has that. */
+function addFingerprints() {
+  if (!keeper || isKeptByNewer()) return;
+  const without = Object.entries(kept.slots).filter(([index, { taken, fingerprint, base }]) =>
+    fingerprint === undefined && taken === own.taken && fingerprintOf(index) !== undefined
+      && isSamePreset(base, own.stored[index]));
+  for (const [index, edit] of without) edit.fingerprint = fingerprintOf(index);
+  if (without.length) handOver();
+}
+
 /** Put the edits over the copy of the backup, and play the preset that was being changed. */
 function bringEdits() {
   // A newer backup does not touch an edit. What it began from comes along with it.
-  offline.bases = own.stored.map((base) => ({ taken: own.taken, base }));
+  offline.bases = own.stored.map((base, index) => ({ taken: own.taken, fingerprint: fingerprintOf(index), base }));
   const edited = Object.entries(kept.slots).filter(([index]) => offline.stored[index]);
-  for (const [index, { taken, base, stored }] of edited) {
-    offline.bases[index] = { taken, base };
+  for (const [index, { taken, fingerprint, base, stored }] of edited) {
+    offline.bases[index] = { taken, fingerprint, base };
     offline.stored[index] = structuredClone(stored);
   }
   const [index, last] = edited.find(([, { playing }]) => playing) ?? [0];

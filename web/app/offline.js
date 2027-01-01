@@ -18,7 +18,10 @@ async function loadPlaceholder() {
 /** Fetch the presets of the newest backup. Without an answer, those from before are still the last known. */
 async function loadOwn() {
   own = await ask("/own-presets") ?? own;
-  if (own) loadPictures(own);
+  if (own) {
+    loadPictures(own);
+    addFingerprints();
+  }
   tellOffline();
 }
 

@@ -14,6 +14,7 @@ pub mod engine;
 pub mod exchange;
 pub mod favorites;
 pub mod files;
+pub mod fingerprint;
 pub mod firmware;
 pub mod ideas;
 pub mod keeping;

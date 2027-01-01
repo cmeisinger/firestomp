@@ -8589,6 +8589,51 @@ test("kept edits come back, also over a newer backup", async () => {
   assert.equal(await page.run(() => presets[1].name), "Newer", "once it is no edit any more");
 });
 
+test("an edit keeps the fingerprint of what it began from", async () => {
+  const own = await ownPresets(TAKEN);
+  const edited = (index, more) => {
+    const base = own.stored[index];
+    return { taken: TAKEN, base, stored: { ...base, name: `Mine ${index}` }, ...more };
+  };
+  // From before there were any: of this backup, of an older one, and one that never was in it like that.
+  const slots = {
+    0: edited(0), 1: edited(1, { taken: TAKEN - DAY }), 3: edited(3, { base: { ...own.stored[3], tempo: 41 } }),
+    4: edited(4, { fingerprint: "its own" }), 5: edited(5),
+  };
+  await inApp({ format: 1, slots });
+  await withOwnPresets(TAKEN);
+  assert.equal(await page.run(() => window.calls.length), 0, "this server does not know any");
+  await page.tap("#go-offline");
+  await offlineDo({ type: "select_preset", index: 6 });
+  await offlineDo({ type: "rename", name: "Mine 6" });
+  assert.equal("fingerprint" in (await lastKept()).slots[6], false);
+  await page.tap("#leave-offline");
+
+  const calls = await page.run(async () => {
+    window.own.fingerprints = own.presets.map((_, index) => (index === 5 ? null : `of ${index}`));
+    const before = window.calls.length;
+    await loadOwn();
+    await loadOwn();
+    return window.calls.length - before;
+  });
+  assert.equal(calls, 1, "once is enough");
+  const kept = async () => Object.entries((await lastKept()).slots).map(([index, edit]) => [index, edit.fingerprint]);
+  const known = [["0", "of 0"], ["1", undefined], ["3", undefined], ["4", "its own"], ["5", null], ["6", "of 6"]];
+  assert.deepEqual(await kept(), known);
+
+  // They stay as they are with a newer backup, and a new edit has one from the start.
+  await page.run(async (later) => {
+    Object.assign(window.own, { taken: later, fingerprints: own.presets.map((_, index) => `later ${index}`) });
+    await loadOwn();
+  }, TAKEN + DAY);
+  await page.tap("#go-offline");
+  await offlineDo({ type: "select_preset", index: 0 });
+  await offlineDo({ type: "set_tempo", bpm: 71 });
+  await offlineDo({ type: "save" });
+  await offlineDo({ type: "copy_preset", from: 0, to: 9, name: "Another" });
+  assert.deepEqual(await kept(), [...known, ["9", "later 9"]]);
+});
+
 test("edits come back whatever the order of their parts, and with the last name", async () => {
   const turnedAround = (value) => (Array.isArray(value) ? value.map(turnedAround)
     : value && typeof value === "object"
