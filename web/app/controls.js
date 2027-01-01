@@ -118,7 +118,7 @@ function slider(param, locked, change) {
 
   /** Take up the drag from here. */
   function turn(node, x) {
-    Object.assign(drag, { x, isTurning: true });
+    Object.assign(drag, { x, isTurning: true, since: Date.now() });
     node.classList.add("moving");
   }
   /** The finger was scrolling after all, so all is as it was before. */
@@ -154,7 +154,7 @@ function slider(param, locked, change) {
         const last = drag;
         drag = null;
         node.classList.remove("moving");
-        if (end === "pointercancel" && value !== last.value) takeBack(last);
+        if (end === "pointercancel" && value !== last.value && Date.now() - last.since < MEANT) takeBack(last);
         else if (sendTimer) transmit();
         hold();
       });

@@ -725,6 +725,8 @@ test("scrolling over a knob does not turn it", async () => {
   assert.equal(await page.text("#tempo output"), before);
   await sleep(300);
   assert.equal((await tempos()).at(-1) ?? 92, 92, "nothing is sent afterward");
+  await turnAndStop(600);
+  assert.ok((await tempos()).at(-1) > 92, "a call in the middle of turning takes nothing back");
 });
 
 test("on its side, a phone keeps Undo and Save in the bar at the bottom", async () => {
@@ -742,9 +744,11 @@ test("on its side, a phone keeps Undo and Save in the bar at the bottom", async 
     ["bottom-bar", "afloat"].map((id) => $(id).getBoundingClientRect().toJSON()));
   assert.ok(afloat.top >= bar.top && afloat.bottom <= bar.bottom, "over nothing else");
   assert.equal(await isFree("#pieces .switch"), true);
-  for (const button of ["#undo", "#open-save", "#open-menu", "#to-start"]) {
-    assert.equal(await isFree(button), true, button);
-  }
+  const buttons = ["#undo", "#open-save", "#open-menu", "#to-start"];
+  for (const button of buttons) assert.equal(await isFree(button), true, button);
+  await page.run(() => { socket.onmessage = null; });
+  await page.until("it waits for the server", () => $("app").classList.contains("late"));
+  for (const button of buttons) assert.equal(await isFree(button), true, `${button} stays in sight`);
 });
 
 test("a question stays above the phone's keyboard", async () => {
@@ -6422,8 +6426,11 @@ test("a server that goes quiet is noticed soon", async () => {
   assert.equal(await page.run(() => $("app").classList.contains("late")), true);
   await page.run(() => { window.sent = []; socket.send = (words) => window.sent.push(words); });
   await page.tap(".snapshots button:nth-child(2)");
-  assert.match(await page.text("#message"), /^There is no connection right now, so nothing was changed/);
-  assert.deepEqual(await page.run(() => { delete socket.send; return window.sent; }), []);
+  assert.match(await page.text("#message"), /^The server is not answering right now, so this was not done/);
+  assert.deepEqual(await page.run(() => window.sent), []);
+  await page.run(() => send({ type: "pause_track" }));
+  assert.match((await page.run(() => { delete socket.send; return window.sent; })).join(), /pause_track/,
+    "stopping is right at any time");
   await page.run(() => { socket.onmessage = window.hear; });
   await page.until("it is back", () => $("link").hidden);
   assert.equal(await page.run(() => $("app").classList.contains("late")), false);

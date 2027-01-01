@@ -301,7 +301,7 @@ main {
 }
 
 /* Out of date until the link is back, so it should not look live. */
-main:is([inert], .late):not(:has(~ .menu:not([hidden]))) {
+main:is([inert], .late):not(:has(~ .menu:not([hidden]))) > .page > * {
   opacity: .45;
 }
 
@@ -2642,8 +2642,12 @@ body:has(.offline-bar:not([hidden])) .afloat {
   body:has(.offline-bar:not([hidden])) .afloat {
     position: fixed;
     z-index: 5;
-    inset: auto calc(64px + env(safe-area-inset-right)) env(safe-area-inset-bottom)
-      calc(64px + env(safe-area-inset-left));
+    inset: auto calc(76px + env(safe-area-inset-right)) env(safe-area-inset-bottom)
+      calc(76px + env(safe-area-inset-left));
+  }
+
+  #compare small {
+    display: none;
   }
 
   .afloat button {

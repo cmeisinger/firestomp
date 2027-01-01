@@ -106,6 +106,9 @@ function askPasscode() {
   toStart(); // with this in its place
 }
 
+/** What is still wanted if the server only hears it later. */
+const LATE_IS_FINE = ["stop_recording", "pause_track"];
+
 /**
  * Pass a command on to the pedal, or to the pretend one while offline. Says whether it could, also to people.
  * `again` brings the question back that somebody typed it in, if it is refused or cannot be sent.
@@ -116,7 +119,8 @@ function send(command, again = null) {
     return pretend(command);
   }
   const isLookup = command.type.startsWith("read_"); // for what the app only looks up
-  if (socket?.readyState === WebSocket.OPEN && (isLookup || !isLate())) {
+  const isOpen = socket?.readyState === WebSocket.OPEN;
+  if (isOpen && (isLookup || LATE_IS_FINE.includes(command.type) || !isLate())) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };
     }
@@ -125,7 +129,10 @@ function send(command, again = null) {
   }
   forgetAnswers();
   if (state) draw();
-  if (!isLookup) say("There is no connection right now, so nothing was changed. Try again.");
+  if (!isLookup) {
+    say(isOpen ? "The server is not answering right now, so this was not done. Try again."
+      : "There is no connection right now, so nothing was changed. Try again.");
+  }
   nameAgain();
   placeMessage(); // on top of the question
   return false;
