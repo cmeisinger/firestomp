@@ -45,7 +45,7 @@ And after a change to `Cargo.lock`, which adds the licenses of new libraries:
 | `cargo test --test setup` | The page that asks for Line 6's files, and what it refuses |
 | `cargo test --test program` | Starting and stopping the program |
 | `cargo test --test remote` | Copying to S3 and restoring from it, against a pretend one |
-| `cargo test --example pretend_xl` | The [server for testing other programs](#testing-another-program-with-it): its presets go out as files and come in again |
+| `cargo test --example pretend_xl` | The [server for testing other programs](#testing-another-program-with-it): its presets go out as files and come in again, and each of its scenes does what it says |
 | `node tests/app/run.mjs` | The app, used in several copies of Chrome or Edge at once, on ten screen sizes |
 | `python -m unittest discover tests` | The scripts for Line 6's files, for updates and for Wi-Fi, the links in the documents, the [style of the code](style-code.md), and that no secret gets into git |
 
@@ -70,9 +70,9 @@ server with the pretend XL of the USB tests:
 
     cargo run --locked --example pretend_xl
 
-It is at http://127.0.0.1:8089, and only this computer can reach it. Add `-- 9000` for another port. It never looks for
-a real pedal, and is not in the packages for the Raspberry Pi. Stop it with Ctrl+C: it then forgets everything, its
-backups too.
+It is at http://127.0.0.1:8089, and only this computer can reach it. Add `-- 9000` for another port, and a second number
+for that of its [controls](#its-controls). It never looks for a real pedal, and is not in the packages for the Raspberry
+Pi. Stop it with Ctrl+C: it then forgets everything, its backups too.
 
 Its amps and effects are from `sample-data/`. It has sample presets in 01A to 01D and in 03B. The one in 03B is called
 "New Preset" although it has blocks, as when somebody never named their sound. All other slots are blank.
@@ -88,6 +88,43 @@ it: it makes no sound, and takes values that a real pedal may not.
 
 `/own-presets` has the presets of the newest backup, and is `null` until there is one. Send `{"type":"back_up"}` over
 `/live` to make it.
+
+### Its controls
+
+A test can have things go wrong on purpose. The server prints a second address for that, which still answers when the
+phones are cut off. It is on any free port unless you say which. `POST /` there plays a scene, such as
+`{"do": "change", "slot": 0}`. The request needs `Content-Type: application/json`. The answer is 204 once it is done, or
+409 with the reason.
+
+| `do` | What happens |
+|---|---|
+| `change` | The stored preset of a `slot` has a knob somewhere else, each time in another place. The pedal only speaks of it if that preset was playing without changes: it then is as if somebody had saved it there |
+| `rename`, `clear` | The preset of a `slot` gets another `name`, or the slot is blank. The pedal does not speak of it |
+| `swap` | The presets of a `slot` and the one in `with` change places. The pedal does not speak of it |
+| `fill` | No slot is blank any more |
+| `edit` | Somebody turns a knob of what is playing, and does not save it |
+| `unplug`, `plug` | The cable is pulled, or is back |
+| `cut` | All connections of phones are closed, and new ones too |
+| `mute` | What phones send still arrives, but nothing comes back |
+| `reconnect` | Ends `cut` and `mute` |
+| `restart` | The server stops and starts again. The pedal and the backups stay |
+| `reset` | All is as it was at the start, without backups |
+
+Four more wait for the next preset that the server writes to a slot, as when one is imported. They happen right after
+that, before the pedal has confirmed it, and once. Another one takes the place of one that still waits.
+
+| `do` | What happens |
+|---|---|
+| `unplug_while_writing` | As `unplug` |
+| `cut_after_writing` | As `cut`. No answer gets out any more |
+| `restart_after_writing` | As `restart`. No answer gets out any more |
+| `rewrite` | The pedal keeps the preset with a knob somewhere else than it was sent, if it has one |
+
+`GET /` tells what the pedal really has: the `name` and [fingerprint](#fingerprints) of each of its `slots`, and which
+one is `playing`. It also says which scene is `waiting`, whether the pedal `is_plugged_in`, whether the server
+`is_running`, and whether the `way` for the phones is `open`, `mute` or `cut`. Once `waiting` is `null`, the scene has
+happened. After `plug`, `restart` and `reset` the server takes a moment to find the pedal: wait until `GET /presets/0`
+is answered with 200.
 
 ## An app that keeps offline edits
 

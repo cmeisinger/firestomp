@@ -2124,7 +2124,7 @@ fn a_new_preset_that_is_not_right_is_not_switched_to() {
     let faults: [(&str, Fault, &str); 5] = [
         (
             "other-snapshot",
-            |xl| xl.meanwhile = Some(lose_a_change),
+            |xl| xl.meanwhile = Some(("lose", Box::new(lose_a_change))),
             "32D does not match",
         ),
         (
@@ -2192,7 +2192,8 @@ fn a_change_in_another_snapshot_stays_unsaved_if_the_new_preset_is_not_right() {
 fn a_knob_turned_while_a_new_preset_is_saved_is_not_lost() {
     let mut rig = Rig::new("save-as-knob");
     changed(&mut rig);
-    rig.xl().meanwhile = Some(|xl| xl.turn(1, false, 1, Value::F32(0.125)));
+    let turn = |xl: &mut fake::Xl| xl.turn(1, false, 1, Value::F32(0.125));
+    rig.xl().meanwhile = Some(("turn", Box::new(turn)));
     let error = rig.pedal.save_as(PRESETS - 1, "Other").unwrap_err();
     assert!(error.contains("without what was just changed"), "{error}");
     still_changed(&mut rig);
