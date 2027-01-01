@@ -308,7 +308,7 @@ fn most_backups(library: Option<Library>, remote: Remote, engine: Engine) -> Rou
         let going = from_disk(move || to_count.map(|l| l.going(most))).await;
         let going = going.unwrap_or_default();
         // The page says up to which day they go.
-        let last = going.last().and_then(|name| backup::date_in(name));
+        let last = going.iter().filter_map(|name| backup::date_in(name)).max();
         let until = last.map(|date| date.format("%Y-%m-%dT%H:%M:%S").to_string());
         Json(serde_json::json!({ "going": going.len(), "until": until }))
     };

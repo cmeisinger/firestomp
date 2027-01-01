@@ -163,6 +163,8 @@ fn what_was_changed_reaches_the_slot_and_nothing_else_does() {
     assert_eq!(library(&rig).with_fingerprint(&old, 1), Some(Some(before)));
     let replaced = library(&rig).list().len();
     assert_eq!(replaced, 2, "the backup, and the one of what was replaced");
+    let copy = library(&rig).list().remove(0);
+    assert!(copy.replaced && copy.id.contains("before sending"));
     assert!(!rig.settle().edited);
 }
 

@@ -1570,6 +1570,10 @@ async fn presets_go_out_and_come_in_as_files() {
             import(&all["id"], json!(0), json!(null)),
             "That request was not understood.",
         ),
+        (
+            import(&opened["id"], json!(null), json!(null)),
+            "Choose a slot for that preset.",
+        ),
     ] {
         phone.send(bad).await;
         assert_eq!(phone.next("error").await["message"], words);
