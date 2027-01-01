@@ -154,7 +154,7 @@ always comes, also if the page is hidden or closed before that. This is version 
 | `slots` | Only the slots that are not as in the backup that their edit began from, by their number from 0 to 127, and those that were sent since the last backup |
 | `taken`, `base` | The backup that the edit began from, in seconds since 1970, and the preset as `/own-presets` had it. A newer backup does not change them |
 | `fingerprint` | The [fingerprint](#fingerprints) of the slot in that backup. It can be `null` or missing |
-| `stored` | The preset as it is saved offline, in the same form. The same as `base` if nothing was saved yet. Where a value was changed offline, `text`, `min_text` or `max_text` is `null`, as only the server can write it |
+| `stored` | The preset as it is saved offline, in the same form. The same as `base` if nothing was saved yet. Where a value was changed offline, `text`, `min_text` or `max_text` is `null` if the page does not know how the pedal writes it |
 | `playing`, `snapshot` | The preset with changes that are not saved yet, and the snapshot that is on. At most one slot has them |
 | `copied_from` | The [fingerprint](#fingerprints) of the preset that this is a copy of, or `null` if it is no copy. Missing if nobody knows: older versions of the page did not note it, or the original had no fingerprint |
 | `id` | The name that this version of the edit is sent with. It is there from the first try until the edit has arrived or `stored` changes |
@@ -252,8 +252,8 @@ a knob of this preset or load the slot while it is being written, the slot gets 
 the older version with what was turned. The app then shows it as not saved.
 
 `POST /offline-edits/values` gives values as people read them, such as 7.5 for a knob that is kept as 0.75. That is the
-`text` in `/own-presets`, which is `null` where a value was changed offline. The page needs it to list what was turned.
-Send a list with the `model` of the block, the `id` of the knob and the value, for each knob:
+`text` in `/own-presets`, which can be `null` where a value was changed offline. The page needs it to list what was
+turned. Send a list with the `model` of the block, the `id` of the knob and the value, for each knob:
 
     [["HD2_AmpWhoWatt100", 0, 0.75]]
 
@@ -265,7 +265,7 @@ to 1.3.0 do not know the address.
 
 With such an app, blocks can also be added offline, and changed for others. For that the page asks for `/new-blocks`
 when it loads. An app that is to work without the server has to keep a copy of it, as it does of the page's other
-addresses. It has an `ETag`, and is about 54 KB compressed with all of Line 6's models. Without them the server answers
+addresses. It has an `ETag`, and is about 60 KB compressed with all of Line 6's models. Without them the server answers
 404, as do versions that do not know the address. Then, or if `format` is another number, no blocks can be added or
 changed offline.
 
@@ -278,16 +278,20 @@ changed offline.
 | `blocks` | Each block by its number, which is the `model` or the `cab` of the `choices` in `/models` |
 | `block` | The block as in `/own-presets`, with every knob where it starts. Its `id`, `part_of`, `lane`, `position` and `enabled` mean nothing yet |
 | `is_on`, `assignments` | What a real XL gives some new blocks by itself. The UK Wah 846, for example, starts switched off, with a footswitch and a pedal. Only a few models were tried, so others may get something too. `block` is 0 in those assignments |
-| `ways` of a block | For each of its knobs, its place in the list `ways` at the end. `null` if the knob has `options` |
-| `ways` at the end | How the pedal writes values, see below. Servers up to 1.3.0 do not send these, and then a knob turned offline shows its mere value |
+| `ways` of a block | For each of its knobs, in the same order, its place in the list `ways` at the end, counted from 0. `null` if the knob has `options`, or if nobody knows how it is written |
+| `ways` at the end | How the pedal writes values, see below. Without them, a knob that was turned offline shows its mere value |
 
 A way is one of two things:
 
-- `first` and `words`: a word for each whole number, from `first` on.
-- `factor`, `plus` and `pieces`: multiply the value by `factor` and add `plus`. Then take the first piece that the
-  number is in: at least `from` and less than `below`, if it has them. Multiply by the piece's own `factor`, if it has
-  one, and put the number into its `pattern`. That is like `printf`, with `%.1f`, `%+d`, `%03d` and so on. Without a
-  pattern, it is a number with up to two decimals.
+- `first` and `words`: a word for each whole number. The first word is for the number `first`.
+- `factor`, `plus` and `pieces`: a number. Multiply the value by `factor` and add `plus`. Take the first of the
+  `pieces` that the result is in: it is at least `from` and less than `below`, where a piece has them. Multiply the
+  result by the `factor` of the piece, if it has one, and write it as the `pattern` of the piece says. Patterns are
+  like those of `printf`, such as `%.1f`, `%+d` or `%03d`. Without a pattern, or if the result is in none of the
+  pieces, write it with up to two decimals.
+
+A way is only for a knob with the same `min` and `max` as in `block`, as the placeholder presets have knobs of their
+own. The server calculates with 32-bit numbers. A program that uses others can get another last digit.
 
 In an edit, the `id` of a block that was added offline is only unique within its preset. `lane` and `position` say where
 it is. The `enabled` of each snapshot says which blocks are on, in the order of `blocks`. Ignore the `enabled` of a
@@ -448,6 +452,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/fingerprint.rs` | A short text for the version of a preset, to tell later whether its slot has changed |
 | `src/offline_edits.rs` | Takes offline edits from an app, and answers what became of each |
 | `src/new_blocks.rs` | What each block is like when it has just been added, for apps that add them offline |
+| `src/ways.rs` | How values are written, as rules that the page can follow without the server |
 | `src/models.rs` | Real names, controls, units and pictures, read from `line6-data/` |
 | `src/engine.rs` | Owns the pedal on one thread, queues commands, publishes the latest state |
 | `src/web.rs` | Serves `web/` and the live WebSocket at `/live` |

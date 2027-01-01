@@ -9763,9 +9763,23 @@ test("offline, a turned knob shows its value as the pedal writes it", async () =
     const { playing } = Object.values(kept.slots)[0];
     playing.blocks.find((x) => x.id === b).params.find((x) => x.id === p).text = null;
   }, block, param);
+  // The same for how far a pedal moves it.
+  const ends = () => page.run((b, p) => {
+    const { travel } = state.assignments.find((a) => a.block === b && a.param === p);
+    return [travel.min_text, travel.max_text];
+  }, block, param);
+  await offlineDo({ type: "assign_control", block, param, controller: { kind: "pedal", number: 1 } });
+  assert.deepEqual(await ends(), ["0.0", "10.0"]);
+  await offlineDo({ type: "set_travel", block, param, end: "max", value: 0.6 });
+  assert.deepEqual(await ends(), ["0.0", "6.0"]);
+  await page.run((b, p) => {
+    const { travel } = Object.values(kept.slots)[0].playing.assignments.find((a) => a.block === b && a.param === p);
+    travel.max_text = null;
+  }, block, param);
   await page.tap("#leave-offline");
   await page.tap("#go-offline");
   assert.equal(await now(), "5.8");
+  assert.deepEqual(await ends(), ["0.0", "6.0"]);
 });
 
 test("without the list of new blocks, nothing is added in the app", async () => {

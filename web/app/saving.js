@@ -58,9 +58,11 @@ function changesSince(saved, now = state) {
   // Which snapshot is playing says nothing about what was changed.
   const isMovedBySnapshot = (block) => (param) => saved.snapshot !== now.snapshot && now.assignments
     .some((a) => a.block === block.id && a.param === param.id && a.controller.kind === "snapshots");
+  // How a value is written is no change, and offline not everything is.
+  const withoutWords = (key, value) => (key.endsWith("_text") ? undefined : value);
   const assigned = ({ assignments }, side) => assignments.flatMap((assignment) => {
     const at = staying.findIndex((pair) => pair[side].id === assignment.block);
-    return at < 0 ? [] : [JSON.stringify({ ...assignment, block: at })];
+    return at < 0 ? [] : [JSON.stringify({ ...assignment, block: at }, withoutWords)];
   }).sort();
   // How many come before the paths part and meet. Their places also change when a block is added.
   const divided = ({ fork }, side) => [fork.split, fork.join]

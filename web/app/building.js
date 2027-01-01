@@ -60,9 +60,20 @@ function writtenHere({ model }, { id, min, max, options }, value) {
   return pattern === undefined ? shortened(shown) : inPattern(pattern, shown);
 }
 
-/** The same for all knobs of a preset that was kept when the page did not know how yet. */
-function writeKnobs({ blocks }) {
+/** Write from where to where something moves a knob, as far as it is not written yet. */
+function writeEnds(travel, block, param) {
+  travel.min_text ??= writtenHere(block, param, travel.min);
+  travel.max_text ??= writtenHere(block, param, travel.max);
+}
+
+/** Write all values of a preset that was kept when the page did not know how yet. */
+function writeKnobs({ blocks, assignments }) {
   for (const block of blocks) for (const param of block.params) param.text ??= writtenHere(block, param, param.value);
+  for (const { block: id, param: knob, travel } of assignments.filter((a) => a.travel)) {
+    const block = blocks.find((b) => b.id === id);
+    const param = block?.params.find((p) => p.id === knob);
+    if (param) writeEnds(travel, block, param);
+  }
 }
 
 /** Whether blocks can be added and changed offline. */

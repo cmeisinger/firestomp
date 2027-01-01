@@ -293,14 +293,18 @@ const PRETEND = {
     assignOffline({ block, param: null, controller: cc && { kind: "midi", number: cc } }, "midi");
   },
   assign_control({ block, param, controller }) {
-    const { min, max } = offline.playing.blocks[placeOf(block)].params.find((p) => p.id === param);
+    const moved = offline.playing.blocks[placeOf(block)];
+    const knob = moved.params.find((p) => p.id === param);
     const before = offline.playing.assignments.find((a) => a.block === block && a.param === param);
-    const travel = controller?.kind === "snapshots" ? null : before?.travel ?? { min, max };
+    const travel = controller?.kind === "snapshots" ? null : before?.travel ?? { min: knob.min, max: knob.max };
+    if (travel) writeEnds(travel, moved, knob);
     assignOffline({ block, param, controller, travel });
   },
   set_travel({ block, param, end, value }) {
     const { travel } = offline.playing.assignments.find((a) => a.block === block && a.param === param);
     Object.assign(travel, { [end]: value, [`${end}_text`]: null });
+    const moved = offline.playing.blocks[placeOf(block)];
+    writeEnds(travel, moved, moved.params.find((p) => p.id === param));
     offline.edited = true;
   },
   set_footswitch({ footswitch }) {
