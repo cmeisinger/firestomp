@@ -68,9 +68,9 @@ A command is a message with its `type` and its fields:
 
     { "type": "select_preset", "index": 4, "request": 7 }
 
-`request` is optional, and goes with every command. It is a whole number, from 0 on, that the app chooses. Each command
-that has one gets one answer with the same number, unless the connection is lost first. Only the connection that it came
-from gets that answer:
+`request` is optional, and goes with every command. It is a whole number, from 0 to 9007199254740991, that the app
+chooses. Each command that has one gets one answer with the same number, unless the connection is lost first. Only the
+connection that it came from gets that answer:
 
     { "type": "accepted", "request": 7 }
     { "type": "error", "message": "This preset has unsaved changes, so it was not switched.", "request": 7 }
@@ -83,6 +83,8 @@ no number either.
 - **`accepted` does not always mean finished.** Backing up, restoring, importing, moving or copying a preset, and
   putting impulse responses on the pedal only begin then. `backups` in the `state` says how they go on, and whether
   something went wrong.
+- **Answers can come in another order than the commands.** So look at the number, and do not take the next answer
+  for the one to the last command.
 - **The new `state` can come before or after the answer.** What the pedal really has is in the `state`.
 - **A number does not make it safe to send a command twice.** If the connection is lost before the answer, nobody knows
   whether the command was carried out. Connect again and look at the new `state`, instead of sending it again.
