@@ -103,8 +103,8 @@ pub fn date_in(name: &str) -> Option<NaiveDateTime> {
     (after.is_empty() || after.strip_prefix(' ').is_some_and(is_number)).then_some(date)
 }
 
-/// Which of these backups have to go so that there are at most so many. The oldest go first, but before them those
-/// made for sending offline edits, if these are more than half. Those with names of somebody's own neither count nor go.
+/// Which of these backups have to go so that there are at most so many. The oldest go first, but before them
+/// those made for sending offline edits, if these are more than half. Those with names of somebody's own neither count nor go.
 pub fn too_many(mut all: Vec<Dated>, most: usize) -> Vec<String> {
     all.retain(|backup| date_in(&backup.name).is_some());
     all.sort_by(|a, b| a.name.cmp(&b.name));
