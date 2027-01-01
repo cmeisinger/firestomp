@@ -550,7 +550,16 @@ async fn an_app_can_have_what_new_blocks_are_like() {
                 continue;
             };
             let known = &new["blocks"][number.to_string()];
-            assert!(known["block"]["params"].is_array(), "{number}");
+            let params = known["block"]["params"].as_array().unwrap();
+            let ways = known["ways"].as_array().unwrap();
+            assert_eq!(params.len(), ways.len(), "{number}");
+            for (param, way) in params.iter().zip(ways) {
+                let is_menu = param["options"]
+                    .as_array()
+                    .is_some_and(|all| !all.is_empty());
+                let written = way.as_u64().map(|place| &new["ways"][place as usize]);
+                assert_eq!(written.is_none(), is_menu, "{}", param["name"]);
+            }
         }
     }
     let called = |id: &str| {

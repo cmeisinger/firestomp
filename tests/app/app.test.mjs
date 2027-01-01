@@ -9693,6 +9693,81 @@ test("a block is changed for another in the app", async () => {
   assert.match(await page.text("#save-text"), /not on the pedal\.$/, "fewer blocks need less power");
 });
 
+test("offline, each value of each knob is written as the server writes it", async () => {
+  await inApp();
+  await withOwnPresets(TAKEN);
+  await page.until("how they are written", () => newBlocks);
+  const [asked, wrong] = await page.run(async () => {
+    const all = Object.values(newBlocks).flatMap(({ block }) => block.params.filter((p) => !p.options.length)
+      .flatMap((param) => Array.from({ length: 41 }, (_, i) => {
+        const value = Math.fround(param.min + (param.max - param.min) * i / 40);
+        return [block, param, param.step === 1 ? Math.round(value) : value];
+      })));
+    const right = [];
+    for (let at = 0; at < all.length; at += 400) {
+      const some = all.slice(at, at + 400).map(([block, param, value]) => [block.model, param.id, value]);
+      const body = JSON.stringify(some);
+      const headers = { ...OWN_MARK.headers, "content-type": "application/json" };
+      right.push(...await (await fetch("/offline-edits/values", { method: "POST", headers, body })).json());
+    }
+    const both = all.map(([block, param, value], i) =>
+      [block.model, param.name, value, writtenHere(block, param, value), right[i]]);
+    return [both.length, both.filter(([,,, here, there]) => here !== there)];
+  });
+  assert.ok(asked > 1000, `only ${asked}`);
+  assert.deepEqual(wrong.slice(0, 20), [], `${wrong.length} of ${asked}`);
+});
+
+test("numbers are put into patterns as the server does it", async () => {
+  await enter();
+  const written = await page.run(() => [["%.1f", 7.25], ["%.1f", 7.75], ["%+.1f dB", 2], ["%+.1f dB", -2], ["%+d", 3],
+    ["%d %%", -0.4], ["%03d", 5], ["%03d", -5], ["%4d", -5], ["Center", 3], ["%.0f", 2.5], ["%f", 7]]
+    .map(([pattern, value]) => inPattern(pattern, value)));
+  assert.deepEqual(written, ["7.2", "7.8", "+2.0 dB", "-2.0 dB", "+3", "0 %", "005", "-05", "  -5", "Center",
+    "2", "7"]);
+  assert.deepEqual(await page.run(() => [3, 0.5, 0.126, -1.25].map(shortened)), ["3", "0.5", "0.13", "-1.25"]);
+  const own = await page.run(() => {
+    const range = { min: 0, max: 5 };
+    ways.set("mine", new Map([[0, { ...range, first: 1, words: ["Low", "High"] }],
+      [1, { ...range, factor: 2, plus: 1, pieces: [{}] }], [2, range]]));
+    return [[0, 2], [0, 3], [1, 0.25], [2, 1], [3, 1], [1, 0.25, 10]].map(([id, value, max = 5]) =>
+      writtenHere({ model: "mine" }, { id, min: 0, max, options: [] }, value));
+  });
+  assert.deepEqual(own, ["High", null, "1.5", null, null, null]);
+});
+
+test("offline, a turned knob shows its value as the pedal writes it", async () => {
+  await inApp();
+  await withOwnPresets(TAKEN);
+  await page.tap("#go-offline");
+  // The placeholder presets count from 0 to 10 themselves.
+  const [block, param] = await page.run(() => {
+    const has = offline.playing.blocks.find((b) => b.params.some((p) => p.max === 10 && ways.get(b.model)?.has(p.id)));
+    return [has.id, has.params.find((p) => p.max === 10 && ways.get(has.model).has(p.id)).id];
+  });
+  await offlineDo({ type: "set_param", block, param, value: 5.8 });
+  const now = () => page.run((b, p) => state.blocks.find((x) => x.id === b).params.find((x) => x.id === p).text, block,
+    param);
+  assert.equal(await now(), null);
+  await page.run((b, p) => {
+    for (const preset of [offline.playing, offline.stored[state.preset]]) {
+      const has = preset.blocks.find((x) => x.id === b);
+      has.params[has.params.findIndex((x) => x.id === p)] =
+        structuredClone(Object.values(newBlocks).find(({ block: known }) => known.model === has.model).block.params[p]);
+    }
+  }, block, param);
+  await offlineDo({ type: "set_param", block, param, value: 0.58 });
+  assert.equal(await now(), "5.8");
+  // An older version of the page kept it without the words.
+  await page.run((b, p) => {
+    const { playing } = Object.values(kept.slots)[0];
+    playing.blocks.find((x) => x.id === b).params.find((x) => x.id === p).text = null;
+  }, block, param);
+  await page.tap("#leave-offline");
+  await page.tap("#go-offline");
+  assert.equal(await now(), "5.8");
+});
+
 test("without the list of new blocks, nothing is added in the app", async () => {
   await inApp();
   await page.before(() => {

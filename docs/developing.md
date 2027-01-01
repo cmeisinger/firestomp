@@ -269,13 +269,25 @@ addresses. It has an `ETag`, and is about 54 KB compressed with all of Line 6's 
 404, as do versions that do not know the address. Then, or if `format` is another number, no blocks can be added or
 changed offline.
 
-    { "format": 1, "blocks": { "272": { "block": {…}, "is_on": false, "assignments": […] } } }
+    { "format": 1,
+      "blocks": { "272": { "block": {…}, "is_on": false, "assignments": […], "ways": [0, null, 3] } },
+      "ways": [{ "factor": 10.0, "plus": 0.0, "pieces": [{ "pattern": "%.1f" }] }, …] }
 
 | Part | What it is |
 |---|---|
 | `blocks` | Each block by its number, which is the `model` or the `cab` of the `choices` in `/models` |
 | `block` | The block as in `/own-presets`, with every knob where it starts. Its `id`, `part_of`, `lane`, `position` and `enabled` mean nothing yet |
 | `is_on`, `assignments` | What a real XL gives some new blocks by itself. The UK Wah 846, for example, starts switched off, with a footswitch and a pedal. Only a few models were tried, so others may get something too. `block` is 0 in those assignments |
+| `ways` of a block | For each of its knobs, its place in the list `ways` at the end. `null` if the knob has `options` |
+| `ways` at the end | How the pedal writes values, see below. Servers up to 1.3.0 do not send these, and then a knob turned offline shows its mere value |
+
+A way is one of two things:
+
+- `first` and `words`: a word for each whole number, from `first` on.
+- `factor`, `plus` and `pieces`: multiply the value by `factor` and add `plus`. Then take the first piece that the
+  number is in: at least `from` and less than `below`, if it has them. Multiply by the piece's own `factor`, if it has
+  one, and put the number into its `pattern`. That is like `printf`, with `%.1f`, `%+d`, `%03d` and so on. Without a
+  pattern, it is a number with up to two decimals.
 
 In an edit, the `id` of a block that was added offline is only unique within its preset. `lane` and `position` say where
 it is. The `enabled` of each snapshot says which blocks are on, in the order of `blocks`. Ignore the `enabled` of a

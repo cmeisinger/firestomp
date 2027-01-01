@@ -281,8 +281,9 @@ const PRETEND = {
     offline.edited = true;
   },
   set_param({ block, param, value }) {
-    // Only the server knows Line 6's way to write it, and that was for the old value.
-    Object.assign(offline.playing.blocks[placeOf(block)].params.find((p) => p.id === param), { value, text: null });
+    const turned = offline.playing.blocks[placeOf(block)];
+    const knob = turned.params.find((p) => p.id === param);
+    Object.assign(knob, { value, text: writtenHere(turned, knob, value) });
     offline.edited = true;
   },
   assign_switch({ block, number }) {
