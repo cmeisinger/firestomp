@@ -2,7 +2,7 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
-## Not released yet
+## 1.3.0 – 2026-12-31
 
 Nearly everything here was tried only with the pretend pedal, not yet with a real one.
 
