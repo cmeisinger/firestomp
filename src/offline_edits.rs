@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::get;
 use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -79,7 +79,12 @@ pub enum What {
 #[serde(tag = "answer", rename_all = "snake_case")]
 pub enum Answer {
     /// The slot has it. Only then may a phone forget it.
-    Done { fingerprint: String, words: String },
+    Done {
+        fingerprint: String,
+        /// When, by this computer's clock, in seconds since 1970. A backup that began later has it.
+        at: i64,
+        words: String,
+    },
     /// Nothing was written, and somebody has to decide.
     Ask { why: Why, now: There, words: String },
     /// Not now. The same can be sent again later.
@@ -137,13 +142,22 @@ struct Shared {
 
 pub fn router(engine: Engine, models: Option<Arc<Models>>, library: Option<Library>) -> Router {
     Router::new()
-        .route("/offline-edits", post(send))
+        .route("/offline-edits", get(takes).post(send))
         .layer(DefaultBodyLimit::max(LARGEST))
         .with_state(Shared {
             engine,
             models,
             library,
         })
+}
+
+/// Say whether edits are taken at all, so that the page does not offer it in vain.
+async fn takes(
+    State(shared): State<Shared>,
+    allowed: Option<Extension<Allowed>>,
+) -> Json<serde_json::Value> {
+    let can = shared.models.is_some() && shared.library.is_some();
+    Json(serde_json::json!({ "takes": can && allowed.is_some() }))
 }
 
 /// Take one edit, and say what became of it.

@@ -10,7 +10,7 @@ let offline = null; // the pretend pedal, while there is one
 async function loadPlaceholder() {
   placeholder = await ask("/placeholder");
   if (!placeholder) return;
-  await Promise.all([loadOwn(), loadNewBlocks()]);
+  await Promise.all([loadOwn(), loadNewBlocks(), askWhetherTaken()]);
   if (!own) loadPictures(placeholder);
   $("go-offline").disabled = false;
 }
@@ -21,6 +21,7 @@ async function loadOwn() {
   if (own) {
     loadPictures(own);
     addFingerprints();
+    forgetSent();
   }
   tellOffline();
 }
@@ -30,6 +31,7 @@ function tellOffline() {
   write("offline-shows", own
     ? `Offline shows your presets as they were backed up on ${dayOf(own.taken)}.${editedInWords()}`
     : "Offline shows placeholder presets, to look around without the pedal.");
+  drawOpenSending();
 }
 
 /** Fetch them again if there is a newer backup. */
@@ -54,12 +56,17 @@ function swap(...messages) {
 }
 
 $("go-offline").onclick = () => {
+  // What is changed now would count as sent, though the pedal gets what was there before.
+  if (isSending) {
+    $("sending").showModal();
+    return;
+  }
   const { stored, presets: listed } = own ?? placeholder;
   offline = { stored: structuredClone(stored), epoch: 0, isOwn: Boolean(own), from: own?.taken };
   if (keepsEdits()) bringEdits();
   else play(0);
   const { starred, noted: written } = ownMarks(listed);
-  const now = listed.map((entry) => (isEditedHere(entry.index) ? entryNow(entry) : entry));
+  const now = listed.map((entry) => (keepsEdits() && entry.index in kept.slots ? entryNow(entry) : entry));
   swap({ type: "presets", presets: now }, { type: "favorites", presets: starred },
     { type: "notes", notes: written }, offlineState());
   drawTracks();
@@ -100,6 +107,7 @@ $("leave-offline").onclick = $("to-start").onclick = () => {
   }
   keepNow();
   offline = null;
+  forgetSent();
   tellOffline();
   toStart();
   state = null;
@@ -200,6 +208,7 @@ const PRETEND = {
   },
   delete_preset({ index }) {
     offline.stored[index] = structuredClone(offline.stored[presets.find(isNew).index]);
+    noteOrigin(index);
     listOffline();
     if (index === offline.preset) play(index);
   },
@@ -218,10 +227,12 @@ const PRETEND = {
   },
   copy_preset({ from, to }) {
     offline.stored[to] = structuredClone(offline.stored[from]);
+    noteOrigin(to, from);
     listOffline();
   },
   put_back({ index }) {
     offline.stored[index] = structuredClone(offline.bases[index].base);
+    noteOrigin(index);
     listOffline();
     if (index === offline.preset) play(index);
   },
@@ -242,6 +253,7 @@ const PRETEND = {
   save_as({ to, name }) {
     const { snapshot } = offline;
     offline.stored[to] = structuredClone({ ...offline.playing, name });
+    noteOrigin(to, offline.preset);
     listOffline();
     play(to);
     offline.snapshot = snapshot;

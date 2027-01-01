@@ -710,9 +710,9 @@ Another snapshot switches blocks on and off here too, but its knobs do not move:
 that the preset was saved with. Favorites and notes only show for presets that are still in the same slot.
 
 Most things on the Live and Presets pages can be tried, also if the server only lets you look. Adding blocks, a second
-path, backups, tracks, ideas, set lists and the tuner need the pedal. Nothing reaches your pedal, and all changes are
-forgotten when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open already if
-the server is switched off: it cannot load without it.
+path, backups, tracks, ideas, set lists and the tuner need the pedal. Nothing reaches your pedal. In a browser, all
+changes are forgotten when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open
+already if the server is switched off: it cannot load without it.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
 `/etc/firewalker.conf` on the Raspberry Pi and start it again.

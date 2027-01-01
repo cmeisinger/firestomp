@@ -3,6 +3,7 @@ connection
 updates
 offline
 edits
+sending
 building
 drawing
 live

@@ -408,6 +408,8 @@ async fn sent(server: &Running, edit: &Json) -> Json {
 #[tokio::test(flavor = "multi_thread")]
 async fn offline_edits_arrive_whatever_goes_wrong() {
     let server = Running::new("offline").await;
+    let takes = server.ask("GET /offline-edits", "").await.unwrap();
+    assert_eq!(takes, (200, r#"{"takes":true}"#.into()));
     server.tell(json!({"type": "back_up"})).await;
     until("the backup is there", async || {
         server.ask("GET /own-presets", "").await.unwrap().1 != "null"
@@ -438,6 +440,7 @@ async fn offline_edits_arrive_whatever_goes_wrong() {
         }
         let answer = sent(&server, &edit).await;
         assert_eq!(answer["answer"], "done", "{scene:?}: {answer}");
+        assert!(answer["at"].as_i64().unwrap() > 1_700_000_000, "{answer}");
         assert_eq!(answer["fingerprint"], server.print(1).await);
         let stored = server.stage.xl().lock().unwrap().stored[1].1.clone();
         let stored = Preset::parse(&stored.unwrap()).unwrap();

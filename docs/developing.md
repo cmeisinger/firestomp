@@ -151,11 +151,18 @@ always comes, also if the page is hidden or closed before that. This is version 
 
 | Part | What it is |
 |---|---|
-| `slots` | Only the slots that are not as in the backup that their edit began from, by their number from 0 to 127 |
+| `slots` | Only the slots that are not as in the backup that their edit began from, by their number from 0 to 127, and those that were sent since the last backup |
 | `taken`, `base` | The backup that the edit began from, in seconds since 1970, and the preset as `/own-presets` had it. A newer backup does not change them |
 | `fingerprint` | The [fingerprint](#fingerprints) of the slot in that backup. It can be `null` or missing |
 | `stored` | The preset as it is saved offline, in the same form. The same as `base` if nothing was saved yet. Where a value was changed offline, `text`, `min_text` or `max_text` is `null`, as only the server can write it |
 | `playing`, `snapshot` | The preset with changes that are not saved yet, and the snapshot that is on. At most one slot has them |
+| `copied_from` | The [fingerprint](#fingerprints) of the preset that this is a copy of, or `null` if it is no copy. Missing if nobody knows: older versions of the page did not note it, or the original had no fingerprint |
+| `id` | The name that this version of the edit is sent with. It is there from the first try until the edit has arrived or `stored` changes |
+| `sent` | Only there once the pedal has what is in `stored`. It has the `fingerprint` of what the slot got, the time `at` which that was, and `before`, the time of the newest backup then, or `null`. Both times are by the server's clock, in seconds since 1970 |
+
+Once an edit was sent, its `taken` is the time in `at`, and its `fingerprint` and `base` are those of what the slot got.
+A later change begins from that. The edit stays until there is a newer backup, as Offline shows presets from the backup.
+Only edits without `sent`, and those with `playing`, have something that is not on the pedal yet.
 
 If `format` is another number, the page says so, shows the presets without the edits, and never calls `keep`. Without a
 backup it shows placeholder presets, and keeps nothing either.
@@ -174,10 +181,11 @@ edit began from. An update of Firewalker does not change it.
 
 ### Sending an edit to the pedal
 
-`POST /offline-edits` takes one edit and puts it in its slot. The page does not use it yet, and it was only tried with
-the pretend pedal. So the server answers `refused` unless it was started with `--try-offline-edits`. The server with the
-pretend XL always takes them. A request needs the header `X-Firewalker`, with anything in it, and
-`Content-Type: application/json`.
+`POST /offline-edits` takes one edit and puts it in its slot. In an app that keeps offline edits, the start page offers
+to send them. It was only tried with the pretend pedal, so the server answers `refused` unless it was started with
+`--try-offline-edits`. The server with the pretend XL always takes them. `GET /offline-edits` says whether the server
+takes edits: `{"takes": true}` or `{"takes": false}`. Servers up to 1.3.0 do not know the address. Both need the header
+`X-Firewalker`, with anything in it, and `POST` also needs `Content-Type: application/json`.
 
     { "id": "a1", "slot": 12, "what": "change", "fingerprint": "1f0c…", "stored": {…} }
 
@@ -197,7 +205,7 @@ The answer has status 200. Its `answer` says what became of the edit, and its `w
 
 | `answer` | What it means |
 |---|---|
-| `done` | The slot has it, and `fingerprint` is that of what it got. Only after this may an app forget the edit |
+| `done` | The slot has it. `fingerprint` is that of what it got, and `at` is the time by the server's clock, in seconds since 1970. Only after this may an app forget the edit |
 | `ask` | Nothing was written, as somebody has to decide. `why` and `now` say more |
 | `wait` | Not now. The pedal is away, the preset that is playing has unsaved changes, or a backup, a track or a recording is going on, for example. If the connection to the pedal was lost halfway, the slot may have the edit already. Send the same again later to find out |
 | `refused` | Nothing was written, and sending the same again does not help |
