@@ -283,10 +283,9 @@ async fn phones_are_cut_off() {
     let answer = server.ask("GET /presets/0", "");
     let heard = async {
         tokio::time::sleep(Duration::from_millis(300)).await; // what was on its way
-        while timeout(Duration::ZERO, futures_util::StreamExt::next(&mut phone))
-            .await
-            .is_ok()
-        {}
+        let mut soon =
+            async || timeout(Duration::ZERO, futures_util::StreamExt::next(&mut phone)).await;
+        while let Ok(Some(_)) = soon().await {}
         timeout(silent, futures_util::StreamExt::next(&mut phone)).await
     };
     let (answer, heard) = tokio::join!(timeout(silent, answer), heard);
