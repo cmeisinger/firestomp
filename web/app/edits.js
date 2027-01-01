@@ -68,10 +68,13 @@ function bringEdits() {
   for (const [index, { stored, playing: _, snapshot: __, id: ___, ...from }] of edited) {
     offline.bases[index] = from;
     offline.stored[index] = structuredClone(stored);
+    writeKnobs(offline.stored[index]);
   }
   const [index, last] = edited.find(([, { playing }]) => playing) ?? [0];
   play(Number(index));
-  if (last) Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
+  if (!last) return;
+  Object.assign(offline, { playing: structuredClone(last.playing), snapshot: last.snapshot, edited: true });
+  writeKnobs(offline.playing);
 }
 
 /** Whether two presets are the same. The order of their parts does not matter, as an app may not keep it, nor that of

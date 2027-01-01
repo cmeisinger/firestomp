@@ -44,6 +44,7 @@ pub mod tuner;
 pub mod undo;
 pub mod unsaved;
 pub mod usage;
+pub mod ways;
 pub mod web;
 pub mod wifi;
 pub mod xl;

@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::device::{Block, Category, Param};
 use crate::my_gear::MyGear;
+use crate::ways::{Way, Ways};
 
 /// More than what can be set on any model of Line 6's: each control, and each entry of its lists.
 const MOST_ENTRIES: f64 = 5000.0;
@@ -29,6 +30,9 @@ const LONGEST_TEXT: usize = 200;
 /// A number in `%+.1f` or `%03d` says how many letters it takes. Two digits are enough for that.
 const MOST_DIGITS: usize = 2;
 
+/// What makes -100 to 100 of a knob from 0 to 1: times the one, and the other added.
+const SIDES: (f32, f32) = (200.0, -100.0);
+
 /// Everything known about Line 6's models, and the gear behind them.
 pub struct Models {
     dir: PathBuf,
@@ -42,6 +46,7 @@ pub struct Models {
     about: HashMap<String, About>,
     /// Amp id to the cab it comes with.
     cabs: HashMap<String, String>,
+    ways: Ways,
     list: Vec<Listed>,
     photos: Vec<Photo>,
     drawn: Vec<Drawn>,
@@ -186,7 +191,7 @@ impl Unusable {
 impl Models {
     /// Read the folder, and the files kept by hand next to it.
     pub fn load(dir: &Path) -> Result<Self, Unusable> {
-        let (catalog, cabs) = read_line6(dir).map_err(Unusable::Theirs)?;
+        let (catalog, cabs, ways) = read_line6(dir).map_err(Unusable::Theirs)?;
         let mine = MyGear::load(dir.parent().unwrap_or(dir));
         let mut gear = read_names(&dir.with_file_name("real-names.json"))?;
         mine.rename(&mut gear);
@@ -205,6 +210,7 @@ impl Models {
             drawn: read_if_there(&dir.with_file_name("drawings").join("drawings.json"))?,
             mine,
             cabs,
+            ways,
         };
         models.list = models.make_list();
         Ok(models)
@@ -504,9 +510,7 @@ impl Models {
             return None;
         }
         let text = |value| self.wording(p, value);
-        let menu = p.kind == Kind::Switch
-            || (p.kind == Kind::Enum && p.min == 0.0 && self.catalog.choices(p).is_some());
-        let options = if menu {
+        let options = if self.is_menu(p) {
             (0..=p.max as u32).map(|v| text(v as f32)).collect()
         } else {
             vec![]
@@ -529,15 +533,51 @@ impl Models {
         })
     }
 
+    /// Whether each of its values has a name in `options`.
+    fn is_menu(&self, p: &hx_catalog::Param) -> bool {
+        let is_list = p.kind == Kind::Enum && p.min == 0.0 && self.catalog.choices(p).is_some();
+        p.kind == Kind::Switch || is_list
+    }
+
+    /// Whether it is shown from one side to the other, such as `Left 50`, with the middle at 0.5.
+    fn has_sides(&self, p: &hx_catalog::Param) -> bool {
+        (p.min, p.max) == (0.0, 1.0) && self.catalog.format(p, -50.0).ends_with(" 50")
+    }
+
+    /// How a control of a model is written, for a page that does it by itself. `None` if its `options` have all names.
+    pub fn way(&self, id: &str, param: u32) -> Option<Way> {
+        let params = self.catalog.ordered_params(self.catalog.model(id)?);
+        let p = *params.get(param as usize)?;
+        if self.is_menu(p) || p.kind == Kind::Text {
+            return None;
+        }
+        if (self.catalog.choices(p)).is_some_and(|labels| !labels.is_empty()) {
+            if p.kind != Kind::Enum {
+                return None; // only menus were checked for how long their lists get
+            }
+            // Only what it can be set to, as that was checked, and the list can be much longer.
+            let words =
+                (0..=(p.max - p.min).max(0.0) as u32).map(|i| self.wording(p, p.min + i as f32));
+            return Some(Way::Words {
+                first: p.min,
+                words: words.collect(),
+            });
+        }
+        let Some(way) = p.display.as_deref().and_then(|name| self.ways.get(name)) else {
+            return Some(Way::plain((p.kind == Kind::Enum).then_some("%d")));
+        };
+        let (first, moved) = if self.has_sides(p) { SIDES } else { (1.0, 0.0) };
+        Some(way.after(first, moved))
+    }
+
     /// A value the way HX Edit writes it. The catalog takes every list to start at
     /// zero, and leaves out that some knobs are shown from -100 to 100.
     fn wording(&self, p: &hx_catalog::Param, value: f32) -> String {
         let labels = self.catalog.choices(p).map_or(0, <[String]>::len);
         let value = if labels > 0 && labels as f32 == p.max - p.min + 1.0 {
             value - p.min
-        } else if (p.min, p.max) == (0.0, 1.0) && self.catalog.format(p, -50.0).ends_with(" 50") {
-            // Such as `Left 50`: a side to each half, with the middle at 0.5.
-            value * 200.0 - 100.0
+        } else if self.has_sides(p) {
+            value * SIDES.0 + SIDES.1
         } else {
             value
         };
@@ -693,12 +733,14 @@ pub(crate) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// All that is needed of Line 6's files: the catalog, and which cab goes with each amp.
-fn read_line6(dir: &Path) -> Result<(Catalog, HashMap<String, String>), String> {
+/// All that is needed of Line 6's files: the catalog, which cab goes with each amp, and how values are written.
+fn read_line6(dir: &Path) -> Result<(Catalog, HashMap<String, String>, Ways), String> {
     let catalog = Catalog::load_from(dir).map_err(|e| e.to_string())?;
     check(&catalog)?;
-    check_texts(&read_json(&dir.join("HelixControls.json"))?)?;
-    Ok((catalog, read_cabs(&dir.join("amp.models"))?))
+    let controls = read_json(&dir.join("HelixControls.json"))?;
+    check_texts(&controls)?;
+    let cabs = read_cabs(&dir.join("amp.models"))?;
+    Ok((catalog, cabs, Ways::of(controls)))
 }
 
 /// Which cab goes with each amp. The catalog only knows `cablink`, the pairs from
@@ -839,5 +881,39 @@ mod tests {
         std::fs::remove_dir_all(&home).unwrap();
         assert_eq!(plain, Some(pictures.join(&name)));
         assert_eq!(link, None);
+    }
+
+    /// A file can have a list that is much longer than what its knobs can be set to.
+    #[test]
+    fn a_way_only_has_words_for_what_a_knob_can_be_set_to() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let home = std::env::temp_dir().join(format!("firewalker-words-{}", std::process::id()));
+        let dir = home.join("line6-data");
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["real-names.json", "option-notes.json", "gear-notes.json"] {
+            std::fs::copy(root.join(name), home.join(name)).unwrap();
+        }
+        for file in std::fs::read_dir(root.join("sample-data")).unwrap() {
+            let file = file.unwrap();
+            if file.file_type().unwrap().is_file() {
+                std::fs::copy(file.path(), dir.join(file.file_name())).unwrap();
+            }
+        }
+        let list = dir.join("HelixControls.json");
+        let mut controls: Value = read_json(&list).unwrap();
+        controls["note_sync"]["format"] = vec!["-"; 500].into();
+        std::fs::write(&list, controls.to_string()).unwrap();
+        let models = Models::load(&dir).unwrap();
+        std::fs::remove_dir_all(&home).unwrap();
+
+        let id = "HD2_DelaySimpleDelay";
+        let params = models
+            .catalog
+            .ordered_params(models.catalog.model(id).unwrap());
+        let sync = params.iter().position(|p| p.name == "Note Sync").unwrap();
+        let Some(Way::Words { first, words }) = models.way(id, sync as u32) else {
+            panic!("no words");
+        };
+        assert_eq!((first, words.len()), (1.0, 19));
     }
 }
