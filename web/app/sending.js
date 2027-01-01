@@ -455,8 +455,10 @@ $("open-sending").onclick = async () => {
   for (const [index, edit] of pendingEdits()) if (isDeletion(edit)) leftOut.add(index);
   drawSending();
   $("sending").showModal();
+  const before = asWritten.size;
   await learnWords();
-  if ($("sending").open) drawSending();
+  // A tap while it is drawn again could miss what it was for.
+  if ($("sending").open && asWritten.size > before) drawSending();
 };
 $("send-edits").onclick = () => sendAll(chosenEdits().map((index) => [index, outcomes.get(index)?.agreed]));
 $("close-sending").onclick = () => $("sending").close();
