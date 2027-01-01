@@ -8,11 +8,14 @@ let ideaTimer = 0;
 
 const ideaNow = () => ideas.find((idea) => idea.id === player.id);
 
-/** What to call an idea: by the day and time it was played, unless somebody gave it a name. */
-const ideaName = ({ name, made }) => name ?? when(made);
+/** When an idea was played, to the second: several goes at the same riff can fit into a minute. */
+const playedAt = ({ made }) => new Date(made * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "medium" });
+
+/** What to call an idea: by when it was played, unless somebody gave it a name. */
+const ideaName = (idea) => idea.name ?? playedAt(idea);
 
 /** What else there is to say about it. */
-const aboutIdea = ({ name, made, preset }) => [name && when(made), asOnPedal(preset)].filter(Boolean).join(" · ");
+const aboutIdea = (idea) => [idea.name && playedAt(idea), asOnPedal(idea.preset)].filter(Boolean).join(" · ");
 
 /** Take in how the recording goes, and say when it is over. */
 function takeRecorder(message) {
@@ -20,7 +23,8 @@ function takeRecorder(message) {
   recorder = message;
   if (before?.is_on && !recorder.is_on) {
     if (recorder.problem) say(recorder.problem);
-    else if (before.seconds !== null) say("Kept under Ideas in the menu.", true);
+    else if (before.seconds === null) say("Nothing was recorded.");
+    else say("Kept under Ideas in the menu.", true);
   }
   drawIdeas();
 }
@@ -54,15 +58,21 @@ $("record").onclick = () => {
     return;
   }
   const { label, name } = presets[state.preset];
-  send({ type: "record_idea", preset: `${label} ${name}` });
+  // With changes that are not saved, the preset alone would not sound like this later.
+  send({ type: "record_idea", preset: `${label} ${name}${state.edited ? ", edited" : ""}` });
 };
 
 /** What there is to say about them. */
 function ideasInWords() {
   if (offline) return "The server keeps your ideas and plays them through your pedal, so they do not work offline.";
-  if (ideas.length) return "Ideas are only on the server, not copied to S3. Download the ones you want to keep.";
-  return "Nothing is recorded yet. Tap Record on the Live page and play. The server keeps what you hear, and also your"
-    + " guitar without any amp or effects.";
+  if (recorder?.is_on) return "Recording now. It shows up here once you stop it on the Live page.";
+  if (!tracks.may_play) {
+    return "This server was started to look at the pedal, so it does not play ideas. You can still record and download"
+      + " them.";
+  }
+  if (ideas.length) return "Ideas are only on the server, with no other copy. Download the ones you want to keep.";
+  return "Nothing is recorded yet. Tap Record on the Live page and play. The server keeps what you hear, and also the"
+    + " guitar only, without any amp or effects.";
 }
 
 /** The idea that is on, and how far it is. */
@@ -110,11 +120,18 @@ function drawIdeaList() {
   giveBack();
 }
 
+/** Take the name that is typed in, if there is a new one, and close the question. Gives what the idea is called now. */
+function nameIdea(idea) {
+  $("idea").close();
+  const now = $("idea-new-name").value.trim();
+  if (now && now !== idea.name) send({ type: "rename_idea", id: idea.id, name: now });
+  return now || ideaName(idea);
+}
+
 /** Have the phone keep one of the two sounds. It is too large to fetch it here first. */
 function downloadIdea(idea, which, words) {
-  $("idea").close();
   // Some signs in a name cannot be in a file's.
-  const name = `${ideaName(idea)} ${words}`.replace(/[^\p{L}\p{N} '&()+-]/gu, "_");
+  const name = `${nameIdea(idea)} ${words}`.replace(/[^\p{L}\p{N} '&()+-]/gu, "_");
   element("a", { href: `/ideas/${idea.id}/${which}`, download: `${name}.wav` }).click();
 }
 
@@ -126,9 +143,7 @@ function openIdea(idea) {
   $("idea-new-name").placeholder = ideaName(idea);
   $("idea-form").onsubmit = (event) => {
     event.preventDefault();
-    $("idea").close();
-    const now = $("idea-new-name").value.trim();
-    if (now && now !== name) send({ type: "rename_idea", id, name: now });
+    nameIdea(idea);
   };
   $("download-sound").onclick = () => downloadIdea(idea, "sound", "sound");
   $("download-guitar").onclick = () => downloadIdea(idea, "guitar", "guitar only");

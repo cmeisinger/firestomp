@@ -168,6 +168,11 @@ function toggleTrack(id) {
     send({ type: "pause_track" });
     return;
   }
+  // The server would say so too, but only after another preset was loaded in the middle of the recording.
+  if (recorder?.is_on) {
+    say("An idea is being recorded, so nothing else can play. Stop the recording first.");
+    return;
+  }
   const sound = isHere ? soundOf(tracks.tracks.find((track) => track.id === id)) : null;
   if (sound && sound.index !== state.preset) load(sound.index, false, id);
   else send({ type: ideas.some((idea) => idea.id === id) ? "play_idea" : "play_track", id });

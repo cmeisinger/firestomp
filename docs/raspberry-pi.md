@@ -66,9 +66,9 @@ All that makes a Pi what it is, in this order. Each step can be done again, and 
 1. The system and the package, as in steps 2 and 3 of [the
    installation](../README.md#from-nothing-to-a-working-pedal). Unpack it with `tar -xf firewalker-pi-64bit.tar.gz`, or
    `32bit` for that system.
-2. `sudo sh firewalker/install.sh pedal.example.com` installs the app, what the tuner, the tracks and the Wi-Fi need,
-   and starts it. At the end it says what is not set up yet. Leave the name out if you have none. Then copy Line 6's
-   files as in step 5 there.
+2. `sudo sh firewalker/install.sh pedal.example.com` installs the app, what the tuner, the tracks, the ideas and the
+   Wi-Fi need, and starts it. At the end it says what is not set up yet. Leave the name out if you have none. Then copy
+   Line 6's files as in step 5 there.
 3. `sudo sh firewalker/https.sh pedal.example.com`, for HTTPS. The name has to lead to the address of this Pi.
 4. `sudo sh firewalker/wifi.sh setup`, for a Wi-Fi of its own.
 5. In the app, under Settings, then Remote storage, type the key again and restore from S3, if you use it.

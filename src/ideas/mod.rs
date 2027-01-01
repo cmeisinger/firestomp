@@ -54,7 +54,7 @@ const PART: usize = 64 * 1024;
 const TUNER_OPEN: &str = "The tuner is open, so nothing can be recorded. Close the tuner first.";
 const NOTHING: &str = "No sound came from the pedal, so nothing was recorded. Try again.";
 const NO_ROOM: &str = "The server's storage is nearly full. Delete some ideas or tracks first.";
-const TOO_LONG: &str = "The recording stopped after 15 minutes, which is the longest. It is kept.";
+const TOO_LONG: &str = "The recording stopped after 15 minutes, the longest it can be. It is kept.";
 const TUNER_CAME: &str =
     "The recording stopped because the tuner was opened. What you played until then is kept.";
 const SOUND_ENDED: &str = "The recording stopped because no more sound came from the pedal. What you played until then \
@@ -294,8 +294,8 @@ impl Inner {
                 return;
             }
             *stage = Stage::Starting;
+            self.is_wanted.store(true, Ordering::SeqCst); // before anybody can want it to stop
         }
-        self.is_wanted.store(true, Ordering::SeqCst);
         self.turn.set_recording(true);
         self.tell_recorder(Stage::Starting, None);
         self.tracks.pause();
@@ -315,7 +315,7 @@ impl Inner {
             return Err(NO_ROOM.into());
         }
         let mut tries = 0..TRIES;
-        let _turn = loop {
+        let turn = loop {
             if !self.is_wanted.load(Ordering::SeqCst) {
                 return Ok(());
             }
@@ -331,6 +331,9 @@ impl Inner {
             return Ok(());
         }
         let first = first.ok_or(NOTHING)?;
+        if self.turn.is_tuner_waiting() {
+            return Err(TUNER_OPEN.into());
+        }
         let taking = lock(&self.shelf).begin(preset)?;
         let id = taking.id.clone();
         self.tell_recorder(Stage::Running(0), None);
@@ -365,10 +368,12 @@ impl Inner {
                 };
             };
             drop(to_disk);
-            drop(ear); // the tuner need not wait for the disk
+            // The tuner need not wait for the disk.
+            drop(ear);
+            drop(turn);
             writing.join().unwrap_or(Err(FILLED_UP)).and(heard)
         });
-        lock(&self.shelf).finish(&id);
+        lock(&self.shelf).finish(&id)?;
         ended.map_err(Into::into)
     }
 
@@ -533,7 +538,13 @@ mod tests {
         turn: Turn,
         /// How many bytes are free on the disk.
         free: Arc<AtomicUsize>,
+        disk: Arc<AtomicUsize>,
     }
+
+    /// What `Studio::disk` can be.
+    const QUICK: usize = 0;
+    const TO_STOP: usize = 1;
+    const STANDS_STILL: usize = 2;
 
     impl Studio {
         /// One where the sound ends after so many pieces, and a recording after `longest`.
@@ -543,7 +554,20 @@ mod tests {
             let home = shelf::tests::shelf(name).home().to_path_buf();
             let free = Arc::new(AtomicUsize::new(usize::MAX));
             let left = free.clone();
-            let room = move || Some(left.load(Ordering::SeqCst) as u64);
+            let disk = Arc::new(AtomicUsize::new(QUICK));
+            let state = disk.clone();
+            let room = move || {
+                while state.load(Ordering::SeqCst) != QUICK {
+                    let _ = state.compare_exchange(
+                        TO_STOP,
+                        STANDS_STILL,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    );
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Some(left.load(Ordering::SeqCst) as u64)
+            };
             let open = move || {
                 Ok(Box::new(Quick {
                     left: pieces,
@@ -558,6 +582,7 @@ mod tests {
                 tracks,
                 turn,
                 free,
+                disk,
             }
         }
 
@@ -688,6 +713,28 @@ mod tests {
         studio.record();
         assert_eq!(studio.end(), NOTHING);
         assert_eq!(studio.list().len(), 0);
+    }
+
+    #[test]
+    fn the_tuner_does_not_wait_for_a_slow_disk() {
+        let studio = Studio::new("slow", usize::MAX, LONGEST);
+        studio.record();
+        studio.until("sound", |s| s.recorder()["seconds"].is_number());
+        studio.disk.store(TO_STOP, Ordering::SeqCst);
+        let stands_still = || studio.disk.load(Ordering::SeqCst) == STANDS_STILL;
+        studio.until("a slow disk", |_| stands_still());
+        let disk = studio.disk.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(3));
+            disk.store(QUICK, Ordering::SeqCst);
+        });
+        let tuner = studio.turn.of_the_tuner();
+        assert!(stands_still(), "the tuner had to wait for it");
+        assert_eq!(studio.recorder()["is_on"], true, "it is not written yet");
+        studio.disk.store(QUICK, Ordering::SeqCst);
+        assert_eq!(studio.end(), TUNER_CAME);
+        drop(tuner);
+        assert_eq!(studio.list().len(), 1);
     }
 
     #[test]

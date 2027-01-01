@@ -7,6 +7,7 @@ const KEPT_IN = {
   "blocks.json": "your kept blocks",
   "setlists.json": "your set lists",
   "tracks.json": "the list of tracks",
+  "ideas.json": "the names of your ideas",
   "remote-storage.json": "the choices for Remote storage",
   "s3-keys.json": "the S3 key",
   "passcode.txt": "the passcode",
@@ -37,6 +38,7 @@ function drawDamage() {
     words.push(isAboutS3 ? "After that, Restore from S3 on the same page brings back what was copied."
       : "If you copy to S3, tap Remote storage, then Restore from S3. Otherwise add what is missing again.");
   }
+  if (has("ideas.json")) words.push("What you recorded is still there.");
   if (has("passcode.txt")) words.push("There is a new passcode, which every phone has to enter once.");
   write("damaged-text", words.join(" "));
   $("damaged-storage").hidden = !isAboutS3 && !isList;

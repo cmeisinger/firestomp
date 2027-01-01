@@ -25,6 +25,9 @@ const HEADER: u64 = 44;
 
 const GONE: &str = "That idea is no longer there.";
 const FULL: &str = "The server keeps 5 GB of ideas at most. Delete some first.";
+const NOT_DELETED: &str = "The idea could not be deleted from the server. Try again.";
+const NOT_FINISHED: &str = "The idea could not be finished, as the server's storage had a problem. What you played is \
+                            still there, and the server tries again when it starts.";
 const NOT_STORED: &str = "The idea could not be stored on the server. Its storage may be full.";
 
 /// Which of its two sounds.
@@ -206,26 +209,26 @@ impl Shelf {
         }
     }
 
-    /// The same idea, with files that say how long they are if it was never finished. `None` if nothing is in it.
+    /// The same idea, with files that say how long they are if it was never finished. `None` if nothing is in it. If
+    /// the files cannot be changed, all stays as it is for the next start: something may well be in them.
     fn mended(&self, mut idea: Idea) -> Option<Idea> {
         if idea.seconds > 0.0 {
             return Some(idea);
         }
-        let frames = self.close(&idea.id).unwrap_or_else(|error| {
-            log::error(format_args!("An idea could not be finished: {error}"));
-            0
-        });
-        if frames == 0 {
-            self.remove_files(&idea.id);
-            return None;
+        match self.close(&idea.id) {
+            Ok(0) => {
+                let _ = self.remove_files(&idea.id);
+                return None;
+            }
+            Ok(frames) => idea.seconds = frames as f64 / RATE as f64,
+            Err(error) => log::error(format_args!("An idea could not be finished: {error}")),
         }
-        idea.seconds = frames as f64 / RATE as f64;
         Some(idea)
     }
 
     /// Have both files say how much is in them, and end with a whole moment. Gives the moments of the finished sound.
     fn close(&self, id: &str) -> io::Result<u64> {
-        let [sound, _] = Which::BOTH.map(|which| -> io::Result<u64> {
+        let [sound, guitar] = Which::BOTH.map(|which| -> io::Result<u64> {
             let mut file = OpenOptions::new().write(true).open(self.file(id, which))?;
             let frames = file.metadata()?.len().saturating_sub(HEADER) / which.frame();
             file.set_len(HEADER + frames * which.frame())?;
@@ -234,7 +237,11 @@ impl Shelf {
             file.sync_all()?;
             Ok(frames)
         });
-        sound
+        match guitar {
+            // The finished sound is worth keeping without it.
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => sound,
+        }
     }
 
     pub fn home(&self) -> &Path {
@@ -249,12 +256,17 @@ impl Shelf {
         self.home.join(FOLDER).join(format!("{id}-{which}.wav"))
     }
 
-    fn remove_files(&self, id: &str) {
-        for which in Which::BOTH {
-            if let Err(error) = remove(&self.file(id, which)) {
+    /// The sound goes last. An idea is found again by it, so that nothing stays behind unseen if the power goes between
+    /// the two.
+    fn remove_files(&self, id: &str) -> Result<(), String> {
+        let files = [Which::Guitar, Which::Sound].map(|which| self.file(id, which));
+        files
+            .iter()
+            .try_for_each(|file| remove(file))
+            .map_err(|error| {
                 log::error(format_args!("An idea could not be deleted: {error}"));
-            }
-        }
+                NOT_DELETED.into()
+            })
     }
 
     pub fn find(&self, id: &str) -> Result<&Idea, String> {
@@ -299,14 +311,14 @@ impl Shelf {
             Ok(files) => Ok(Taking { id, files }),
             Err(problem) => {
                 self.ideas.pop();
-                self.remove_files(&id);
+                let _ = self.remove_files(&id);
                 Err(problem)
             }
         }
     }
 
     /// All of it is there. If the list cannot be stored now, the next start finds out how long it is.
-    pub fn finish(&mut self, id: &str) {
+    pub fn finish(&mut self, id: &str) -> Result<(), &'static str> {
         let at = self.ideas.iter().position(|idea| idea.id == id);
         if let Some(at) = at {
             let idea = self.ideas.remove(at);
@@ -314,6 +326,10 @@ impl Shelf {
         }
         if let Err(problem) = self.store() {
             log::error(format_args!("{problem}"));
+        }
+        match self.find(id) {
+            Ok(idea) if idea.seconds == 0.0 => Err(NOT_FINISHED),
+            _ => Ok(()),
         }
     }
 
@@ -337,7 +353,7 @@ impl Shelf {
         if self.find(id)?.seconds == 0.0 {
             return Err("That idea is still being recorded. Stop it first.".into());
         }
-        self.remove_files(id);
+        self.remove_files(id)?;
         self.ideas.retain(|idea| idea.id != id);
         self.store()
     }
@@ -387,7 +403,7 @@ pub(super) mod tests {
         let mut shelf = shelf("both");
         let id = take(&mut shelf, 2);
         assert!(shelf.delete(&id).is_err(), "it is not over yet");
-        shelf.finish(&id);
+        shelf.finish(&id).unwrap();
         let idea = shelf.find(&id).unwrap();
         assert_eq!(
             (idea.seconds, idea.preset.as_str()),
@@ -455,10 +471,39 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn what_cannot_be_finished_or_deleted_stays() {
+        let mut shelf = shelf("stuck");
+        let id = take(&mut shelf, 1);
+        for which in Which::BOTH {
+            let file = shelf.file(&id, which);
+            let free = fs::metadata(&file).unwrap().permissions();
+            let mut held = free.clone();
+            held.set_readonly(true);
+            fs::set_permissions(&file, held).unwrap();
+            assert_eq!(shelf.finish(&id), Err(NOT_FINISHED), "{which:?}");
+            let again = Shelf::load(shelf.home.clone());
+            assert_eq!(again.find(&id).unwrap().seconds, 0.0, "{which:?}");
+            fs::set_permissions(&file, free).unwrap();
+        }
+        assert_eq!(shelf.finish(&id), Ok(()));
+        assert_eq!(shelf.find(&id).unwrap().seconds, 1.0);
+
+        // A folder in place of a file cannot be removed like one.
+        let sound = shelf.file(&id, Which::Sound);
+        fs::remove_file(&sound).unwrap();
+        fs::create_dir(&sound).unwrap();
+        assert_eq!(shelf.delete(&id), Err(NOT_DELETED.into()));
+        assert!(shelf.find(&id).is_ok());
+        fs::remove_dir(&sound).unwrap();
+        assert_eq!(shelf.delete(&id), Ok(()));
+        fs::remove_dir_all(&shelf.home).unwrap();
+    }
+
+    #[test]
     fn there_is_only_so_much_room() {
         let mut shelf = shelf("room");
         let id = take(&mut shelf, 1);
-        shelf.finish(&id);
+        shelf.finish(&id).unwrap();
         assert!(shelf.has_room().is_ok());
         shelf.ideas[0].seconds = 5.0 * 60.0 * 60.0;
         assert_eq!(shelf.has_room(), Err(FULL.into()));

@@ -95,9 +95,9 @@ If you add something, say honestly where it is from.
 - What a computer sends on the first two channels comes out with the guitar: chords and tones sent with
   `aplay` were heard through the amp. Only one program can send, so a track, the tuner and a recording take
   turns (`src/card.rs`).
-- All eight channels come in one stream. On a Raspberry Pi 3, channels 1, 2 and 5 were written to its memory card for
-  two minutes with nothing reported lost, 7% of the processor in use, and no wait longer than 0.13 s. Nobody played
-  meanwhile.
+- All eight channels come in one stream. Before the app could record, this was tried on a Raspberry Pi 3: channels 1, 2
+  and 5 were written to its memory card for two minutes, with nothing reported lost, 7% of the processor in use, and no
+  wait longer than 0.13 s. Nobody played meanwhile, and the app's own recording was not measured.
 - MIDI controller 68 on channel 1 opens its tuner, and also closes it. It only switches: the value says nothing. With
   the tuner open, channels 1 and 2 are silent (below -170 dB, else the noise is at about -90), and 5 and 6 go on. A loud
   strum can crackle when it is cut off. Once its tuner stayed open when told to close about a second after it opened, so
@@ -115,7 +115,8 @@ The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80. No
 - Importing a whole setlist (**Import all**)
 - Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
-- Recording an idea in the app, with somebody playing, for 15 minutes, or while presets change
+- Recording ideas in the app (**Record**): with somebody playing, for 15 minutes, or while presets change. Only the
+  technique was measured, for two minutes
 - What came after version 1.2.2, above all set lists, several tries, kept blocks, **Surprise me**, a preset for a track,
   the speed trainer, and the tuner's views **Strobe** and **Like the pedal**. Which arrow of the pedal's own tuner is
   lit when a string is too low is a guess. How much each of its large boxes stands for was measured from a picture

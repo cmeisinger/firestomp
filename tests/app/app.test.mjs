@@ -4269,6 +4269,7 @@ test("the Live page says which files were damaged until somebody has seen it", a
   for (const [names, words, leads] of [
     [["notes.json", "tracks.json", "s3-keys.json"],
       /your notes, the list of tracks, and the S3 key .* type in the key again .* After that/, true],
+    [["ideas.json"], /the names of your ideas when .* What you recorded is still there\.$/, false],
     [["passcode.txt"], /the passcode when .* new passcode, which every phone/, false],
     [["remote-storage.json"], /with the same bucket and folder\.$/, true],
     [["remote-storage.json", "s3-keys.json"], /with the key and the same bucket/, true],
@@ -4528,14 +4529,19 @@ test("one tap records, the next one stops, and the idea can be played", async ()
   await page.tap("#next");
   await page.until("the next preset", () => state.preset === 1);
   await page.until("a second of it", () => recorder.seconds >= 1);
+  await page.run(() => scrollTo(0, 400));
+  assert.equal(await page.run(() => $("record").getBoundingClientRect().top >= 0), true, "Stop stays in sight");
+  await visit("ideas");
+  assert.match(await page.text("#ideas-note"), /^Recording now\. It shows up here/);
+  await visit("sound");
   await page.tap("#record");
   await page.until("it says where it is", () => $("message").textContent === "Kept under Ideas in the menu.");
   assert.equal(await page.text("#record"), "Record");
 
   await visit("ideas");
-  assert.match(await page.text("#ideas-note"), /^Ideas are only on the server, not copied to S3\./);
+  assert.match(await page.text("#ideas-note"), /^Ideas are only on the server, with no other copy\./);
   const [row] = await ideaRows();
-  assert.match(row, /^\w+ \d+, \d{4}, .*\n0:0\d · 01A Glass Morning$/, "the preset that was on when it began");
+  assert.match(row, /^\w+ \d+, \d{4}, \d+:\d\d:\d\d .*\n0:0\d · 01A Glass Morning$/, "with its preset");
   await page.tap("#idea-list button");
   await page.until("it plays", () => player.playing && player.at > 0);
   assert.equal(await page.shown("#idea-player"), true);
@@ -4582,11 +4588,13 @@ test("an idea is renamed, downloaded and deleted", async () => {
   });
   for (const which of ["sound", "guitar"]) {
     await page.run(() => openIdea(ideas.find((idea) => idea.name)));
+    if (which === "guitar") await page.type("#idea-new-name", "Riff in A"); // and not saved first
     await page.tap(`#download-${which}`);
     assert.equal(await page.run(() => $("idea").open), false);
   }
+  await page.until("that name counts too", () => ideas.some((idea) => idea.name === "Riff in A"));
   const files = await page.run(() => window.files);
-  assert.deepEqual(files.map(([, name]) => name), ["Riff_ in E sound.wav", "Riff_ in E guitar only.wav"]);
+  assert.deepEqual(files.map(([, name]) => name), ["Riff_ in E sound.wav", "Riff in A guitar only.wav"]);
   for (const [address] of files) {
     const got = await fetch(address);
     assert.equal(got.headers.get("content-disposition"), "attachment");
@@ -4600,7 +4608,7 @@ test("an idea is renamed, downloaded and deleted", async () => {
   for (const answer of ["cancel", "confirm"]) {
     await page.run(() => openIdea(ideas.find((idea) => idea.name)));
     await page.tap("#delete-idea");
-    assert.equal(await page.text("#forget-idea-title"), "Delete Riff: in E?");
+    assert.equal(await page.text("#forget-idea-title"), "Delete Riff in A?");
     await page.tap(`#${answer}-forget-idea`);
   }
   await page.until("it is gone", () => ideas.length === 1 && !$("idea-list").textContent.includes("Riff"));
@@ -4609,15 +4617,23 @@ test("an idea is renamed, downloaded and deleted", async () => {
 test("whatever ends a recording is said, and nothing else plays meanwhile", async () => {
   await enter();
   await record();
+  await page.tell({ edited: true });
   await page.tap("#record");
   await page.until("it runs", () => recorder.seconds !== null);
   await page.run(() => send({ type: "play_idea", id: ideas[0].id }));
   await page.until("a reason", () => /^An idea is being recorded/.test($("message").textContent));
+  // A track's own preset must not be loaded for nothing in the middle of it.
+  await page.run(() => { $("message").textContent = ""; });
+  await visit("ideas");
+  await page.tap("#idea-list button");
+  assert.match(await page.text("#message"), /^An idea is being recorded/);
+  assert.equal(await page.run(() => player.playing), false);
   await visit("tuner");
   await page.until("it ends", () => $("message").textContent.startsWith("The recording stopped because the tuner was"));
   await visit("ideas");
   assert.match(await page.text("#ideas-status"), /^The recording stopped because the tuner was opened/);
   assert.equal((await ideaRows()).length, 2, "it is kept");
+  assert.match((await ideaRows())[0], /01A Glass Morning, edited$/, "it would not sound like that preset later");
 
   // A phone that was locked meanwhile hears of it as well, and one tap too many leaves nothing.
   await page.run(() => {
@@ -4625,7 +4641,7 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
     $("message").textContent = "";
     show({ type: "recorder", is_on: false, seconds: null, problem: null });
   });
-  assert.equal(await page.run(() => $("message").textContent), "", "nothing was recorded, so nothing is kept");
+  assert.equal(await page.run(() => $("message").textContent), "Nothing was recorded.");
   await page.run(() => show({ type: "recorder", is_on: true, seconds: null, problem: null }));
   await visit("sound");
   assert.equal(await page.text("#record"), "Starting…");
@@ -4633,6 +4649,10 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
 
 test("ideas need the server", async () => {
   await enter();
+  await visit("ideas");
+  await page.run(() => show({ ...tracks, may_play: false }));
+  await page.run(() => drawIdeas());
+  assert.match(await page.text("#ideas-note"), /does not play ideas\. You can still record/);
   await page.tap("#to-start");
   await page.tap("#go-offline");
   assert.equal(await page.shown("#record"), false);

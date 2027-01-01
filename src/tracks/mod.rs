@@ -405,11 +405,12 @@ impl Inner {
         if !self.may_play {
             return Err(LOOK_ONLY.into());
         }
+        let id = &track.id;
+        let mut deck = lock(&self.deck);
+        // Only now, as a recording that begins says so first, and then pauses what is on the deck.
         if self.turn.is_recording() {
             return Err(RECORDING.into());
         }
-        let id = &track.id;
-        let mut deck = lock(&self.deck);
         deck.problem = None;
         deck.wants_to_play = true;
         let sound = Arc::new(Sound::default());

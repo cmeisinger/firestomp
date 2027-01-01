@@ -2115,7 +2115,11 @@ dialog p.message.good {
   content: "";
 }
 
+/* Whoever turns knobs further down can still stop it. */
 .record.on {
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 2;
   background: var(--signal);
   color: var(--on-signal);
   font-weight: 650;
@@ -2204,6 +2208,10 @@ dialog p.message.good {
 
 /* A phone on its side. The tab says already which page it is, and the switch has to fit, beside the note. */
 @media (max-height: 480px) {
+  .record.on {
+    position: static;
+  }
+
   .tuner:not([hidden]) {
     display: grid;
     grid-template: auto auto 1fr / 3fr 2fr;
@@ -3878,6 +3886,11 @@ body:has(.menu:not([hidden])) .message {
   .stage {
     position: sticky;
     top: max(12px, env(safe-area-inset-top));
+  }
+
+  /* The button to stop a recording is above it. */
+  .record.on ~ .stage {
+    top: calc(max(8px, env(safe-area-inset-top)) + 60px);
   }
 
   /* On stage the favorites are on the left, and all else beside them. */
