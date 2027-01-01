@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::pitch::RATE;
@@ -15,12 +15,15 @@ const LINE_6: &str = "0e41:";
 /// Each sample of a channel is a whole number of this many bytes.
 pub(crate) const SAMPLE: usize = 4;
 
-/// Whose turn it is to send the pedal sound, as only one program can. The tuner goes first.
+/// Whose turn it is to send the pedal sound, as only one program can. The tuner goes first. A recording needs it too,
+/// as the pedal is only heard while it is sent something.
 #[derive(Clone, Default)]
 pub struct Turn {
     /// How many tuners are open, or want to be.
     tuners: Arc<AtomicUsize>,
     taken: Arc<Mutex<()>>,
+    /// Whether an idea is being recorded, or is about to be.
+    is_recording: Arc<AtomicBool>,
 }
 
 impl Turn {
@@ -33,7 +36,7 @@ impl Turn {
         }
     }
 
-    /// Begin to play, unless the tuner is open.
+    /// Begin to play or to record, unless the tuner is open.
     pub(crate) fn of_a_track(&self) -> Option<MutexGuard<'_, ()>> {
         let taken = self.taken.try_lock().ok()?;
         (!self.is_tuner_waiting()).then_some(taken)
@@ -42,6 +45,15 @@ impl Turn {
     /// Whether the tuner is open, or waits for a track to let go.
     pub(crate) fn is_tuner_waiting(&self) -> bool {
         self.tuners.load(Ordering::SeqCst) > 0
+    }
+
+    /// Whether no track may begin, as an idea is being recorded.
+    pub(crate) fn is_recording(&self) -> bool {
+        self.is_recording.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_recording(&self, is_recording: bool) {
+        self.is_recording.store(is_recording, Ordering::SeqCst);
     }
 }
 

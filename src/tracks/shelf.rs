@@ -104,6 +104,21 @@ impl Track {
             && self.trainer.is_none_or(Trainer::is_fine)
     }
 
+    /// Something of this length that is in no list, and plays as loud as it was recorded.
+    pub(crate) fn at_full_volume(id: String, seconds: f64) -> Self {
+        Self {
+            id,
+            name: String::new(),
+            seconds,
+            bytes: 0,
+            volume: 100,
+            tempo: as_recorded(),
+            repeat: None,
+            preset: None,
+            trainer: None,
+        }
+    }
+
     fn has(&self, [from, to]: [f64; 2]) -> bool {
         from >= 0.0 && to - from >= SHORTEST && to <= self.seconds
     }

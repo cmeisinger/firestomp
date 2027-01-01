@@ -66,13 +66,13 @@ again. The tempo, and where the volume knob stands, are not treated as settings.
 
 ## Remote storage
 
-Settings > Remote storage keeps a copy in S3 of everything the server has: the backups, with all presets, settings,
+Settings > Remote storage keeps a copy in S3 of what the server has: the backups, with all presets, settings,
 impulse responses and favorite blocks of the pedal, the starred presets, the notes, the blocks kept in the app, the set
 lists, the backing tracks, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself once
 a day. It sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there, except
-old backups if **Keep at most** has a number. The passcode is not copied. While it is on, the server also reads the
-pedal's impulse responses after connecting and after each change to them. If they are not as in the newest copy, it
-makes a new one, which is in the list under Settings > Backups like any other. To set it up:
+old backups if **Keep at most** has a number. The passcode and the ideas are not copied. While it is on, the server also
+reads the pedal's impulse responses after connecting and after each change to them. If they are not as in the newest
+copy, it makes a new one, which is in the list under Settings > Backups like any other. To set it up:
 
 1. Make a bucket, and leave its public access blocked.
 2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it

@@ -15,6 +15,7 @@ pub mod exchange;
 pub mod favorites;
 pub mod files;
 pub mod firmware;
+pub mod ideas;
 pub mod keeping;
 pub mod kept_blocks;
 pub mod line6;

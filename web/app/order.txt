@@ -24,6 +24,7 @@ responses
 firmware
 installation
 tracks
+ideas
 setlists
 remote
 wifi

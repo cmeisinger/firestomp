@@ -13,6 +13,7 @@ use firewalker::device::Device;
 use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
 use firewalker::firmware::Newest;
+use firewalker::ideas::Ideas;
 use firewalker::keeping::Home;
 use firewalker::line6::{self, Came, Desk};
 use firewalker::log::{self, Level};
@@ -159,7 +160,24 @@ async fn main() -> ExitCode {
             }
         }
     } else {
-        Tracks::of_the_pedal(home.clone(), tuner.turn(), !options.view_only, reader, calm)
+        Tracks::of_the_pedal(
+            home.clone(),
+            tuner.turn(),
+            !options.view_only,
+            reader,
+            calm.clone(),
+        )
+    };
+    let ideas = if options.simulate {
+        match Ideas::pretend(tuner.turn(), tracks.clone()) {
+            Ok(ideas) => ideas,
+            Err(error) => {
+                eprintln!("The ideas have no place to be kept. {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        Ideas::of_the_pedal(home.clone(), tuner.turn(), tracks.clone(), calm)
     };
     let along = tracks.clone();
     let engine = Engine::start_with(pedal, move |going| {
@@ -197,6 +215,7 @@ async fn main() -> ExitCode {
     );
     let app = web::with_tuner(app, tuner.clone());
     let app = web::with_tracks(app, tracks.clone());
+    let app = web::with_ideas(app, ideas.clone());
     let wifi = if options.simulate {
         Wifi::pretend()
     } else {
@@ -228,6 +247,7 @@ async fn main() -> ExitCode {
         () = broken_down(&engine, AT_LEAST) => ExitCode::FAILURE,
     };
     usage.write();
+    ideas.stop();
     tracks.stop();
     tuner.stop();
     engine.stop();

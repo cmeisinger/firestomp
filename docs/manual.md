@@ -22,15 +22,16 @@ I…?](#how-do-i).
 8. [Presets](#presets)
 9. [Gear](#gear)
 10. [Tracks](#tracks)
-11. [Set lists](#set-lists)
-12. [Tuner](#tuner)
-13. [Settings](#settings)
-14. [Playing away from home](#playing-away-from-home)
-15. [Without the pedal: Offline](#without-the-pedal-offline)
-16. [Using HX Edit as well](#using-hx-edit-as-well)
-17. [How do I…?](#how-do-i)
-18. [When something does not work](#when-something-does-not-work)
-19. [Good to know](#good-to-know)
+11. [Ideas](#ideas)
+12. [Set lists](#set-lists)
+13. [Tuner](#tuner)
+14. [Settings](#settings)
+15. [Playing away from home](#playing-away-from-home)
+16. [Without the pedal: Offline](#without-the-pedal-offline)
+17. [Using HX Edit as well](#using-hx-edit-as-well)
+18. [How do I…?](#how-do-i)
+19. [When something does not work](#when-something-does-not-work)
+20. [Good to know](#good-to-know)
 
 ## What is what
 
@@ -79,6 +80,7 @@ the **menu**, which has all the other pages:
 | **Live** | The preset that is playing: play it, change it, save it |
 | **Presets** | All presets: find, star, move and delete them |
 | **Tracks** | Songs to play along with |
+| **Ideas** | What you recorded with **Record** on the Live page |
 | **Tuner** | A tuner for guitar and bass |
 | **Set lists** | Songs in the order you play them, each with its preset |
 | **Gear** | All amps, effects and microphones, what they are, and which of your presets have them |
@@ -403,7 +405,37 @@ may miss half of the song.
 
 **It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. The app makes the Pi run
 slower while a track plays, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the pedal
-can also take up to a quarter of a second longer to show in the app while a track plays.
+can also take up to a quarter of a second longer to show in the app while a track plays or an idea is recorded.
+
+## Ideas
+
+Record what you play before you forget it. **This needs a Raspberry Pi**, as the server records.
+
+**Record:** tap **Record** near the top of the Live page, and play once it says **Stop** with the time. Tap it again to
+stop. Meanwhile you can change presets, snapshots and knobs, or lock the phone. Any phone can stop it.
+
+Each idea is kept in two versions: **the sound** as it came out of the pedal, and **the guitar only**, before any amp or
+effect.
+
+**Listen:** open **Ideas** in the menu and tap one. You hear the sound through the pedal, as loud as it was recorded.
+Tap it again to pause, and drag **Position** to go elsewhere. An idea is called by the day and time you began, until you
+give it a name. Below that is the preset that was on then, with "edited" if it had changes that were not saved. Tap
+**…** beside it to:
+
+- give it a **Name**
+- **Download the sound** or **Download the guitar only** as a WAV file, such as for a recording program on your computer
+- **Delete…** it, which cannot be undone
+
+**Good to know:**
+
+- Ideas are only on the server. No backup has them, and they are not copied to S3, so download the ones you want to
+  keep.
+- One idea can last 15 minutes, and all together can take 5 GB, which is about 4 hours. A minute takes about 20 MB.
+- When the server's storage is nearly full, it stops recording, so that there is room left for backups.
+- A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
+- Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
+  is kept. After a power cut, the last moments may be missing.
+- Recording was not tried yet with somebody playing. Make a short one first, and listen to it.
 
 ## Set lists
 
@@ -495,10 +527,10 @@ not HX Edit's kind: each program can only restore its own.
 
 ### Remote storage
 
-Copies everything that the server keeps to a bucket of your own at Amazon S3, by itself and in the background: backups,
-stars, notes, kept blocks, set lists, tracks, and how the Pi is set up. Passwords and keys are not copied. Nothing is
-deleted there, except old backups if you chose how many to keep. [Backups, S3 and files](backups.md#remote-storage) says
-how to make the bucket and its key.
+Copies what the server keeps to a bucket of your own at Amazon S3, by itself and in the background: backups, stars,
+notes, kept blocks, set lists, tracks, and how the Pi is set up. Ideas, passwords and keys are not copied.
+Nothing is deleted there, except old backups if you chose how many to keep. [Backups, S3 and
+files](backups.md#remote-storage) says how to make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
 2. Fill in the **Bucket ARN** and the **Region**, choose **On**, and tap **Save**.
@@ -577,8 +609,8 @@ On a Raspberry Pi, the app can update itself. Settings says so when there is a n
 GitHub for the newest release, at most once an hour. **Check for updates** asks again, at most every 5 minutes.
 Installing an update and **Check the files** ask GitHub too. It then sees your internet address, as with any website. We
 send nothing else about you. **Install** shows what the update does and asks first. The app is then gone for a minute or
-two and comes back by itself. Your presets, settings, backups and tracks stay. Save what you changed on the pedal
-before.
+two and comes back by itself. Your presets, settings, backups, tracks and ideas stay. Save what you changed on the
+pedal before.
 
 - Only the newest published release can be installed this way, and never an older one than you have.
 - The download is compared with the checksum that GitHub gives for it. This trusts the project's account on GitHub.
@@ -609,7 +641,7 @@ its top.
 
 - **Processor:** the average of each minute, for a week that of each 10 minutes, and for a month that of each hour.
   100% means that all cores were busy. A Raspberry Pi has four, so one busy core is 25%. A Raspberry Pi 3 runs
-  slower while a track plays, so the same work then takes a larger part of it.
+  slower while a track plays or an idea is recorded, so the same work then takes a larger part of it.
 - **Memory:** what is in use, measured once a minute. If the line of the app only ever goes up, over many hours, please
   tell us.
 - The app includes the programs that it starts, such as the one that plays the tracks. If you started the app by hand
@@ -629,7 +661,7 @@ not know how long it was off, so the gap can be too short, or some of the time b
 
 - **Temperature**, also as a line. A Raspberry Pi slows down by itself from about 176 °F (80 °C).
 - **Processor:** how busy each core is, and how fast they run. A Raspberry Pi 3 is kept to a lower speed while a track
-  plays. "Too little" at the power supply means that it needs a stronger one, or a better cable.
+  plays or an idea is recorded. "Too little" at the power supply means that it needs a stronger one, or a better cable.
 - **Memory:** what is kept in case it is needed again makes room as soon as something else needs it. Swap is what did
   not fit in the memory.
 - **Memory card:** how much room there is, and what is read and written.
@@ -678,9 +710,9 @@ Another snapshot switches blocks on and off here too, but its knobs do not move:
 that the preset was saved with. Favorites and notes only show for presets that are still in the same slot.
 
 Most things on the Live and Presets pages can be tried, also if the server only lets you look. Adding blocks, a second
-path, backups, tracks, set lists and the tuner need the pedal. Nothing reaches your pedal, and all changes are forgotten
-when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open already if the
-server is switched off: it cannot load without it.
+path, backups, tracks, ideas, set lists and the tuner need the pedal. Nothing reaches your pedal, and all changes are
+forgotten when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open already if
+the server is switched off: it cannot load without it.
 
 For a whole pretend pedal, see the page that asks for [Line 6's files](#line-6s-files), or put `--simulate` into
 `/etc/firewalker.conf` on the Raspberry Pi and start it again.
@@ -728,6 +760,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | use an expression pedal as a volume or wah pedal | Open that block's card, **Footswitches and pedals**, and give the knob under **Controls** to EXP 1 |
 | practice a hard part | **Tracks:** loop it, and switch on the **Speed trainer** |
 | have the right preset for a song | **Tracks:** tap **…** beside the track, and choose one under **Preset** |
+| keep an idea before I forget it | **Record** on the Live page. It is then under **Ideas** |
 | play songs in a fixed order | **Set lists:** make one, add the songs, and tap the first |
 | give a sound to a friend | **Settings**, **Files**, **Export this preset** |
 | sort my presets | Drag them on the **Presets** page, and star the best |
@@ -746,11 +779,11 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | "Something went wrong in Firewalker" | Leave the pedal on, as what you changed is still there. A Raspberry Pi starts Firewalker again by itself within about a minute. On another computer, start it yourself. If you were listening to the saved version with **A/B**, the Live page then offers you your changes. If you were listening to an earlier version with **Hear it**, they are under **Earlier versions…**. If something was just being saved, restored or imported, look whether it was done. If it happens again and again, tap **Offline**, then **Settings**, **Updates**, and see whether there is a newer version |
 | A block cannot be added | All 8 are in use, or the pedal has no processing power left. Remove one, or take a simpler amp or reverb |
 | No sound | Is the tuner open, on the pedal or in the app? Leave the Tuner page, and close the tuner on the pedal |
-| "The tuner is open, so the track cannot play" | Leave the Tuner page, on every phone that has it open |
-| Tracks or tuner say that the server cannot | They need a Raspberry Pi. An update with `install.sh` adds what is missing there |
+| "The tuner is open, so …" when you start a track or a recording | Leave the Tuner page, on every phone that has it open |
+| Tracks, ideas or the tuner say that the server cannot | They need a Raspberry Pi. An update with `install.sh` adds what is missing there |
 | Presets have numbers instead of 01A | **Settings**, **Device settings**, **Presets and IRs**, **Preset numbering** |
 | Gear has only a few amps | The pretend pedal is in use. Switch the Raspberry Pi off and on, and copy [Line 6's files](#line-6s-files) |
-| "Firewalker could not read …" on the Live page | One of the server's own files was damaged, such as by a power cut. The presets on your pedal are not in it. The notice says what is missing and what to do. If you copy to S3, **Restore from S3** under **Remote storage** brings back favorites, notes, kept blocks, set lists and tracks. Otherwise add them again. The damaged list stays in the server's folder, with `.damaged` in its name |
+| "Firewalker could not read …" on the Live page | One of the server's own files was damaged, such as by a power cut. The presets on your pedal are not in it. The notice says what is missing and what to do. If you copy to S3, **Restore from S3** under **Remote storage** brings back favorites, notes, kept blocks, set lists and tracks. Otherwise add them again. Your ideas are still there, but without their names and presets, so they go by day and time. The damaged list stays in the server's folder, with `.damaged` in its name |
 | "Backups have stopped" on the Live page | Tap it: the page says why. Then tap **Full system backup** |
 | The phone goes dark while playing | **Keep the screen on** needs an `https` address. Or change it in the phone's own settings |
 | The app looks odd after an update | Load the page again |
@@ -770,6 +803,6 @@ first and leave out what is private, and do not send Line 6's files along.
   renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block to the other path
   while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
   changed for another. The same goes for what is new since version 1.2.2: set lists, several tries, kept blocks,
-  **Surprise me**, a preset for a track, the speed trainer, and the tuner's two new views. Make a full backup before you
-  use those.
+  **Surprise me**, a preset for a track, the speed trainer, the tuner's two new views, and recording ideas. Make a full
+  backup before you use those.
 - **Firmware:** it was tried with 3.80.

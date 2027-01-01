@@ -29,6 +29,7 @@ Firewalker is a free, open source project, not made, endorsed or supported by Li
 - **Know your gear:** see which real amp or pedal a model is based on, and what each knob does
 - **Play along:** backing tracks come out of the same amp as your guitar. Slow them down to learn the hard parts, or
   let a loop get faster each time around. There is a tuner, too
+- **Keep your ideas:** record what you play with one tap, both the finished sound and the guitar alone
 - **Keep your sounds safe:** back up the whole pedal, and go back to an earlier version of a preset
 - **Make it yours:** choose from three looks and fifteen color palettes, and add your own notes and photos
 
@@ -44,8 +45,8 @@ Firewalker is a free, open source project, not made, endorsed or supported by Li
 - **Keep it on your own network.** Do not make it reachable from the internet. Everybody in your network can use it,
   unless you [switch the passcode on](docs/raspberry-pi.md#how-it-runs).
 - **It is made for the HX Stomp XL,** and was tried with one, on firmware 3.80, and with no other pedal.
-- **Some of it is still waiting for its first real pedal,** such as set lists, kept blocks, importing a whole setlist,
-  adding impulse responses, changing the pedal's own settings, and restoring anything but presets.
+- **Some of it is still waiting for its first real pedal,** such as set lists, kept blocks, recording ideas, importing a
+  whole setlist, adding impulse responses, changing the pedal's own settings, and restoring anything but presets.
   [Here is the whole list](docs/pedal.md#not-tried-on-a-real-pedal).
 
 ## From nothing to a working pedal

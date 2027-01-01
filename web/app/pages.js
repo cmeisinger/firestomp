@@ -4,7 +4,8 @@ const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "
   "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
-const PAGES = ["sound", "presets", "tracks", "tuner", "setlists", "setlist", "gear", "system", ...UNDER_SYSTEM];
+const PAGES = ["sound", "presets", "tracks", "ideas", "tuner", "setlists", "setlist", "gear", "system",
+  ...UNDER_SYSTEM];
 const pageNow = () => MOVED[location.hash] ?? PAGES.find((page) => location.hash === `#${page}`) ?? "sound";
 const onPresets = () => pageNow() === "presets";
 
@@ -92,6 +93,7 @@ function showPage() {
   }
   if (pageNow() === "tracks") drawTracks();
   else if (!isAdding) write("tracks-status", "");
+  drawIdeas();
   drawSetlists();
   if (pageNow() === "remote") openRemote();
   else $("key-secret").value = ""; // nobody else should find it there

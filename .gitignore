@@ -24,6 +24,9 @@
 /tracks
 /tracks.json
 /tracks.new
+/ideas
+/ideas.json
+/ideas.new
 /remote-storage.new
 /remote-storage.partial
 /remote-storage.setup/

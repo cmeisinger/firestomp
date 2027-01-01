@@ -39,6 +39,8 @@ pub(super) struct Loaded {
     trainer: Option<Trainer>,
     /// How often it went round, for the trainer.
     rounds: usize,
+    /// Whether left and right stay apart in any case, as with what the pedal itself played.
+    pub is_as_recorded: bool,
 }
 
 impl Loaded {
@@ -53,6 +55,7 @@ impl Loaded {
             repeat: None,
             trainer: None,
             rounds: 0,
+            is_as_recorded: false,
         };
         loaded.follow(track);
         loaded.at = loaded.repeat.map_or(0, |(from, _)| from);
@@ -283,7 +286,7 @@ impl Deck {
             let edge = self.since.min(end - now.at).min(EDGE);
             let gain = self.level * edge as f32 / EDGE as f32 / 32768.0;
             let [left, right] = [f32::from(left) * gain, f32::from(right) * gain];
-            self.stretch.push(if self.stereo {
+            self.stretch.push(if self.stereo || now.is_as_recorded {
                 [left, right]
             } else {
                 [f32::midpoint(left, right); 2]
