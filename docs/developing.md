@@ -251,6 +251,13 @@ Somebody may use the pedal just then. If they do so right before the edit is wri
 a knob of this preset or load the slot while it is being written, the slot gets the edit, but the pedal goes on playing
 the older version with what was turned. The app then shows it as not saved.
 
+`POST /offline-edits/values` says how the pedal writes values, which is not how they are kept: a knob from 0 to 1 is
+shown from 0 to 10, for example. It takes a list of values, each with Line 6's id of the model and the `id` of the knob,
+and answers with a list of texts in the same order. A text is `null` if nobody knows it. The page shows with it what was
+turned offline. It needs the same two headers, and changes nothing. Servers up to 1.3.0 do not know the address.
+
+    [["HD2_AmpBritPlexiBrt", 0, 0.75]]
+
 ### Adding blocks offline
 
 With such an app, blocks can also be added offline, and changed for others. For that the page asks for `/new-blocks`

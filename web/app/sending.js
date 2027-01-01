@@ -4,6 +4,8 @@
 /** How long the server can take for one preset, in milliseconds. A real pedal needed about three seconds. */
 const SEND_PATIENCE = 45000;
 
+/** How long the list waits for the words of values, in milliseconds. */
+const WORDS_PATIENCE = 5000;
 const FEW_CHANGES = 3; // as many as are shown before a tap
 /** How long the next question cannot be answered, in milliseconds: it moves to where the last one was tapped. */
 const AFTER_ANSWER = 500;
@@ -16,6 +18,7 @@ let progress = ""; // which preset is being sent
 let needsBackup = false; // as something was sent, and the copy on this phone is older
 const leftOut = new Set(); // the slots that nobody wants to send now
 const unfolded = new Set(); // the slots that show all their changes
+const asWritten = new Map(); // how the pedal writes the knobs that were turned offline
 const outcomes = new Map(); // what became of each slot's edit since the list was opened
 
 /** Ask the server whether it takes offline edits at all. One that is too old has no answer. */
@@ -68,12 +71,40 @@ function whyUnsendable(edit) {
     : `${UNSHOWABLE} Change the name of the preset or its snapshot in Offline first.`;
 }
 
+/** A name for one value of a knob. */
+const valueKey = ({ model }, { id, value }) => JSON.stringify([model, id, value]);
+
+/** The knobs of a block, with what the server said about those that were turned without it. */
+const withWords = (block) => ({
+  ...block, params: block.params.map((p) => ({ ...p, text: p.text ?? asWritten.get(valueKey(block, p)) ?? null })),
+});
+
+/** Ask how the pedal writes what was turned offline. Without an answer, the list only says up or down. */
+async function learnWords() {
+  const shown = pendingEdits().flatMap(([, edit]) => [comparedWith(edit), edit.stored]).filter(Boolean);
+  const unknown = shown.flatMap(({ blocks }) => blocks.flatMap((block) => block.params
+    .filter((p) => !p.text && !p.options.length && block.model).map((p) => valueKey(block, p))));
+  const wanted = [...new Set(unknown)].filter((key) => !asWritten.has(key));
+  if (!wanted.length) return;
+  try {
+    const response = await fetch("/offline-edits/values", {
+      method: "POST", headers: { ...OWN_MARK.headers, "Content-Type": "application/json" },
+      body: `[${wanted.join()}]`, signal: AbortSignal.timeout(WORDS_PATIENCE),
+    });
+    const texts = response.ok ? await response.json() : [];
+    texts.forEach((text, i) => { if (text) asWritten.set(wanted[i], text); });
+  } catch { /* as above */ }
+}
+
 /** What an edit is, if it is more than changes to the preset in its slot. */
 function editInWords(edit) {
   const { stored, base } = edit;
   if (isDeletion(edit)) return `Deletes “${base.name}” from the pedal. Tick it if you want that.`;
   const from = comparedWith(edit);
-  if (edit.copied_from) return from ? `A copy of “${from.name}”` : "A copy of another preset";
+  if (edit.copied_from) {
+    const copy = from ? `A copy of “${from.name}”` : "A copy of another preset";
+    return base.blocks.length ? `${copy}. It replaces “${base.name}”.` : copy;
+  }
   return base.blocks.length || isSamePreset(stored, base) ? "" : "New in an empty slot";
 }
 
@@ -97,27 +128,37 @@ function switchesInWords(before, now) {
 /** What is different between two stored presets, one by one: of what, how, and in which block, if it is one. */
 function changesOffline(before, now) {
   const inSnapshots = ({ blocks, snapshots }, block) => snapshots.map((s) => s.enabled[blocks.indexOf(block)]);
-  const pairs = pairUp(before.blocks, now.blocks);
+  // The same gear can have another name in another backup.
+  const pairs = hasSameBlocks(before, now) ? now.blocks.map((block, i) => [before.blocks[i], block])
+    : pairUp(before.blocks, now.blocks);
   const blocks = pairs.flatMap(([old, block]) => {
     const isStaying = old && block;
-    const switches = isStaying ? switchesInWords(inSnapshots(before, old), inSnapshots(now, block)) : [];
+    // A cab goes on and off with its amp.
+    const canSwitch = isStaying && block.part_of === null;
+    const switches = canSwitch ? switchesInWords(inSnapshots(before, old), inSnapshots(now, block)) : [];
     // Which snapshot is on says nothing about what was switched, so that is not compared here.
-    const others = blockChanges(isStaying ? { ...old, enabled: block.enabled } : old, block, () => false);
+    const others = isStaying && old.model !== block.model ? ["another version of it"]
+      : isStaying ? blockChanges({ ...withWords(old), enabled: block.enabled }, withWords(block), () => false)
+        : blockChanges(old, block);
     return [...switches, ...others].map((how) => [title(block ?? old), how, block ?? old]);
   });
   // What is assigned to a block that was added or removed comes and goes with it.
-  const assigned = ({ assignments, footswitches }, side) => JSON.stringify([footswitches, assignments.flatMap((one) => {
-    const at = pairs.findIndex((pair) => pair[0] && pair[1] && pair[side].id === one.block);
-    return at < 0 ? [] : [JSON.stringify({ ...one, block: at })];
-  }).sort()]);
-  const isMoved = !hasSameBlocks(before, now) && pairs.every(([old, block]) => old && block);
+  const assigned = ({ assignments, footswitches }, side) => {
+    const placeOfPair = ({ block }) => pairs.findIndex((pair) => pair[0] && pair[1] && pair[side].id === block);
+    const staying = assignments.map((one) => ({ ...one, block: placeOfPair(one) })).filter((one) => one.block >= 0);
+    return { footswitches, assignments: staying };
+  };
+  const places = ({ fork }, side) => JSON.stringify([fork?.split, fork?.join,
+    pairs.map((pair) => [pair[side].lane, pair[side].position])]);
+  const isMoved = pairs.every(([old, block]) => old && block) && places(before, 0) !== places(now, 1);
+  const tempos = [before, now].map(({ tempo }) => Number(tempo.toFixed(1)));
   const changes = [
     ...before.name === now.name ? [] : [["Name", `${before.name} → ${now.name}`]],
     ...before.tempo === now.tempo ? []
-      : [["Tempo", [before, now].map(({ tempo }) => Number(tempo.toFixed(1))).join(" → ")]],
+      : [["Tempo", tempos[0] === tempos[1] ? "slightly different" : tempos.join(" → ")]],
     ...blocks,
     ...isMoved ? [["Blocks", "in other places"]] : [],
-    ...assigned(before, 0) === assigned(now, 1) ? [] : [["Footswitches and pedals", "do something else"]],
+    ...isSamePreset(assigned(before, 0), assigned(now, 1)) ? [] : [["Footswitches and pedals", "do something else"]],
     ...now.snapshots.flatMap(({ name }, i) => (name === before.snapshots[i].name ? []
       : [[`Snapshot ${i + 1}`, `${before.snapshots[i].name} → ${name}`]])),
   ];
@@ -330,7 +371,7 @@ async function sendEdit(index, agreed = {}) {
   if (said.answer === "refused") leftOut.add(index);
   // To try again is to send the same with the same yes. Otherwise "Keep both" could make a second copy.
   const isAsking = said.answer === "ask";
-  const isOlder = isAsking ? !["playing", "taken"].includes(why) : outcomes.get(index)?.isOlder;
+  const isOlder = ["changed", "unknown"].includes(why) || outcomes.get(index)?.isOlder;
   outcomes.set(index, isAsking ? { why, now, words, agreed, isOlder }
     : { words: asOnPedal(words), now: there, agreed, isOlder });
   return said.answer !== "wait";
@@ -406,7 +447,7 @@ function backUpSent() {
   needsBackup = !send({ type: "back_up" });
 }
 
-$("open-sending").onclick = () => {
+$("open-sending").onclick = async () => {
   outcomes.clear();
   leftOut.clear();
   unfolded.clear();
@@ -414,6 +455,8 @@ $("open-sending").onclick = () => {
   for (const [index, edit] of pendingEdits()) if (isDeletion(edit)) leftOut.add(index);
   drawSending();
   $("sending").showModal();
+  await learnWords();
+  if ($("sending").open) drawSending();
 };
 $("send-edits").onclick = () => sendAll(chosenEdits().map((index) => [index, outcomes.get(index)?.agreed]));
 $("close-sending").onclick = () => $("sending").close();

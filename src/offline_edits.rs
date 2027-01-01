@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 
@@ -143,6 +143,7 @@ struct Shared {
 pub fn router(engine: Engine, models: Option<Arc<Models>>, library: Option<Library>) -> Router {
     Router::new()
         .route("/offline-edits", get(takes).post(send))
+        .route("/offline-edits/values", post(as_text))
         .layer(DefaultBodyLimit::max(LARGEST))
         .with_state(Shared {
             engine,
@@ -158,6 +159,24 @@ async fn takes(
 ) -> Json<serde_json::Value> {
     let can = shared.models.is_some() && shared.library.is_some();
     Json(serde_json::json!({ "takes": can && allowed.is_some() }))
+}
+
+/// A value of a knob, by Line 6's id of the model and the number of the knob.
+type Turned = (String, u32, f32);
+
+/// How the pedal writes these values. Only the server knows that, and a phone can set them without it.
+/// `null` stands for what nobody knows.
+async fn as_text(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Json(turned): Json<Vec<Turned>>,
+) -> Response {
+    if !is_own_page(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let models = shared.models.as_deref();
+    let text = |(model, param, value): Turned| models?.text(&model, param, value);
+    Json(turned.into_iter().map(text).collect::<Vec<_>>()).into_response()
 }
 
 /// Take one edit, and say what became of it.
@@ -257,5 +276,39 @@ mod tests {
         };
         assert!(ask(None).await.contains("to the pedal yet"));
         assert!(ask(Some(Extension(Allowed))).await.contains("This server"));
+    }
+
+    /// The same words as in a preset that the server describes.
+    #[tokio::test]
+    async fn values_are_written_as_on_the_pedal() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
+        let models = Arc::new(Models::load(&folder).unwrap());
+        let ask = async |models, mark: &[(&str, &str)]| {
+            let shared = Shared {
+                engine: Engine::start(Box::new(SimulatedPedal::new())),
+                models,
+                library: None,
+            };
+            let turned = serde_json::json!([
+                ["HD2_AmpWhoWatt100", 0, 0.75],
+                ["HD2_AmpWhoWatt100", 999, 0.75],
+                ["Nobody knows it", 0, 1e30],
+            ]);
+            let turned = Json(serde_json::from_value(turned).unwrap());
+            let headers = mark
+                .iter()
+                .map(|(name, value)| (name.parse().unwrap(), value.parse().unwrap()));
+            let answer = as_text(State(shared), headers.collect(), turned).await;
+            let status = answer.status();
+            let words = to_bytes(answer.into_body(), LARGEST).await.unwrap();
+            (status, String::from_utf8(words.to_vec()).unwrap())
+        };
+        let own = [("x-firewalker", "1")];
+        let (_, words) = ask(Some(models.clone()), &own).await;
+        assert_eq!(words, r#"["7.5",null,null]"#);
+        assert_eq!(ask(None, &own).await.1, "[null,null,null]");
+        let elsewhere = [("origin", "http://evil.example")];
+        let (status, _) = ask(Some(models), &elsewhere).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
     }
 }
