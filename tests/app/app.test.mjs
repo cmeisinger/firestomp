@@ -8750,10 +8750,11 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   assert.equal(await page.text("#open-sending"), "Send changes to the pedal…");
   await page.tap("#open-sending");
   const rows = (await sendingRows()).join("\n\n");
-  assert.match(rows, /My Lead\s+Changed: tempo\s+Only what you saved is sent\./);
+  assert.match(rows, /My Lead\s+Tempo\s+[\d.]+ → 77\s+Only what you saved is sent\./);
   assert.match(rows, /My Rhythm\s+Deletes “My Rhythm” from the pedal\./);
   assert.match(rows, /Presets with added, replaced, moved or removed blocks cannot be sent yet\./);
-  assert.match(rows, /Better\s+Changed: [A-Z][^,]*, blocks switched .*name \(it was “.*”\), names of snapshots/);
+  assert.match(rows, /Better\s+Name\s+\S.* → Better\s+\S.*\s+(on|off) in snapshot 2\s+\S/);
+  assert.match(rows, /Snapshot 2\s+.* → Solo/);
   assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
   assert.match(rows, /You have not saved these changes yet\./);
   assert.match(rows, /may be a copy of another preset/);
@@ -8855,6 +8856,73 @@ test("nothing that nobody here has seen is replaced without a question", async (
   assert.deepEqual(await page.run(() => window.told), [{ type: "back_up" }]);
 });
 
+test("the list shows each change with its value before and now, and a new question is never out of sight", async () => {
+  await page.size(320, 568);
+  const own = await ownPresets(TAKEN, true);
+  const edited = (index, change) => {
+    const stored = structuredClone(own.stored[index]);
+    change(stored);
+    return { taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index], stored, copied_from: null };
+  };
+  const turn = (param) => { param.value = param.value === param.max ? param.min : param.max; param.text = null; };
+  const slots = {
+    0: edited(0, (stored) => {
+      const block = stored.blocks.findIndex(({ params }) => params.filter((p) => !p.options.length).length > 5);
+      stored.blocks[block].params.filter((p) => !p.options.length).slice(0, 6).forEach(turn);
+      for (const snapshot of stored.snapshots) snapshot.enabled[block] = !snapshot.enabled[block];
+    }),
+    1: edited(1, (stored) => { stored.blocks.splice(0, 1); stored.snapshots.forEach((s) => s.enabled.shift()); }),
+    3: edited(3, (stored) => { stored.blocks[0].position += 20; }),
+    4: edited(4, (stored) => { stored.footswitches = []; stored.assignments = [{}]; }),
+    5: edited(5, (stored) => { stored.tempo = 77; }),
+  };
+  // Snapshots can differ already, and then a block is not switched the same way in all.
+  slots[0].base.snapshots.forEach((s) => s.enabled.fill(true));
+  const isTurned = slots[0].stored.blocks.findIndex((b, i) => b.params.some((p, at) =>
+    p.value !== slots[0].base.blocks[i].params[at].value));
+  slots[0].stored.snapshots.forEach((s) => s.enabled.forEach((_, i) => { s.enabled[i] = i !== isTurned; }));
+  await inApp({ format: 1, slots });
+  await withTaker();
+  await page.tap("#open-sending");
+  const changes = (slot) => page.run((index) => [...document.querySelectorAll(`[data-slot="${index}"] .changes li`)]
+    .flatMap(({ children: [what, ...hows] }) => hows.map((how) => [what.textContent, how.textContent])), slot);
+  const [first, ...others] = await changes(0);
+  assert.equal(first[1], "off", "in all snapshots, so none is named");
+  assert.equal(others.length, 2, "only a few at first");
+  for (const [what, how] of others) {
+    assert.equal(what, first[0], "each says of which block");
+    assert.match(how, /^\S.* \S+.* → \S+/);
+  }
+  assert.equal(await page.run(() => document.querySelectorAll('[data-slot="0"] .changes li').length), 1,
+    "the block is named once");
+  const more = '[data-slot="0"] .more-changes';
+  assert.equal(await page.text(more), "Show 4 more changes");
+  await page.run((button) => { document.querySelector(button).focus(); }, more);
+  await page.tap(more);
+  assert.equal((await changes(0)).length, 7);
+  assert.equal(await page.shown(more), false);
+  assert.equal(await page.run(() => document.activeElement.dataset.slot), "0", "the focus stays");
+  assert.deepEqual((await changes(1)).map(([, how]) => how), ["removed"]);
+  assert.deepEqual(await changes(3), [["Blocks", "in other places"]]);
+  assert.deepEqual(await changes(4), [["Some settings", "changed"]]);
+  const [[tempo, how]] = await changes(5);
+  assert.match(`${tempo} ${how}`, /^Tempo [\d.]+ → 77$/);
+  assert.equal(await page.run(() => document.documentElement.scrollWidth), 320);
+
+  // The question goes to the top, and the list goes there too.
+  for (const slot of [0, 4]) await page.tap(`[data-slot="${slot}"] input`);
+  const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
+  await page.run((ask) => { window.answers = [ask]; }, { answer: "ask", why: "changed", now, words: "It changed." });
+  await page.run(() => { $("sending-list").scrollTop = $("sending-list").scrollHeight; });
+  assert.ok(await page.run(() => $("sending-list").scrollTop > 0));
+  await sendThem();
+  assert.equal(await page.run(() => $("sending-list").scrollTop), 0);
+  const isSeen = () => document.querySelector(".sending-answers").getBoundingClientRect().bottom
+    <= $("sending-list").getBoundingClientRect().bottom;
+  assert.ok(await page.run(isSeen), "and the answers are in sight");
+  assert.match((await sendingRows())[0], /The list below compares with the version you started from\./);
+});
+
 test("the list says what each preset was made from, and when all is sent", async () => {
   const own = await ownPresets(TAKEN, true);
   const as = (index, stored, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
@@ -8870,7 +8938,7 @@ test("the list says what each preset was made from, and when all is sent", async
   await page.tap("#open-sending");
   const rows = await sendingRows();
   assert.match(rows[0], /removed blocks cannot be sent yet/, "a path was taken away");
-  assert.match(rows[1], /Twin\s+A copy of “.*”, with changes/);
+  assert.match(rows[1], /Twin\s+A copy of “.*”\s+Tempo\s+[\d.]+ → 77$/);
   assert.match(rows[2], /Lost Twin\s+A copy of another preset$/);
   assert.match(rows[3], /From Nothing\s+New in an empty slot\s+Presets with added/);
   for (const slot of [3, 10]) await page.run((index) => { delete kept.slots[index]; }, slot);

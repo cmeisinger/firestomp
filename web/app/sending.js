@@ -4,7 +4,7 @@
 /** How long the server can take for one preset, in milliseconds. A real pedal needed about three seconds. */
 const SEND_PATIENCE = 45000;
 
-const FEW_KNOBS = 3; // as many as are named
+const FEW_CHANGES = 3; // as many as are shown before a tap
 /** How long the next question cannot be answered, in milliseconds: it moves to where the last one was tapped. */
 const AFTER_ANSWER = 500;
 /** When sending one preset takes so long that it could look as if the app hangs, in milliseconds. */
@@ -15,6 +15,7 @@ let isSending = false;
 let progress = ""; // which preset is being sent
 let needsBackup = false; // as something was sent, and the copy on this phone is older
 const leftOut = new Set(); // the slots that nobody wants to send now
+const unfolded = new Set(); // the slots that show all their changes
 const outcomes = new Map(); // what became of each slot's edit since the list was opened
 
 /** Ask the server whether it takes offline edits at all. One that is too old has no answer. */
@@ -67,28 +68,86 @@ function whyUnsendable(edit) {
     : `${UNSHOWABLE} Change the name of the preset or its snapshot in Offline first.`;
 }
 
-/** What somebody did to a preset offline, in a few words. */
-function changeInWords(edit) {
+/** What an edit is, if it is more than changes to the preset in its slot. */
+function editInWords(edit) {
   const { stored, base } = edit;
   if (isDeletion(edit)) return `Deletes “${base.name}” from the pedal. Tick it if you want that.`;
+  const from = comparedWith(edit);
+  if (edit.copied_from) return from ? `A copy of “${from.name}”` : "A copy of another preset";
+  return base.blocks.length || isSamePreset(stored, base) ? "" : "New in an empty slot";
+}
+
+/** The preset that the values of an edit are compared with. `undefined` if there is none that says much. */
+function comparedWith(edit) {
   const original = originalOf(edit);
-  if (edit.copied_from) {
-    if (!original) return "A copy of another preset";
-    const isChanged = !isSamePreset({ ...stored, name: original.name }, original);
-    return `A copy of “${original.name}”${isChanged ? ", with changes" : ""}`;
+  return !isDeletion(edit) && original?.blocks.length ? original : undefined;
+}
+
+/** In which snapshots a block was switched: "on in snapshot 2", or only "on" if it was in all of them. */
+function switchesInWords(before, now) {
+  return [true, false].flatMap((isOn) => {
+    const places = now.flatMap((is, i) => (is === isOn && before[i] !== is ? [i + 1] : []));
+    if (!places.length) return [];
+    const word = isOn ? "on" : "off";
+    return [places.length === now.length ? word : `${word} in snapshot ${places.join(", ")}`];
+  });
+}
+
+/** What is different between two stored presets, one by one: of what, how, and in which block, if it is one. */
+function changesOffline(before, now) {
+  const inSnapshots = ({ blocks, snapshots }, block) => snapshots.map((s) => s.enabled[blocks.indexOf(block)]);
+  const pairs = pairUp(before.blocks, now.blocks);
+  const blocks = pairs.flatMap(([old, block]) => {
+    const isStaying = old && block;
+    const switches = isStaying ? switchesInWords(inSnapshots(before, old), inSnapshots(now, block)) : [];
+    // Which snapshot is on says nothing about what was switched, so that is not compared here.
+    const others = blockChanges(isStaying ? { ...old, enabled: block.enabled } : old, block, () => false);
+    return [...switches, ...others].map((how) => [title(block ?? old), how, block ?? old]);
+  });
+  const isMoved = !hasSameBlocks(before, now) && pairs.every(([old, block]) => old && block);
+  const changes = [
+    ...before.name === now.name ? [] : [["Name", `${before.name} → ${now.name}`]],
+    ...before.tempo === now.tempo ? []
+      : [["Tempo", [before, now].map(({ tempo }) => Number(tempo.toFixed(1))).join(" → ")]],
+    ...blocks,
+    ...isMoved ? [["Blocks", "in other places"]] : [],
+    ...now.snapshots.flatMap(({ name }, i) => (name === before.snapshots[i].name ? []
+      : [[`Snapshot ${i + 1}`, `${before.snapshots[i].name} → ${name}`]])),
+  ];
+  return changes.length || isSamePreset(before, now) ? changes : [["Some settings", "changed"]];
+}
+
+/** Such changes as a list, with the name of a block only once. */
+function listByBlock(changes) {
+  const items = [];
+  let last;
+  for (const [what, how, block] of changes) {
+    if (!block || block !== last) items.push(element("li", {}, element("b", { textContent: what })));
+    items.at(-1).append(element("span", { textContent: how }));
+    last = block;
   }
-  if (!base.blocks.length) return "New in an empty slot";
-  const knobs = stored.blocks.flatMap((block, i) => block.params.filter(({ id, value }) =>
-    base.blocks[i]?.params.find((p) => p.id === id)?.value !== value)).map(({ name }) => name);
-  const turned = knobs.length > FEW_KNOBS ? [`${knobs.length} knobs`] : knobs;
-  const areSwitched = stored.snapshots.some(({ enabled }, i) => enabled.join() !== base.snapshots[i].enabled.join());
-  const words = [
-    ...(hasSameBlocks(base, stored) ? turned : ["blocks"]), areSwitched && "blocks switched on or off",
-    stored.tempo !== base.tempo && "tempo",
-    stored.name !== base.name && `name (it was “${base.name}”)`,
-    stored.snapshots.some(({ name }, i) => name !== base.snapshots[i].name) && "names of snapshots",
-  ].filter(Boolean);
-  return words.length ? `Changed: ${words.join(", ")}` : "Changed";
+  return items;
+}
+
+/** The list of what is different in one preset. A long one shows the rest after a tap. */
+function changesOf(index, edit) {
+  const from = comparedWith(edit);
+  // A copy always has a slot of its own, and mostly a name of its own, too.
+  const before = edit.copied_from ? { ...from, name: edit.stored.name } : from;
+  const changes = from ? changesOffline(before, edit.stored) : [];
+  if (!changes.length) return [];
+  const isWhole = unfolded.has(index) || changes.length <= FEW_CHANGES + 1;
+  const list = element("ul", { className: "changes", ariaLabel: "What changed" },
+    ...listByBlock(isWhole ? changes : changes.slice(0, FEW_CHANGES)));
+  if (isWhole) return [list];
+  const more = element("button", {
+    type: "button", className: "more-changes", textContent: `Show ${changes.length - FEW_CHANGES} more changes`,
+    onclick() {
+      unfolded.add(index);
+      drawSending();
+    },
+  });
+  return [list, more];
 }
 
 /** The first slot that nobody uses, on the pedal or on this phone. */
@@ -117,7 +176,9 @@ function questionInWords({ why, now, words }, index, edit) {
   const isIn = moved ? ` The version you started from is in ${asOnPedal(moved.label)} now.` : "";
   if (now.is_blank) return `${asOnPedal(presets[index].label)} on the pedal is empty now.${isIn}`;
   const verb = isDeletion(edit) ? "delete" : "replace";
-  return `${asOnPedal(words)} It has “${now.name}” now.${isIn} If you ${verb} that, it is backed up first.`;
+  const isListed = comparedWith(edit) && !edit.copied_from;
+  return `${asOnPedal(words)} It has “${now.name}” now.${isIn} If you ${verb} that, it is backed up first.${
+    isListed ? " The list below compares with the version you started from." : ""}`;
 }
 
 /** One preset in the list: a tick, what was changed, and what became of it. */
@@ -136,16 +197,21 @@ function sendingRow([index, edit]) {
       drawSendButton();
     },
   });
+  const what = editInWords(edit);
   const row = element("div", { className: "sending-row", tabIndex: -1 },
     element("label", {}, tick, element("span", {}, element("strong", { textContent: `${label} ${name}` }),
-      element("small", { textContent: changeInWords(edit) }))));
+      ...what ? [element("small", { textContent: what })] : [])));
   row.dataset.slot = index;
   const isPartlySaved = edit.playing && !problem
     && "Only what you saved is sent. Your newer changes stay on this phone.";
   for (const words of [problem, isPartlySaved, outcome?.why ? questionInWords(outcome, index, edit) : outcome?.words]) {
     if (words) row.append(element("p", { textContent: words }));
   }
-  if (!outcome?.why) return row;
+  const changes = changesOf(index, edit);
+  if (!outcome?.why) {
+    row.querySelector("label").after(...changes);
+    return row;
+  }
   const buttons = answersTo(outcome, index, edit).map(([textContent, agreed]) => element("button", {
     type: "button", textContent, disabled: isSending, onclick: () => sendAll([[index, agreed]]),
   }));
@@ -158,7 +224,8 @@ function sendingRow([index, edit]) {
       backUpSent();
     },
   });
-  row.append(element("div", { className: "sending-answers" }, notNow, ...buttons));
+  // However long the list is, the answers are in sight.
+  row.append(element("div", { className: "sending-answers" }, notNow, ...buttons), ...changes);
   return row;
 }
 
@@ -311,14 +378,19 @@ async function sendAll(edits) {
     isSending = false;
     keepAwake();
     drawSending();
+    // Questions come first, and that may be above what shows.
+    if (hasQuestion()) $("sending-list").scrollTop = 0;
   }
   backUpSent();
 }
 
+/** Whether the server wants to know something about any of them. */
+const hasQuestion = () => [...outcomes.values()].some(({ why }) => why);
+
 /** Have what was sent backed up, so that the copy on this phone is as new. Not while a question is open, as nothing can
  *  be sent during a backup. */
 function backUpSent() {
-  const isAsking = $("sending").open && [...outcomes.values()].some(({ why }) => why);
+  const isAsking = $("sending").open && hasQuestion();
   if (!needsBackup || isSending || isAsking || offline || !isConnected()) return;
   needsBackup = !send({ type: "back_up" });
 }
@@ -326,6 +398,7 @@ function backUpSent() {
 $("open-sending").onclick = () => {
   outcomes.clear();
   leftOut.clear();
+  unfolded.clear();
   // Somebody may have been trying things out, so what is gone for good needs a tap of its own.
   for (const [index, edit] of pendingEdits()) if (isDeletion(edit)) leftOut.add(index);
   drawSending();
