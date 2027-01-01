@@ -38,6 +38,9 @@ pub struct Edit {
     /// What the slot had then. Only needed without a fingerprint.
     #[serde(default)]
     pub base: Option<Description>,
+    /// Of the preset that it is a copy of, if it is one.
+    #[serde(default)]
+    pub copied_from: Option<String>,
     /// What it is to have. Not needed to delete.
     #[serde(default)]
     pub stored: Option<Description>,
@@ -56,7 +59,10 @@ impl Edit {
     /// What it is remembered by once it is done. A phone that gives another edit the same name must not hear that this
     /// one is done.
     pub fn mark(&self) -> String {
-        let all = format!("{} {:?} {:?}", self.slot, self.what, self.stored);
+        let all = format!(
+            "{} {:?} {:?} {:?}",
+            self.slot, self.what, self.copied_from, self.stored
+        );
         fingerprint(&self.id, Some(all.as_bytes()))
     }
 }
@@ -164,10 +170,12 @@ async fn put(shared: Shared, edit: Edit) -> Result<Answer> {
         return Ok(Answer::Refused { words });
     };
     // The slot may not have what the edit began from any more, and somebody agreed to that.
-    let began = match &edit.fingerprint {
-        Some(wanted) if edit.replace.is_some() || edit.only_if_blank => {
-            let (library, wanted) = (library.clone(), wanted.clone());
-            in_the_back(move || Ok(library.with_fingerprint(&wanted))).await?
+    let is_elsewhere = edit.replace.is_some() || edit.only_if_blank;
+    let began = edit.fingerprint.as_ref().filter(|_| is_elsewhere);
+    let began = match edit.copied_from.as_ref().or(began) {
+        Some(wanted) if edit.what == What::Change => {
+            let (library, wanted, slot) = (library.clone(), wanted.clone(), edit.slot);
+            in_the_back(move || Ok(library.with_fingerprint(&wanted, slot))).await?
         }
         _ => None,
     };

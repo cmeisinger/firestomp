@@ -488,6 +488,21 @@ async fn old_versions_and_copies_come_out_of_the_backups() {
     assert_eq!(sent(&server, &copy).await["answer"], "done");
     assert_eq!(server.print(5).await, server.print(3).await);
 
+    // One that was changed as well. Without what it was made from, it is another preset.
+    let mut changed = edit_of(&server, 6, 120.0).await;
+    changed["stored"] = own["stored"][3].clone();
+    changed["stored"]["name"] = json!("Faster");
+    changed["stored"]["tempo"] = json!(133.0);
+    assert_eq!(sent(&server, &changed).await["answer"], "refused");
+    changed["copied_from"] = json!("of nothing");
+    assert_eq!(sent(&server, &changed).await["answer"], "refused");
+    changed["copied_from"] = own["fingerprints"][3].clone();
+    assert_eq!(sent(&server, &changed).await["answer"], "done");
+    let (_, bytes) = server.stage.xl().lock().unwrap().stored[6].clone();
+    let made = Preset::parse(&bytes.unwrap()).unwrap();
+    assert_eq!(made.tempo(), Some(133.0));
+    assert_eq!(server.print(3).await, own["fingerprints"][3], "left alone");
+
     for (wrong, status) in [
         (json!({}), 422),
         (json!({"id": "", "slot": 1, "what": "delete"}), 400),

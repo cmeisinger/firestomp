@@ -185,6 +185,7 @@ the pretend pedal. It needs the header `X-Firewalker`, with anything in it, and 
 | `what` | `change` or `delete`. Only `delete` can empty a slot, and it needs no `stored` |
 | `fingerprint`, `stored` | As in the edit. What is not saved yet stays with the app |
 | `base` | As in the edit. Only needed for a `change` if `fingerprint` is `null` or missing. The slot must still have it |
+| `copied_from` | If the preset is a copy of another one: the `fingerprint` of that one in the backup. `fingerprint` stays that of the slot where the copy goes |
 | `replace` | The `fingerprint` in `now`, once somebody agreed to replace what is there. If the slot has changed again, the server asks again |
 | `even_playing` | `true` if somebody agreed that the preset that is playing is loaded again |
 | `only_if_blank` | `true` to keep both versions. `slot` is then a blank slot, and `fingerprint` stays that of the edit |
@@ -215,7 +216,8 @@ the one other slot that has what the edit began from. It is `null` if there is n
 looks at slots with the name in `stored`, so it does not find a preset that was renamed offline.
 
 The server can send knobs, switches, the tempo, and the names of the preset and its snapshots. It can also send a copy
-of a preset in the newest backup, if only the name was changed. It refuses:
+of another preset in a backup, with the same kinds of changes, if `copied_from` says which one it was. Without that,
+only the name of a copy may be another one, and its preset has to be in the newest backup. It refuses:
 
 - blocks that were added, changed for others, moved or removed
 - changed footswitches and assignments, and knobs that snapshots change

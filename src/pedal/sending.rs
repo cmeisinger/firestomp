@@ -16,6 +16,8 @@ use crate::models::Models;
 use crate::offline_edits::{Answer, Edit, Held, There, Tried, What, Why};
 
 const GONE: &str = "The version you started from is in none of the backups any more.";
+const NO_ORIGINAL: &str = "The preset that this is a copy of is in none of the backups any more.";
+const NO_BASE: &str = "The phone did not say what this was made from.";
 const UNKNOWN_BASE: &str = "The slot no longer has the version you started from.";
 
 /// What a slot has, with its name.
@@ -224,6 +226,8 @@ impl Pedal {
         }
         let bytes = if let Some(other) = other {
             other
+        } else if edit.copied_from.is_some() {
+            return Err(NO_ORIGINAL.into());
         } else if edit.fingerprint.as_ref() == Some(&now.fingerprint()) {
             now.bytes.clone()
         } else if edit.fingerprint.is_some() {
@@ -231,14 +235,14 @@ impl Pedal {
         } else if edit.only_if_blank {
             None // it can only be a copy of another one
         } else {
-            let base = edit.base.as_ref().ok_or(UNKNOWN_BASE)?;
+            let base = edit.base.as_ref().ok_or(NO_BASE)?;
             if !self.in_words(now).is_same(base) {
                 return Err(UNKNOWN_BASE.into());
             }
             now.bytes.clone()
         };
         let bytes = bytes.ok_or(Unfit::OtherBlocks(
-            "New presets cannot be sent yet. Only unchanged copies of other presets can.",
+            "New presets cannot be sent yet. Only copies of other presets can.",
         ))?;
         fit(&bytes, wanted, &self.models)
     }

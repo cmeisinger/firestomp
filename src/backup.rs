@@ -691,12 +691,17 @@ impl Library {
     }
 
     /// What a slot had that gives this fingerprint, from the newest backup with it. The inner `None` is an empty slot.
-    pub fn with_fingerprint(&self, wanted: &str) -> Option<Option<Vec<u8>>> {
+    /// This slot is looked at first, as reading all files of many backups takes a Raspberry Pi long.
+    pub fn with_fingerprint(&self, wanted: &str, slot: usize) -> Option<Option<Vec<u8>>> {
         let backups = self.finished();
-        let entries = backups.iter().rev().flat_map(|(folder, contents)| {
-            contents.presets.iter().map(move |entry| (folder, entry))
-        });
-        entries
+        let entries = |is_first: bool| {
+            let all = backups.iter().rev().flat_map(|(folder, contents)| {
+                contents.presets.iter().map(move |entry| (folder, entry))
+            });
+            all.filter(move |(_, entry)| (entry.index == slot) == is_first)
+        };
+        entries(true)
+            .chain(entries(false))
             .filter_map(|(folder, entry)| Some((entry, stored_in(folder, entry).ok()?)))
             .find(|(entry, bytes)| fingerprint(&entry.name, bytes.as_deref()) == wanted)
             .map(|(_, bytes)| bytes)

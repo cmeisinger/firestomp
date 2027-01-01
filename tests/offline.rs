@@ -160,7 +160,7 @@ fn what_was_changed_reaches_the_slot_and_nothing_else_does() {
     }
     // The version before is among the backups.
     let old = fingerprint("Full Rig", Some(&before));
-    assert_eq!(library(&rig).with_fingerprint(&old), Some(Some(before)));
+    assert_eq!(library(&rig).with_fingerprint(&old, 1), Some(Some(before)));
     let replaced = library(&rig).list().len();
     assert_eq!(replaced, 2, "the backup, and the one of what was replaced");
     assert!(!rig.settle().edited);
@@ -217,7 +217,7 @@ fn a_slot_that_changed_is_only_replaced_after_a_yes() {
     let there = asks(&mut rig, &wanted, Why::Changed);
     wanted["replace"] = json!(there.fingerprint);
     is_refused(&mut rig, &wanted, "none of the backups");
-    let began = library(&rig).with_fingerprint(own["fingerprints"][1].as_str().unwrap());
+    let began = library(&rig).with_fingerprint(own["fingerprints"][1].as_str().unwrap(), 1);
     assert_eq!(began, Some(old.1));
     let tried = send_with(&mut rig, &wanted, began);
     assert!(
@@ -237,7 +237,7 @@ fn an_edit_that_does_not_say_what_it_began_from_always_asks() {
     wanted["fingerprint"] = Json::Null;
     let there = asks(&mut rig, &wanted, Why::Unknown);
     wanted["replace"] = json!(there.fingerprint);
-    is_refused(&mut rig, &wanted, "no longer has");
+    is_refused(&mut rig, &wanted, "did not say");
     wanted["base"] = own["stored"][0].clone();
     is_refused(&mut rig, &wanted, "no longer has");
     wanted["base"] = own["stored"][1].clone();
@@ -465,7 +465,7 @@ fn deleting_is_only_done_when_it_is_asked_for() {
     is_done(&mut rig, &wanted);
     assert_eq!(rig.xl().stored[1].1, None);
     assert_eq!(others(&rig, 1), rest);
-    let kept = library(&rig).with_fingerprint(own["fingerprints"][1].as_str().unwrap());
+    let kept = library(&rig).with_fingerprint(own["fingerprints"][1].as_str().unwrap(), 1);
     assert_eq!(kept, Some(old.1));
 }
 
