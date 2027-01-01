@@ -1,6 +1,6 @@
 //! Edits that a phone made without the server, on their way into the pedal's slots, one at a time.
 //!
-//! docs/developing.md says what is asked and answered. `pedal/sending.rs` does the work on the pedal.
+//! docs/api-offline.md says what is asked and answered. `pedal/sending.rs` does the work on the pedal.
 
 use std::sync::Arc;
 
