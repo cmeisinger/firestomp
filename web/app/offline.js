@@ -107,6 +107,7 @@ $("leave-offline").onclick = $("to-start").onclick = () => {
   }
   keepNow();
   offline = null;
+  hasAskedToSend = false;
   forgetSent();
   tellOffline();
   toStart();

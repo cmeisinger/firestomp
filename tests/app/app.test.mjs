@@ -8683,7 +8683,7 @@ test("edits come back whatever the order of their parts, and with the last name"
 });
 
 /** A server that takes offline edits, and answers each with the next of `window.answers`. */
-const withTaker = async () => {
+const withTaker = async (isAsked = false) => {
   await page.before(() => {
     window.posted = [];
     window.answers = [];
@@ -8706,6 +8706,8 @@ const withTaker = async () => {
     window.own.fingerprints = own.presets.map((_, index) => `of ${index}`);
   });
   await page.run(() => loadOwn());
+  // It asks at once. Most tests open the list with the button instead.
+  if (!isAsked) await page.run(() => { $("ask-sending").close(); });
 };
 /** The words in the list of what is to be sent, by slot. */
 const sendingRows = () => page.run(() => [...document.querySelectorAll(".sending-row")].map((row) => row.innerText));
@@ -9044,6 +9046,60 @@ test("the list says what each preset was made from, and when all is sent", async
   assert.match((await sendingRows()).join(), /The old one is under Earlier versions\./);
 });
 
+test("once the pedal is there, it asks whether to send what was changed offline", async () => {
+  await page.size(390, 760);
+  const own = await ownPresets(TAKEN, true);
+  const as = (index, more) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], tempo: 77 }, copied_from: null, ...more });
+  await inApp({ format: 1, slots: { 0: as(0), 1: as(1) } });
+  const open = () => page.run(() => document.querySelector("dialog[open]")?.id);
+  await withTaker(true);
+  await page.until("it asks", () => $("ask-sending").open);
+  assert.equal(await page.text("#ask-sending-title"), "You changed 2 presets offline");
+  assert.equal(await page.run(() => document.activeElement.id), "send-later", "the harmless one first");
+  await page.until("a finger on its way is over", () => !$("review-edits").disabled);
+  assert.equal(await page.text("#review-edits"), "Review and send");
+
+  // Without an answer, it asks again. With one, it does not.
+  await page.tell({ problem: "Plug the pedal in." });
+  assert.equal(await open(), undefined);
+  assert.equal(await page.run(() => $("open-sending").disabled), true);
+  await page.tell({ problem: null });
+  assert.equal(await open(), "ask-sending");
+  await page.tap("#send-later");
+  await page.tell({ problem: "Plug the pedal in." });
+  await page.tell({ problem: null });
+  assert.equal(await open(), undefined);
+  const places = () => page.run(() => ["open-sending", "proceed"].map((id) => $(id).getBoundingClientRect().top));
+  const [send, proceed] = await places();
+  assert.ok(send > 0 && send < proceed, "it is above the other buttons");
+
+  // Not while somebody plays, and not when they are taken back to where they were.
+  await page.run(() => { hasAskedToSend = false; });
+  await page.tap("#proceed");
+  await page.tell({ problem: "Plug the pedal in." });
+  await page.tell({ problem: null });
+  assert.equal(await page.shown("#start"), false);
+  assert.equal(await open(), undefined);
+
+  // Back from Offline it asks again, also if nothing can be sent.
+  await page.run(() => toStart());
+  await page.tap("#send-later");
+  await page.run(() => {
+    delete kept.slots[1];
+    const [edit] = Object.values(kept.slots);
+    Object.assign(edit, { stored: edit.base, playing: { ...edit.base, tempo: 78 }, snapshot: 0 });
+  });
+  await page.tap("#go-offline");
+  await page.tap("#leave-offline");
+  assert.equal(await page.text("#ask-sending-title"), "You changed 1 preset offline");
+  assert.equal(await page.text("#ask-sending-text"), "It cannot be sent yet. The list says why.");
+  await page.until("it can be answered", () => !$("review-edits").disabled);
+  assert.equal(await page.text("#review-edits"), "Review");
+  await page.tap("#review-edits");
+  assert.equal(await open(), "sending");
+});
+
 test("the list says which preset is being sent", async () => {
   const own = await ownPresets(TAKEN, true);
   const as = (index) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
@@ -9192,7 +9248,7 @@ test("sending stops where it cannot go on, and nothing is lost", async () => {
   assert.equal(await page.text("#sending-text"), "The pedal is not connected right now.");
   assert.equal(await page.run(() => $("send-edits").disabled), true);
   await page.tap("#close-sending");
-  assert.equal(await page.shown("#open-sending"), false);
+  assert.equal(await page.run(() => $("open-sending").disabled), true);
 
   // What is changed again gets another name, and a copy says of what it is.
   await page.tap("#go-offline");
