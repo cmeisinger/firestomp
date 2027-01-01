@@ -10,7 +10,7 @@ let offline = null; // the pretend pedal, while there is one
 async function loadPlaceholder() {
   placeholder = await ask("/placeholder");
   if (!placeholder) return;
-  await Promise.all([loadOwn(), loadNewBlocks(), askWhetherTaken()]);
+  await Promise.all([loadOwn(), loadNewBlocks()]);
   if (!own) loadPictures(placeholder);
   $("go-offline").disabled = false;
 }
@@ -86,6 +86,9 @@ function ownMarks(listed) {
 
 /** What the bar says about the presets offline. */
 function offlineInWords() {
+  if (keepsEdits() && takesEdits && isConnected() && pendingEdits().length) {
+    return "Offline. Your pedal is here, but not your changes.";
+  }
   if (keepsEdits()) return "Offline. Changes are not on your pedal.";
   if (isConnected()) return offline?.isOwn ? "Offline copy. Pedal connected." : "Offline. Your pedal is connected.";
   if (offline?.isOwn) return `Offline: your copy from ${dayOf(offline.from)}`;

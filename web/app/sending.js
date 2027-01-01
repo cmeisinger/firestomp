@@ -22,10 +22,16 @@ const unfolded = new Set(); // the slots that show all their changes
 const asWritten = new Map(); // how the pedal writes the knobs that were turned offline
 const outcomes = new Map(); // what became of each slot's edit since the list was opened
 
-/** Ask the server whether it takes offline edits at all. One that is too old has no answer. */
+/** Ask the server whether it takes offline edits at all. An app can be opened long before the server is there, so this
+    is asked with each connection, and no answer is not a no. */
 async function askWhetherTaken() {
-  takesEdits = Boolean(keeper) && (await ask("/offline-edits"))?.takes === true;
-  drawOpenSending();
+  if (!keeper) return;
+  try {
+    const response = await fetch("/offline-edits", OWN_MARK);
+    if (response.ok) takesEdits = (await response.json()).takes === true;
+    else if (response.status === 404) takesEdits = false; // it is too old
+  } catch { /* as above */ }
+  drawConnection();
 }
 
 /** The edits that are not on the pedal yet, by their slot. */
@@ -50,15 +56,13 @@ function askToSend(canSend) {
     hasAskedToSend = false; // nobody answered
   }
   // Somebody who was on another page is taken back there, to play.
-  const isElsewhere = started || left || $("start").hidden || document.querySelector("dialog[open]");
-  if (!canSend || hasAskedToSend || isSending || isElsewhere) return;
+  const isElsewhere = started || left || place || $("start").hidden || document.querySelector("dialog[open]");
+  // What cannot be sent would be asked about every time, and nobody could do anything about it.
+  const isInVain = pendingEdits().every(([, edit]) => whyUnsendable(edit));
+  // Without the presets, nobody can say that of a copy. Once they are there, this is called again.
+  if (!canSend || !own || hasAskedToSend || isSending || isElsewhere || isInVain) return;
   hasAskedToSend = true;
-  const edits = pendingEdits();
-  const canAny = edits.some(([, edit]) => !whyUnsendable(edit));
-  write("ask-sending-title", `You changed ${plural(edits.length, "preset")} offline`);
-  write("ask-sending-text", canAny ? "You see the list first. Nothing is sent before you tap Send there."
-    : `${edits.length === 1 ? "It" : "They"} cannot be sent yet. The list says why.`);
-  write("review-edits", canAny ? "Review and send" : "Review");
+  write("ask-sending-title", `You changed ${plural(pendingEdits().length, "preset")} offline`);
   $("review-edits").disabled = true;
   setTimeout(() => { $("review-edits").disabled = false; }, AFTER_ANSWER);
   question.showModal();

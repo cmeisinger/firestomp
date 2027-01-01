@@ -9082,9 +9082,21 @@ test("once the pedal is there, it asks whether to send what was changed offline"
   assert.equal(await page.shown("#start"), false);
   assert.equal(await open(), undefined);
 
-  // Back from Offline it asks again, also if nothing can be sent.
+  // Somebody can still be in Offline when the pedal is there.
   await page.run(() => toStart());
   await page.tap("#send-later");
+  await page.tap("#go-offline");
+  assert.equal(await page.text("#offline-text"), "Offline. Your pedal is here, but not your changes.");
+  await page.tell({ problem: "Plug the pedal in." });
+  assert.equal(await page.text("#offline-text"), "Offline. Changes are not on your pedal.");
+  await page.tell({ problem: null });
+  await page.tap("#leave-offline");
+  await page.until("it can be answered", () => !$("review-edits").disabled);
+  await page.tap("#review-edits");
+  assert.equal(await open(), "sending");
+  await page.tap("#close-sending");
+
+  // Nobody is asked about what cannot be sent. The list says why.
   await page.run(() => {
     delete kept.slots[1];
     const [edit] = Object.values(kept.slots);
@@ -9092,12 +9104,76 @@ test("once the pedal is there, it asks whether to send what was changed offline"
   });
   await page.tap("#go-offline");
   await page.tap("#leave-offline");
-  assert.equal(await page.text("#ask-sending-title"), "You changed 1 preset offline");
-  assert.equal(await page.text("#ask-sending-text"), "It cannot be sent yet. The list says why.");
-  await page.until("it can be answered", () => !$("review-edits").disabled);
-  assert.equal(await page.text("#review-edits"), "Review");
-  await page.tap("#review-edits");
-  assert.equal(await open(), "sending");
+  assert.equal(await open(), undefined);
+  assert.equal(await page.run(() => $("open-sending").disabled), false);
+});
+
+test("it does not ask over the Live page, and never twice for an update", async () => {
+  const own = await ownPresets(TAKEN, true);
+  await inApp({ format: 1, slots: { 0: { taken: TAKEN, fingerprint: "of 0", base: own.stored[0],
+    stored: { ...own.stored[0], tempo: 77 }, copied_from: null } } });
+  await page.before(() => {
+    const before = window.fetch;
+    window.fetch = (path, options) => (path === "/build"
+      ? Promise.resolve(new Response(sessionStorage.getItem("version") ?? "older")) : before(path, options));
+  });
+  await withTaker(true);
+  await page.until("it asks", () => $("ask-sending").open);
+  const unplug = () => page.tell({ problem: "Plug the pedal in." });
+  const now = () => page.run(() => [$("ask-sending").open, started]);
+
+  // An update loads the page again, and notes where somebody was.
+  await unplug();
+  await page.run(() => {
+    place = { page: "sound", scrolled: 0, at: Date.now(), cards: [], openIn: null, isEditing: false };
+  });
+  await page.tell({ problem: null });
+  assert.deepEqual(await now(), [false, true], "they go on playing");
+
+  // After a longer time, they stay on the start page.
+  await unplug();
+  await page.run(() => { left.at -= 2 * STILL_THERE; });
+  await page.tell({ problem: null });
+  assert.deepEqual(await now(), [true, false]);
+
+  // The question does not keep an old page, which would send to a newer server.
+  await page.run(() => {
+    window.isOld = true;
+    sessionStorage.setItem("version", "newer");
+    checkBuild();
+  });
+  await page.until("the new page asks", () => !window.isOld && document.readyState === "complete"
+    && $("ask-sending").open);
+});
+
+test("an app that was opened without the server asks once it is there", async () => {
+  const own = await ownPresets(TAKEN, true);
+  await inApp({ format: 1, slots: { 0: { taken: TAKEN, fingerprint: "of 0", base: own.stored[0],
+    stored: { ...own.stored[0], tempo: 77 }, copied_from: null } } });
+  await page.before(() => {
+    const before = window.fetch;
+    window.says = null;
+    window.fetch = async (path, options) => {
+      if (path !== "/offline-edits") return before(path, options);
+      if (!window.says) throw new TypeError("no line");
+      return window.says === 200 ? Response.json({ takes: true }) : new Response("", { status: window.says });
+    };
+  });
+  await withOwnPresets(TAKEN, true);
+  await page.until("the page is there", () => isOnline && own);
+  const again = (status) => page.run(async (now) => {
+    window.says = now;
+    connect();
+    await new Promise((done) => { socket.addEventListener("open", done); });
+    await askWhetherTaken();
+    return [$("ask-sending").open, $("open-sending").hidden, $("open-sending").disabled];
+  }, status);
+  assert.deepEqual(await again(null), [false, false, true], "no answer is not a no");
+  assert.deepEqual(await again(502), [false, false, true]);
+  await again(200);
+  await page.until("it asks", () => $("ask-sending").open);
+  await page.tap("#send-later");
+  assert.deepEqual(await again(404), [false, true, true], "a server that is too old");
 });
 
 test("the list says which preset is being sent", async () => {
