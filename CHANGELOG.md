@@ -26,11 +26,12 @@ without `https://` in front can get lost on the way.
   New presets cannot be sent yet, nor those with blocks that were added, changed, moved or removed
   ([#61](https://github.com/cmeisinger/firewalker/pull/61), [#63](https://github.com/cmeisinger/firewalker/pull/63),
   [#64](https://github.com/cmeisinger/firewalker/pull/64), [#66](https://github.com/cmeisinger/firewalker/pull/66),
-  [#70](https://github.com/cmeisinger/firewalker/pull/70), [#71](https://github.com/cmeisinger/firewalker/pull/71))
-- **For programmers:** [the API is described](docs/api.md), `/api` says which version of it the server has, and commands
-  can have a number that comes back with the answer ([#73](https://github.com/cmeisinger/firewalker/pull/73),
-  [#74](https://github.com/cmeisinger/firewalker/pull/74)). The server for
-  [testing other programs](docs/developing.md#testing-another-program-with-it) can cause trouble on purpose
+  [#70](https://github.com/cmeisinger/firewalker/pull/70), [#71](https://github.com/cmeisinger/firewalker/pull/71),
+  [#76](https://github.com/cmeisinger/firewalker/pull/76))
+- **For programmers:** [the API is described in full](docs/api.md), `/api` says which version of it the server has, and
+  commands can have a number that comes back with the answer ([#73](https://github.com/cmeisinger/firewalker/pull/73),
+  [#74](https://github.com/cmeisinger/firewalker/pull/74), [#75](https://github.com/cmeisinger/firewalker/pull/75)). The
+  server for [testing other programs](docs/developing.md#testing-another-program-with-it) can cause trouble on purpose
   ([#62](https://github.com/cmeisinger/firewalker/pull/62))
 
 ### Repaired
@@ -46,8 +47,6 @@ without `https://` in front can get lost on the way.
   ([#69](https://github.com/cmeisinger/firewalker/pull/69))
 - Offline, moving a block over a place where a path parts or joins now does the same as on the pedal
   ([#59](https://github.com/cmeisinger/firewalker/pull/59))
-- With a number under **Keep at most**, copies of what was replaced or deleted can no longer push out nearly all of the
-  full backups ([#76](https://github.com/cmeisinger/firewalker/pull/76))
 
 ### Going back
 
