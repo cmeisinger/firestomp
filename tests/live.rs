@@ -244,7 +244,13 @@ async fn other_websites_cannot_connect() {
 #[tokio::test]
 async fn pages_elsewhere_cannot_have_the_pedal_read() {
     let address = server().await;
-    for path in ["/setlist", "/saved", "/versions/0", "/presets/0"] {
+    for path in [
+        "/setlist",
+        "/saved",
+        "/versions/0",
+        "/presets/0",
+        "/own-presets",
+    ] {
         let request = format!("GET {path}");
         let plain = asked_with(address, &request, "", b"").await;
         assert!(plain.starts_with("HTTP/1.0 403"), "{path}: {plain}");
@@ -376,6 +382,9 @@ async fn a_phone_needs_the_passcode() {
 async fn fetch(address: SocketAddr, path: &str) -> (String, Vec<u8>) {
     fetch_with(address, path, "").await
 }
+
+/// What the app sends along, and no other website can.
+const OWN_MARK: &str = "X-Firewalker: 1\r\n";
 
 /// `more` is any further headers, each ending its line.
 async fn fetch_with(address: SocketAddr, path: &str, more: &str) -> (String, Vec<u8>) {
@@ -526,7 +535,7 @@ async fn there_is_something_to_look_through_without_a_pedal() {
 async fn the_own_presets_can_be_looked_through_without_a_pedal() {
     use firewalker::backup::{Kind, Library};
     let address = server_with_gear().await;
-    let none = fetch(address, "/own-presets").await.1;
+    let none = fetch_with(address, "/own-presets", OWN_MARK).await.1;
     assert_eq!(none, b"null", "a pretend pedal has no backups");
 
     let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sample-data");
@@ -536,7 +545,7 @@ async fn the_own_presets_can_be_looked_through_without_a_pedal() {
     let pedal = SimulatedPedal::with_models(models.clone());
     let passcode = Some(Passcode::new("12345678", "test-key"));
     let locked = serve_with(pedal, None, Some(library.clone()), passcode).await;
-    let (head, _) = fetch(locked, "/own-presets").await;
+    let (head, _) = fetch_with(locked, "/own-presets", OWN_MARK).await;
     assert!(
         head.starts_with("http/1.1 401"),
         "they are not for everyone"
@@ -545,7 +554,7 @@ async fn the_own_presets_can_be_looked_through_without_a_pedal() {
     let pedal = SimulatedPedal::with_models(models.clone());
     let address = serve_with(pedal, Some(models), Some(library.clone()), None).await;
     let own = async || -> Value {
-        serde_json::from_slice(&fetch(address, "/own-presets").await.1).unwrap()
+        serde_json::from_slice(&fetch_with(address, "/own-presets", OWN_MARK).await.1).unwrap()
     };
     assert_eq!(own().await, Value::Null, "nothing was backed up yet");
     let rig = include_bytes!("fixtures/full-rig.hxpreset");
