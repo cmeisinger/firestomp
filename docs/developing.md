@@ -311,7 +311,7 @@ on the same computer.
 
 `--only offline` sends offline edits to the two slots, as an app does. It looks whether only what was changed is
 different, also in a snapshot that did not play, and whether the server asks and refuses when it should. Start the
-server with `--try-offline-edits` for this. It makes six more backups of all presets, and one of each slot that an edit
+server with `--try-offline-edits` for this. It makes some more backups of all presets, and one of each slot that an edit
 replaces. Turning a knob on the pedal while an edit is being written is not part of it.
 
 To only measure how long the pedal takes, add `--only speed`, to the plan and to the run. It switches, turns, moves
