@@ -137,7 +137,7 @@ function changesOffline(before, now) {
     const canSwitch = isStaying && block.part_of === null;
     const switches = canSwitch ? switchesInWords(inSnapshots(before, old), inSnapshots(now, block)) : [];
     // Which snapshot is on says nothing about what was switched, so that is not compared here.
-    const others = isStaying && old.model !== block.model ? ["another version of it"]
+    const others = isStaying && old.model !== block.model ? ["another model with the same name"]
       : isStaying ? blockChanges({ ...withWords(old), enabled: block.enabled }, withWords(block), () => false)
         : blockChanges(old, block);
     return [...switches, ...others].map((how) => [title(block ?? old), how, block ?? old]);

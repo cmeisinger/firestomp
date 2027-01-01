@@ -8922,7 +8922,7 @@ test("the list shows each change with its value before and now, and a new questi
   assert.deepEqual(rest.slice(1), ["Footswitches and pedals do something else"]);
   assert.equal(await page.run(() => document.documentElement.scrollWidth), 320);
 
-  assert.deepEqual((await changes(7)).map(([, how]) => how), ["slightly different", "another version of it"]);
+  assert.deepEqual((await changes(7)).map(([, how]) => how), ["slightly different", "another model with the same name"]);
   assert.deepEqual(await changes(6), []);
   assert.match(await page.run(() => document.querySelector('[data-slot="6"]').innerText),
     /A copy of “My Lead”\. It replaces “Preset 6”\.$/);
