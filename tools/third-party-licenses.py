@@ -48,8 +48,8 @@ Copyright (c) 2005-2020 Rich Felker, et al.). Both are under these terms. What m
 the standard library say themselves follows.
 
 """
-# Their own words, in tools/licenses. Those of musl are from version 1.2.5, which Rust 1.100 has: look again when RUST in
-# .github/workflows/tests.yml changes. Only the 32-bit program has the part from Android.
+# Their own words, in tools/licenses. Those of musl are from version 1.2.5, which Rust 1.100 has: look again when RUST
+# in .github/workflows/tests.yml changes. Only the 32-bit program has the part from Android.
 NOTICES = (
     ("musl 1.2.5", "musl.txt"),
     ("memcpy for 32-bit ARM, in musl", "musl-arm-memcpy.txt"),
