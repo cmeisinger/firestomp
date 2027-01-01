@@ -194,7 +194,7 @@ or the server has a pretend pedal without backups.
 | `taken` | Time | When it was made |
 | `replaced` | True or false | It only has what was about to be replaced or deleted |
 | `full` | True or false | It also has settings, impulse responses and favorite blocks |
-| `automatic` | True or false | The server made it by itself. It goes away after 30 days |
+| `automatic` | True or false | The server made it by itself. It goes away after about a month, but the newest one from before that stays |
 | `presets` | Whole number | How many presets it has, without blank slots |
 | `slots` | List of texts | The slots it covers, by their `label` |
 | `settings` | Whole number | How many settings of the pedal it has |
@@ -214,22 +214,24 @@ or the server has a pretend pedal without backups.
 
 ## How many backups are kept
 
-Automatic backups always go after 30 days. Somebody can also choose how many backups are kept in all.
+Automatic backups go after about a month, but the newest one from before that stays. Somebody can also choose how many
+backups are kept in all.
 `GET /most-backups` tells it, and `null` stands for all:
 
     { "most": 20 }
 
-`POST /most-backups` changes it. It takes the same, with a number from 2 to 1000 or `null`, and answers with 204. **The
-oldest ones over that number are deleted for good.** So first ask `GET /most-backups/{most}`, show its answer, and let
-the person confirm. It tells what would go:
+`POST /most-backups` changes it. It takes the same, with a number from 2 to 1000 or `null`, and answers with 204. **Old
+ones over that number are deleted for good,** the oldest first. Only if more than half of the number were made for
+sending offline edits, the oldest of those go before the others. So first ask `GET /most-backups/{most}`, show its
+answer, and let the person confirm. It tells what would go:
 
     { "going": 12, "until": "2026-11-03T18:20:05" }
 
 `going` is how many would go, and `until` when the newest one of these was made, by the server's clock and in its own
 time zone, or `null` if none would. Always send `most`: if it is left out, that counts as `null`.
 
-`POST` answers with 403 if the server was started with `--view-only`, and with 404 if it has a pretend pedal. 422 says
-in words that the number cannot be chosen.
+`POST` answers with 404 if the server has a pretend pedal. 422 says in words that the number cannot be chosen, or that
+the server was started with `--view-only`.
 
 ## Files
 
@@ -296,10 +298,11 @@ file is the whole body, and needs no `Content-Type`.
 `GET /firmware` tells which firmware is the newest for the pedal. The server goes online for it, at most once an hour,
 so the answer can take a while:
 
-    { "version": "3.80", "released": "2024-11-19" }
+    { "version": "3.80.0", "released": "2024-11-19" }
 
 `released` is a day, or `null`. If it could not be found out, the answer is `{ "problem": "…" }` with status 200, for
-people. What the pedal has is `firmware` in the `state`.
+people. What the pedal has is `firmware` in the `state`, such as "3.80". Compare the two number by number, not as texts:
+3.80 and 3.80.0 are the same.
 
 ## Tracks and ideas
 
@@ -335,7 +338,8 @@ to four can be on their way at once. What stands still for 2 minutes is forgotte
 | `sound` | The finished sound, in stereo with 16 bits |
 | `guitar` | The guitar alone, as it went into the pedal, in mono with 24 bits |
 
-Both have 48,000 samples a second. 404 means that the idea is gone, or that the server has no ideas.
+Both have 48,000 samples a second. All ideas together can have 5 GB, and there can be 1000. 404 means that the idea is
+gone, or that the server has no ideas.
 
 ## The copy in S3
 

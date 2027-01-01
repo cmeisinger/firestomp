@@ -44,6 +44,16 @@ app has to be updated, and if it is above `version`, the server. Servers up to 1
 An app has to ignore fields and kinds of messages that it does not know, as they can be added at any time. The server is
 stricter: it refuses nearly every command with a field that it does not know.
 
+**Names and texts are plain text,** never HTML. Anybody who may use the server can choose many of them, so show them
+letter by letter, also if they look like code.
+
+### With HTTPS
+
+Some servers also have a name with HTTPS, and send whoever asks at `http://` on to it. The status is 307, so a `POST`
+arrives there too, but everything in it has then gone through the network in the open first. So begin with `GET /api`.
+If that leads to `https://` with the same name, use and remember that address for everything, `/live` too. Do not go
+back to `http://` without asking, and do not follow to another name.
+
 ## Who may ask
 
 - The server answers by its IP address, a name without dots such as `localhost`, its `.local` name, or the name it was
@@ -104,7 +114,7 @@ Without `request`, only errors are answered. Servers up to 1.3.0 do not know it,
 has it. So ask for `/api` first. If `request` is anything but such a number, or the message is not JSON, the error has
 no number either.
 
-- **`message` is for people.** Show it as it is. Its words can change, so an app should not look for them.
+- **`message` is for people.** Show it as it is, as plain text. Its words can change, so an app should not look for them.
 - **"That request was not understood." points to a mistake in the app.** The command does not exist, a field is missing,
   unknown or of the wrong kind, or a number is far out of bounds.
 - **`accepted` does not always mean finished.** Backing up, restoring, importing, moving or copying a preset, and
@@ -148,14 +158,16 @@ saved in a slot.** So let the person confirm that in the app.
 `backups` in the `state` says how far they are. They can be quick, and then `running` and `restoring` may never show a
 number. So do not wait for one:
 
-1. Remember `version` in `backups` before you send the command.
+1. Remember `version` in `backups` right before you send the command.
 2. Wait for the answer. An `error` means that nothing has begun.
-3. Wait for a `state` in which that `version` is higher, and `running` and `restoring` are both `null`.
+3. Wait for a `state` in which that `version` is higher, and `running` and `restoring` are both `null`. For all but
+   `back_up`, `restored` or `problem` also has to be set, as both are emptied when it begins. `version` alone is not
+   enough: it also goes up when an old backup is deleted, for example.
 4. If `problem` in `backups` is not `null`, show it. Otherwise it went well. `restored` then says so in words, but for a
    backup, where it is `null`.
 
-With `--simulate`, `backups` is `null`. A move or a copy has ended there with the `accepted`, and the others are
-refused.
+With `--simulate`, `backups` is `null`. Moving, copying and `install_responses` have ended there with the `accepted`, and
+the others are refused.
 
 If the server restarts meanwhile, `version` begins again. Then do not wait any longer, and look at the slots. If a move
 was cut off, some of them can have something else already. What they had before is in the newest backup in `/backups`
@@ -362,7 +374,7 @@ is gone, the command is refused, and the file has to be sent again. Both go on [
 
 | Command | Fields | What it does |
 |---|---|---|
-| `import` | `file` (whole number), `preset` (whole number, or null or left out), `slot` (slot, or null or left out), `discard` (true or false, or left out for false) | Writes presets of a file that was sent to `/files`. `file` is the `id`. With `preset`, the place of one in the file, counted from 0, and `slot`, it writes only that one. Without both, all go where the file has them, and slots that are empty in the file are emptied. With only one of the two it is refused |
+| `import` | `file` (whole number), `preset` (whole number, or null or left out), `slot` (slot, or null or left out), `discard` (true or false, or left out for false) | Writes presets of a file that was sent to `/files`. `file` is the `id`. With `preset`, the place of one in the file, counted from 0, and `slot`, it writes only that one. Without both, all presets of a setlist go to their places, and slots that are empty in the file are emptied. A file with a single preset is refused without them, and so is a command with only one of the two |
 | `install_responses` | `files` (list) | Writes impulse responses that were sent to `/responses`. Each of the `files` has a `file`, which is the `id`, a `slot` from 0 to 127 and a `name`. Two cannot go in the same slot |
 
 ### What the server keeps
