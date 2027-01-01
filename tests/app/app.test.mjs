@@ -8448,13 +8448,13 @@ test("edits come back whatever the order of their parts, and with the last name"
 test("a preset that the backup could not read is left alone in the app", async () => {
   await inApp();
   await withOwnPresets(TAKEN);
-  await page.tap("#go-offline");
   const index = await page.run(() => {
     const at = own.stored.findIndex((p) => p.is_damaged);
-    offline.stored[at].name = "New Preset";
-    listOffline();
+    own.stored[at].name = own.presets[at].name = "New Preset";
     return at;
   });
+  await page.tap("#go-offline");
+  await page.run(() => listOffline());
   assert.equal(await page.run((at) => presets[at].unused, index), false, "nobody knows what is in it");
   await offlineDo({ type: "copy_preset", from: index, to: 9, name: "x" });
   await offlineDo({ type: "select_preset", index });
