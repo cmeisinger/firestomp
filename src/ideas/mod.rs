@@ -1,8 +1,10 @@
 //! Ideas: what somebody plays, recorded with one tap. Each is kept twice, as it came out of the pedal and as the guitar
 //! went in, since nobody knows while playing which of the two they will want.
 //!
-//! The server records, so it goes on when a phone is locked. Nothing about the preset changes.
+//! The server records, so it goes on when a phone is locked. Nothing about the preset changes. Small gaps in the sound
+//! are filled before it is kept.
 
+mod mend;
 mod shelf;
 
 use std::io::Read;
@@ -32,6 +34,7 @@ use crate::tuner::Recorder;
 use crate::usage::free_room;
 use crate::web::in_the_back;
 
+use mend::{Mender, Moment, kept_of};
 use shelf::{Both, Shelf, Taking, Which};
 
 /// How many pieces of sound there are in a second.
@@ -89,7 +92,7 @@ pub enum Order {
 /// Where the sound comes from, a fiftieth of a second at a time.
 trait Ear {
     /// Wait for the next piece. `None` if there is no more.
-    fn hear(&mut self) -> Option<Both>;
+    fn hear(&mut self) -> Option<Vec<Moment>>;
 }
 
 type Open = dyn Fn() -> Result<Box<dyn Ear>, &'static str> + Send + Sync;
@@ -381,9 +384,15 @@ impl Inner {
     }
 
     /// Write what comes, until nothing does. A slow disk holds up nobody but this.
-    fn write_down(&self, mut taking: Taking, pieces: Receiver<Both>) -> Result<(), &'static str> {
+    fn write_down(
+        &self,
+        mut taking: Taking,
+        pieces: Receiver<Vec<Moment>>,
+    ) -> Result<(), &'static str> {
+        let mut mender = Mender::default();
         for (count, piece) in (1_usize..).zip(pieces) {
-            taking.write(&piece).map_err(|_| FILLED_UP)?;
+            let ready = Both::of(&mender.add(&piece));
+            taking.write(&ready).map_err(|_| FILLED_UP)?;
             if count.is_multiple_of(PIECES) {
                 taking.sync().map_err(|_| FILLED_UP)?;
             }
@@ -391,7 +400,8 @@ impl Inner {
                 return Err(FILLED_UP);
             }
         }
-        Ok(())
+        let rest = Both::of(&mender.finish());
+        taking.write(&rest).map_err(|_| FILLED_UP)
     }
 
     fn has_spare_room(&self) -> bool {
@@ -422,10 +432,10 @@ struct ThePedal {
 }
 
 impl Ear for ThePedal {
-    fn hear(&mut self) -> Option<Both> {
+    fn hear(&mut self) -> Option<Vec<Moment>> {
         let channels = self.recorder.channels();
         let all = self.recorder.read().ok()?;
-        Some(Both::of(all, channels))
+        Some(kept_of(all, channels))
     }
 }
 
@@ -448,7 +458,7 @@ impl Tone {
 }
 
 impl Ear for Tone {
-    fn hear(&mut self) -> Option<Both> {
+    fn hear(&mut self) -> Option<Vec<Moment>> {
         // 200 waves in a second are 4 in a piece, so the pieces fit together.
         let wave = |at: usize| (at as f64 * 200.0 / RATE as f64 * std::f64::consts::TAU).sin();
         let samples = (0..RATE / PIECES).map(|at| (wave(at) * 0.05 * f64::from(i32::MAX)) as i32);
@@ -459,7 +469,7 @@ impl Ear for Tone {
         self.pieces += 1;
         let due = self.begin + Duration::from_secs(1) / PIECES as u32 * self.pieces;
         thread::sleep(due.saturating_duration_since(Instant::now()));
-        Some(Both::of(&all, Self::CHANNELS))
+        Some(kept_of(&all, Self::CHANNELS))
     }
 }
 
@@ -520,18 +530,20 @@ mod tests {
 
     use super::*;
 
-    /// Hears a sound faster than it is played, for so many pieces.
+    /// Hears a sound faster than it is played, for so many pieces. A bit of each is lost.
     struct Quick {
         left: usize,
         wait: Duration,
     }
 
     impl Ear for Quick {
-        fn hear(&mut self) -> Option<Both> {
+        fn hear(&mut self) -> Option<Vec<Moment>> {
             self.left = self.left.checked_sub(1)?;
             thread::sleep(self.wait);
             let all = shelf::tests::frame().repeat(RATE / PIECES);
-            Some(Both::of(&all, 8))
+            let mut piece = kept_of(&all, 8);
+            piece[100..148].fill([0; 3]);
+            Some(piece)
         }
     }
 
@@ -647,6 +659,13 @@ mod tests {
         let idea = studio.list().remove(0);
         assert!(idea["seconds"].as_f64() >= Some(1.0), "{idea}");
         assert_eq!(idea["preset"], "01A Green Push");
+        let shelf = lock(&studio.ideas.inner.shelf);
+        for (which, moment) in [(Which::Sound, 4), (Which::Guitar, 3)] {
+            let file = std::fs::read(shelf.file(idea["id"].as_str().unwrap(), which)).unwrap();
+            let mut moments = file[44..].chunks(moment);
+            assert!(moments.all(|m| m.iter().any(|b| *b != 0)), "no gap is left");
+        }
+        drop(shelf);
 
         let id = idea["id"].as_str().unwrap().to_string();
         let name = "Riff".to_string();

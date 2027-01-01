@@ -8,10 +8,10 @@ use hx_proto::{ChannelId, Preset, rpc};
 use hx_usb::Error;
 use hx_usb::replay::{self, Dir, Log};
 
-use super::HEARTBEAT;
 use super::unreadable::{self, Unreadable};
 use super::values::Knob;
 use super::wire;
+use super::{CALM_HEARTBEAT, HEARTBEAT};
 use crate::assignments::End;
 use crate::calm::Calm;
 use crate::log;
@@ -25,8 +25,10 @@ pub(super) struct Link {
     /// What was said before that, as what cannot be read may have come a little earlier.
     said_before: Vec<(Dir, Vec<u8>)>,
     unreadable: Unreadable,
-    /// When to greet the pedal next.
+    /// When the pedal was last greeted.
     beat_at: Instant,
+    /// It is greeted less often while it should be calm.
+    calm: Calm,
 }
 
 /// Opens a conversation with a pedal. `None` if there is none to talk to.
@@ -86,14 +88,20 @@ pub(super) struct Info {
 const TUNER_PATIENCE: usize = 10;
 
 impl Link {
-    pub(super) fn new(reached: Reached) -> Self {
+    pub(super) fn new(reached: Reached, calm: Calm) -> Self {
         Self {
             session: reached.session,
             said: reached.said,
             said_before: vec![],
             unreadable: Unreadable::default(),
-            beat_at: Instant::now() + HEARTBEAT,
+            beat_at: Instant::now(),
+            calm,
         }
+    }
+
+    /// Greet the pedal less often while it should be calm.
+    pub(super) fn calm_with(&mut self, calm: Calm) {
+        self.calm = calm;
     }
 
     /// The version of its firmware, if it gave one when it introduced itself.
@@ -147,9 +155,14 @@ impl Link {
     /// What every request goes through, so that a long job on one channel, such
     /// as putting a preset together, does not leave the others quiet.
     fn session(&mut self) -> hx_usb::Result<&mut hx_usb::Session> {
-        if Instant::now() >= self.beat_at {
+        let pause = if self.calm.is_on() {
+            CALM_HEARTBEAT
+        } else {
+            HEARTBEAT
+        };
+        if self.beat_at.elapsed() >= pause {
             self.session.keepalive()?;
-            self.beat_at = Instant::now() + HEARTBEAT;
+            self.beat_at = Instant::now();
         }
         Ok(&mut self.session)
     }

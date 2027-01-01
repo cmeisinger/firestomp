@@ -27,8 +27,12 @@ fn today() -> NaiveDate {
 }
 
 impl Pedal {
-    /// Do one piece of a backup, if one is being made. True if it got further.
+    /// Do one piece of a backup, if one is being made. True if it got further. Only one that somebody asked for goes
+    /// on while it should be calm.
     pub(super) fn copy_next(&mut self, link: &mut Link) -> hx_usb::Result<bool> {
+        if self.calm.is_on() && self.copying.as_ref().is_some_and(|c| c.automatic) {
+            return Ok(false);
+        }
         let Some(mut copying) = self.copying.take() else {
             return Ok(false);
         };
@@ -87,8 +91,12 @@ impl Pedal {
         self.copying.is_some()
     }
 
-    /// Begin an automatic backup, once a day, when the pedal was left alone for a while.
+    /// Begin an automatic backup, once a day, when the pedal was left alone for a while. Not while it should be
+    /// calm, as somebody plays then.
     pub(super) fn copy_if_due(&mut self) {
+        if self.calm.is_on() {
+            return;
+        }
         let is_warming_up = self.connected_at.elapsed() < self.warm_up;
         let wait = if is_warming_up {
             self.pause

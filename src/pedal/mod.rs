@@ -77,6 +77,9 @@ pub use self::values::can_turn;
 /// The pedal drops a quiet connection, and too much traffic has locked pedals
 /// up. This is the pace tonepush settled on.
 const HEARTBEAT: Duration = Duration::from_millis(700);
+/// The same while a track plays or an idea is recorded, as a Raspberry Pi 3 loses bits of the sound each time. An XL
+/// went on answering with 3 seconds, and stopped with 5.
+const CALM_HEARTBEAT: Duration = Duration::from_secs(2);
 /// How long after the pedal reports a change to read it, so that turning a
 /// knob costs a few reads a second and not one for every step.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -205,6 +208,9 @@ impl Pedal {
     /// Listen for news only now and then while it should be calm.
     #[must_use]
     pub fn calm_with(mut self, calm: Calm) -> Self {
+        if let Some(link) = &mut self.link {
+            link.calm_with(calm.clone());
+        }
         self.calm = calm;
         self
     }

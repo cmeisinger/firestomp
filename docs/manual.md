@@ -403,8 +403,8 @@ track plays with whatever preset is on.
 **Tracks in stereo** under Settings is for headphones or two speakers. Leave it off with one amp or speaker, or you
 may miss half of the song.
 
-**It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. The app makes the Pi run
-slower while a track plays, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the pedal
+**It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. The app makes the Pi do less,
+and more slowly, while a track plays, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the pedal
 can also take up to a quarter of a second longer to show in the app while a track plays or an idea is recorded.
 
 ## Ideas
@@ -436,7 +436,8 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
 - Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
   is kept. After a power cut, the last moments may be missing.
-- Recording was not tried yet with somebody playing. Make a short one first, and listen to it.
+- A Raspberry Pi 3 loses a tiny bit of the sound now and then, which used to click. The app fills those bits in, so
+  there should be little to hear. A soft click can still be left.
 
 ## Set lists
 

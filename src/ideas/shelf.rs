@@ -7,11 +7,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::card::SAMPLE;
 use crate::keeping::{keep, or_put_aside, read_kept, remove};
 use crate::log;
 use crate::pitch::RATE;
-use crate::xl::{DRY, SOUND};
+
+use super::mend::Moment;
 
 /// The list of the ideas, in the server's own folder.
 const LIST: &str = "ideas.json";
@@ -79,19 +79,18 @@ impl Which {
         header
     }
 
-    /// This one out of all that the pedal sends, of so many channels.
-    fn pick(self, all: &[u8], channels: usize) -> Vec<u8> {
-        let wanted: &[usize] = match self {
-            Self::Sound => &SOUND,
-            Self::Guitar => &[DRY],
-        };
+    /// This one out of what is kept.
+    fn pick(self, all: &[Moment]) -> Vec<u8> {
         // The last bytes of a sample are the ones that count most.
-        let skipped = SAMPLE - usize::from(self.shape().1);
+        let skipped = size_of::<i32>() - usize::from(self.shape().1);
         let mut picked = vec![];
-        for frame in all.chunks_exact(channels * SAMPLE) {
-            for channel in wanted {
-                let sample = frame.iter().skip(channel * SAMPLE).take(SAMPLE);
-                picked.extend(sample.skip(skipped));
+        for [left, right, guitar] in all {
+            let wanted: &[&i32] = match self {
+                Self::Sound => &[left, right],
+                Self::Guitar => &[guitar],
+            };
+            for sample in wanted {
+                picked.extend(sample.to_le_bytes().iter().skip(skipped));
             }
         }
         picked
@@ -102,8 +101,8 @@ impl Which {
 pub(super) struct Both([Vec<u8>; 2]);
 
 impl Both {
-    pub fn of(all: &[u8], channels: usize) -> Self {
-        Self(Which::BOTH.map(|which| which.pick(all, channels)))
+    pub fn of(all: &[Moment]) -> Self {
+        Self(Which::BOTH.map(|which| which.pick(all)))
     }
 }
 
@@ -398,7 +397,8 @@ pub(super) mod tests {
     /// Begin one, and write so many seconds of it.
     fn take(shelf: &mut Shelf, seconds: usize) -> String {
         let mut taking = shelf.begin("01A Green Push").unwrap();
-        let piece = Both::of(&frame().repeat(RATE * seconds), 8);
+        let all = frame().repeat(RATE * seconds);
+        let piece = Both::of(&crate::ideas::mend::kept_of(&all, 8));
         taking.write(&piece).unwrap();
         taking.sync().unwrap();
         taking.id

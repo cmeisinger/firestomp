@@ -70,7 +70,8 @@ If you add something, say honestly where it is from.
   (`src/pedal/unreadable.rs`). Look in the log for "unreadable" to find out more.
 - A pedal stops answering on a channel that has been quiet for some seconds, until it is connected again. That was
   measured on a Helix Floor, and is the likely reason here. So `Link` sends a keep-alive on all channels at least
-  every 0.7 s between requests (`HEARTBEAT`), however long a job is.
+  every 0.7 s between requests (`HEARTBEAT`), however long a job is. While a track plays or an idea is recorded, it does
+  so every 2 s (`CALM_HEARTBEAT`): an XL with 3.80 went on answering with 3 s between them, and stopped with 5 and 8 s.
 - A preset lists what each controller moves: 0 is none, 1 and 2 the expression pedals, then the footswitches, MIDI
   and snapshots. In all presets of a real XL there are 13 lists: footswitches 1 to 8 are 3 to 10, which their own lists
   confirm, snapshots are 12, and MIDI is 11. The USB library has the numbers of an HX
