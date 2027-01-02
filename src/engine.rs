@@ -747,7 +747,13 @@ fn run(
                                 Ok(())
                             } else {
                                 log::debug(format_args!("A phone asks for {command:?}"));
-                                apply(device.as_mut(), command)
+                                let asked = kind_of(&command);
+                                let was_fine = device.state().problem.is_none();
+                                let outcome = apply(device.as_mut(), command);
+                                if was_fine && device.state().problem.is_some() {
+                                    log::warn(format_args!("A phone had asked for {asked} then"));
+                                }
+                                outcome
                             };
                             if let Err(problem) = &outcome {
                                 log::debug(format_args!("That was refused: {problem}"));
@@ -879,6 +885,13 @@ fn back_to_the_first(device: &mut dyn Device) -> Result<()> {
         log::warn(format_args!("Another snapshot plays now: {problem}"));
     }
     Ok(())
+}
+
+/// What a command is called, without what is in it, such as names.
+fn kind_of(command: &Command) -> String {
+    let whole = format!("{command:?}");
+    let end = whole.find(|c: char| !c.is_alphanumeric());
+    whole[..end.unwrap_or(whole.len())].into()
 }
 
 /// Carry out one command, unless it was meant for another preset. What it changes can be

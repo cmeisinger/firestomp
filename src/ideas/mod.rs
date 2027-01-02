@@ -351,7 +351,11 @@ impl Inner {
 
     /// Record until nobody wants it any more. Gives whether there is an idea now. An error says why it ended otherwise.
     fn take_down(&self, preset: &str) -> Result<bool, String> {
-        lock(&self.shelf).has_room()?;
+        {
+            let mut shelf = lock(&self.shelf);
+            shelf.finish_earlier(); // before anything is heard, as it can take a moment
+            shelf.has_room()?;
+        }
         if !self.has_spare_room() {
             return Err(NO_ROOM.into());
         }

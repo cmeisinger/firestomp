@@ -29,12 +29,24 @@ function hasWords(text, search) {
   return wordsOf(search).every(has);
 }
 
-/** The models of one type (any, if empty) that have every word, by category and then by the name shown. */
+/** How well a text has every word: 0 if they all are words in it, 1 if words in it begin with them, and 2 otherwise. */
+function howFar(text, search) {
+  const words = wordsOf(text);
+  const far = (part) => (words.includes(part) ? 0 : words.some((word) => word.startsWith(part)) ? 1 : 2);
+  return Math.max(0, ...wordsOf(search).map(far));
+}
+
+/**
+ * The models of one type (any, if empty) that have every word, by category and then by the name shown. Whole words go
+ * first: `rat` is not about an Arbitrator.
+ */
 function sorted(list, type, search) {
-  const matching = list.filter((m) => (!type || m.category === type)
-    && hasWords(`${m.based_on ?? ""} ${m.name} ${m.category}`, search));
-  const byTitle = (a, b) => alphabetically(title(a), title(b));
-  return [...groupBy(matching, (m) => m.category)].map(([category, group]) => [category, group.toSorted(byTitle)]);
+  const inWords = (m) => `${m.based_on ?? ""} ${m.name} ${m.category}`;
+  const matching = list.filter((m) => (!type || m.category === type) && hasWords(inWords(m), search));
+  const far = new Map(matching.map((m) => [m, howFar(inWords(m), search)]));
+  const order = (a, b) => far.get(a) - far.get(b) || alphabetically(title(a), title(b));
+  return [...groupBy(matching, (m) => m.category)].map(([category, group]) => [category, group.toSorted(order)])
+    .toSorted(([, [a]], [, [b]]) => far.get(a) - far.get(b));
 }
 
 /** Put options in a menu in alphabetical order, after one for `all` of them. */
