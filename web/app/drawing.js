@@ -16,6 +16,7 @@ function say(text, isGood = false, stays = false) {
 }
 
 $("message").onclick = () => { $("message").hidden = true; };
+document.addEventListener("keydown", ({ key }) => { if (key === "Escape") $("message").hidden = true; });
 
 /** Have what is said in the sheet or question that is open, as anything outside is behind it. */
 function placeMessage() {

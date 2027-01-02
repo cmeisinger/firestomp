@@ -85,8 +85,12 @@ const askForFiles = async () => {
   page.offline = true; // it looks for the app, which is not there yet, and some of this goes wrong on purpose
   await page.open(server.address);
 };
-/** The page loads again by itself, so nothing of its script can be used here. */
-const appOpens = () => page.until("the app", () => document.querySelector("#proceed")?.disabled === false);
+/**
+ * The page loads again by itself, so nothing of its script can be used here. Before that, the server has the whole
+ * computer write to its disk, and that took one of GitHub's more than 10 s.
+ */
+const appOpens = () => until("the app",
+  () => page.run(() => document.querySelector("#proceed")?.disabled === false).catch(() => false), 40000);
 const saysFound = (words) => page.until(words, (w) => $("found").textContent.startsWith(w), words);
 
 test("Line 6's files are copied from a folder, and then the app opens", async () => {
@@ -6348,6 +6352,9 @@ test("what is used of a stereo IR is chosen and remembered", async () => {
   assert.equal(await page.run(() => messageTimer === timer && !$("message").hidden), true, "a list stays until a tap");
   await page.tap("#message");
   assert.equal(await page.shown("#message"), false);
+  await page.run(() => say("One and another.", false, true));
+  await page.key("Escape");
+  assert.equal(await page.shown("#message"), false);
 });
 
 test("IRs wait while the pedal is busy, and cannot change when only looking", async () => {
@@ -8776,6 +8783,16 @@ test("a wrong tap on Tuner mutes nothing and stops no track", async () => {
   await visit("sound");
   await visit("tuner");
   assert.equal(await page.run(() => Boolean(hearing)), true, "nothing can be lost, so it listens at once");
+
+  // A tap on Mute counts, even if the server has not answered yet.
+  await visit("sound");
+  await page.run(() => {
+    openPage("tuner");
+    window.wasOpen = hearing.readyState === WebSocket.OPEN;
+    $("mute").click();
+  });
+  assert.equal(await page.run(() => wasOpen), false);
+  await page.until("it is muted", () => $("mute").ariaChecked === "true");
 });
 
 test("offline the tuner says that it needs the pedal", async () => {

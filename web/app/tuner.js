@@ -173,6 +173,9 @@ function offerToStop() {
   write("stop-and-tune", "Stop and tune");
 }
 
+/** Whoever muted it the last time wants that again. */
+const wantsMute = () => recall("mute-tuner") === "yes" && !state?.read_only;
+
 /** Have the server listen to the string while the page is in sight, and stop it otherwise. */
 function tune() {
   clearTimeout(againTimer);
@@ -195,10 +198,8 @@ function tune() {
     return;
   }
   if (hearing) return;
-  // Whoever muted it the last time wants that again.
-  const mutes = recall("mute-tuner") === "yes" && !state?.read_only;
   const rest = openSince + SURE - performance.now();
-  if ((mutes || player.playing) && rest > 0) {
+  if ((wantsMute() || player.playing) && rest > 0) {
     drawPitch(null, "Starting…");
     againTimer = setTimeout(tune, rest);
     return;
@@ -217,7 +218,7 @@ function tune() {
     newsTimer = setTimeout(isGone, NO_NEWS);
   };
   waitForNews();
-  hearing.onopen = () => { if (mutes) askMute(true); };
+  hearing.onopen = () => { if (wantsMute()) askMute(true); };
   hearing.onmessage = ({ data }) => {
     waitForNews();
     const heard = JSON.parse(data);
