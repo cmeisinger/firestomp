@@ -58,10 +58,11 @@ function element(tag, properties = {}, ...children) {
   return node;
 }
 
-/** Write something only when it changes, for anyone having it read out. */
-function write(id, words) {
-  if ($(id).textContent !== words) $(id).textContent = words;
+/** Write words only when they change, for anyone having them read out, and to spare the browser work. */
+function put(node, words) {
+  if (node.textContent !== words) node.textContent = words;
 }
+const write = (id, words) => put($(id), words);
 
 /** Things by what `key` says of them, in the order they come. Map.groupBy needs a newer iPad than some have. */
 function groupBy(things, key) {

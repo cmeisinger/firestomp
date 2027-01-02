@@ -5159,6 +5159,23 @@ test("people choose which pages are in the bar", async () => {
   assert.deepEqual(await texts("#bar-pages > *"), ["Live", "Presets", "Tracks", "Tuner"]);
 });
 
+test("what has not changed is not written again while a knob is turned", async () => {
+  await enter("#sound");
+  const written = await page.run(() => {
+    const turn = (value) => {
+      const next = structuredClone(state);
+      next.blocks[0].params[0].value = value;
+      receive(next);
+    };
+    turn(0.3);
+    const watch = new MutationObserver(() => {});
+    for (const id of ["name", "slot", "pieces"]) watch.observe($(id), { subtree: true, childList: true });
+    turn(0.3);
+    return watch.takeRecords().map(({ target }) => target.id || target.className || target.tagName);
+  });
+  assert.deepEqual(written, []);
+});
+
 test("the bar has its pages before the gear has arrived, and the keyboard keeps its place in it", async () => {
   await page.before(() => {
     const real = window.fetch;

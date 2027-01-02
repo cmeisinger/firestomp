@@ -120,22 +120,22 @@ function piece(block) {
       const isOpen = isOnBoard || open.has(now.id);
       toggle.disabled = isOnBoard;
       toggle.ariaExpanded = isOnBoard ? null : String(isOpen);
-      kind.textContent = kindOf(now);
+      put(kind, kindOf(now));
       body.hidden = !isOpen;
       // An open card has a row for it.
       assignedInShort.hidden = isOpen || !assignedTo(now.id).length;
-      assignedInShort.textContent = `Assigned: ${assignedInWords(now)}`;
+      put(assignedInShort, `Assigned: ${assignedInWords(now)}`);
       remove.hidden = !isOpen || state.read_only;
       foot.hidden = !isWhole || remove.hidden;
       move.hidden = remove.hidden || wholeBlocks().length + state.spots.length < 2;
       node.classList.toggle("off", !now.enabled);
-      power.textContent = now.enabled ? "On" : "Off";
+      put(power, now.enabled ? "On" : "Off");
       power.ariaChecked = String(now.enabled);
       power.disabled = state.read_only;
       power.onclick = () => edit({ type: "set_enabled", block: now.id, enabled: !now.enabled });
       if (!isOpen) return;
       if (!controls) makeControls(now.params);
-      assigned.textContent = assignedInWords(now);
+      put(assigned, assignedInWords(now));
       const others = isWhole ? othersLike(now) : [];
       more.show(now);
       stepper.show(now, () => openModels({ block: now, epoch }, others));

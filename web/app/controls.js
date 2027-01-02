@@ -87,7 +87,8 @@ function slider(param, locked, change) {
     tell(toPlace(v));
   }
   function label() {
-    output.textContent = track.ariaValueText = text ?? inWords(param, value);
+    track.ariaValueText = text ?? inWords(param, value);
+    put(output, track.ariaValueText);
   }
 
   let sentAt = 0;

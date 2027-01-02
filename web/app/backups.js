@@ -18,7 +18,7 @@ function drawBackups() {
   $("back-up").hidden = !backups;
   if (!backups) {
     drawStopped();
-    $("backup-status").textContent = $("backup-summary").textContent = "Backups need a real pedal.";
+    for (const id of ["backup-status", "backup-summary"]) write(id, "Backups need a real pedal.");
     return;
   }
   drawStopped();
