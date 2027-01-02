@@ -10,10 +10,10 @@ use std::time::{Duration, Instant};
 
 /// How often to ask for more of a list. There are up to a thousand files in each.
 const MOST_PAGES: usize = 200;
-/// How often to look whether it has to stop.
 /// How long small files may take, each and some of them together. Somebody waits for what is in them.
 const SMALL_ONE: &str = "10";
 const SMALL_ONES: Duration = Duration::from_secs(20);
+/// How often to look whether it has to stop.
 const LOOK: Duration = Duration::from_millis(20);
 
 /// What S3 asks for to let somebody in. The secret is never shown, logged or sent to a phone.

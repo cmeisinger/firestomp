@@ -108,10 +108,34 @@ fn name_of(channel: u16) -> &'static str {
     }
 }
 
+/// One thing that was said, or several pieces in a row of something long, such as a preset.
+struct Said {
+    by: String,
+    what: Option<String>,
+    pieces: usize,
+    size: usize,
+}
+
+impl Said {
+    /// Whether the next one is another piece of the same. Otherwise one long answer would push out what it was for.
+    fn goes_on_in(&self, next: &Self) -> bool {
+        self.by == next.by && self.what.is_none() && next.what.is_none()
+    }
+
+    fn in_words(&self) -> String {
+        let Self { by, size, .. } = self;
+        match &self.what {
+            Some(what) => format!("{by}: {what} ({size} bytes)"),
+            None if self.pieces > 1 => format!("{by}: {} pieces ({size} bytes)", self.pieces),
+            None => format!("{by}: a piece ({size} bytes)"),
+        }
+    }
+}
+
 /// The last things that were said, in order, each in a few words. What was in them stays out, as it can be somebody's
 /// preset.
 pub(super) fn last_words<'a>(said: impl Iterator<Item = &'a (Dir, Vec<u8>)>) -> String {
-    let mut words: VecDeque<String> = VecDeque::new();
+    let mut words: VecDeque<Said> = VecDeque::new();
     let (mut greetings, mut receipts) = (0, 0);
     for (from, transfer) in said {
         for frame in Frame::decode_transfer(transfer).unwrap_or_default() {
@@ -129,15 +153,27 @@ pub(super) fn last_words<'a>(said: impl Iterator<Item = &'a (Dir, Vec<u8>)>) -> 
                 Dir::Out => ("server", frame.dst),
                 Dir::In => ("pedal", frame.src),
             };
-            let what = what_is_in(data).map_or_else(String::new, |what| format!(" {what}"));
-            let (channel, size) = (name_of(channel), data.len());
-            words.push_back(format!("{who}, {channel}:{what} ({size} bytes)"));
+            let one = Said {
+                by: format!("{who}, {}", name_of(channel)),
+                what: what_is_in(data),
+                pieces: 1,
+                size: data.len(),
+            };
+            if let Some(last) = words.back_mut()
+                && last.goes_on_in(&one)
+            {
+                last.pieces += 1;
+                last.size += one.size;
+                continue;
+            }
+            words.push_back(one);
             if words.len() > LAST {
                 words.pop_front();
             }
         }
     }
-    let words = Vec::from(words).join("; ");
+    let words: Vec<String> = words.iter().map(Said::in_words).collect();
+    let words = words.join("; ");
     format!("Last said: {words}. Besides, {greetings} greetings and {receipts} receipts.")
 }
 
@@ -259,6 +295,18 @@ mod tests {
             "{words}"
         );
         assert!(!words.contains("My preset"), "{words}");
+    }
+
+    #[test]
+    fn a_long_answer_does_not_push_out_what_it_is_for() {
+        let mut said = vec![transfer(ChannelId::EVENTS, &[&announcement()])];
+        said.extend(vec![transfer(ChannelId::DATA, &[&[0xc1; 92]]); LAST * 2]);
+        let words = last_words(said.iter());
+        assert!(
+            words.contains("announcements: news 30")
+                && words.contains("data: 60 pieces (6000 bytes)"),
+            "{words}"
+        );
     }
 
     #[test]

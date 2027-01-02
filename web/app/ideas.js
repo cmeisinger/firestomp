@@ -109,7 +109,7 @@ function drawIdeaList() {
   if (drawnFrom === listedIdeas) return;
   listedIdeas = drawnFrom;
   const giveBack = keepFocus($("idea-list"));
-  $("idea-list").replaceChildren(...[...ideas].sort((a, b) => b.made - a.made).map((idea) => {
+  $("idea-list").replaceChildren(...[...ideas].reverse().sort((a, b) => b.made - a.made).map((idea) => {
     const isOn = idea.id === player.id;
     const now = player.playing ? "Playing" : "Paused";
     const about = [aboutIdea(idea), isOnS3(idea) && "on S3"].filter(Boolean).join(" · ");
