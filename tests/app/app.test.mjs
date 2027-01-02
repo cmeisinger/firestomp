@@ -10067,6 +10067,33 @@ test("a preset is built from an empty slot in the app, without the server", asyn
   assert.match(await page.text("#message"), /^This phone does not know that block yet/);
 });
 
+test("a new block never has the number of one that was removed", async () => {
+  await inApp();
+  await withOwnPresets(TAKEN);
+  await page.tap("#go-offline");
+  const ids = () => page.run(() => state.blocks.map((b) => b.id));
+  const before = await ids();
+  // The lowest number, which a new one would take.
+  const first = 1;
+  assert.ok(before.includes(first));
+  await offlineDo({ type: "remove_block", block: first });
+  // Also once that is saved, as the pedal still has the old one.
+  await offlineDo({ type: "save" });
+  const gate = await numberOf("HD2_GateNoiseGate");
+  await offlineDo({ type: "add_block", spot: await page.run(() => state.spots[0].id), model: gate, cab: null });
+  assert.equal((await built()).at(-1)[0], "Noise Gate");
+  assert.ok(!before.includes((await ids()).at(-1)), "a number of its own");
+  // A copy in another slot has the numbers of its original.
+  const empty = await page.run(() => presets.find(isNew).index);
+  await offlineDo({ type: "select_preset", index: empty, discard: true });
+  const isKnown = await page.run((id) => {
+    Object.assign(offline.bases[offline.preset], { copied_from: "of 0" });
+    Object.assign(own, { fingerprints: own.stored.map((_, i) => `of ${i}`) });
+    return usedIds(offline.playing).has(id);
+  }, first);
+  assert.equal(isKnown, true);
+});
+
 test("blocks are added to two paths in the app", async () => {
   await inApp();
   await withOwnPresets(TAKEN);
