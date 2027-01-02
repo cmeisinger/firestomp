@@ -198,7 +198,7 @@ function drawSet() {
   const { list: { songs, name }, at, before, after, isGone } = now;
   // Somebody can step to another preset with a foot. Which song that is for, nobody can know.
   const isElsewhere = !isGone && songs[at].preset !== state.preset;
-  const where = isElsewhere ? ` is on ${presets[songs[at].preset].label}` : "";
+  const where = isElsewhere ? ` is on ${asOnPedal(presets[songs[at].preset].label)}` : "";
   write("set-song", isGone ? `${songNow.gone.name}: removed from ${name}`
     : `${at + 1} of ${songs.length}${where}: ${songInWords(songs[at])}`);
   write("set-next", after ? `Next: ${songInWords(after)}` : isGone ? "No more songs after it" : `Last song of ${name}`);

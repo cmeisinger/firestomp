@@ -7,6 +7,7 @@ const LINGER = 1000; // how long a note stays after the string is quiet
 const NO_NOTE = "Play one string.";
 const TRY_AGAIN = 3000; // such as after the pedal was switched on
 const SURE = 1000; // whoever tapped Tuner by mistake in a song has left by then, before it is silent
+const MUTED_BY = 3000; // so long after it was asked for, it does not get muted any more
 const NO_NEWS = 5000; // the server says something many times a second, so by then it is gone
 
 const NEAR = 10; // so close to a note, the small boxes that show it more exactly light up too
@@ -23,6 +24,7 @@ let hearing = null; // the connection that says what the server hears, while the
 let rightNote = null; // the note that is in tune now, with its octave
 let quietTimer = 0;
 let againTimer = 0;
+let muteDue = 0; // until then, the pedal is about to go silent
 let openSince = null; // when the page was opened, while it is in sight
 let newsTimer = 0;
 let rings = []; // what the strobe is about to show, oldest first
@@ -122,7 +124,9 @@ const MUTE_NOTES = {
 };
 
 /** Show whether the pedal is muted. Without a connection it is not. */
-function drawMute(mute) {
+function drawMute(heard) {
+  if (heard !== "off") muteDue = 0;
+  const mute = performance.now() < muteDue ? "soon" : heard; // or it looks as if what was chosen is forgotten
   const isOn = mute === "on" || mute === "soon";
   $("mute").ariaChecked = String(isOn);
   $("mute").disabled = !hearing || Boolean(state?.read_only);
@@ -134,6 +138,7 @@ function drawMute(mute) {
 const askMute = (mute) => { if (hearing?.readyState === WebSocket.OPEN) hearing.send(JSON.stringify({ mute })); };
 $("mute").onclick = () => {
   const isWanted = $("mute").ariaChecked !== "true";
+  muteDue = 0;
   remember("mute-tuner", isWanted ? "yes" : "no");
   askMute(isWanted);
 };
@@ -158,6 +163,7 @@ function stopHearing() {
   if (hearing) hearing.onopen = hearing.onclose = hearing.onmessage = null;
   hearing?.close();
   hearing = null;
+  muteDue = 0;
   drawMute("off");
 }
 
@@ -199,10 +205,11 @@ function tune() {
     return;
   }
   if (hearing) return;
-  const rest = openSince + SURE - performance.now();
+  const rest = Math.max(0, openSince + SURE - performance.now());
+  muteDue = wantsMute() ? performance.now() + rest + MUTED_BY : 0;
   if ((wantsMute() || player.playing) && rest > 0) {
     drawPitch(null, "Starting…");
-    drawMute(wantsMute() ? "soon" : "off"); // or it looks as if that was forgotten
+    drawMute("off");
     againTimer = setTimeout(tune, rest);
     return;
   }

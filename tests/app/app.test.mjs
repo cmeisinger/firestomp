@@ -5535,6 +5535,9 @@ test("songs are played in order from the Live page", async () => {
   await page.tap("#next");
   await page.until("something else", () => state.preset === 2);
   assert.equal((await strip())[0], "2 of 4 is on 01B: Brick House", "such as after a step on the pedal");
+  await page.run(() => { state.settings[27] = 1; draw(); });
+  assert.equal((await strip())[0], "2 of 4 is on 001: Brick House", "as the pedal calls it");
+  await page.run(() => { state.settings[27] = 0; draw(); });
   assert.deepEqual(await page.run(() => recallSong()), await page.run(() => songNow));
   await page.tap("#open-set");
   await page.until("its page", () => !$("setlist").hidden);
@@ -8775,7 +8778,13 @@ test("a wrong tap on Tuner mutes nothing and stops no track", async () => {
   await page.run(() => new Promise((done) => { setTimeout(done, SURE + 200); }));
   assert.deepEqual(await page.run(() => tuners), [], "the server was never asked");
   await visit("tuner");
-  await page.until("it is muted after a moment", () => $("mute").ariaChecked === "true" && !$("mute").disabled);
+  await page.run(() => {
+    window.said = new Set();
+    window.watch = new MutationObserver(() => said.add($("mute-state").textContent));
+    watch.observe($("mute-state"), { childList: true, characterData: true, subtree: true });
+  });
+  await page.until("it is muted after a moment", () => $("mute-note").textContent.includes("when you leave"));
+  assert.deepEqual(await page.run(() => [$("mute-state").textContent, ...said]), ["On"], "it never said Off meanwhile");
 
   await visit("sound");
   await page.run(() => { remember("mute-tuner", "no"); player.playing = true; });
