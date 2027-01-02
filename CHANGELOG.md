@@ -49,10 +49,12 @@ backups are not copied either.
   ([#94](https://github.com/cmeisinger/firewalker/pull/94))
 - A search for gear puts whole words first ([#97](https://github.com/cmeisinger/firewalker/pull/97))
 - **For programmers:** the API is version 3. It has five new addresses for the ideas on S3, and takes presets with other
-  blocks. Apps made for version 1 go on working, but `put_in` with nothing in it is refused now. The page may only open
-  a WebSocket to the server it came from ([#79](https://github.com/cmeisinger/firewalker/pull/79),
+  blocks. `set_note` can say which note it is to replace. Apps made for version 1 go on working, but `put_in` with
+  nothing in it is refused now. The page may only open a WebSocket to the server it came from
+  ([#79](https://github.com/cmeisinger/firewalker/pull/79),
   [#83](https://github.com/cmeisinger/firewalker/pull/83), [#91](https://github.com/cmeisinger/firewalker/pull/91),
-  [#95](https://github.com/cmeisinger/firewalker/pull/95), [#98](https://github.com/cmeisinger/firewalker/pull/98))
+  [#95](https://github.com/cmeisinger/firewalker/pull/95), [#98](https://github.com/cmeisinger/firewalker/pull/98),
+  [#107](https://github.com/cmeisinger/firewalker/pull/107))
 
 ### Repaired
 
@@ -74,6 +76,14 @@ backups are not copied either.
 - In the same way, a note no longer goes to the wrong preset, and the app asks before it replaces what somebody else
   wrote meanwhile. Moving a preset no longer drops unsaved changes that the question did not mention
   ([#104](https://github.com/cmeisinger/firewalker/pull/104))
+- **Restore all** no longer drops changes that somebody makes to another preset on another phone while you are asked. It
+  is refused then. Moving stops if the slot that the preset goes to has another one by then
+  ([#107](https://github.com/cmeisinger/firewalker/pull/107))
+- Words that you typed for the note of one preset stay when you begin a note for another. If two people keep a note for
+  the same preset in the same moment, the second one is told, and neither note is lost
+  ([#107](https://github.com/cmeisinger/firewalker/pull/107))
+- An idea is no longer deleted from S3 or from the server if the question said that there is another copy, and that one
+  is gone by the time you agree ([#107](https://github.com/cmeisinger/firewalker/pull/107))
 - On a phone on its side, Undo, A/B and Save no longer cover the pages in the lower bar, where a tap on **Tuner** could
   hit **Save**. On small phones the pages make way for them, and can still be opened from the menu
   ([#105](https://github.com/cmeisinger/firewalker/pull/105))
