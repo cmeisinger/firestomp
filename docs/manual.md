@@ -72,21 +72,22 @@ to Home screen** in the menu. It then opens with an icon, and without the browse
 
 <img src="manual/menu.jpg" alt="The menu, open above the bar" width="230">
 
-The bar at the bottom has two buttons. The flame on the left goes to the start page. The three lines on the right open
-the **menu**, which has all the other pages:
+The bar at the bottom goes to **Live**, **Presets**, **Tuner** and **Ideas** with one tap, or to
+[the pages you choose](#lower-bar). The flame on its left goes to the start page. The three lines on its right open the
+**menu**, which has all of these pages:
 
 | Page | What it is for |
 |---|---|
 | **Live** | The preset that is playing: play it, change it, save it |
 | **Presets** | All presets: find, star, move and delete them |
 | **Tracks** | Songs to play along with |
-| **Ideas** | Record what you play, and listen to it again |
 | **Tuner** | A tuner for guitar and bass |
+| **Ideas** | Record what you play, and listen to it again |
 | **Set lists** | Songs in the order you play them, each with its preset |
 | **Gear** | All amps, effects and microphones, what they are, and which of your presets have them |
 | **Settings** | Backups, copies on S3, files, the pedal's own settings, looks, Wi-Fi and updates |
 
-Where this manual sends you to one of these pages, such as **Settings**, open the menu first.
+Where this manual sends you to a page that is not in the bar, such as **Settings**, open the menu first.
 
 **The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry
 Pi how long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it
@@ -418,7 +419,7 @@ lock the phone.
 Each idea is kept in two versions: **the sound** as it came out of the pedal, and **the guitar only**, before any amp or
 effect.
 
-**Listen:** open **Ideas** in the menu and tap one. You hear the sound through the pedal, as loud as it was recorded.
+**Listen:** open **Ideas** and tap one. You hear the sound through the pedal, as loud as it was recorded.
 Tap it again to pause, and drag **Position** to go elsewhere. An idea is called by the day and time you began, until you
 give it a name. Below that is the preset that was on then, with "edited" if it had changes that were not saved. Tap
 **…** beside it to:
@@ -605,6 +606,12 @@ All of this is remembered on each phone by itself.
 <img src="manual/look.jpg" alt="The Look page" width="230">
 <img src="screenshots/colors.jpg" alt="The color palettes" width="230">
 
+### Lower bar
+
+Choose which pages of the menu are also in the bar at the bottom: up to four, or none. At first, they are **Live**,
+**Presets**, **Tuner** and **Ideas**. With four on, switch one off before you choose another. They are always in the
+order of the menu, which keeps all of its pages. Each phone or tablet remembers its own.
+
 ### Wi-Fi
 
 Only on a Raspberry Pi that has its own Wi-Fi. See [Playing away from home](#playing-away-from-home).
@@ -723,7 +730,7 @@ that the preset was saved with. Favorites and notes only show for presets that a
 
 Most things on the Live and Presets pages can be tried, also if the server only lets you look. Adding blocks, a second
 path, backups, tracks, ideas, set lists and the tuner need the pedal. Nothing reaches your pedal. In a browser, all
-changes are forgotten when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open
+changes are forgotten when you leave Offline. Tap **Start page** above the lower bar to leave. The app has to be open
 already if the server is switched off: it cannot load without it. An app that keeps what you change offline can also
 add blocks there.
 

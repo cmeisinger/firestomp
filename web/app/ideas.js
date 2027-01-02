@@ -23,9 +23,9 @@ function takeRecorder(message) {
   recorder = message;
   if (before?.is_on && !recorder.is_on) {
     if (recorder.problem) say(recorder.problem);
-    else if (recorder.is_kept) say(pageNow() === "ideas" ? "Kept." : "Kept under Ideas in the menu.", true);
+    else if (recorder.is_kept) say(pageNow() === "ideas" ? "Kept." : "Kept under Ideas.", true);
     else if (recorder.is_kept === false) say("Nothing was recorded.");
-    else say("The recording stopped, as the server started again. Look under Ideas in the menu for what was kept.");
+    else say("The recording stopped, as the server started again. Look under Ideas for what was kept.");
   }
   drawIdeas();
 }
