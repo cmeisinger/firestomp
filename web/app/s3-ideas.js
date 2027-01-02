@@ -160,11 +160,17 @@ function openS3Idea(idea) {
     $("s3-idea").close();
     $("forget-s3-title").textContent = `Delete ${nameThere(idea)} from S3?`;
     // By now somebody can have deleted it from the server.
-    $("forget-s3-text").textContent = isHere(idea)
+    const wasHere = isHere(idea);
+    $("forget-s3-text").textContent = wasHere
       ? "It stays on the server, and is not copied to S3 again."
       : "The server does not have it, so this may be the only copy. This cannot be undone.";
     $("confirm-forget-s3").onclick = async () => {
       $("forget-s3").close();
+      if (wasHere && !isHere(idea)) { // no other copy is left, and the question said that there is one
+        say("Somebody deleted this idea from the server meanwhile, so nothing was deleted. Look again.");
+        openS3Ideas();
+        return;
+      }
       say("Deleting…", true);
       const problem = await tellS3("delete", id);
       if (problem) return say(problem);
@@ -177,6 +183,10 @@ function openS3Idea(idea) {
 }
 $("close-s3-idea").onclick = () => $("s3-idea").close();
 $("cancel-forget-s3").onclick = () => $("forget-s3").close();
+
+/** Ask S3 what there is of an idea. */
+const lookFor = (id) => askS3(`/remote/ideas/${id}`, (answer) => answer.json(),
+  { signal: AbortSignal.timeout(LONGEST_WAIT) });
 
 /** What is lost with an idea that goes from the server, by what there is of it on S3. */
 function forgetInWords({ is_there: isThere, is_whole: isWhole, problem }) {
@@ -201,8 +211,7 @@ async function askWhatToDelete(idea) {
   if (copies.can_look) {
     // Its mark is not enough: another server or somebody at Amazon can have deleted the copy.
     say("Checking whether S3 has a copy…", true);
-    const signal = AbortSignal.timeout(LONGEST_WAIT);
-    there = await askS3(`/remote/ideas/${id}`, (answer) => answer.json(), { signal });
+    there = await lookFor(id);
     if (turn === forgetting) $("message").hidden = true;
   }
   // Not over another question, or in place of a newer one.
@@ -213,8 +222,15 @@ async function askWhatToDelete(idea) {
   $("forget-idea-choices").className = isThere ? "stack" : "pair";
   $("confirm-forget-idea").textContent = isThere ? "Only from the server" : "Delete";
   $("forget-both").hidden = !isThere;
-  $("confirm-forget-idea").onclick = () => {
+  $("confirm-forget-idea").onclick = async () => {
     $("forget-idea").close();
+    if (there.is_whole) { // the question said that it can be copied back from there
+      say("Checking whether S3 still has the copy…", true);
+      const { is_whole: isWhole, problem } = await lookFor(id);
+      if (problem) return say("S3 did not say whether it still has the copy, so nothing was deleted. Try again.");
+      if (!isWhole) return say("The copy on S3 is gone meanwhile, so nothing was deleted. Look again.");
+      $("message").hidden = true;
+    }
     send({ type: "delete_idea", id });
   };
   $("forget-both").onclick = async () => {
