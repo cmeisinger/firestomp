@@ -779,9 +779,37 @@ test("on its side, a phone keeps Undo and Save in the bar at the bottom", async 
   assert.equal(await isFree("#pieces .switch"), true);
   const buttons = ["#undo", "#open-save", "#open-menu", "#to-start"];
   for (const button of buttons) assert.equal(await isFree(button), true, button);
+  // The pages in the bar make room, or stay beside them without moving if the phone is wide enough.
+  const pages = ["#bar-sound", "#bar-presets", "#bar-tuner", "#bar-ideas"];
+  const places = () => page.run((all) => all.map((s) => document.querySelector(s).getBoundingClientRect().x), pages);
+  assert.equal(await page.run(() => getComputedStyle($("bar-tuner")).visibility), "hidden");
+  for (const width of [800, 852, 932]) {
+    await page.size(width, 393);
+    for (const button of [...buttons, ...pages]) assert.equal(await isFree(button), true, `${button} at ${width}`);
+    const before = await places();
+    await page.run(() => { $("afloat").hidden = true; });
+    assert.deepEqual(await places(), before);
+    await page.run(() => { $("afloat").hidden = false; });
+  }
+  await page.size(667, 375);
   await page.run(() => { socket.onmessage = null; });
   await page.until("it waits for the server", () => $("app").classList.contains("late"));
   for (const button of buttons) assert.equal(await isFree(button), true, `${button} stays in sight`);
+});
+
+test("Stop is in sight while the page waits for the server", async () => {
+  await enter();
+  await page.run(() => show({ type: "recorder", is_on: true, seconds: 3, problem: null }));
+  const old = await page.run(() => $("record").getBoundingClientRect().toJSON());
+  await page.run(() => { socket.onmessage = null; });
+  await page.until("it says so", () => $("link").checkVisibility());
+  const [top, end] = await page.run(() => [$("record").getBoundingClientRect().top,
+    $("link").getBoundingClientRect().bottom]);
+  assert.ok(top >= end, `${top} is below ${end}`);
+  // A finger on its way to where it was still hits it.
+  const isHit = await page.run(({ x, y, width, height }) =>
+    $("record").contains(document.elementFromPoint(x + width / 2, y + height / 2)), old);
+  assert.equal(isHit, true);
 });
 
 test("a question stays above the phone's keyboard", async () => {
@@ -2262,6 +2290,15 @@ test("a browser asks the server how a knob that was turned offline is written", 
   const asked = await page.run(() => window.asked);
   assert.equal(asked.length, 1, "only once it rests");
   assert.match(asked[0], /,0\.58\]/);
+  // Undo can go back to a step from before the answer.
+  await turn(0.4);
+  await page.run(() => {
+    offline.turned = null;
+    send({ type: "set_tempo", epoch: state.epoch, bpm: 99 });
+  });
+  await page.until("it knows that one too", () => window.now() === "5.8");
+  await page.run(() => send({ type: "undo", epoch: state.epoch }));
+  assert.equal(await page.run(() => window.now()), "5.8");
   // Whoever goes on to the next preset meanwhile is left alone.
   await turn(0.6);
   await page.run(() => { offline.playing = structuredClone(offline.playing); });

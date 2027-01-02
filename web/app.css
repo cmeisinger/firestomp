@@ -2227,6 +2227,17 @@ dialog p.message.good {
   z-index: 2;
 }
 
+/* Below the words that the server is not heard, which would cover it. A tap where it just was still counts. */
+body:has(.link:not([hidden])) :is(.record, #record-here).on {
+  top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+}
+
+body:has(.link:not([hidden])) .record.on::after {
+  position: absolute;
+  inset: -44px 0 0;
+  content: "";
+}
+
 .record.on::before {
   border-radius: 2px;
   background: currentcolor;
@@ -2754,6 +2765,11 @@ body:has(.offline-bar:not([hidden])) .afloat {
       calc(76px + env(safe-area-inset-left));
   }
 
+  /* On a small phone, the pages in the bar make room for them. They are in the menu too. */
+  body:has(.page:not([hidden]) > .live:not(.playing) ~ .afloat:not([hidden])) .bar-pages {
+    visibility: hidden;
+  }
+
   #compare small {
     display: none;
   }
@@ -2765,6 +2781,24 @@ body:has(.offline-bar:not([hidden])) .afloat {
 
   body:has(.page:not([hidden]) > .afloat:not([hidden])):not(:has(.menu:not([hidden]))) > .message {
     bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+
+/* On most phones, both fit. The pages always have only their half, so that none moves when there is something to save. */
+@media (max-height: 480px) and (min-width: 800px) {
+  .afloat,
+  body:has(.offline-bar:not([hidden])) .afloat {
+    left: 50%;
+  }
+
+  .bottom-bar .bar-pages {
+    flex: none;
+    width: calc(50% - 72px);
+    margin-right: auto;
+  }
+
+  body:has(.page:not([hidden]) > .live:not(.playing) ~ .afloat:not([hidden])) .bar-pages {
+    visibility: visible;
   }
 }
 

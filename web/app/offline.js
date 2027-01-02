@@ -377,6 +377,9 @@ function stepOffline(from, to) {
   playing.name = offline.playing.name;
   Object.assign(offline, { playing, snapshot, epoch: offline.epoch - 1, turned: null });
   offline.edited = isChangedOffline();
+  // It may be from before the server said how a knob is written.
+  playing.blocks = playing.blocks.map(withWords);
+  askForWords();
 }
 
 /** Do what the pedal would, to the copy, and say whether that was possible. Nothing here reaches the server. */
