@@ -782,6 +782,8 @@ pub struct Block {
     pub based_on: Option<String>,
     /// Line 6's id for it. `None` for the simulator's invented blocks.
     pub model: Option<String>,
+    /// The pedal's own number for it. That also says whether it is mono or stereo, which its id does not.
+    pub number: Option<u32>,
     /// File name of its picture.
     pub picture: Option<String>,
     /// The same, for the one Line 6 drew.

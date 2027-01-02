@@ -56,8 +56,14 @@ whether the slot still has the version that an edit began from. An update of Fir
 ## Sending an edit to the pedal
 
 This is off until somebody [switches it on](manual.md#sending-offline-changes) at the server, with
-`--try-offline-edits`. `GET /offline-edits` says whether it is: `{ "takes": true }` or `{ "takes": false }`. Servers up
-to 1.3.0 do not know the address. The server to test with always takes edits.
+`--try-offline-edits`. `GET /offline-edits` says whether it is:
+
+    { "takes": true, "blocks": false }
+
+`takes` says whether the server takes edits at all, and `blocks` whether it also takes those with [other
+blocks](#presets-with-other-blocks). That needs `--try-offline-blocks` as well. Servers up to 1.4.0 do not send
+`blocks`, which means the same as `false`. Those up to 1.3.0 do not know the address. The server to test with always
+takes both.
 
 `POST /offline-edits` takes one edit and puts it in its slot. It needs `Content-Type: application/json`, and can have up
 to 1 MB:
@@ -76,6 +82,8 @@ to 1 MB:
 | `replace` | Text, or left out | The `fingerprint` in `now`, once somebody agreed to replace what is there. If the slot has changed again, the server asks again |
 | `even_playing` | True or false, or left out for false | Somebody agreed that the preset that is playing is loaded again |
 | `only_if_blank` | True or false, or left out for false | To keep both versions. `slot` is then a blank slot, and `fingerprint` stays that of the edit |
+| `even_building` | True or false, or left out for false | Somebody agreed that the pedal [builds the preset](#presets-with-other-blocks), which can be heard |
+| `only_check` | True or false, or left out for false | Nothing is built or written. The answer is `ready` if nothing speaks against the edit, and otherwise what it would be without `only_check`. Any `id` will do |
 
 ### The answer
 
@@ -89,6 +97,7 @@ It has status 200, and comes once the slot was written and read again:
 |---|---|
 | `done` | The slot has it. `fingerprint` is that of what it got, and `at` is the time of that. Only after this may an app forget the edit |
 | `ask` | Nothing was written, as somebody has to decide. [`why` and `now`](#what-the-server-asks) say more |
+| `ready` | Only with `only_check`: it can be sent, as far as the server can tell |
 | `wait` | Not now. The pedal is away, the preset that is playing has unsaved changes, or a backup, a track or a recording is going on, for example. If the connection to the pedal was lost halfway, the slot may have the edit already. Send the same again later to find out |
 | `refused` | Nothing was written, and sending the same again does not help |
 | `failed` | It was written, but the pedal had something else when it was read back. `words` says whether the old version is back in the slot. It is in the backups in any case |
@@ -115,6 +124,7 @@ If no answer comes, send the same again, with the same `id`. With another status
 | `unknown` | The edit has no `fingerprint`, so nobody knows whether the slot has changed | The same with `replace`, and with `base` if it is a "change" |
 | `taken` | The slot was to be blank, and is not | The same with another `slot` |
 | `playing` | The preset is playing, and would be loaded again | The same with `even_playing` |
+| `building` | The preset has other blocks, so the pedal has to build it | The same with `even_building` |
 
 One question can follow another. Then keep the decisions from before in what is sent.
 
@@ -129,18 +139,19 @@ of another preset with such changes, if `copied_from` says which one it was made
 Without `copied_from`, only the name of the copy may differ, and the original has to be in the newest backup. If an app
 is not sure whether an edit is a copy, it should not send it, as the server cannot always tell. The server refuses:
 
-- blocks that were added, changed for others, moved or removed
+- new presets, and blocks that were added, changed for others, moved or removed, unless it takes
+  [presets with other blocks](#presets-with-other-blocks)
 - changed footswitches and assignments, and knobs that snapshots change
-- switches in a snapshot that never played, as nobody can tell what it has
+- switches in a snapshot that never played, as nobody can tell what it has, unless the pedal builds the preset
 - an edit without `copied_from` that may be a copy: to an app it looks the same as another preset in the newest backup,
   and has the same blocks as what it began from. Two such presets can still differ in what an app does not see, such as
   the knobs of each snapshot. If they do not differ, the edit is sent
 
-It does not build a preset out of `stored`. It takes the bytes that the edit began from, out of the slot or a backup,
-and changes only what differs, so everything that an app cannot see stays as it was. For a copy, it takes those of
-the original. If neither the slot nor a backup has them any more, it refuses the edit. Before it writes, it describes
-the result, and refuses it unless that is the same as `stored`. Names of gear, pictures and values as text, which can be
-`null`, do not count.
+Without other blocks, the server does not build a preset out of `stored`. It takes the bytes that the edit began from,
+out of the slot or a backup, and changes only what differs, so everything that an app cannot see stays as it was. For a
+copy, it takes those of the original. If neither the slot nor a backup has them any more, it refuses the edit. Before it
+writes, it describes the result, and refuses it unless that is the same as `stored`. Names of gear, pictures and values
+as text, which can be `null`, do not count.
 
 What is replaced is always copied first, into a backup of its own, called "before sending". Unless the slot was empty,
 the old preset also stays among the earlier versions of that slot, even if only a few backups are kept.
@@ -148,6 +159,44 @@ the old preset also stays among the earlier versions of that slot, even if only 
 Somebody may use the pedal just then. If they do so right before the edit is written, the answer is `wait`. If they turn
 a knob of this preset or load the slot while it is being written, the slot gets the edit, but the pedal goes on playing
 the older version with what was turned. `edited` in the `state` is `true` then.
+
+### Presets with other blocks
+
+With `"blocks": true`, the server also takes new presets, and those with blocks that were added, changed for others,
+moved or removed. The pedal builds them: the server loads a blank slot, puts the blocks there one after another, and
+loads again what played before, with its snapshot. Nothing is stored in the blank slot. Only then does the server write
+the result to the slot of the edit, by the same rules as any other. Nobody has tried this on a real pedal yet.
+
+- It takes some seconds, and can be heard. So ask somebody first, once for all that are sent, and send `even_building`.
+  Without it, the answer is `ask` with `building`. Wait up to 90 seconds for an answer.
+- If something that plays is not saved or no slot is blank, the answer is `wait` before anything is touched. It is also
+  `wait` if somebody loads another preset or does something else on the pedal meanwhile, or if building takes longer
+  than 40 seconds.
+- If the connection to the pedal is lost halfway, the server loads what played before once the pedal is back. It only
+  does so if the blank slot still has nothing or exactly what was being built. If somebody has loaded another preset
+  or has done anything to this one, saved or not, the pedal stays there. It also stays if the connection was lost just
+  while a block was put there, as nobody can tell what came after. What is half built is not saved then. Once another
+  preset is loaded, send the same again, with the same `id`, and it starts from the beginning.
+- Once the pedal has begun to build, `epoch` in the `state` goes up, even if nothing is sent in the end. What could be
+  undone in the preset that plays is gone then, and so are its tries.
+- Only the pedal knows whether it has enough processing power. If not, the answer is `refused`, and its `words` name the
+  block. `only_check` cannot tell that.
+- Send the `number` of each block, as `/new-blocks` and `/own-presets` have it. Some models come in mono and in stereo,
+  and without the number, the server refuses to add one of those.
+- Blocks are found by their `id`. One with the same `id` and model as in the preset that the edit began from was only
+  moved, and keeps all that an app cannot see. For a copy, that is the original. One with the same `id` and another
+  model keeps the footswitch that turns it on and off, if that is still in `assignments`. A new block needs an `id` that
+  the preset did not have.
+- `lane` and `position` say where a block is, as in the `state`. The `position` is an even number from 0 to 14, and no
+  two blocks can have the same, not even on two paths. The cab of an amp has `part_of`, and the next number as its
+  `position`. There can be 8 blocks, where an amp with its cab counts as one.
+- `split` and `join` of the `fork` are even numbers up to 16. The `position` of a block on the second path is at least
+  `split` and less than `join`.
+- What the pedal gives a new block by itself, such as a pedal for a wah, can be in `assignments` or be left out. Nothing
+  else can be assigned to a new block, and what was assigned to a block that stays the same has to stay. Otherwise the
+  answer is `refused` before anything can be heard.
+- A block can be on or off in any snapshot, also in those that never played. If one of those differs from the snapshot
+  that the preset is saved with, the pedal plays it once while it builds.
 
 ## Values as people read them
 
@@ -167,8 +216,8 @@ Servers up to 1.3.0 do not know the address. An app can also work the text out b
 
 ## Adding blocks
 
-`GET /new-blocks` has what an app needs to add blocks without the server, or change them for others. Such presets can be
-kept in the app, but [not sent yet](#what-can-be-sent). It is about 60 KB compressed with all of Line 6's models.
+`GET /new-blocks` has what an app needs to add blocks without the server, or change them for others. Not every server
+can [send such presets](#presets-with-other-blocks). It is about 60 KB compressed with all of Line 6's models.
 Without them the answer is 404, as it is from servers up to 1.3.0. Then, or if `format` is another number than 1, do not
 offer it. [Whose data it is](api.md#whose-data-it-is) goes for this copy, too.
 

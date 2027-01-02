@@ -558,7 +558,8 @@ export const GROUPS = {
   },
   offline: {
     also: true,
-    about: "Sends made-up offline edits, as a phone would. Saves in both slots, and makes some more backups.",
+    about: "Sends made-up offline edits, as a phone would. Saves in both slots, and makes some more backups."
+      + " If the server takes other blocks, the pedal builds a preset in a third blank slot, where nothing is saved.",
     checks: OFFLINE_CHECKS,
   },
   irs: {

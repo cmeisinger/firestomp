@@ -16,7 +16,7 @@ use crate::device::Result;
 use crate::engine::Engine;
 use crate::fingerprint::fingerprint;
 use crate::models::Models;
-use crate::pedal::{Description, like, may_be_another};
+use crate::pedal::{Description, from_phone, like, may_be_another};
 use crate::web::{in_the_back, is_own_page};
 use crate::xl::PRESETS;
 
@@ -36,13 +36,13 @@ pub struct Edit {
     #[serde(default)]
     pub fingerprint: Option<String>,
     /// What the slot had then. Only needed without a fingerprint.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "from_phone")]
     pub base: Option<Description>,
     /// Of the preset that it is a copy of, if it is one.
     #[serde(default)]
     pub copied_from: Option<String>,
     /// What it is to have. Not needed to delete.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "from_phone")]
     pub stored: Option<Description>,
     /// The fingerprint of what somebody agreed to replace.
     #[serde(default)]
@@ -53,6 +53,15 @@ pub struct Edit {
     /// It is to go into a blank slot, and nowhere else.
     #[serde(default)]
     pub only_if_blank: bool,
+    /// Somebody agreed that the pedal builds it, which can be heard.
+    #[serde(default)]
+    pub even_building: bool,
+    /// Nothing is to be built or written. Somebody only wants to know whether it could be.
+    #[serde(default)]
+    pub only_check: bool,
+    /// The pedal may build it, as no backup has such a preset. Only this server says so.
+    #[serde(skip)]
+    pub may_build: bool,
 }
 
 impl Edit {
@@ -85,6 +94,8 @@ pub enum Answer {
         at: i64,
         words: String,
     },
+    /// Nothing speaks against it. Only if it was to be checked.
+    Ready { words: String },
     /// Nothing was written, and somebody has to decide.
     Ask { why: Why, now: There, words: String },
     /// Not now. The same can be sent again later.
@@ -106,6 +117,8 @@ pub enum Why {
     Playing,
     /// The slot was to be blank.
     Taken,
+    /// The pedal has to build it, as it has other blocks.
+    Building,
 }
 
 /// What a slot has now.
@@ -131,7 +144,10 @@ pub type Held = Option<Vec<u8>>;
 
 /// Somebody started the server with the option to take offline edits. It is not switched on for everybody yet.
 #[derive(Debug, Clone, Copy)]
-pub struct Allowed;
+pub struct Allowed {
+    /// Also those with other blocks, which the pedal has to build.
+    pub blocks: bool,
+}
 
 #[derive(Clone)]
 struct Shared {
@@ -158,7 +174,9 @@ async fn takes(
     allowed: Option<Extension<Allowed>>,
 ) -> Json<serde_json::Value> {
     let can = shared.models.is_some() && shared.library.is_some();
-    Json(serde_json::json!({ "takes": can && allowed.is_some() }))
+    let allowed = allowed.filter(|_| can);
+    let blocks = allowed.as_ref().is_some_and(|allowed| allowed.blocks);
+    Json(serde_json::json!({ "takes": allowed.is_some(), "blocks": blocks }))
 }
 
 /// A value of a knob, by Line 6's id of the model and the number of the knob.
@@ -192,16 +210,16 @@ async fn send(
     if edit.slot >= PRESETS || edit.id.is_empty() || edit.id.len() > LONGEST_ID {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    if allowed.is_none() {
+    let Some(Extension(Allowed { blocks })) = allowed else {
         let words = "Changes that were made offline cannot be sent to the pedal yet.".into();
         return Json(Answer::Refused { words }).into_response();
-    }
-    let answer = put(shared, edit).await;
+    };
+    let answer = put(shared, edit, blocks).await;
     Json(answer.unwrap_or_else(|words| Answer::Wait { words })).into_response()
 }
 
 /// Put it in its slot. Old versions are looked up here, so that the pedal does not wait for the disk.
-async fn put(shared: Shared, edit: Edit) -> Result<Answer> {
+async fn put(shared: Shared, mut edit: Edit, blocks: bool) -> Result<Answer> {
     let Shared {
         engine,
         models,
@@ -234,7 +252,7 @@ async fn put(shared: Shared, edit: Edit) -> Result<Answer> {
         }
         _ => None,
     };
-    let answer = match engine.send_edit(edit.clone(), began).await? {
+    let answer = match engine.send_edit(edit.clone(), began.clone()).await? {
         Tried::Answered(answer) => return Ok(answer),
         Tried::OtherBlocks(answer) => answer,
     };
@@ -242,10 +260,15 @@ async fn put(shared: Shared, edit: Edit) -> Result<Answer> {
         return Ok(answer);
     };
     let found = in_the_back(move || Ok(like(&library, &stored, &models))).await?;
-    let Some(copied) = found else {
-        return Ok(answer);
+    let bytes = match found {
+        Some(copied) => Some(Some(copied)),
+        None if blocks => {
+            edit.may_build = true;
+            began
+        }
+        None => return Ok(answer),
     };
-    match engine.send_edit(edit, Some(Some(copied))).await? {
+    match engine.send_edit(edit, bytes).await? {
         Tried::Answered(answer) | Tried::OtherBlocks(answer) => Ok(answer),
     }
 }
@@ -275,7 +298,11 @@ mod tests {
             String::from_utf8(words.to_vec()).unwrap()
         };
         assert!(ask(None).await.contains("to the pedal yet"));
-        assert!(ask(Some(Extension(Allowed))).await.contains("This server"));
+        assert!(
+            ask(Some(Extension(Allowed { blocks: false })))
+                .await
+                .contains("This server")
+        );
     }
 
     /// The same words as in a preset that the server describes.

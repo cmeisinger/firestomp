@@ -347,7 +347,7 @@ struct Api {
     oldest: u32,
 }
 const API: Api = Api {
-    version: 2,
+    version: 3,
     oldest: 1,
 };
 
@@ -435,9 +435,9 @@ pub fn with_wifi(app: Router, wifi: Wifi) -> Router {
     app.layer(Extension(wifi))
 }
 
-/// Take what phones changed offline. Without this, it is refused.
-pub fn with_offline_edits(app: Router) -> Router {
-    app.layer(Extension(offline_edits::Allowed))
+/// Take what phones changed offline, maybe also with other `blocks`. Without this, it is refused.
+pub fn with_offline_edits(app: Router, blocks: bool) -> Router {
+    app.layer(Extension(offline_edits::Allowed { blocks }))
 }
 
 /// The same, for looking for newer versions of the app and checking this one.

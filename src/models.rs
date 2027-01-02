@@ -368,6 +368,7 @@ impl Models {
             name: model.map_or_else(|| format!("Model {number}"), |m| m.name.clone()),
             based_on: self.based_on(id).map(Into::into),
             model: model.map(|m| m.id.clone()),
+            number: Some(number),
             picture: self.picture(id).map(Into::into),
             drawing: self.drawing(id).map(Into::into),
             category: self.category(id),
@@ -445,6 +446,14 @@ impl Models {
     pub fn cab_called(&self, id: &str) -> Option<u32> {
         let (number, _) = *self.numbers(id).first()?;
         (self.category(id) == Category::Cab).then_some(number)
+    }
+
+    /// The number of a model by its id, if there is only one. Many effects have one for mono and one for stereo.
+    pub fn only_number(&self, id: &str) -> Option<u32> {
+        match self.numbers(id)[..] {
+            [(number, _)] => Some(number),
+            _ => None,
+        }
     }
 
     /// Whether this is a cab that can share a block with an amp.

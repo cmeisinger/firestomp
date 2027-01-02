@@ -73,6 +73,11 @@ impl NewBlocks {
     }
 }
 
+/// What a real XL switches and moves a new block with by itself, as far as anybody has seen.
+pub fn assignments_given(models: &Models, number: u32) -> Vec<Assignment> {
+    NewBlock::of(models, number, &mut Shared::default()).assignments
+}
+
 impl NewBlock {
     /// `known` are the ways to write values so far, and gets what is new.
     fn of(models: &Models, number: u32, known: &mut Shared) -> Self {
