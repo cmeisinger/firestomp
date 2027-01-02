@@ -106,9 +106,10 @@ address before starting the server. The choices, and what was copied, are in
 `remote-storage.json`.
 
 Ideas go after everything else, as they are large: a minute takes about 20 MB, and Amazon charges for the room. The
-server keeps up to 5 GB, but S3 can have more, as ideas that were only deleted on the server stay there. Each has up to three files under `ideas/`: the sound, the guitar only, and a small one with its
-name, its preset, when it was made and how long it is. Nothing is sent while a track or an idea plays or something is
-recorded, as that could make it click. A file that was on its way then is sent again later.
+server keeps up to 5 GB, but S3 can have more, as ideas that were only deleted on the server stay there. Each has up to
+three files under `ideas/`: the sound, the guitar only, and a small one with its name, its preset, when it was made and
+how long it is. Nothing is sent while a track or an idea plays or something is recorded, as that could make it click. A
+file that was on its way then is sent again later.
 
 **Ideas on S3**, at the end of the Ideas page, lists them, copies them back to the server and deletes them there, also
 while copying is off. One that comes back is under Ideas again, to play or to download. It waits while something plays
