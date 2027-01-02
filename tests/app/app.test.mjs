@@ -4600,12 +4600,12 @@ test("the gear is narrowed by type, then by subtype", async () => {
 
 /* ---------- Ideas ---------- */
 
-/** Record for about a second, from the Live page or with another button. */
-const record = async (button = "#record") => {
+/** Record for about a second, from the Live page. */
+const record = async () => {
   const before = await page.run(() => ideas.length);
-  await page.tap(button);
+  await page.tap("#record");
   await page.until("a second of it", () => recorder.seconds >= 1);
-  await page.tap(button);
+  await page.tap("#record");
   await page.until("it is kept", (count) => ideas.length > count && !recorder.is_on, before);
 };
 const ideaRows = () => texts("#idea-list .track-row button:first-child");
@@ -4662,7 +4662,14 @@ test("the Ideas page records too", async () => {
   await enter();
   await visit("ideas");
   assert.equal(await page.text("#record-here"), "Record");
-  await record("#record-here");
+  const place = () => page.run(() => $("record-here").getBoundingClientRect().top);
+  const before = await place();
+  await page.tap("#record-here");
+  await page.until("a second of it", () => recorder.seconds >= 1);
+  assert.equal(await place(), before, "Stop is where Record was");
+  await page.tap("#record-here");
+  await page.until("it is kept", () => ideas.length === 1 && !recorder.is_on);
+  assert.equal(await place(), before);
   await page.until("it says so", () => $("message").textContent === "Kept.");
   assert.equal((await ideaRows()).length, 1, "it is in the list right away");
   assert.match((await ideaRows())[0], / · 01A Glass Morning$/);
