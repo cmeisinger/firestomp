@@ -4627,7 +4627,7 @@ test("one tap records, the next one stops, and the idea can be played", async ()
   assert.match(await page.text("#ideas-note"), /^Recording now\. It shows up here/);
   await visit("sound");
   await page.tap("#record");
-  await page.until("it says where it is", () => $("message").textContent === "Kept under Ideas in the menu.");
+  await page.until("it says where it is", () => $("message").textContent === "Kept under Ideas.");
   assert.equal(await page.text("#record"), "Record");
 
   await visit("ideas");
@@ -4761,8 +4761,8 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
   // A server that started again, as after a power cut, cannot say which of the two it is.
   for (const [is_kept, words] of [
     [false, "Nothing was recorded."],
-    [true, "Kept under Ideas in the menu."],
-    [null, "The recording stopped, as the server started again. Look under Ideas in the menu for what was kept."],
+    [true, "Kept under Ideas."],
+    [null, "The recording stopped, as the server started again. Look under Ideas for what was kept."],
   ]) {
     await page.run((kept) => {
       show({ type: "recorder", is_on: true, seconds: null, is_kept: null, problem: null });
@@ -5019,16 +5019,19 @@ test("the ideas on S3 are looked through, brought back and deleted", async () =>
 test("the menu has every page, and says where one is", async () => {
   await enter();
   const ends = () => page.run(() => {
-    const [start, menu] = [...$("bottom-bar").children].map((n) => n.getBoundingClientRect());
-    return [start.left, Math.round(innerWidth - menu.right), menu.width, $("bottom-bar").children.length];
+    const [start, pages, menu] = [...$("bottom-bar").children].map((n) => n.getBoundingClientRect());
+    const gaps = [pages.left - start.right, menu.left - pages.right];
+    return [start.left, Math.round(innerWidth - menu.right), menu.width, ...gaps];
   });
-  assert.deepEqual(await ends(), [0, 0, 56, 2], "the start page on the left, and the menu on the right");
+  assert.deepEqual(await ends(), [0, 0, 56, 8, 0], "the start page on the left, the menu on the right, pages between");
+  assert.deepEqual(await texts("#bar-pages > *"), ["Live", "Presets", "Tuner", "Ideas"]);
+  assert.deepEqual(await texts("#bar-pages [aria-current]"), ["Live"]);
   assert.deepEqual(await texts("#bottom-bar button"), ["", ""]);
   const isOpen = () => page.run(() => $("open-menu").ariaExpanded);
   assert.equal(await isOpen(), "false");
   await page.tap("#open-menu");
   assert.deepEqual(await texts("#menu > *"),
-    ["Live", "Presets", "Tracks", "Ideas", "Tuner", "Set lists", "Gear", "Settings"]);
+    ["Live", "Presets", "Tracks", "Tuner", "Ideas", "Set lists", "Gear", "Settings"]);
   assert.equal(await isOpen(), "true");
   assert.deepEqual(await texts("#menu [aria-current]"), ["Live"]);
   assert.equal(await page.run(() => document.activeElement.id), "menu-sound", "where one is");
@@ -5057,6 +5060,7 @@ test("the menu has every page, and says where one is", async () => {
   await page.until("the gear", () => !$("gear").hidden && $("menu").hidden && !$("app").inert);
   assert.equal(await isOpen(), "false");
   assert.deepEqual(await texts("#menu [aria-current]"), ["Gear"]);
+  assert.deepEqual(await texts("#bar-pages [aria-current]"), [], "the bar does not have that one");
 
   // A page below Settings belongs to Settings, which is where the keyboard starts then.
   await visit("backups");
@@ -5064,6 +5068,25 @@ test("the menu has every page, and says where one is", async () => {
   assert.equal(await page.run(() => document.activeElement.id), "menu-system");
   await page.tap("#to-start");
   await page.until("the bar works while it is open", () => !$("start").hidden && $("menu").hidden);
+});
+
+test("the bar goes to the pages for playing with one tap", async () => {
+  await enter();
+  for (const name of ["presets", "tuner", "ideas", "sound"]) {
+    await page.tap(`#bar-${name}`);
+    await page.until(name, (open) => !$(open).hidden && $(`bar-${open}`).ariaCurrent === "page", name);
+    assert.equal(await page.run(() => $("bar-pages").querySelectorAll("[aria-current]").length), 1);
+    assert.equal(await page.run(() => $("app").dataset.way), name === "sound" ? "back" : "on", "from its side");
+    assert.equal(await page.run(() => document.activeElement.id), `bar-${name}`, "the keyboard stays in the bar");
+  }
+  await page.run(() => {
+    window.fetch = () => new Promise(() => {}); // the server of this test has no S3
+    openPage("s3-ideas");
+  });
+  assert.deepEqual(await texts("#bar-pages [aria-current]"), ["Ideas"], "which that page belongs to");
+  await page.tap("#open-menu");
+  await page.tap("#bar-tuner");
+  await page.until("the bar works while the menu is open", () => !$("tuner").hidden && $("menu").hidden);
 });
 
 test("the menu closes in every way one would try", async () => {
@@ -5098,7 +5121,8 @@ test("the menu closes in every way one would try", async () => {
 test("the menu fits, also with many more pages", async () => {
   await enter();
   const wrong = () => page.run(() => {
-    const all = [...document.querySelectorAll("#bottom-bar > *, #menu > *")].filter((n) => n.checkVisibility());
+    const all = [...document.querySelectorAll("#bottom-bar > *, #bar-pages > *, #menu > *")]
+      .filter((n) => n.checkVisibility());
     const bad = all.filter((n) => {
       const { width, height, left, right } = n.getBoundingClientRect();
       return width < 44 || height < 44 || left < 0 || right > innerWidth + 1 || n.scrollWidth > n.clientWidth + 1;
@@ -5111,6 +5135,13 @@ test("the menu fits, also with many more pages", async () => {
     assert.deepEqual(await wrong(), [], `${width} by ${height}`);
     await page.key("Escape");
   }
+  // Some phones have wider letters.
+  await page.size(320, 568);
+  await page.run(() => { $("bar-pages").style.letterSpacing = "1px"; });
+  assert.deepEqual(await wrong(), [], "wide letters");
+  const gap = () => page.run(() => $("open-menu").getBoundingClientRect().left
+    - $("bar-pages").lastElementChild.getBoundingClientRect().right);
+  assert.ok(await gap() >= 0, "and the menu button stays free");
   // As if there were pages that are still to be made.
   await page.run(() => {
     const more = Array.from({ length: 9 }, (_, i) => element("a", { href: "#sound", textContent: `Page ${i + 1}` }));

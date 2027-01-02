@@ -107,8 +107,9 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 
 ## Pages and dialogs
 
-- The Live page (`#sound` in the code) comes first. The bar at the bottom has only two buttons, on every screen: the
-  flame for the start page on the left, and the menu on the right. What is set up once is under Settings.
+- The Live page (`#sound` in the code) comes first. The bar at the bottom is the same on every screen: the flame for the
+  start page on the left, the menu on the right, and between them Live, Presets, Tuner and Ideas. All other pages are
+  only in the menu. What is set up once is under Settings.
 - The menu is a plain list with square corners, one page to a line, and no wider than its longest name. To add a page,
   put a link into `#menu` in `web/index.html`, and its name into `PAGES` in `web/app/pages.js`, in the same order.
 - The address says which page is open, so going back works. Open one with `openPage` or a plain link,
