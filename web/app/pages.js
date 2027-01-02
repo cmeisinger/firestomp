@@ -1,7 +1,7 @@
 /* Which page is showing, and going from one to another. */
 
 const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "responses", "look", "colors",
-  "firmware", "updates", "wifi", "usage"];
+  "shortcuts", "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
 const PAGES = ["sound", "presets", "tracks", "tuner", "ideas", "s3-ideas", "setlists", "setlist", "gear", "system",

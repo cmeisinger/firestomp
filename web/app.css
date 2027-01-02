@@ -1510,6 +1510,10 @@ button.option-row {
   color: var(--signal);
 }
 
+.option-row[aria-disabled="true"] {
+  color: var(--muted);
+}
+
 .option-row .what {
   display: block;
   color: var(--muted);
@@ -2791,6 +2795,10 @@ body:has(.offline-bar:not([hidden])) .afloat {
   grid-auto-columns: minmax(min-content, 1fr); /* some phones have wider letters, and "Presets" is the longest */
 }
 
+.bar-pages[hidden] {
+  display: none;
+}
+
 .bar-pages a {
   position: relative;
   min-width: 44px;
@@ -2799,6 +2807,8 @@ body:has(.offline-bar:not([hidden])) .afloat {
   color: var(--muted);
   font-size: clamp(13px, 3.8vw, 17px);
   font-weight: 650;
+  line-height: 1.1;
+  text-align: center;
   text-decoration: none;
 }
 

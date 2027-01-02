@@ -55,6 +55,7 @@ const visit = async (where) => {
   const inside = {
     backups: "system", remote: "system", files: "system", settings: "system", responses: "system", look: "system",
     firmware: "system", updates: "system", wifi: "system", preferences: "settings", colors: "look",
+    shortcuts: "system",
   }[where];
   if (inside) await visit(inside);
   if (inside) await page.tap(`#open-${where}`);
@@ -5087,6 +5088,95 @@ test("the bar goes to the pages for playing with one tap", async () => {
   await page.tap("#open-menu");
   await page.tap("#bar-tuner");
   await page.until("the bar works while the menu is open", () => !$("tuner").hidden && $("menu").hidden);
+});
+
+test("people choose which pages are in the bar", async () => {
+  await enter();
+  await visit("system");
+  assert.equal(await page.text("#shortcuts-summary"), "Live, Presets, Tuner, Ideas");
+  await page.tap("#open-shortcuts");
+  const rows = () => page.run(() => [...$("shortcut-list").children]
+    .map((n) => [n.firstChild.data, n.ariaChecked === "true", n.ariaDisabled === "true"]));
+  const [on, off, waits] = [[true, false], [false, false], [false, true]];
+  const all = (...how) => ["Live", "Presets", "Tracks", "Tuner", "Ideas", "Set lists", "Gear", "Settings"]
+    .map((name, i) => [name, ...how[i]]);
+  assert.deepEqual(await rows(), all(on, on, waits, on, on, waits, waits, waits));
+  await page.tap("#shortcut-gear");
+  await page.until("why nothing happens", () => $("message").textContent === "Four are on. Switch one off first.");
+  assert.deepEqual(await rows(), all(on, on, waits, on, on, waits, waits, waits));
+  const top = () => page.run(() => $("shortcut-list").getBoundingClientRect().top);
+  const before = await top();
+  await page.tap("#shortcut-ideas");
+  assert.deepEqual(await rows(), all(on, on, off, on, off, off, off, off));
+  assert.equal(await top(), before, "nothing moves under the finger");
+  assert.equal(await page.run(() => document.activeElement.id), "shortcut-ideas", "the keyboard stays there");
+  await page.tap("#shortcut-system");
+  assert.deepEqual(await texts("#bar-pages > *"), ["Live", "Presets", "Tuner", "Settings"], "as in the menu");
+  assert.deepEqual(await texts("#bar-pages [aria-current]"), ["Settings"], "where one is");
+  await page.tap("#shortcut-sound");
+  await page.tap("#shortcut-gear");
+
+  // It is still so the next time, also for the page that is only there once the gear is known.
+  await enter();
+  await page.until("the gear", () => !$("menu-gear").hidden);
+  assert.deepEqual(await texts("#bar-pages > *"), ["Presets", "Tuner", "Gear", "Settings"]);
+  await page.tap("#bar-gear");
+  await page.until("that page", () => !$("gear").hidden);
+
+  // The longest names fit on a narrow phone, and with none there are only the two buttons.
+  await page.run(() => {
+    for (const one of ["tuner", "gear"]) switchShortcut(one);
+    for (const one of ["tracks", "setlists"]) switchShortcut(one);
+  });
+  await page.size(320, 568);
+  assert.deepEqual(await texts("#bar-pages > *"), ["Presets", "Tracks", "Set lists", "Settings"]);
+  assert.deepEqual(await page.run(() => [...$("bar-pages").children, $("open-menu")].filter((n, i, every) => {
+    const [{ left, width }, before] = [n, every[i - 1]].map((one) => one?.getBoundingClientRect());
+    return width < 44 || n.scrollWidth > n.clientWidth + 1 || left < before?.right - 1;
+  }).map((n) => n.textContent)), []);
+  await page.run(() => { for (const one of ["presets", "tracks", "setlists", "system"]) switchShortcut(one); });
+  assert.equal(await page.shown("#bar-pages"), false);
+  assert.deepEqual(await page.run(() => [$("shortcuts-summary").textContent, innerWidth
+    - $("open-menu").getBoundingClientRect().right]), ["None", 0]);
+  await enter();
+  assert.equal(await page.shown("#bar-pages"), false, "and it stays so");
+  // Gear was chosen and is not there for a while. It comes back, or goes if another one takes its place.
+  const without = (...pages) => page.run((chosen) => {
+    $("menu-gear").hidden = true;
+    shortcuts = ["sound", "presets", "gear"];
+    for (const one of chosen) switchShortcut(one);
+    $("menu-gear").hidden = false;
+    drawBar();
+    return shortcuts.join();
+  }, pages);
+  assert.equal(await without("ideas"), "sound,presets,gear,ideas");
+  assert.equal(await without("ideas", "tuner"), "sound,presets,ideas,tuner");
+
+  // Something else was kept there, by an older or a newer version.
+  await page.run(() => localStorage.setItem("shortcuts", "gone,sound,presets,tracks,tuner,ideas"));
+  await enter();
+  assert.deepEqual(await texts("#bar-pages > *"), ["Live", "Presets", "Tracks", "Tuner"]);
+});
+
+test("the bar has its pages before the gear has arrived, and the keyboard keeps its place in it", async () => {
+  await page.before(() => {
+    const real = window.fetch;
+    const waits = new Promise((done) => { window.sendModels = done; });
+    window.fetch = async (address, options) => {
+      if (address === "/models") await waits;
+      return real(address, options);
+    };
+  });
+  await page.open(server.address);
+  await page.tap("#proceed");
+  await page.until("the Live page", () => !$("sound").hidden);
+  assert.deepEqual(await texts("#bar-pages > *"), ["Live", "Presets", "Tuner", "Ideas"]);
+  await page.run(() => {
+    $("bar-tuner").focus();
+    window.sendModels();
+  });
+  await page.until("the gear", () => !$("menu-gear").hidden);
+  assert.equal(await page.run(() => document.activeElement.id), "bar-tuner");
 });
 
 test("the menu closes in every way one would try", async () => {

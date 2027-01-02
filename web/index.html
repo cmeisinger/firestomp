@@ -374,6 +374,10 @@
           <span class="what"><span id="look-summary"></span>, <span id="palette-summary"></span></span></span>
         <span aria-hidden="true">›</span>
       </a>
+      <a id="open-shortcuts" class="option-row" href="#shortcuts">
+        <span>Lower bar <span id="shortcuts-summary" class="what"></span></span>
+        <span aria-hidden="true">›</span>
+      </a>
       <a id="open-wifi" class="option-row" href="#wifi">
         <span>Wi-Fi <span class="what">Your home network, or the Pi's own for playing somewhere else.</span></span>
         <span aria-hidden="true">›</span>
@@ -717,6 +721,15 @@
       </div>
     </section>
 
+    <section id="shortcuts" class="page system" aria-labelledby="shortcuts-title" hidden>
+      <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
+      <h1 id="shortcuts-title">Lower bar</h1>
+      <p>Choose up to four pages to open with one tap. With four on, switch one off to choose another. All pages
+        stay in the menu.</p>
+      <div id="shortcut-list" class="looks" role="group" aria-labelledby="shortcuts-title"></div>
+      <p>This is for this phone only.</p>
+    </section>
+
     <section id="look" class="page system" aria-labelledby="look-title" hidden>
       <a class="back" href="#system"><span aria-hidden="true">‹</span> Settings</a>
       <h1 id="look-title">Look</h1>
@@ -888,12 +901,7 @@
     <button id="to-start" type="button" aria-label="Start page">
       <img src="/logo.svg" alt="" width="32" height="32">
     </button>
-    <nav id="bar-pages" class="bar-pages" aria-label="Main pages">
-      <a id="bar-sound" href="#sound">Live</a>
-      <a id="bar-presets" href="#presets">Presets</a>
-      <a id="bar-tuner" href="#tuner">Tuner</a>
-      <a id="bar-ideas" href="#ideas">Ideas</a>
-    </nav>
+    <nav id="bar-pages" class="bar-pages" aria-label="Shortcuts"></nav>
     <button id="open-menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu">
       <span class="lines" aria-hidden="true"></span>
     </button>
