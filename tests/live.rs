@@ -501,7 +501,9 @@ async fn the_app_is_served_whole() {
         assert!(head.starts_with("http/1.1 200"), "{path}: {head}");
         assert!(head.contains(&format!("content-type: {kind}")), "{path}");
         // Nothing from elsewhere runs in it, and an update shows at once.
+        let own = format!("connect-src 'self' ws://{address} wss://{address}; frame-ancestors");
         assert!(head.contains("content-security-policy: default-src 'self'"));
+        assert!(head.contains(&own), "{head}");
         assert!(head.contains("x-content-type-options: nosniff"));
         assert!(head.contains("cache-control: no-cache"));
         assert!(!body.is_empty(), "{path}");

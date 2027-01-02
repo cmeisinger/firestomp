@@ -597,7 +597,7 @@ impl Device for Pedal {
     fn set_tempo(&mut self, bpm: f32) -> Result<()> {
         // A preset with a slower one could not be read again.
         if !(40.0..=240.0).contains(&bpm) {
-            return Err("Tempo must be between 40 and 240".into());
+            return Err("Tempo must be between 40 and 240.".into());
         }
         self.change(|link| link.set_tempo(bpm))?;
         self.state.tempo = bpm;

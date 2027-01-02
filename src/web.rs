@@ -62,9 +62,21 @@ const LONGEST_GUESS: usize = 64;
 /// The most of a request or an answer held for one connection, in bytes.
 const MOST_BUFFERED: usize = 64 * 1024;
 
-/// The app loads nothing from elsewhere, and nobody else may show it in a frame.
-const CSP: &str = "default-src 'self'; connect-src 'self' ws: wss:; \
-                   frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+/// The app loads nothing from elsewhere, and nobody else may show it in a frame. It was opened by this `host`. Older
+/// browsers do not count a WebSocket to it as `'self'`.
+fn csp(host: &str) -> String {
+    // An address of IPv6 in brackets cannot be named there.
+    let may_be_named = |c: char| c.is_ascii_alphanumeric() || ".-:".contains(c);
+    let sockets = if !host.is_empty() && host.chars().all(may_be_named) {
+        format!(" ws://{host} wss://{host}")
+    } else {
+        String::new()
+    };
+    format!(
+        "default-src 'self'; connect-src 'self'{sockets}; \
+         frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    )
+}
 
 /// A file of the app, which is built into the program.
 macro_rules! asset {
@@ -721,6 +733,7 @@ async fn guard(request: Request, next: Next) -> Response {
         )
             .into_response();
     }
+    let csp = HeaderValue::from_str(&csp(host));
     let path = request.uri().path();
     let keeps_busy = KEEP_BUSY.iter().any(|start| path.starts_with(start));
     if keeps_busy && !request.headers().contains_key(OWN_MARK) {
@@ -737,10 +750,9 @@ async fn guard(request: Request, next: Next) -> Response {
         response = only_if_new(response, known).await;
     }
     let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CSP),
-    );
+    if let Ok(csp) = csp {
+        headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+    }
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
