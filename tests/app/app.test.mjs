@@ -9542,6 +9542,12 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   await page.tap("#open-sending");
   await page.until("it says so", () => $("sending-text").textContent === "None is blank.");
   await page.tap("#close-sending");
+  const left = await page.run(async () => {
+    hindrance = "";
+    await learnWhatCanBeBuilt();
+    return hindrance;
+  });
+  assert.equal(left, "", "an answer that comes after the list was closed changes nothing");
   await page.run(() => { window.checks = { 4: { answer: "refused", words: "The pedal cannot add that." } }; });
   await page.tap("#open-sending");
   await page.until("it is known again", () => $("send-edits").textContent === "Send 3 presets");
