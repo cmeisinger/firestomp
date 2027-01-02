@@ -36,6 +36,26 @@ pub struct Edits {
     /// How many looks there were since the app had a preset loaded, until the pedal says that it is done.
     loading: Option<u8>,
     snapshot: Snapshot,
+    fresh: Fresh,
+}
+
+/// What a preset was like right after the pedal loaded it. The pedal rewrites some that older firmware saved, so the
+/// stored copy can differ though nobody changed anything.
+#[derive(Default)]
+enum Fresh {
+    /// Nobody saw it being loaded, or it was changed or saved before it was seen.
+    #[default]
+    Unknown,
+    /// It was loaded just now. The next look that is certain sees it.
+    Awaited,
+    Seen(Box<Preset>),
+}
+
+impl Fresh {
+    fn as_it_is(preset: &Preset) -> Self {
+        let copy = Preset::parse(&preset.encode());
+        copy.map_or(Self::Unknown, |copy| Self::Seen(Box::new(copy)))
+    }
 }
 
 /// How much is known of the snapshot that plays.
@@ -104,9 +124,23 @@ impl Edits {
     /// here until it says that it is done is not an edit.
     pub fn loaded(&mut self) {
         self.forget();
+        self.fresh = Fresh::Awaited;
         self.switching = true;
         self.explained = true;
         self.loading = Some(0);
+    }
+
+    /// The app had a preset loaded, and read it once the pedal was done. What is different from now on is an edit, also
+    /// if its announcement is lost while the app goes on writing.
+    pub fn loaded_as(&mut self, preset: &Preset) {
+        self.forget();
+        self.switching = false;
+        self.explained = false;
+        self.loading = None;
+        let now = heard(preset);
+        self.clean = Some(now.clone());
+        self.last = Some(now);
+        self.fresh = Fresh::as_it_is(preset);
     }
 
     /// The app saved the preset.
@@ -153,6 +187,7 @@ impl Edits {
         self.stored = Stored::Unread;
         self.alike = 0;
         self.snapshot = Snapshot::Known;
+        self.fresh = Fresh::Unknown;
     }
 
     /// Take in one of the pedal's announcements.
@@ -160,6 +195,7 @@ impl Edits {
         match event {
             LOADING => {
                 self.forget();
+                self.fresh = Fresh::Awaited;
                 self.switching = true;
             }
             SNAPSHOT_CHANGING => {
@@ -201,6 +237,7 @@ impl Edits {
         if another_preset {
             // Its announcement may still be on the way.
             self.forget();
+            self.fresh = Fresh::Awaited;
         } else if !self.explained && !self.switching {
             changed = self.last.as_ref().is_some_and(|last| last.0 != now.0);
             self.edited |= changed;
@@ -211,11 +248,39 @@ impl Edits {
         if !self.edited {
             self.clean = is_certain.then(|| now.clone());
         }
+        if matches!(self.fresh, Fresh::Awaited) {
+            if self.edited {
+                self.fresh = Fresh::Unknown;
+            } else if is_certain {
+                self.fresh = Fresh::as_it_is(loaded);
+            }
+        }
         if is_certain {
             self.snapshot = Snapshot::Known;
         }
         self.last = Some(now);
         changed
+    }
+
+    /// Whether snapshots that do not play now have changes that are not saved. Nobody may know of those, if they were
+    /// made before the server started. What is different only because the pedal loaded it does not count.
+    pub fn is_unsaved_elsewhere(&self, loaded: &Preset, stored: &Preset) -> bool {
+        let fresh = match &self.fresh {
+            Fresh::Seen(fresh) => Some(fresh),
+            _ => None,
+        };
+        let since = fresh.map(|fresh| elsewhere(loaded, fresh));
+        let is_by_loading = |found: &Difference| {
+            let (Some(fresh), Some(since)) = (fresh, &since) else {
+                return false;
+            };
+            // The one that played then keeps its knobs in the blocks, where they are not compared.
+            let details = fresh.snapshot_details();
+            let can_tell = details.get(found.snapshot).is_some_and(|s| s.valid)
+                && !(found.has_more && found.snapshot == active_snapshot(fresh));
+            can_tell && since.iter().all(|other| other.snapshot != found.snapshot)
+        };
+        !elsewhere(loaded, stored).iter().all(is_by_loading)
     }
 
     /// Whether to look into the stored copy: there was an edit, but nothing may be different by now.
@@ -499,24 +564,22 @@ mod tests {
     #[test]
     fn what_differs_in_other_snapshots_is_found() {
         let read = || Preset::parse(include_bytes!("../tests/fixtures/full-rig.hxpreset")).unwrap();
-        let entry = |on: bool, knob: f32| {
-            let slots = read().slots.len();
-            let switches = vec![Value::Array(vec![Value::Int(0), Value::Bool(on)]); slots];
-            msgmap! {
-                0 => Value::Bool(true),
-                2 => Value::Array(vec![Value::F32(knob)]),
-                3 => Value::Array(switches),
-                4 => Value::Str("SNAPSHOT 2".into())
-            }
-        };
-        let with = |on, knob| {
+        let with = |on, knob: f32| {
             let mut preset = read();
             let Some(Value::Map(section)) = preset.tone.get_mut(10) else {
                 panic!("it has snapshots");
             };
             for (key, value) in section {
                 if let (Key::Int(10), Value::Array(all)) = (key, value) {
-                    all[1] = entry(on, knob);
+                    let Some(Value::Array(switches)) = all[1].at_mut(&[3]) else {
+                        panic!("it switches blocks");
+                    };
+                    for switch in switches {
+                        *switch = Value::Array(vec![Value::Nil, Value::Bool(on)]);
+                    }
+                    // It has played. Its tempo stands for anything else that it keeps.
+                    *all[1].at_mut(&[0]).unwrap() = Value::Bool(true);
+                    *all[1].at_mut(&[5]).unwrap() = Value::F32(knob * 200.0);
                 }
             }
             preset
@@ -538,6 +601,36 @@ mod tests {
         );
         assert_eq!(found[0].switched.len(), blocks, "empty places do not count");
         assert!(found[0].switched.iter().all(|(_, on)| !on));
+
+        // The pedal wrote it in another way as it loaded it, which is no change.
+        let (loaded, later) = (with(true, 0.6), with(true, 0.7));
+        let mut edits = Edits::default();
+        edits.start(&loaded, Some(&saved));
+        assert!(edits.is_unsaved_elsewhere(&loaded, &saved), "nobody saw it");
+        let load = |edits: &mut Edits| {
+            edits.hear(LOADING);
+            edits.hear(LOADED);
+            edits.look(&loaded, false);
+        };
+        load(&mut edits);
+        assert!(
+            edits.is_unsaved_elsewhere(&loaded, &saved),
+            "not certain yet"
+        );
+        edits.look(&loaded, false);
+        assert!(!edits.is_unsaved_elsewhere(&loaded, &saved));
+        // What somebody changed since is one, also after another look.
+        assert!(edits.is_unsaved_elsewhere(&later, &saved));
+        edits.look(&later, false);
+        assert!(edits.is_unsaved_elsewhere(&later, &saved));
+        // Once it is saved, the stored copy is what counts.
+        edits.hear(SAVED);
+        assert!(edits.is_unsaved_elsewhere(&loaded, &later));
+        // A change before anybody saw it could be part of what was seen.
+        load(&mut edits);
+        edits.hear(KNOB);
+        edits.look(&later, false);
+        assert!(edits.is_unsaved_elsewhere(&later, &saved));
     }
 
     /// A knob is turned right after a load. What is read then already has it, and only after that
