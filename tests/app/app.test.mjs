@@ -1709,7 +1709,7 @@ test("words of a note stay if the connection is lost while somebody writes", asy
   await page.tap("#confirm-note");
   assert.match(await page.text("#message"), /changed this note to “Capo 2”/);
   assert.equal(await page.run(() => $("note").open), true);
-  await page.run(() => { notes = {}; draft.over = about.note = ""; $("message").click(); });
+  await page.run(() => { notes = {}; [...drafts.values()][0].over = about.note = ""; $("message").click(); });
   // Also if it was sent and never arrived.
   await page.tap("#confirm-note");
   await page.tap("#add-note");
@@ -1721,14 +1721,19 @@ test("words of a note stay if the connection is lost while somebody writes", asy
   await page.type("#note-text", "Tune down");
   await page.run(() => { $("note").close(); state.preset = 1; $("add-note").onclick(); });
   assert.deepEqual(await shown(), ["", false]);
+  await page.type("#note-text", "Loud");
   await page.run(() => { $("note").close(); state.preset = 0; $("add-note").onclick(); });
   assert.deepEqual(await shown(), ["Tune down", true]);
+  await page.run(() => { $("note").close(); state.preset = 1; $("add-note").onclick(); });
+  assert.deepEqual(await shown(), ["Loud", true], "each preset has its own");
+  await page.tap("#cancel-note");
+  await page.run(() => { state.preset = 0; $("add-note").onclick(); });
   // Once it is kept, that is what counts.
   await page.run(() => { notes = { 0: "Tune down" }; drawNote(); $("note").close(); $("open-note").onclick(); });
   assert.deepEqual(await shown(), ["Tune down", false]);
   await page.type("#note-text", "Tune down ");
   await page.tap("#confirm-note");
-  assert.equal(await page.run(() => draft), null, "nothing new");
+  assert.equal(await page.run(() => drafts.size), 0, "nothing new");
 });
 
 test("a note never goes to another preset or over what somebody else wrote", async () => {
@@ -1742,17 +1747,60 @@ test("a note never goes to another preset or over what somebody else wrote", asy
   assert.match(await page.text("#message"), /^01A has “Brick House” now\. Copy your words/);
   assert.equal(await page.run(() => $("note").open && $("note-text").value), "Neck pickup");
   await page.type("#note-text", "Neck pickup, D");
-  assert.equal(await page.run(() => draft.name), "Glass Morning", "the words stay with the preset they are about");
+  assert.deepEqual(await page.run(() => [...drafts.keys()]), ["0 Glass Morning"],
+    "the words stay with the preset they are about");
   await call("Glass Morning");
   await page.run(() => { notes = { 0: "Capo 2" }; });
   await page.tap("#confirm-note");
   assert.match(await page.text("#message"), /changed this note to “Capo 2”/);
+  // However long that is, the button is in sight.
+  await page.run(() => { notes = { 0: "Wide ".repeat(40) }; });
+  for (const size of [[320, 568], [852, 393]]) {
+    await page.size(...size);
+    await page.run(() => { about.note = ""; });
+    await page.tap("#confirm-note");
+    const isCovered = await page.run(() => {
+      const [words, button] = ["message", "confirm-note"].map((id) => $(id).getBoundingClientRect());
+      return words.height === 0 || words.top < button.bottom || words.bottom > innerHeight || button.top < 0;
+    });
+    assert.equal(isCovered, false, size.join("x"));
+  }
+  await page.size(375, 812);
   await page.run(() => { notes = {}; });
   await page.tap("#confirm-note");
   assert.match(await page.text("#message"), /deleted this note/);
   assert.deepEqual(await page.asked(), []);
   await page.tap("#confirm-note");
-  assert.deepEqual(await page.asked(), [{ type: "set_note", index: 0, note: "Neck pickup, D" }]);
+  assert.deepEqual(await page.asked(), [{ type: "set_note", index: 0, note: "Neck pickup, D", was: "" }]);
+});
+
+test("a note that somebody else keeps in the same moment is not replaced", async () => {
+  await enter();
+  await page.tap("#add-note");
+  await page.type("#note-text", "Neck pickup");
+  // The news of theirs is still on its way here.
+  await page.run(() => {
+    send({ type: "set_note", index: 0, note: "Capo 2" });
+    $("note-form").requestSubmit();
+  });
+  await page.until("refused", () => /^Somebody else just changed/.test($("message").textContent));
+  assert.equal(await page.run(() => $("note").open && $("note-text").value), "Neck pickup");
+  await page.until("theirs", () => notes[0] === "Capo 2");
+  await page.tap("#confirm-note");
+  assert.match(await page.text("#message"), /changed this note to “Capo 2”/);
+  await page.tap("#confirm-note");
+  await page.until("kept", () => notes[0] === "Neck pickup");
+  // That question is over, whatever goes wrong later.
+  await page.run(() => {
+    const line = socket;
+    socket = null;
+    send({ type: "set_favorite", index: 0, starred: true });
+    socket = line;
+  });
+  assert.match(await page.text("#message"), /^There is no connection right now/);
+  assert.equal(await page.run(() => $("note").open), false);
+  await page.run(() => send({ type: "set_note", index: 0, note: "" }));
+  await page.until("clean again", () => !notes[0]);
 });
 
 test("a preset can have a note", async () => {
@@ -3614,6 +3662,13 @@ test("restoring everything says what is lost", async () => {
     [{ type: "restore", backup: "whole", parts: ["presets"], index: null, discard: true }],
   );
 
+  // Another phone loads something else and changes that while the question is open.
+  await page.tap("#backup-list button:nth-child(2)");
+  await page.tap("#restore-all");
+  await page.tell({ epoch: 99, preset: 3 });
+  await page.tap("#confirm-restore");
+  assert.equal((await page.asked()).at(-1).discard, false, "the question did not say that");
+
   // Undoing one.
   await page.tap("#backup-list button");
   await page.until("its presets", () => document.querySelectorAll(".stored").length === 2);
@@ -4246,6 +4301,13 @@ test("moving on a real pedal says how far it is", async () => {
     { type: "move_preset", from: 1, to: 3, swap: false, name: "Brick House", discard: false },
   ]);
   assert.equal(await page.shown("#move-status"), false, "not what an earlier one said");
+  // The slot it goes to has something else by the time of the answer.
+  await page.tap("[data-index='1']");
+  await page.tap("[data-index='3']");
+  await page.run(() => { presets = presets.map((p) => (p.index === 3 ? { ...p, name: "Theirs" } : p)); });
+  await page.tap("#confirm-swap");
+  assert.match(await page.text("#message"), /^01D has “Theirs” now\. Look again/);
+  assert.deepEqual(await page.asked(), []);
   await page.tell({ backups: { ...backups, restoring: 40 } });
   assert.equal(await page.text("#move-status"), "Writing to the pedal… 40%. Leave it alone until this is done.");
   await page.tell({ backups: { ...backups, version: 5, restored: "Brick House is in 01D now." } });
@@ -5119,6 +5181,18 @@ test("an idea that is deleted from the server can stay on S3", async () => {
   const sent = () => page.run(() => window.sent);
   await forget(ids[0]);
   assert.match(await page.text("#forget-idea-text"), /^Should the copy on S3 go, too\?/);
+  // Somebody deletes that copy while the question is open, or S3 does not answer any more.
+  await page.run(() => { window.found = { is_there: false, is_whole: false }; });
+  await page.tap("#confirm-forget-idea");
+  await page.until("nothing deleted", () => /^S3 no longer has all of this idea/.test($("message").textContent));
+  await page.run(() => { window.found = { is_there: true, is_whole: true }; });
+  await forget(ids[0]);
+  await page.run(() => { window.s3Problem = "away"; });
+  await page.tap("#confirm-forget-idea");
+  await page.until("no answer", () => /^S3 did not say whether it still/.test($("message").textContent));
+  assert.equal(await page.run(() => ideas.length), 3);
+  await page.run(() => { window.s3Problem = null; });
+  await forget(ids[0]);
   await page.tap("#confirm-forget-idea");
   await isGone(ids[0]);
   assert.deepEqual(await sent(), [], "the one there stays");
@@ -5270,6 +5344,21 @@ test("the ideas on S3 are looked through, brought back and deleted", async () =>
   await page.until("a refusal", () => !$("forget-s3").open && window.sent.at(-1)[1]);
   assert.equal(await count("#s3-idea-list button"), 2);
   await page.run(() => { window.s3Problem = null; });
+  // Somebody deletes the one on the server while the question says that it stays.
+  await openRow(1);
+  await page.tap("#delete-s3-idea");
+  await page.run(() => { window.sent = []; $("link").hidden = false; });
+  await page.tap("#confirm-forget-s3");
+  assert.match(await page.text("#message"), /^The server is not answering right now, so nothing was deleted/);
+  await page.run(() => { $("link").hidden = true; });
+  await openRow(1);
+  await page.tap("#delete-s3-idea");
+  await page.run(() => { window.kept = ideas; ideas = []; });
+  await page.tap("#confirm-forget-s3");
+  assert.match(await page.text("#message"), /^Somebody deleted this idea from the server meanwhile/);
+  await page.until("a new list", () => window.sent.length && $("s3-idea-list").children.length === 2);
+  assert.equal(await page.run(() => window.sent.some(([address]) => address.endsWith("/delete"))), false);
+  await page.run(() => { ideas = window.kept; });
   await openRow(2);
   await page.tap("#delete-s3-idea");
   assert.match(await page.text("#forget-s3-text"), /may be the only copy/);

@@ -52,6 +52,11 @@ impl Notes {
 
     /// Write something down about a preset slot, or nothing any more.
     pub fn set(&self, index: u8, note: &str) -> Result<(), String> {
+        self.replace(index, note, None)
+    }
+
+    /// The same, but only if the slot still has the note that it `was`. Two people can write at the same time.
+    pub fn replace(&self, index: u8, note: &str, was: Option<&str>) -> Result<(), String> {
         if usize::from(index) >= PRESETS {
             return Err("There is no such preset.".into());
         }
@@ -59,14 +64,24 @@ impl Notes {
         if note.chars().count() > LONGEST {
             return Err(format!("A note has at most {LONGEST} characters."));
         }
+        let mut is_replaced = true;
         self.change(|wanted| {
+            let now = wanted.get(&index).map_or("", String::as_str);
+            is_replaced = now == note || was.is_none_or(|was| was == now);
+            if !is_replaced {
+                return;
+            }
             if note.is_empty() {
                 wanted.remove(&index);
             } else {
                 wanted.insert(index, note.into());
             }
         })?;
-        Ok(())
+        if is_replaced {
+            Ok(())
+        } else {
+            Err("Somebody else just changed this note, so yours is not kept yet.".into())
+        }
     }
 
     /// Take these for the slots that have none. Says whether there was one.
@@ -159,6 +174,22 @@ mod tests {
         std::fs::remove_file(&aside).unwrap();
         anew.set(1, "Anew").unwrap();
         std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn a_note_that_somebody_just_changed_is_not_replaced() {
+        let notes = Notes::load(None);
+        notes.replace(0, "Capo 2", Some("")).unwrap();
+        for was in ["", "Capo 3"] {
+            let refused = notes.replace(0, "Drop D", Some(was)).unwrap_err();
+            assert!(refused.contains("Somebody else"), "{refused}");
+            assert!(notes.replace(0, "", Some(was)).is_err());
+        }
+        assert!(notes.news.borrow().contains(r#"{"0":"Capo 2"}"#));
+        notes.replace(0, "Capo 2", Some("Capo 3")).unwrap(); // both wrote the same
+        notes.replace(0, "Drop D", Some("Capo 2")).unwrap();
+        notes.replace(0, "Drop C", None).unwrap();
+        assert!(notes.news.borrow().contains(r#"{"0":"Drop C"}"#));
     }
 
     #[test]

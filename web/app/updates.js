@@ -148,7 +148,8 @@ function send(command, again = null) {
   forgetAnswers(false);
   if (state) draw();
   if (!isLookup) say("There is no connection right now, so nothing was changed. Try again.");
-  nameAgain();
+  named = null;
+  again?.(); // only the question of this command, not of an earlier one
   placeMessage(); // on top of the question
   return false;
 }
@@ -232,7 +233,7 @@ function show(message) {
       break;
     case "notes":
       notes = message.notes;
-      named = null; // it was taken, so no later problem is about it
+      if (offline) named = null; // it was taken. The server's can be news of what somebody else wrote
       if (state) drawNote();
       break;
     case "kept_blocks":

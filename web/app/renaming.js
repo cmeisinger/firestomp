@@ -5,16 +5,24 @@
 /** A name as typed. A phone's keyboard curls quotes, and the pedal cannot show that. */
 const straight = (name) => name.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').trim();
 
+const MOST_SAID = 60; // letters of a note that somebody else wrote, in what is said about it
+
 let notes = {}; // by place in the list
 let noting = 0; // the slot of the preset that is written about
 let about = {}; // the name of that preset, and the note that the words are to replace
-let draft = null; // words that were typed and not kept yet, as the connection may be lost while somebody writes
+const drafts = new Map(); // words that were typed and not kept yet, as the connection may be lost meanwhile
 let noted = null; // the preset whose note was just kept here, until that shows
+
+/** Which words are about this preset. Another one can be in its slot later. */
+const draftKey = (index, name) => `${index} ${name}`;
+const forgetDraft = () => drafts.delete(draftKey(noting, about.name));
 
 /** What was written down about the preset that is playing, or a way to do so. */
 function drawNote() {
   const note = notes[state.preset] ?? "";
-  if (draft && draft.text.trim() === (notes[draft.index] ?? "")) draft = null; // it was kept
+  for (const [key, { index, text }] of drafts) {
+    if (text.trim() === (notes[index] ?? "")) drafts.delete(key); // it was kept
+  }
   if (noted !== state.preset) noted = null; // too late to go there
   const isNew = noted !== null && note !== $("open-note").textContent;
   $("open-note").textContent = note;
@@ -33,17 +41,17 @@ $("open-note").onclick = $("add-note").onclick = () => {
   const { index, label, name } = presets[state.preset];
   noting = index;
   $("note-title").textContent = `Note for ${asOnPedal(label)} ${name}`;
-  const isLeft = draft !== null && draft.index === index && draft.name === name;
-  about = { name, note: isLeft ? draft.over : notes[index] ?? "" };
-  $("note-text").value = isLeft ? draft.text : notes[index] ?? "";
-  $("note-draft").hidden = !isLeft;
+  const draft = drafts.get(draftKey(index, name));
+  about = { name, note: draft ? draft.over : notes[index] ?? "" };
+  $("note-text").value = draft ? draft.text : notes[index] ?? "";
+  $("note-draft").hidden = !draft;
   $("note").showModal();
 };
 $("note-text").oninput = () => {
-  draft = { index: noting, name: about.name, over: about.note, text: $("note-text").value };
+  drafts.set(draftKey(noting, about.name), { index: noting, over: about.note, text: $("note-text").value });
 };
 $("cancel-note").onclick = () => {
-  draft = null;
+  forgetDraft();
   $("note").close();
 };
 $("note-form").onsubmit = (event) => {
@@ -60,18 +68,26 @@ $("note-form").onsubmit = (event) => {
   }
   if (there !== about.note && there !== note) {
     about.note = there;
+    const draft = drafts.get(draftKey(noting, name));
     if (draft) draft.over = there;
-    say(there ? `Somebody changed this note to “${there}”. Tap Keep again to replace that.`
+    const letters = [...there];
+    // All of a long one would push the buttons out of sight on a small phone.
+    const start = letters.length > MOST_SAID ? `${letters.slice(0, MOST_SAID).join("").trim()}…` : there;
+    say(there ? `Somebody changed this note to “${start}”. Tap Keep again to replace that.`
       : "Somebody deleted this note. Tap Keep again to write yours.", false, true);
     return;
   }
   $("note").close();
   if (note === there) {
-    draft = null;
+    forgetDraft();
     return;
   }
   noted = noting;
-  send({ type: "set_note", index: noting, note }, () => $("note").showModal());
+  // The server compares once more, as somebody else can keep one in the same moment.
+  send({ type: "set_note", index: noting, note, was: there }, () => {
+    noted = null;
+    $("note").showModal();
+  });
 };
 
 // `again` brings back the question that was answered last, in case that command is refused.

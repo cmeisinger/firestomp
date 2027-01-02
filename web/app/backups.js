@@ -290,6 +290,7 @@ $("close-backup").onclick = () => $("backup").close();
 function confirmRestore(question, consequences,
   { index = null, parts = ["presets"], id = opened.id, hear = null, changes = [], there = null } = {}) {
   const loses = state.edited && parts.includes("presets") && (index === null || index === state.preset);
+  const { epoch } = state;
   $("restore-title").textContent = question;
   $("restore-text").textContent = `${consequences} What is replaced is copied to the server first, so you can`
     + " put it back from here."
@@ -313,7 +314,9 @@ function confirmRestore(question, consequences,
       say(`${asOnPedal(now.label)} has ${replacedInWords(now)} now. Look again before you replace it.`);
       return;
     }
-    const isSent = send({ type: "restore", backup: id, parts, index, discard: loses });
+    // Somebody else can load another preset meanwhile and change that. The question did not say that this is lost.
+    const discard = loses && state.epoch === epoch;
+    const isSent = send({ type: "restore", backup: id, parts, index, discard });
     if (isSent && isVersion) askedAt = state.backups.version;
   };
   if (!$("restore").open) $("restore").showModal();

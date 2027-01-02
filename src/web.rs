@@ -1105,12 +1105,26 @@ async fn hear(
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum Ours {
-    SetFavorite { index: u8, starred: bool },
-    SetNote { index: u8, note: String },
-    KeepBlock { block: KeptBlock },
-    ForgetBlock { name: String },
+    SetFavorite {
+        index: u8,
+        starred: bool,
+    },
+    SetNote {
+        index: u8,
+        note: String,
+        /// What it is to replace, if the phone says so.
+        was: Option<String>,
+    },
+    KeepBlock {
+        block: KeptBlock,
+    },
+    ForgetBlock {
+        name: String,
+    },
     Import(Import),
-    InstallResponses { files: Vec<Install> },
+    InstallResponses {
+        files: Vec<Install>,
+    },
 }
 
 /// What becomes of a command for the pedal. `None` if nobody will ever know.
@@ -1139,9 +1153,9 @@ async fn handle(shared: &Shared, players: &Players, text: &str) -> Result<Option
             let favorites = shared.favorites.clone();
             return done(in_the_back(move || favorites.set(index, starred)).await);
         }
-        Ok(Ours::SetNote { index, note }) => {
+        Ok(Ours::SetNote { index, note, was }) => {
             let notes = shared.favorites.notes.clone();
-            return done(in_the_back(move || notes.set(index, &note)).await);
+            return done(in_the_back(move || notes.replace(index, &note, was.as_deref())).await);
         }
         Ok(Ours::KeepBlock { block }) => {
             let blocks = shared.favorites.blocks.clone();
