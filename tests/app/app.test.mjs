@@ -4361,7 +4361,7 @@ test("the Live page says which files were damaged until somebody has seen it", a
     [["notes.json", "tracks.json", "s3-keys.json"],
       /your notes, the list of tracks, and the S3 key .* type in the key again .* After that/, true],
     [["ideas.json"],
-      /the list of ideas when .* Your ideas are still there, but without their names and presets\.$/, false],
+      /the list of ideas when .* Your ideas are still there\.$/, false],
     [["passcode.txt"], /the passcode when .* new passcode, which every phone/, false],
     [["remote-storage.json"], /with the same bucket and folder\.$/, true],
     [["remote-storage.json", "s3-keys.json"], /with the key and the same bucket/, true],
@@ -4700,6 +4700,7 @@ test("an idea is renamed, downloaded and deleted", async () => {
   for (const answer of ["cancel", "confirm"]) {
     await page.run(() => openIdea(ideas.find((idea) => idea.name)));
     await page.tap("#delete-idea");
+    await page.until("the question", () => $("forget-idea").open);
     assert.equal(await page.text("#forget-idea-title"), "Delete Riff in A?");
     await page.tap(`#${answer}-forget-idea`);
   }
@@ -4758,6 +4759,231 @@ test("ideas need the server", async () => {
   await visit("ideas");
   assert.match(await page.text("#ideas-note"), /do not work offline\.$/);
   assert.equal(await page.shown("#idea-list"), false);
+  assert.equal(await page.shown("#open-s3-ideas"), false);
+  await page.run(() => openPage("s3-ideas"));
+  assert.match(await page.text("#s3-ideas-note"), /does not work offline\.$/);
+});
+
+/** Answer for S3, as the pretend pedal copies nothing there. `window.there` has the ideas that are on it. */
+const pretendS3 = () => page.run(() => {
+  window.there = [];
+  window.sent = [];
+  window.known = { can_look: true, whole: [], partly: [], coming: [], problem: null };
+  window.found = { is_there: true, is_whole: true };
+  window.s3Problem = null;
+  const real = window.fetch;
+  window.fetch = async (address, options) => {
+    if (!String(address).startsWith("/remote/ideas")) return real(address, options);
+    if (address === "/remote/ideas/known") return Response.json(window.known, { status: window.known ? 200 : 503 });
+    const isOne = address !== "/remote/ideas" && options.method !== "POST";
+    if (!isOne) window.sent.push([address, options.body]);
+    if (window.s3Problem === "away") throw new TypeError("no connection");
+    if (window.s3Problem) return Response.json({ problem: window.s3Problem }, { status: 422 });
+    if (options.method === "POST") {
+      const { id } = JSON.parse(options.body);
+      if (address.endsWith("/restore")) window.known.coming.push(id);
+      else window.there = window.there.filter((idea) => idea.id !== id);
+      return new Response(null, { status: 204 });
+    }
+    return address === "/remote/ideas" ? Response.json({ ideas: window.there }) : Response.json(window.found);
+  };
+});
+
+test("an idea that is deleted from the server can stay on S3", async () => {
+  await enter();
+  await pretendS3();
+  for (let n = 0; n < 3; n += 1) await record();
+  await visit("ideas");
+  await page.until("the way there", () => !$("open-s3-ideas").hidden);
+  assert.match(await page.text("#ideas-note"), /^Ideas are only on the server/);
+  const mark = (change) => page.run(async (c) => {
+    Object.assign(window.known, c);
+    await openIdeas();
+  }, change);
+  const ids = await page.run(() => ideas.map((idea) => idea.id));
+  await mark({ whole: ids.slice(0, 2) });
+  assert.match(await page.text("#ideas-note"), /^Ideas marked “on S3” have a copy there/);
+  assert.equal((await ideaRows()).filter((row) => row.endsWith(" · on S3")).length, 2);
+  await mark({ whole: ids });
+  assert.match(await page.text("#ideas-note"), /^All ideas here have a copy/);
+
+  const forget = async (id) => {
+    await page.run((i) => openIdea(ideas.find((idea) => idea.id === i)), id);
+    await page.tap("#delete-idea");
+    await page.until("the question", () => $("forget-idea").open);
+  };
+  const isGone = (id) => page.until("it is gone", (i) => ideas.every((idea) => idea.id !== i), id);
+  const sent = () => page.run(() => window.sent);
+  await forget(ids[0]);
+  assert.match(await page.text("#forget-idea-text"), /^Should the copy on S3 go, too\?/);
+  await page.tap("#confirm-forget-idea");
+  await isGone(ids[0]);
+  assert.deepEqual(await sent(), [], "the one there stays");
+
+  // A part of it is no copy.
+  await page.run(() => { window.found = { is_there: true, is_whole: false }; });
+  await forget(ids[2]);
+  assert.match(await page.text("#forget-idea-text"), /^Only a part of it is on S3\./);
+  assert.equal(await page.shown("#forget-both"), true);
+  await page.tap("#cancel-forget-idea");
+  await page.run(() => { window.found.is_whole = true; });
+
+  // What cannot be deleted there is not deleted here either.
+  await forget(ids[1]);
+  await page.run(() => { window.s3Problem = "The server's keys may not delete files in that bucket."; });
+  await page.tap("#forget-both");
+  await page.until("a reason", () => /may not delete .* still on the server\.$/.test($("message").textContent));
+  assert.equal(await page.run(() => ideas.length), 2);
+  await page.run(() => { window.s3Problem = null; });
+  await forget(ids[1]);
+  await page.tap("#forget-both");
+  await isGone(ids[1]);
+  assert.deepEqual((await sent()).at(-1), ["/remote/ideas/delete", JSON.stringify({ id: ids[1] })]);
+
+  // If S3 does not say whether it has one, its mark does not count.
+  await page.run(() => { window.s3Problem = "S3 could not do it."; });
+  await forget(ids[2]);
+  assert.match(await page.text("#forget-idea-text"), /^S3 did not say whether it has a copy\./);
+  assert.equal(await page.shown("#forget-both"), false);
+  await page.tap("#cancel-forget-idea");
+
+  // One that is not there is only asked about here, whatever its mark says.
+  await page.run(() => {
+    window.s3Problem = null;
+    window.found = { is_there: false, is_whole: false };
+  });
+  await forget(ids[2]);
+  assert.equal(await page.shown("#forget-both"), false);
+  assert.equal(await page.text("#confirm-forget-idea"), "Delete");
+  await page.tap("#cancel-forget-idea");
+
+  // Without an answer, what was known before stays. On another page nobody asks any more.
+  await mark({ whole: [ids[2]] });
+  await page.run(() => { window.known = null; return markCopies(); });
+  assert.match(await page.text("#ideas-note"), /^All ideas here have a copy/);
+  // Only the last one that somebody asked for comes, and not over another question or page.
+  await page.run(() => Promise.all([askWhatToDelete({ ...ideas[0], name: "First" }),
+    askWhatToDelete({ ...ideas[0], name: "Second" })]));
+  assert.equal(await page.text("#forget-idea-title"), "Delete Second?");
+  await page.run(() => askWhatToDelete({ ...ideas[0], name: "Third" }));
+  assert.equal(await page.text("#forget-idea-title"), "Delete Second?");
+  await page.tap("#cancel-forget-idea");
+  await page.run(async () => {
+    const question = askWhatToDelete(ideas[0]);
+    openPage("sound");
+    await Promise.all([question, markCopies()]);
+  });
+  assert.equal(await page.run(() => $("forget-idea").open), false);
+});
+
+test("the ideas on S3 are looked through, brought back and deleted", async () => {
+  await enter();
+  await pretendS3();
+  await record();
+  await visit("ideas");
+  await page.until("the way there", () => !$("open-s3-ideas").hidden);
+  const open = () => page.tap("#open-s3-ideas");
+  const note = async (words) => {
+    await page.until(`it says ${words}`, (w) => $("s3-ideas-note").textContent.includes(w), words);
+  };
+  const back = () => page.tap("#s3-ideas .back");
+  await open();
+  await note("There are no ideas on S3 yet.");
+  assert.deepEqual(await texts("#menu [aria-current]"), ["Ideas"]);
+  for (const [problem, words] of [["There is no bucket with that name.", "no bucket"], ["away", "did not answer"]]) {
+    await back();
+    await page.run((p) => { window.s3Problem = p; }, problem);
+    await open();
+    await note(words);
+  }
+  await back();
+  await page.run(() => {
+    window.s3Problem = null;
+    const made = 1700000000;
+    ideas = [{ ...ideas[0], id: "a" }];
+    window.there = [
+      { id: "a", about: { id: "a", made, preset: "01A Lead", name: "Riff: E", seconds: 62 },
+        has_sound: true, has_guitar: true, bytes: 20e6, is_here: true },
+      { id: "b", about: null, has_sound: false, has_guitar: true, bytes: 3e6, is_here: false },
+    ];
+  });
+  await open();
+  await note("2 ideas on S3.");
+  const rows = await texts("#s3-idea-list button");
+  assert.match(rows[0], /^Riff: E\n1:02 · .*2023.* · 01A Lead · 20 MB · also on the server$/);
+  assert.equal(rows[1], "Unknown idea\nits name is missing · without its sound · 3 MB · only on S3");
+
+  // One that is here already need not come, and one without its sound is of no use.
+  const openRow = (n) => page.tap(`#s3-idea-list button:nth-child(${n})`);
+  for (const row of [1, 2]) {
+    await openRow(row);
+    assert.equal(await page.shown("#s3-bring-back"), false);
+    await page.tap("#close-s3-idea");
+  }
+  const status = (words) => page.until(words, (w) => $("s3-ideas-status").textContent.includes(w), words);
+  const comes = (problem) => page.run(async (p) => {
+    Object.assign(window.known, { coming: [], problem: p });
+    await lookWhatComes();
+  }, problem);
+  await page.run(() => {
+    ideas = [];
+    drawS3Ideas(window.there);
+  });
+  await openRow(1);
+  await page.tap("#s3-bring-back");
+  await status("Copying 1 idea back to the server. This waits while something plays");
+  assert.deepEqual(await page.run(() => window.sent.at(-1)), ["/remote/ideas/restore", '{"id":"a"}']);
+  await comes("The server's storage is nearly full.");
+  await status("An idea did not come back. The server's storage is nearly full.");
+  // That is still said to somebody who was away meanwhile.
+  await back();
+  await open();
+  await status("nearly full");
+  // A server that has started again knows nothing of it.
+  await openRow(1);
+  await page.tap("#s3-bring-back");
+  await status("Copying 1 idea");
+  await comes(null);
+  await status("An idea did not come back. Try again.");
+  await openRow(1);
+  await page.tap("#s3-bring-back");
+  await status("Copying 1 idea");
+  await page.run(() => { ideas = [{ ...window.there[0].about }]; });
+  await comes(null);
+  await status("Done. Under Ideas, you can play or download what came back.");
+  await page.until("the new list", () => $("s3-idea-list").textContent.includes("also on the server"));
+  await page.run(() => {
+    window.s3Problem = "That idea is no longer on S3.";
+    bringBack(window.there[1]);
+  });
+  await page.until("a reason", () => $("message").textContent === "That idea is no longer on S3.");
+
+  await openRow(1);
+  await page.tap("#delete-s3-idea");
+  assert.equal(await page.text("#forget-s3-title"), "Delete Riff: E from S3?");
+  assert.match(await page.text("#forget-s3-text"), /^It stays on the server, and is not copied/);
+  await page.tap("#confirm-forget-s3");
+  await page.until("a refusal", () => !$("forget-s3").open && window.sent.at(-1)[1]);
+  assert.equal(await count("#s3-idea-list button"), 2);
+  await page.run(() => { window.s3Problem = null; });
+  await openRow(2);
+  await page.tap("#delete-s3-idea");
+  assert.match(await page.text("#forget-s3-text"), /may be the only copy/);
+  await page.tap("#cancel-forget-s3");
+  await openRow(2);
+  await page.tap("#delete-s3-idea");
+  await page.tap("#confirm-forget-s3");
+  await note("1 idea on S3.");
+  assert.deepEqual(await page.run(() => window.sent.at(-2)), ["/remote/ideas/delete", '{"id":"b"}']);
+
+  // Whoever has gone on to another page meanwhile hears nothing of it.
+  await page.run(() => {
+    openS3Ideas();
+    openPage("ideas");
+  });
+  await page.until("an answer", () => window.sent.length);
+  await page.run(() => lookWhatComes());
+  assert.equal(await page.text("#s3-ideas-note"), "Looking on S3…");
 });
 
 /* ---------- The menu ---------- */
@@ -5859,6 +6085,7 @@ test("remote storage is set up, and says how it goes", async () => {
   assert.equal(await says({ copying: true }), "Looking for new files…");
   assert.equal(await page.run(() => $("copy-now").disabled), true);
   assert.equal(await says({ waiting: 1 }), "Copying. 1 file to go.");
+  assert.match(await says({ copying: false, waiting: 2 }), /^Copying waits while something plays .* 2 files to go\.$/);
   assert.match(await says({ copying: false, waiting: 0, copied: 2, last: 1700000000 }), /^Up to date\. 2 files .*2023/);
   assert.match(await says({ problem: "S3 is away.", endpoint: "https://s3.example" }), /^S3 is away\. It tries/);
   assert.match(await page.text("#remote-keys-now"), /Files go to https:\/\/s3\.example\.$/);

@@ -424,14 +424,22 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 
 - give it a **Name**
 - **Download the sound** or **Download the guitar only** as a WAV file, such as for a recording program on your computer
-- **Delete…** it, which cannot be undone
+- **Delete…** it, which cannot be undone. If it is on S3 as well, the app asks whether to delete it there too. With
+  **Only from the server**, the copy on S3 stays. **From the server and S3** deletes both
+
+**On S3:** while [Remote storage](#remote-storage) is on, each idea is copied there by itself, with both versions, its
+name and its preset. That waits while something plays or is recorded. Once an idea is there, the Ideas page says "on S3"
+beside it. **Ideas on S3** at the end of that page lists what is there, also what the server no longer has. Tap one to
+delete it there, which leaves the one on the server alone. If the server no longer has it, you can also tap **Copy back
+to the server**. Once it has come, it is under Ideas again, where you can play or download it. That also waits while
+something plays or is recorded.
 
 **Good to know:**
 
-- Ideas are only on the server. No backup has them, and they are not copied to S3, so download the ones you want to
-  keep.
+- No backup has your ideas. Without Remote storage they are only on the server, so download the ones you want to keep.
+- **Restore from S3** brings back all ideas that the server does not have, also those that you deleted only from it.
 - One idea can last 15 minutes. There can be 1000, and all together can take 5 GB, which is about 4 hours. A minute
-  takes about 20 MB.
+  takes about 20 MB. Ideas that come back from S3 count too.
 - When the server's storage is nearly full, it stops recording, so that there is room left for backups.
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
 - Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
@@ -531,8 +539,8 @@ not HX Edit's kind: each program can only restore its own.
 ### Remote storage
 
 Copies what the server keeps to a bucket of your own at Amazon S3, by itself and in the background: backups, stars,
-notes, kept blocks, set lists, tracks, and how the Pi is set up. Ideas, passwords and keys are not copied.
-Nothing is deleted there, except old backups if you chose how many to keep. [Backups, S3 and
+notes, kept blocks, set lists, tracks, [ideas](#ideas), and how the Pi is set up. Passwords and keys are not copied.
+Nothing is deleted there by itself, except old backups if you chose how many to keep. [Backups, S3 and
 files](backups.md#remote-storage) says how to make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
@@ -542,8 +550,8 @@ files](backups.md#remote-storage) says how to make the bucket and its key.
 
 **Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi, but not how the Pi was
 set up. It replaces nothing here, and changes nothing on the pedal. For that, open one of the backups afterwards. From a
-real bucket this was only tried out with `--try-restore`, which changes nothing. [Backups, S3 and
-files](backups.md#remote-storage) says how to do that yourself.
+real bucket this was only tried out with `--try-restore`, which changes nothing and leaves out tracks and ideas.
+[Backups, S3 and files](backups.md#remote-storage) says how to do that yourself.
 
 ### Files
 
@@ -809,7 +817,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | Tracks, ideas or the tuner say that the server cannot | They need a Raspberry Pi. An update with `install.sh` adds what is missing there |
 | Presets have numbers instead of 01A | **Settings**, **Device settings**, **Presets and IRs**, **Preset numbering** |
 | Gear has only a few amps | The pretend pedal is in use. Switch the Raspberry Pi off and on, and copy [Line 6's files](#line-6s-files) |
-| "Firewalker could not read …" on the Live page | One of the server's own files was damaged, such as by a power cut. The presets on your pedal are not in it. The notice says what is missing and what to do. If you copy to S3, **Restore from S3** under **Remote storage** brings back favorites, notes, kept blocks, set lists and tracks. Otherwise add them again. Your ideas are still there, but without their names and presets, so they go by day and time. The damaged list stays in the server's folder, with `.damaged` in its name |
+| "Firewalker could not read …" on the Live page | One of the server's own files was damaged, such as by a power cut. The presets on your pedal are not in it. The notice says what is missing and what to do. If you copy to S3, **Restore from S3** under **Remote storage** brings back favorites, notes, kept blocks, set lists and tracks. Otherwise add them again. Your ideas are still there. The damaged list stays in the server's folder, with `.damaged` in its name |
 | "Backups have stopped" on the Live page | Tap it: the page says why. Then tap **Full system backup** |
 | The phone goes dark while playing | **Keep the screen on** needs an `https` address. Or change it in the phone's own settings |
 | The app looks odd after an update | Load the page again |

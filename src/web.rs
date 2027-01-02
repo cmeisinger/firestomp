@@ -347,7 +347,7 @@ struct Api {
     oldest: u32,
 }
 const API: Api = Api {
-    version: 1,
+    version: 2,
     oldest: 1,
 };
 
@@ -702,7 +702,7 @@ const KEEP_BUSY: [&str; 7] = [
     "/own-presets",
     "/offline-edits",
 ];
-const OWN_MARK: &str = "x-firewalker";
+pub(crate) const OWN_MARK: &str = "x-firewalker";
 
 /// Turn away requests addressed to a public name. A hostile web page can point
 /// its own domain at this machine, and that is what such a request looks like.

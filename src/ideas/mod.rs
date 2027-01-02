@@ -35,7 +35,10 @@ use crate::usage::free_room;
 use crate::web::in_the_back;
 
 use mend::{Mender, Moment, kept_of};
-use shelf::{Both, Shelf, Taking, Which};
+use shelf::{Both, Shelf, Taking};
+pub(crate) use shelf::{
+    Came, FOLDER, Idea as About, LARGEST, Which, is_id, name_of, name_of_about,
+};
 
 /// How many pieces of sound there are in a second.
 const PIECES: usize = 50;
@@ -255,6 +258,33 @@ impl Ideas {
                 deleted
             }
         }
+    }
+
+    /// The list, as the phones get it.
+    pub fn list(&self) -> Arc<str> {
+        self.list.borrow().clone()
+    }
+
+    /// Whether this one is here.
+    pub(crate) fn has(&self, id: &str) -> bool {
+        lock(&self.inner.shelf).find(id).is_ok()
+    }
+
+    /// Whether one of so many bytes may come back from S3.
+    pub(crate) fn has_room_for(&self, bytes: u64) -> Result<(), String> {
+        lock(&self.inner.shelf).has_room_for(bytes)?;
+        let free = (self.inner.room)();
+        if free.is_some_and(|free| free < SPARE.saturating_add(bytes)) {
+            return Err(NO_ROOM.into());
+        }
+        Ok(())
+    }
+
+    /// Take in one that came back from there, and tell the phones.
+    pub(crate) fn take_in(&self, id: &str, came: &Came) -> Result<(), String> {
+        let taken = lock(&self.inner.shelf).take_in(id, came);
+        self.inner.tell_list();
+        taken
     }
 
     /// Stop recording, and wait until it is kept.

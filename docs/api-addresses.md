@@ -342,8 +342,9 @@ gone, or that the server has no ideas.
 
 ## The copy in S3
 
-The server can copy its backups, stars, notes and tracks to a bucket in Amazon's S3, or a storage like it, and bring
-them back from there. `GET /remote` tells how that is set up, and how it goes. Every `POST` answers with the same:
+The server can copy its backups, stars, notes, kept blocks, set lists, tracks and ideas to a bucket in Amazon's S3, or a
+storage like it, and bring them back from there. `GET /remote` tells how that is set up, and how it goes. Every `POST`
+to the addresses in the second table answers with the same:
 
     { "enabled": true, "bucket": "my-pedal", "region": "us-east-1", "folder": "stomp", "has_keys": true,
       "key_id": "…", "endpoint": null, "can_copy": true, "has_setup": true, "left_out": [], "unread": [],
@@ -361,7 +362,7 @@ them back from there. `GET /remote` tells how that is set up, and how it goes. E
 | `has_setup` | True or false | How the Raspberry Pi is set up is copied too |
 | `left_out`, `unread` | Lists of texts | Files of that setup which are not copied: those that seem to have a key or a password in them, and those that cannot be read or are too large |
 | `copying`, `restoring` | True or false | It is doing that now |
-| `waiting`, `copied` | Whole numbers | How many files still have to go, and how many are there |
+| `waiting`, `copied` | Whole numbers | How many files still have to go, and how many are there. While `restoring`, `waiting` is how many still have to come. If it is not 0, `copying` and `restoring` are `false`, and there is no `problem`, they wait until nothing plays or is recorded |
 | `last` | Time or `null` | When something was last copied |
 | `problem` | Text or `null` | Why copying does not work, for people |
 | `stopped` | True or false | The problem has lasted for a day |
@@ -374,9 +375,56 @@ them back from there. `GET /remote` tells how that is set up, and how it goes. E
 | `POST /remote` | `enabled`, `bucket`, `region` and `folder`, all four. `bucket` can also begin with `arn:aws:s3:::` | Saves where to copy to |
 | `POST /remote/keys` | `id` and `secret` | Saves a key. With both empty, it takes the key away. No answer ever has the secret |
 | `POST /remote/copy` | Nothing | Copies now, without waiting |
-| `POST /remote/restore` | Nothing | Brings everything back that the server does not have. It goes on after the answer, so look at `restoring` |
+| `POST /remote/restore` | Nothing | Brings back what the server does not have. It goes on after the answer, so look at `restoring` |
 
 422 comes with a `problem` for people, such as a bucket that cannot be called that.
+
+### The ideas in S3
+
+These came with version 2 of the API. While copying is on, each idea goes there by itself. Looking, bringing back and
+deleting also work while it is off, as long as there are a bucket and a key. If something goes wrong, the answer is 422
+with a `problem` for people. It also is if four phones are asking S3 already. Try again in a moment then.
+
+| Address | What it gives |
+|---|---|
+| `GET /remote/ideas/known` | What the server copied, by its own record. This is quick, as it does not ask S3 |
+| `GET /remote/ideas` | What is there now, the newest first. This asks S3, and can take some seconds. It needs the header `x-firewalker` |
+| `GET /remote/ideas/{id}` | Whether S3 really has that idea. It needs the header `x-firewalker` too |
+| `POST /remote/ideas/restore` | Takes the `id`, and brings that idea back to the server. The answer is 204 before it has come, and also if the server has it already |
+| `POST /remote/ideas/delete` | Takes the `id`, and deletes that idea there. The answer is 204, also if it was not there |
+
+`GET /remote/ideas/known` answers with:
+
+    { "can_look": true, "whole": ["62b1bfc1536b48ec"], "partly": [], "coming": [], "problem": null }
+
+`can_look` is `false` without a bucket or a key, and with a pretend pedal. `whole` has the ids of the ideas that were
+copied, and `partly` those of which only some files have arrived. `coming` has those that are on their way back to the
+server, and `problem` says for people why one of them did not come, until you ask for another.
+
+`GET /remote/ideas` answers with:
+
+    { "ideas": [{ "id": "62b1bfc1536b48ec", "has_sound": true, "has_guitar": true, "bytes": 20832168, "is_here": true,
+      "about": { "id": "62b1bfc1536b48ec", "made": 1798834110, "preset": "01A Glass Morning", "name": "Riff",
+      "seconds": 62.0 } }] }
+
+`about` is like an entry in the list of `ideas`, or `null` if the file that says so is missing there or damaged. `bytes`
+is the size of all its files together. `is_here` says whether the server has the idea, too.
+
+An idea cannot be downloaded straight from S3. Bring it back first, and ask `/remote/ideas/known` until it is no longer
+in `coming`. That can take long, as it waits while something plays or is recorded. The idea is then in the list of
+`ideas`, and can be downloaded like any other. If it is not, look at `problem`.
+
+`GET /remote/ideas/{id}` answers with:
+
+    { "is_there": true, "is_whole": true }
+
+`is_there` says whether S3 has any of its files, and `is_whole` whether it has all that the server has. Ask this before
+you let somebody delete an idea from the server only. What the server copied can be gone: another server or somebody at
+Amazon may have deleted it. If copying is on, the server then copies it again.
+
+`delete_idea` deletes an idea from the server only, and `POST /remote/ideas/delete` only from S3. An idea that was
+deleted there and is still on the server is not copied again. To delete both, begin with S3: if that goes wrong, the
+idea is still on the server, and you can try again.
 
 ## Updates
 

@@ -72,7 +72,8 @@ All that makes a Pi what it is, in this order. Each step can be done again, and 
    Line 6's files as in step 5 there.
 3. `sudo sh firewalker/https.sh pedal.example.com`, for HTTPS. The name has to lead to the address of this Pi.
 4. `sudo sh firewalker/wifi.sh setup`, for a Wi-Fi of its own.
-5. In the app, under Settings, then Remote storage, type the key again and restore from S3, if you use it.
+5. In the app, under Settings, then Remote storage, type the key again and restore from S3, if you use it. Your
+   ideas come back too, if they were copied there.
 
 Passwords and keys are never copied, so you type them again. Whoever updates the Pi over SSH needs their key in
 `~/.ssh/authorized_keys` there. That, and whether `sudo` asks for a password, is up to you: no script changes it.

@@ -69,11 +69,11 @@ again. The tempo, and where the volume knob stands, are not treated as settings.
 
 ## Remote storage
 
-Settings > Remote storage keeps a copy in S3 of what the server has: the backups, with all presets, settings,
-impulse responses and favorite blocks of the pedal, the starred presets, the notes, the blocks kept in the app, the set
-lists, the backing tracks, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself once
-a day. It sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there, except
-old backups if **Keep at most** has a number. The passcode and the ideas are not copied. While it is on, the server also
+Settings > Remote storage keeps a copy in S3 of what the server has: the backups, with all presets, settings, impulse
+responses and favorite blocks of the pedal, the starred presets, the notes, the blocks kept in the app, the set lists,
+the backing tracks, the ideas, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself
+once a day. It sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there by
+itself, except old backups if **Keep at most** has a number. The passcode is not copied. While it is on, the server also
 reads the pedal's impulse responses after connecting and after each change to them, but not while a track plays or an
 idea is recorded. If they are not as in the newest copy, it makes a new one, which is in the list under Settings >
 Backups like any other. To set it up:
@@ -83,6 +83,8 @@ Backups like any other. To set it up:
    also needs `s3:GetObject`, and `s3:ListBucket` on the bucket itself. Without those, the server cannot
    see the lists of an earlier one either, and replaces them. To keep only so many backups there, it needs
    `s3:DeleteObject`. Without it, copying goes on, and the Backups page says that the old ones stay.
+   The page **Ideas on S3** needs `s3:ListBucket` and `s3:GetObject` to show them and bring them back, and
+   `s3:DeleteObject` to delete them.
 3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
    ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
    the secret, and neither is copied to S3. The connection to the server is not encrypted, so type
@@ -103,12 +105,25 @@ For storage that is not Amazon's but works like it, set `AWS_ENDPOINT_URL` to it
 address before starting the server. The choices, and what was copied, are in
 `remote-storage.json`.
 
-**Restore from S3**, on the same page, brings everything back to the running server, such as after moving it to another
-computer. It fetches the backups and backing tracks that are missing here, and adds the starred presets, notes, kept
-blocks and set lists to those here. A kept block with a name that is here already is left out. So is a set list that is
-still here, even if it was changed since. Another one with the same name gets a number, such as "Friday (2)". It
-replaces and deletes nothing here, and changes nothing on the pedal. For that, open one of the backups under Settings >
-Backups. A file counts only once it has arrived whole, and names that would lead elsewhere are skipped.
+Ideas go after everything else, as they are large: a minute takes about 20 MB, and all together can take 5 GB, which
+Amazon charges for. Each has up to three files under `ideas/`: the sound, the guitar only, and a small one with its
+name, its preset, when it was made and how long it is. Nothing is sent while a track or an idea plays or something is
+recorded, as that could make it click. A file that was on its way then is sent again later.
+
+**Ideas on S3**, at the end of the Ideas page, lists them, copies them back to the server and deletes them there, also
+while copying is off. One that comes back is under Ideas again, to play or to download. It waits while something plays
+or is recorded. Everybody who can open the app can do all that. What is deleted on one side stays on the other, unless
+you choose to delete both. With versioning on for the bucket, what was deleted there is kept as an old version, and can
+be brought back at Amazon.
+
+**Restore from S3**, under Settings > Remote storage, brings back everything but how the Pi is set up, such as after
+moving to another computer. The server goes on running. It fetches the backups, backing tracks and ideas that are
+missing here, also ideas that were deleted only from the server, and adds the starred presets, notes, kept blocks and
+set lists to those here. Ideas for which the server has no room stay on S3. A kept block with a name that is here
+already is left out. So is a set list that is still here, even if it was changed since. Another one with the same name
+gets a number, such as "Friday (2)". It replaces and deletes nothing here, and changes nothing on the pedal. For that,
+open one of the backups under Settings > Backups. A file counts only once it has arrived whole, and names that would
+lead elsewhere are skipped.
 
 The files with the stars, notes, kept blocks, set lists and tracks change, so the newest replaces the one on S3. A
 server that finds files of another one there, such as of the one it replaces, first puts those aside under `earlier/`,
@@ -122,15 +137,15 @@ would work for you, do the same:
     firewalker --try-restore
 
 It does the same into a new temporary folder, reads every file, compares it with the one here if there still is one,
-says what came back and what is missing or different, removes the folder, and stops. It leaves out the backing tracks,
-as they are large, and only says how many were copied. It only reads from S3, changes
-nothing here, and needs no pedal, so the server can go on running. On a Pi, run it as the app's own user, with the
-folder on the SD card, as `/tmp` can be in memory:
+says what came back and what is missing or different, removes the folder, and stops. It leaves out the backing tracks
+and the ideas, which are large, and only says how many of them were copied. It only reads from S3, changes nothing here,
+and needs no pedal, so the server can go on running. On a Pi, run it as the app's own user, with the folder on the SD
+card, as `/tmp` can be in memory:
 
     sudo -u firewalker-app env TMPDIR=/var/tmp /opt/firewalker/firewalker --try-restore
 
-It needs as much free space as everything on S3 takes, without the tracks. Ctrl+C stops it and removes the folder too.
-If `AWS_ENDPOINT_URL` or Amazon's own variables are set for the server, set them for this as well.
+It needs as much free space as everything on S3 takes, without the tracks and ideas. Ctrl+C stops it and removes the
+folder too. If `AWS_ENDPOINT_URL` or Amazon's own variables are set for the server, set them for this as well.
 
 ## Files
 

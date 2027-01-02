@@ -38,7 +38,7 @@ function drawDamage() {
     words.push(isAboutS3 ? "After that, Restore from S3 on the same page brings back what was copied."
       : "If you copy to S3, tap Remote storage, then Restore from S3. Otherwise add what is missing again.");
   }
-  if (has("ideas.json")) words.push("Your ideas are still there, but without their names and presets.");
+  if (has("ideas.json")) words.push("Your ideas are still there.");
   if (has("passcode.txt")) words.push("There is a new passcode, which every phone has to enter once.");
   write("damaged-text", words.join(" "));
   $("damaged-storage").hidden = !isAboutS3 && !isList;

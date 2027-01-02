@@ -21,7 +21,7 @@ use firewalker::models::{Models, Unusable};
 use firewalker::passcode::Passcode;
 use firewalker::pedal::Pedal;
 use firewalker::releases::Releases;
-use firewalker::remote::{Remote, try_restore};
+use firewalker::remote::{Remote, Sounds, try_restore};
 use firewalker::s3::Access;
 use firewalker::sim::SimulatedPedal;
 use firewalker::tracks::{Tracks, sound};
@@ -179,7 +179,7 @@ async fn main() -> ExitCode {
             }
         }
     } else {
-        Ideas::of_the_pedal(home.clone(), tuner.turn(), tracks.clone(), calm)
+        Ideas::of_the_pedal(home.clone(), tuner.turn(), tracks.clone(), calm.clone())
     };
     let along = tracks.clone();
     let engine = Engine::start_with(pedal, move |going| {
@@ -197,13 +197,18 @@ async fn main() -> ExitCode {
     let to_copy = (!options.simulate).then(|| home.clone());
     let on_pedal = engine.clone();
     let keep = move || on_pedal.keep_responses();
+    let sounds = Sounds {
+        tracks: Some(tracks.clone()),
+        ideas: Some(ideas.clone()),
+    };
     let remote = Remote::start(
         to_copy,
         Path::new("/"),
         favorites.clone(),
-        Some(tracks.clone()),
+        sounds,
         Access::of_this_computer,
         keep,
+        calm,
     );
     let library = (!options.simulate).then_some(library);
     let app = web::router(

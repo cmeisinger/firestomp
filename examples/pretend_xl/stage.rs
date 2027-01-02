@@ -7,11 +7,12 @@ use std::time::Duration;
 
 use axum::Router;
 use firewalker::backup::Library;
+use firewalker::calm::Calm;
 use firewalker::connections::Limits;
 use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
 use firewalker::firmware::Newest;
-use firewalker::remote::Remote;
+use firewalker::remote::{Remote, Sounds};
 use firewalker::s3::Access;
 use firewalker::web;
 use hx_proto::msgpack::Value;
@@ -129,9 +130,10 @@ fn server(rig: &mut Rig) -> (Router, Engine) {
         None,
         Path::new("/"),
         Favorites::load(None),
-        None,
+        Sounds::default(),
         Access::default,
         || (),
+        Calm::default(),
     );
     let app = web::router(
         engine.clone(),

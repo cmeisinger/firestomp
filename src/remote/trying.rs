@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex};
 
 use serde::de::DeserializeOwned;
+use tokio::sync::Semaphore;
 
-use super::{Inner, Kept, Now, Version, files_in, keys};
+use super::{Inner, Kept, Now, Sounds, Version, files_in, ideas, keys};
 use crate::backup::{Checked, Library};
+use crate::calm::Calm;
 use crate::favorites::{Favorites, NOTES};
 use crate::keeping::read_kept;
 use crate::kept_blocks::{BLOCKS, KeptBlock};
@@ -55,8 +57,11 @@ pub async fn try_restore(
         access: Box::new(move || access.clone()),
         favorites: Favorites::load(Some(folder.0.join(STARS))),
         // They are large, and there may be no room for all of them twice.
-        tracks: None,
+        sounds: Sounds::default(),
         keep: Box::new(|| ()),
+        calm: Calm::default(),
+        read: Mutex::default(),
+        askers: Semaphore::new(1),
         now: Mutex::new(Now {
             kept: Kept {
                 choice: kept.choice,
@@ -193,6 +198,19 @@ fn compare(
         "  Backing tracks: {} of {} were copied to S3. They are large, so this does not fetch them.",
         here.keys().filter(is_song).filter(|name| is_copied(name)).count(),
         here.keys().filter(is_song).count()
+    ));
+
+    let sounds = ideas::files(home);
+    let is_sound = |name: &str| name.ends_with("-sound.wav");
+    let is_there = |(name, version): &&(String, Version)| copied.get(name) == Some(version);
+    lines.say(format!(
+        "  Ideas: {} of {} were copied to S3. They are large, so this does not fetch them.",
+        sounds
+            .iter()
+            .filter(is_there)
+            .filter(|(name, _)| is_sound(name))
+            .count(),
+        sounds.iter().filter(|(name, _)| is_sound(name)).count()
     ));
 
     let (mut same, mut only_there, mut newer) = (0, 0, 0);
