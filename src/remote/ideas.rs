@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::PoisonError;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Path as Asked, State};
@@ -30,6 +30,8 @@ const LARGEST_ABOUT: u64 = 4096;
 pub(super) const ARRIVING: &str = "ideas.partial";
 /// How often to look whether nothing plays or is recorded any more.
 const LOOK: Duration = Duration::from_millis(500);
+/// A refusal of S3 comes by then. Whatever takes longer is a bad connection.
+const SOON: Duration = Duration::from_secs(10);
 
 /// How many can be on their way back. More than anybody asks for one by one.
 const MOST_WANTED: usize = 100;
@@ -626,11 +628,14 @@ impl Inner {
                 is_broken_off.set(self.calm.is_on() || self.now().turn != origin.turn);
                 is_broken_off.get() || is_too_large()
             };
+            let start = Instant::now();
             let got = origin.bucket.get_until(&file, largest, has_to_stop);
             match got.1 {
                 None => return Ok(()),
                 Some(_) if is_broken_off.get() => {}
                 Some(_) if is_too_large() => return Err(Some(TOO_LARGE.into())),
+                // An S3 that says nothing would not say more now, and that takes a minute again.
+                Some(problem) if start.elapsed() > SOON => return Err(Some(problem)),
                 Some(problem) => {
                     // It was fine when it was listed, and somebody else can have changed it since.
                     let name = &file[0].1;
