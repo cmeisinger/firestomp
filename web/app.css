@@ -981,7 +981,7 @@ select:disabled {
 
 .block .kind {
   font-size: 13px;
-  color: var(--tint);
+  color: color-mix(in srgb, var(--tint) 65%, var(--text));
 }
 
 .block.off {

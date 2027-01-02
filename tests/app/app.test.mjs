@@ -397,7 +397,7 @@ test("every palette can be read", async () => {
           "var(--raised)",
           4.5,
         ],
-        [`var(--${kind})`, tile(kind), 3.6], // the small word that names the kind
+        [`color-mix(in srgb, var(--${kind}) 65%, var(--text))`, tile(kind), 4.5], // the small word that names the kind
         ["var(--text)", tile(kind, 34), 4.5], // on a pedal of the board, where that word is as the rest
       ]),
     ];
