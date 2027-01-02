@@ -114,7 +114,7 @@ a ping each second. An app that does not answer it for 4 seconds is taken for go
     { "slots": [0, 7], "unknown": 3 }
 
 `slots` are those that have it, and `unknown` is the number of slots that the server has not read yet. Ask again
-later if that is not 0.
+later if that is not 0. While a track plays or an idea is recorded, the server reads only the slot that is playing.
 
 ## Pictures
 

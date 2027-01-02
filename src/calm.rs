@@ -3,7 +3,7 @@
 //! A Raspberry Pi 3 loses bits of sound on USB when other things go on there, which crackles. The faster its
 //! processor is, and the more is said to the pedal, the more it loses. So for as long as either goes on, the processor
 //! is slow, the pedal is asked and greeted less, and what nobody waits for is read later: what the presets have in
-//! them, and the automatic backup. The rest of the time all is as fast as ever.
+//! them, the copy of the impulse responses, and the automatic backup. The rest of the time all is as fast as ever.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

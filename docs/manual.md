@@ -436,8 +436,8 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
 - Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
   is kept. After a power cut, the last moments may be missing.
-- A Raspberry Pi 3 loses a tiny bit of the sound now and then. The app fills these gaps in a recording, but a soft click
-  can still be left.
+- A Raspberry Pi 3 loses a tiny bit of the sound now and then. The app fills most of these gaps in a recording, but
+  some clicks can still be left.
 
 ## Set lists
 

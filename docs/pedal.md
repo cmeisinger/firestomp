@@ -127,8 +127,8 @@ offline edits. Not tried yet:
 - Importing a whole setlist (**Import all**)
 - Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
-- Recording ideas in the app (**Record**) for 15 minutes, or while presets change. The longest one was a minute and a
-  half, without anybody playing
+- Recording ideas in the app (**Record**) for 15 minutes, while presets change, or with somebody playing since the gaps
+  are filled. The longest one was a minute and a half, without anybody playing
 - Playing a track since keep-alives are fewer meanwhile. That was only tried while recording
 - What came after version 1.2.2, above all set lists, several tries, kept blocks, **Surprise me**, a preset for a track,
   the speed trainer, and the tuner's views **Strobe** and **Like the pedal**. Which arrow of the pedal's own tuner is
