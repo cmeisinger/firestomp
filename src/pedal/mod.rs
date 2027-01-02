@@ -985,7 +985,16 @@ impl Device for Pedal {
         }
         let library = self.library.clone();
         let preset = self.state.preset;
-        self.change(|link| changes::save(link, &library, preset))??;
+        if !self.change(|link| changes::save(link, &library, preset))?? {
+            // What plays is the only one that has everything.
+            self.edits.unsaved();
+            self.state.edited = true;
+            return Err(format!(
+                "{} was saved, but does not match what was playing. Check it on the pedal. \
+                 The old version is in the backups folder.",
+                slot_label(preset)
+            ));
+        }
         self.edits.saved();
         self.history.rest();
         self.nothing_kept_is_saved();

@@ -250,6 +250,11 @@ impl Xl {
             self.buffer = fixture("empty");
             self.lists_of_an_xl();
         }
+        self.rewrite();
+    }
+
+    /// What it does to the other snapshots of a preset of older firmware that plays for the first time.
+    fn rewrite(&mut self) {
         if self.rewrites {
             self.edit(|tone| {
                 let playing = tone.at_mut(&[10, 6]).unwrap().as_i64();
@@ -954,6 +959,7 @@ impl Xl {
                 let has_block = |slot: usize| sound.slots[slot].model.is_some();
                 let shared = (1..9).find(|slot| has_block(*slot) && has_block(slot + 10));
                 assert_eq!(shared, None, "an XL shows one block in a column");
+                self.rewrite();
                 // As if somebody had loaded it.
                 self.announce(8);
                 self.announce(4);
@@ -964,7 +970,13 @@ impl Xl {
                 // Any slot being written sounds like the one playing being saved.
                 self.announce(5);
             }
-            op::SAVE_PRESET => self.stored[index] = (name(), Some(self.buffer.clone())),
+            op::SAVE_PRESET => {
+                self.stored[index] = (name(), Some(self.buffer.clone()));
+                if let Some((_, act)) = self.meanwhile.take() {
+                    act(self);
+                }
+                self.announce(5);
+            }
             other => panic!("the app should never ask for {other}"),
         }
         (0, Value::Nil)

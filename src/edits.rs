@@ -161,6 +161,7 @@ impl Edits {
     pub fn unsaved(&mut self) {
         self.made();
         self.clean = None;
+        self.stored = Stored::Unread;
     }
 
     /// The app chose another snapshot. The pedal says so too, but only a moment later.
@@ -480,6 +481,12 @@ pub fn differs(loaded: &Preset, stored: &Preset) -> bool {
                     || now.paired_values != then.paired_values
                     || (now.model.is_some() && now.enabled != on)
             })
+}
+
+/// Whether all of a preset came out as `wanted`, also in the snapshots that do not play. What the pedal rewrites by
+/// itself does not count.
+pub fn has_all(stored: &Preset, wanted: &Preset) -> bool {
+    !differs(wanted, stored) && elsewhere(wanted, stored).is_empty()
 }
 
 /// Which setting an announcement is about.
