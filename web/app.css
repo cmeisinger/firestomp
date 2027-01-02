@@ -2206,6 +2206,13 @@ dialog p.message.good {
   font-weight: 650;
 }
 
+/* Stays in sight all the time, or an idea would be under the finger once it has stopped. */
+#record-here {
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 2;
+}
+
 .record.on::before {
   border-radius: 2px;
   background: currentcolor;
@@ -2289,7 +2296,8 @@ dialog p.message.good {
 
 /* A phone on its side. The tab says already which page it is, and the switch has to fit, beside the note. */
 @media (max-height: 480px) {
-  .record.on {
+  .record.on,
+  #record-here {
     position: static;
   }
 
