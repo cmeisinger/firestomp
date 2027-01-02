@@ -4238,6 +4238,7 @@ fn a_sound_without_a_name_is_no_unused_slot() {
 
     // Deleting it makes it one, and saving into one takes it off.
     rig.pedal.delete_preset(9, "New Preset").unwrap();
+    assert!(unused(&rig).contains(&9), "at once");
     look_everywhere(&mut rig);
     assert!(unused(&rig).contains(&9));
 }

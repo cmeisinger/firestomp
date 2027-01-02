@@ -172,13 +172,14 @@ function askToMove(from, to) {
   const loses = (swap) => state.edited && nowIn({ from, to, swap }, state.preset) !== state.preset;
   // What the question says is lost. If more would be by the time of the answer, the server refuses.
   const lost = { room: loses(false), swap: loses(true) };
+  const { epoch } = state;
   const go = (swap) => {
     if (isHeld()) return;
     $("move").close();
     moveAsked = state.backups?.version ?? null;
     pickToMove(null);
     if (isMoving) drawPresetList();
-    send({ type: "move_preset", from, to, swap, name, discard: swap ? lost.swap : lost.room });
+    send({ type: "move_preset", from, to, swap, name, discard: (swap ? lost.swap : lost.room) && state.epoch === epoch });
   };
   const way = from < to ? ["up", from + 1, to] : ["down", to, from - 1];
   const words = [isNext ? `It changes places with “${presets[to].name}”.`

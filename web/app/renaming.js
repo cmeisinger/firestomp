@@ -7,7 +7,7 @@ const straight = (name) => name.replace(/[‘’]/g, "'").replace(/[“”]/g, '
 
 let notes = {}; // by place in the list
 let noting = 0; // the slot of the preset that is written about
-let about = {}; // the name of that preset, and the note it had when the question opened
+let about = {}; // the name of that preset, and the note that the words are to replace
 let draft = null; // words that were typed and not kept yet, as the connection may be lost while somebody writes
 let noted = null; // the preset whose note was just kept here, until that shows
 
@@ -32,15 +32,15 @@ function drawNote() {
 $("open-note").onclick = $("add-note").onclick = () => {
   const { index, label, name } = presets[state.preset];
   noting = index;
-  about = { name, note: notes[index] ?? "" };
   $("note-title").textContent = `Note for ${asOnPedal(label)} ${name}`;
   const isLeft = draft !== null && draft.index === index && draft.name === name;
+  about = { name, note: isLeft ? draft.over : notes[index] ?? "" };
   $("note-text").value = isLeft ? draft.text : notes[index] ?? "";
   $("note-draft").hidden = !isLeft;
   $("note").showModal();
 };
 $("note-text").oninput = () => {
-  draft = { index: noting, name: about.name, text: $("note-text").value };
+  draft = { index: noting, name: about.name, over: about.note, text: $("note-text").value };
 };
 $("cancel-note").onclick = () => {
   draft = null;
@@ -54,13 +54,15 @@ $("note-form").onsubmit = (event) => {
   const there = notes[noting] ?? "";
   const note = $("note-text").value.trim();
   if (name !== about.name) {
-    say(`${asOnPedal(label)} has “${name}” now. Copy your words, tap Cancel, and add them to the right preset.`);
+    say(`${asOnPedal(label)} has “${name}” now. Copy your words, tap Cancel, and add them to the right preset.`,
+      false, true);
     return;
   }
   if (there !== about.note && there !== note) {
     about.note = there;
+    if (draft) draft.over = there;
     say(there ? `Somebody changed this note to “${there}”. Tap Keep again to replace that.`
-      : "Somebody deleted this note. Tap Keep again to write yours.");
+      : "Somebody deleted this note. Tap Keep again to write yours.", false, true);
     return;
   }
   $("note").close();

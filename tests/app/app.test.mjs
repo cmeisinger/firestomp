@@ -1648,6 +1648,12 @@ test("words of a note stay if the connection is lost while somebody writes", asy
   await page.until("back", () => started);
   await page.tap("#add-note");
   assert.deepEqual(await shown(), ["Neck pickup", true]);
+  // Somebody else wrote one meanwhile, which these words are not to replace unasked.
+  await page.run(() => { notes = { 0: "Capo 2" }; });
+  await page.tap("#confirm-note");
+  assert.match(await page.text("#message"), /changed this note to “Capo 2”/);
+  assert.equal(await page.run(() => $("note").open), true);
+  await page.run(() => { notes = {}; draft.over = about.note = ""; $("message").click(); });
   // Also if it was sent and never arrived.
   await page.tap("#confirm-note");
   await page.tap("#add-note");
