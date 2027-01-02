@@ -124,10 +124,30 @@ function drawChanges(question) {
 
 let looking = false; // at the saved version, before the question is asked
 let saving = false;
+let unsureSave = null; // the preset that was being saved when the connection was lost
+let unsureTimer = 0;
+const STILL_SAVING = 5000; // a save can go on for so long without the phone, in milliseconds
 let savingEpoch = 0; // the preset load the question was asked about
 let goOn = null; // loads another preset once this one is saved
 let isSaver = false; // whether the save was asked for here, and the keyboard's place went with the button
 let savingIn = 0; // the snapshot it was asked in, as the list is only about that one
+
+/** Say how a save went that the connection was lost in, once the server is back. */
+function sayWhetherSaved() {
+  if (unsureSave === null || offline) return;
+  const isSame = unsureSave === state.preset;
+  if (isSame && state.edited) {
+    unsureTimer ||= setTimeout(() => tellOfSave("and your changes are not saved. Save again."), STILL_SAVING);
+  } else tellOfSave(isSame ? "but everything is saved." : "so look whether that preset was saved.");
+}
+
+/** Say that the connection was lost in a save, and what became of it. */
+function tellOfSave(words) {
+  clearTimeout(unsureTimer);
+  unsureTimer = 0;
+  unsureSave = null;
+  say(`The connection was lost while saving, ${words}`);
+}
 
 /** The Save button, and the question it asks, which is only good for one preset load. */
 function drawSave(preset) {
