@@ -274,9 +274,10 @@ impl Pedal {
         }
     }
 
-    /// Play another version of the preset, without saving it. Gives what was playing, for undoing.
+    /// Play another version of the preset, as it was stored somewhere, without saving it. Gives what was playing, for
+    /// undoing.
     pub(super) fn play_instead(&mut self, preset: usize, wanted: &Preset) -> Result<Kept> {
-        let outcome = self.change(|link| changes::put_back(link, preset, wanted))?;
+        let outcome = self.change(|link| changes::put_back(link, preset, wanted, false))?;
         // Whatever happened, edits made for what is on screen must not land on this.
         self.state.epoch += 1;
         self.read_at = Some(Instant::now());
@@ -413,7 +414,7 @@ impl Pedal {
     pub(super) fn take_step(&mut self, way: Way) -> Result<()> {
         let wanted = self.history.next(way).cloned().ok_or(NOTHING_THERE)?;
         let preset = self.state.preset;
-        let outcome = self.change(|link| changes::put_back(link, preset, &wanted.preset))?;
+        let outcome = self.change(|link| changes::put_back(link, preset, &wanted.preset, true))?;
         // Whatever happened, edits made for what is on screen must not land on this.
         self.state.epoch += 1;
         self.read_at = Some(Instant::now());

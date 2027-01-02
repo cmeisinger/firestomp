@@ -15,7 +15,7 @@ use crate::backup::{self, Library};
 use crate::device::{
     NOT_A_COPY, NOT_THAT_ONE, NOTHING_SAVED, Paths, Result, in_use, is_unnamed, slot_label,
 };
-use crate::edits::{active_snapshot, differs, is_same};
+use crate::edits::{active_snapshot, differs, has_all, is_same};
 
 /// How long to wait for the pedal to show a block that was added or removed.
 const REBUILD: Duration = Duration::from_secs(2);
@@ -38,12 +38,12 @@ pub(super) fn models_in(slot: &Slot) -> Pair {
 }
 
 /// Store what is playing over the preset it was loaded from, once the old
-/// version is safe, and check that the pedal kept it.
+/// version is safe. Gives whether the pedal kept all of it.
 pub(super) fn save(
     link: &mut Link,
     library: &Library,
     preset: usize,
-) -> hx_usb::Result<Result<()>> {
+) -> hx_usb::Result<Result<bool>> {
     let info = link.info()?;
     if info.preset != preset {
         return Ok(Err("The preset was changing just then. Try again.".into()));
@@ -57,14 +57,13 @@ pub(super) fn save(
         )));
     }
     link.save_playing(preset, &info.name)?;
-    Ok(match link.stored_preset(preset)? {
-        Some(stored) if !differs(&playing, &stored) => Ok(()),
-        _ => Err(format!(
-            "{} was saved, but does not match what was playing. Check it on the pedal. \
-             The old version is in the backups folder.",
-            slot_label(preset)
-        )),
-    })
+    let stored = link.stored_preset(preset)?;
+    let is_right = stored.is_some_and(|stored| has_all(&stored, &playing));
+    if !is_right {
+        // The pedal says that it was saved all the same.
+        link.announcements()?;
+    }
+    Ok(Ok(is_right))
 }
 
 /// Store what is playing in a blank slot under this `name`, and play that one once it is sure to be
@@ -243,11 +242,13 @@ pub(super) struct PutBack {
 }
 
 /// Play this preset, as it was `wanted` earlier, and see that this happened. Nothing that is
-/// stored changes.
+/// stored changes. Only if it `has_played` is it compared in all snapshots: the pedal rewrites something in the others
+/// when it first plays a preset that older firmware has saved.
 pub(super) fn put_back(
     link: &mut Link,
     preset: usize,
     wanted: &Preset,
+    has_played: bool,
 ) -> hx_usb::Result<Result<PutBack>> {
     if link.info()?.preset != preset {
         return Ok(Err(CHANGING.into()));
@@ -255,7 +256,12 @@ pub(super) fn put_back(
     let was = link.loaded_preset()?;
     link.write_playing(wanted)?;
     let now = link.loaded_preset()?;
-    if differs(&now, wanted) || fork_of(&now) != fork_of(wanted) {
+    let is_right = if has_played {
+        has_all(&now, wanted)
+    } else {
+        !differs(wanted, &now)
+    };
+    if !is_right || fork_of(&now) != fork_of(wanted) {
         return Ok(Err(
             "The pedal did not make that change as asked. Check the preset before saving it."
                 .into(),
@@ -282,7 +288,7 @@ pub(super) fn swap_version(
     let Some(wanted) = yours.or(stored.as_ref()) else {
         return Ok(Err(NOTHING_SAVED.into()));
     };
-    let mut done = match put_back(link, preset, wanted)? {
+    let mut done = match put_back(link, preset, wanted, yours.is_some())? {
         Ok(done) => done,
         Err(problem) => return Ok(Err(problem)),
     };
