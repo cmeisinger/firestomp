@@ -25,7 +25,8 @@ const LARGEST_ABOUT: u64 = 4096;
 
 const PRETEND: &str = "This server has a pretend pedal, so it keeps nothing.";
 const NO_BUCKET: &str = "Save a bucket under Remote storage first.";
-const NOT_NOW: &str = "Something is playing or being recorded, and a download could make it click. Try again after that.";
+const NOT_NOW: &str = "Something is playing or being recorded, and a download could make it click. Try again after \
+                       that.";
 const GONE: &str = "That idea is no longer on S3.";
 
 /// An idea that is there.
@@ -104,7 +105,7 @@ impl Kept {
 }
 
 impl Inner {
-    /// Remove what arrived there just when somebody deleted that idea, and forget those that could not come back anyway.
+    /// Remove what arrived there just when somebody deleted that idea. Forget those that could not come back anyway.
     pub(super) fn sweep(
         &self,
         home: &Path,

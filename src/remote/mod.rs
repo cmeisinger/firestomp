@@ -504,7 +504,7 @@ impl Inner {
         Ok(())
     }
 
-    /// Send these. Says whether all of them went, and not if it has to be calm, which is no problem. Then they go later.
+    /// Send these. Says whether all of them went. If it has to be calm, they go later, which is no problem.
     fn send(
         &self,
         home: &Path,
