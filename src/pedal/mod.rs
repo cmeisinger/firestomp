@@ -229,6 +229,7 @@ impl Pedal {
         let now = Instant::now();
         let latest = library.latest().map(|(_, contents)| contents.taken);
         let checked = library.checked();
+        let problem = library.written();
         Self {
             burst: BURST,
             warm_up: WARM_UP,
@@ -281,6 +282,7 @@ impl Pedal {
                 backups: Some(Backups {
                     latest,
                     checked,
+                    problem,
                     ..Backups::default()
                 }),
             },

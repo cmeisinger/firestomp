@@ -9,9 +9,12 @@ use serde_json::Value as Json;
 use super::building::build;
 use super::link::Link;
 use super::settings::{setting_json, setting_value, write_setting};
-use crate::backup::{Backup, Kept, Kind, Library, Piece};
+use crate::backup::{Backup, Kept, Kind, Library, Piece, is_same_setting};
 use crate::device::{Move, Result, slot_label};
 use crate::edits::has_all;
+
+const IN_THE_NEWEST: &str =
+    " What was there before is in the newest backup called “Replaced or deleted”.";
 
 /// Restoring or importing, on its way. First everything is compared, and what
 /// differs is copied. Only once those copies are safe is anything written. Then
@@ -134,6 +137,18 @@ impl Restoring {
             .any(|(place, _)| matches!(&self.pieces[*place], Piece::Preset(p) if p.index == index))
     }
 
+    /// What is said if the server stops before all is written.
+    fn cut_short(&self) -> String {
+        let doing = self.source.verbs().1;
+        let mut words = format!(
+            "{doing} was cut short, as the server stopped. The pedal may have only a part of it."
+        );
+        if self.copied {
+            words += IN_THE_NEWEST;
+        }
+        words
+    }
+
     /// How far it got before something went wrong, in words.
     pub(super) fn stopped(&self) -> String {
         let count = self.changes.len();
@@ -147,7 +162,7 @@ impl Restoring {
             self.written
         );
         if self.copied {
-            words += " What was there before is in the newest backup in the list.";
+            words += IN_THE_NEWEST;
         }
         words
     }
@@ -259,6 +274,7 @@ impl Restoring {
         }
         if let Some(copies) = self.copies.take() {
             // From here on the pedal is changed, so they have to be safe.
+            self.copied = !copies.is_of_nothing();
             let safe = copies.finish();
             if safe.is_err() {
                 self.changes.clear();
@@ -268,6 +284,9 @@ impl Restoring {
         let Some((place, was)) = self.changes.get(self.written) else {
             return self.check_names(link);
         };
+        if self.written == 0 {
+            library.note_writing(&self.cut_short());
+        }
         let outcome = match &self.pieces[*place] {
             Piece::Preset(slot) => write(link, slot, was.as_deref(), self.source)?,
             Piece::Built {
@@ -353,7 +372,7 @@ impl Restoring {
                     // Another version of the pedal's software may lack it.
                     return Ok(Ok(()));
                 };
-                if now == *value {
+                if is_same_setting(&now, value) {
                     return Ok(Ok(()));
                 }
                 Old::Setting(now)

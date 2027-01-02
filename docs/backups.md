@@ -63,9 +63,13 @@ then copies everything it is about to replace to a folder of its own, which show
 list, so what it replaced can be put back. Only then does it write, one thing at a time, and only
 what differs. It reads each one back and stops at the first that is not as it should be,
 except that settings the pedal does not take are counted and skipped. Preset slots that
-were empty in the backup are emptied. Impulse responses and favorite blocks added since then stay, and those that a
-restore put into free slots stay if you put the rest back. If the preset that is playing is replaced, it is loaded
-again. The tempo, and where the volume knob stands, are not treated as settings.
+were empty in the backup are emptied. If a restore only fills empty preset slots, no folder is made, as there is nothing
+to put back. Impulse responses and favorite blocks added since then stay, and those that a restore put into free slots
+stay if you put the rest back. If the preset that is playing is replaced, it is loaded again. If the server stops while
+it writes, such as in a power cut, the Backups page says so once the server runs again. Then start the restore again.
+After a move, a copy or an import that was cut short, put back the newest backup called "Replaced or deleted" if the
+page names it. If it does not, nothing was replaced. The tempo, and where the volume knob stands, are not treated as
+settings.
 
 ## Remote storage
 

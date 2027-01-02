@@ -2382,7 +2382,7 @@ fn old_backups_go_but_never_the_one_being_restored() {
     rig.settle();
     let copy = |rig: &Rig, kind| {
         let mut backup = library(rig).begin("HX Stomp XL", kind).unwrap();
-        backup.add(5, "New Preset", None).unwrap();
+        backup.add(5, "Lead", Some(b"one")).unwrap();
         backup.finish().unwrap();
     };
     copy(&rig, Kind::Replaced);
@@ -3184,6 +3184,66 @@ fn one_preset_is_put_back_alone() {
     let result = stopped(&mut rig);
     assert!(result.restored.unwrap().contains("already"));
     assert_eq!(rig.xl().asked(op::WRITE_SLOT_NAMED), 1);
+}
+
+#[test]
+fn a_restore_that_a_restart_cut_short_is_told_once() {
+    let mut rig = Rig::new("cut-short");
+    let backup = backed_up(&mut rig);
+    for slot in [0, 1] {
+        rig.xl().stored[slot] = ("Other".into(), Some(fixture("full-rig")));
+    }
+    let problem = |rig: &Rig| rig.pedal.state().backups.unwrap().problem;
+    rig.pedal.restore(&backup, &PRESETS_ONLY, None).unwrap();
+    rig.until("one of two is written", |s| {
+        s.backups.as_ref().unwrap().restoring >= Some(60)
+    });
+    rig.restart();
+    let words = problem(&rig).unwrap();
+    assert!(words.starts_with("Restoring was cut short"), "{words}");
+    assert!(
+        words.ends_with("in the newest backup called “Replaced or deleted”."),
+        "{words}"
+    );
+    rig.restart();
+    assert_eq!(problem(&rig), None);
+
+    rig.pedal.restore(&backup, &PRESETS_ONLY, None).unwrap();
+    assert_eq!(stopped(&mut rig).problem, None);
+    rig.restart();
+    assert_eq!(problem(&rig), None, "this one went well");
+
+    // As a disk may leave it that lost its power.
+    fs::write(rig.folder.join(".writing"), "").unwrap();
+    rig.restart();
+    let words = problem(&rig).unwrap();
+    assert!(words.starts_with("Writing to the pedal was cut short"));
+}
+
+#[test]
+fn a_pedal_that_goes_right_after_a_restore_is_told_at_once() {
+    let mut rig = Rig::new("gone-at-the-end");
+    let backup = backed_up(&mut rig);
+    rig.xl().stored[1] = ("Other".into(), Some(fixture("full-rig")));
+    rig.pedal.restore(&backup, &PRESETS_ONLY, None).unwrap();
+    // All is written, and the app only looks once more at the impulse responses.
+    rig.xl().before = Some((op::LIST_IRS, 0, Box::new(|xl| xl.unplugged = true)));
+    let problem = stopped(&mut rig).problem.unwrap();
+    assert!(problem.contains("connection"), "{problem}");
+    rig.xl().unplugged = false;
+    rig.restart();
+    assert_eq!(rig.pedal.state().backups.unwrap().problem, None);
+}
+
+#[test]
+fn nothing_is_copied_if_only_empty_slots_are_filled() {
+    let mut rig = Rig::new("into-empty");
+    let backup = backed_up(&mut rig);
+    rig.xl().stored[1].1 = None;
+    rig.pedal.restore(&backup, &PRESETS_ONLY, None).unwrap();
+    assert_eq!(stopped(&mut rig).problem, None);
+    assert!(rig.xl().stored[1].1.is_some());
+    assert!(library(&rig).list().iter().all(|b| !b.replaced));
 }
 
 #[test]

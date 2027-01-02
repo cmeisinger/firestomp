@@ -779,11 +779,9 @@ async fn how_many_backups_to_keep_is_chosen_from_the_app_only() {
     let library = firewalker::backup::Library::new(folder.clone());
     for _ in 0..3 {
         let kind = firewalker::backup::Kind::Replaced;
-        library
-            .begin("HX Stomp XL", kind)
-            .unwrap()
-            .finish()
-            .unwrap();
+        let mut backup = library.begin("HX Stomp XL", kind).unwrap();
+        backup.add_setting(16, 1.into());
+        backup.finish().unwrap();
     }
     let address = serve_with(SimulatedPedal::new(), None, Some(library.clone()), None).await;
     let json = "X-Firewalker: 1\r\nContent-Type: application/json\r\n";

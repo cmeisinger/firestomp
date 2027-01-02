@@ -197,15 +197,22 @@ impl Pedal {
         };
         let device = self.state.device.clone();
         let step = match restoring.next(link, &self.library, &device) {
-            Ok(Ok(Step::Done { names })) => self
-                .play_restored(link, &restoring)
-                .map(|()| Ok(Step::Done { names })),
+            Ok(Ok(Step::Done { names })) => self.play_restored(link, &restoring).and_then(|()| {
+                self.state.settings = read_shown(link)?;
+                self.state.responses = responses::read(link)?;
+                Ok(Ok(Step::Done { names }))
+            }),
             // Stopped halfway through putting one together, which is playing.
             stopped @ (Ok(Err(_)) | Err(Error::Device(_))) if restoring.was_playing().is_some() => {
-                self.take_names(link.preset_names()?);
-                self.look_again();
-                self.play_restored(link, &restoring)?;
-                stopped
+                let looked = link.preset_names().and_then(|names| {
+                    self.take_names(names);
+                    self.look_again();
+                    self.play_restored(link, &restoring)
+                });
+                match looked {
+                    Err(error) if error.loses_session() => Err(error),
+                    _ => stopped,
+                }
             }
             other => other,
         };
@@ -215,11 +222,10 @@ impl Pedal {
                 self.restoring = Some(restoring);
             }
             Ok(Ok(Step::Done { names })) => {
-                self.state.settings = read_shown(link)?;
-                self.state.responses = responses::read(link)?;
                 self.take_names(names);
                 self.look_again();
                 self.moved = restoring.going();
+                self.library.written();
                 let backups = self.backups();
                 backups.restoring = None;
                 backups.version += 1;
@@ -296,6 +302,7 @@ impl Pedal {
         let done = restoring.stopped();
         log::error(format_args!("{done} {problem}"));
         self.read_at.get_or_insert(Instant::now() + SETTLE);
+        self.library.written();
         let backups = self.backups();
         backups.restoring = None;
         backups.version += 1;
