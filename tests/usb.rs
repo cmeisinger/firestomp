@@ -2242,6 +2242,12 @@ fn what_is_lost_in_another_snapshot_is_noticed_after_saving_and_restoring() {
     let error = rig.pedal.save().unwrap_err();
     assert!(error.contains("does not match"), "{error}");
     assert!(rig.pedal.state().edited && rig.settle_long().edited);
+    // What the slot had before is no longer there, so turning a knob back to it changes nothing.
+    let was = first_knob(&rig.pedal.state());
+    for value in [0.1, was] {
+        rig.pedal.set_param(1, 0, value).unwrap();
+        assert!(rig.settle_long().edited);
+    }
 
     rig.pedal.save().unwrap();
     let backup = backed_up(&mut rig);
@@ -2253,6 +2259,30 @@ fn what_is_lost_in_another_snapshot_is_noticed_after_saving_and_restoring() {
         problem.contains("01A does not match the backup"),
         "{problem}"
     );
+}
+
+#[test]
+fn a_preset_of_older_firmware_can_be_compared_and_put_back() {
+    let mut rig = Rig::new("older-compared");
+    let backup = backed_up(&mut rig);
+    rig.xl().rewrites = true;
+    rig.pedal.select_preset(0).unwrap();
+    rig.settle();
+    rig.pedal.set_param(1, 0, 0.75).unwrap();
+    rig.settle();
+    for is_saved in [true, false] {
+        rig.pedal.compare(is_saved).unwrap();
+        rig.settle();
+    }
+    rig.pedal.save().unwrap();
+    rig.settle();
+    let id = rig.pedal.earlier(0).unwrap()[0].id.clone();
+    hear(&mut rig, &id).unwrap();
+    rig.settle();
+    rig.pedal.step(Way::Back).unwrap();
+    assert_eq!(first_knob(&rig.settle()), 0.75);
+    rig.pedal.restore(&backup, &PRESETS_ONLY, Some(0)).unwrap();
+    assert_eq!(stopped(&mut rig).problem, None);
 }
 
 #[test]

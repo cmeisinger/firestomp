@@ -145,7 +145,7 @@ function send(command, again = null) {
     socket.send(JSON.stringify(command));
     return true;
   }
-  forgetAnswers();
+  forgetAnswers(false);
   if (state) draw();
   if (!isLookup) say("There is no connection right now, so nothing was changed. Try again.");
   nameAgain();
@@ -154,8 +154,8 @@ function send(command, again = null) {
 }
 
 /** Stop waiting for what the server has not answered: with another connection, it never will. */
-function forgetAnswers() {
-  if (saving && state) unsureSave = state.preset;
+function forgetAnswers(wasSent = true) {
+  if (saving && state && wasSent) unsureSave = state.preset;
   saving = bringing = leaving = false;
   noted = null;
   goOn = savedAs = dropping = null;

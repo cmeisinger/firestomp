@@ -161,6 +161,7 @@ impl Edits {
     pub fn unsaved(&mut self) {
         self.made();
         self.clean = None;
+        self.stored = Stored::Unread;
     }
 
     /// The app chose another snapshot. The pedal says so too, but only a moment later.

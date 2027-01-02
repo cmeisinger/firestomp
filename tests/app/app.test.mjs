@@ -3058,9 +3058,8 @@ test("the question is about the version that was tapped last", async () => {
 test("a save that the connection was lost in says how it went", async () => {
   await enter();
   for (const [isEdited, index, words] of [
-    [true, 0, /your changes are not saved\. Save again\.$/],
     [false, 0, /but everything is saved\.$/],
-    [false, 1, /Look whether that preset was saved\.$/],
+    [false, 1, /so look whether that preset was saved\.$/],
   ]) {
     await page.run(([edited, preset]) => {
       saving = true;
@@ -3070,6 +3069,20 @@ test("a save that the connection was lost in says how it went", async () => {
     assert.match(await page.text("#message"), words);
     await page.run(() => show({ ...state, type: "state", edited: false, preset: 0 }));
   }
+  // The server may still be saving when the phone is back.
+  const lost = () => page.run(() => {
+    say("");
+    saving = true;
+    forgetAnswers();
+    for (let i = 0; i < 2; i += 1) show({ ...state, type: "state", edited: true });
+    return $("message").textContent;
+  });
+  assert.equal(await lost(), "", "it does not know yet");
+  await page.run(() => show({ ...state, type: "state", edited: false }));
+  assert.match(await page.text("#message"), /but everything is saved\.$/);
+  await lost();
+  const isLost = () => /your changes are not saved\. Save again\.$/.test($("message").textContent);
+  await page.until("it was not saved", isLost);
 });
 
 test("several tries are kept, played and compared", async () => {

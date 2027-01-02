@@ -58,7 +58,12 @@ pub(super) fn save(
     }
     link.save_playing(preset, &info.name)?;
     let stored = link.stored_preset(preset)?;
-    Ok(Ok(stored.is_some_and(|stored| has_all(&stored, &playing))))
+    let is_right = stored.is_some_and(|stored| has_all(&stored, &playing));
+    if !is_right {
+        // The pedal says that it was saved all the same.
+        link.announcements()?;
+    }
+    Ok(Ok(is_right))
 }
 
 /// Store what is playing in a blank slot under this `name`, and play that one once it is sure to be
@@ -237,11 +242,13 @@ pub(super) struct PutBack {
 }
 
 /// Play this preset, as it was `wanted` earlier, and see that this happened. Nothing that is
-/// stored changes.
+/// stored changes. Only if it `has_played` is it compared in all snapshots: the pedal rewrites something in the others
+/// when it first plays a preset that older firmware has saved.
 pub(super) fn put_back(
     link: &mut Link,
     preset: usize,
     wanted: &Preset,
+    has_played: bool,
 ) -> hx_usb::Result<Result<PutBack>> {
     if link.info()?.preset != preset {
         return Ok(Err(CHANGING.into()));
@@ -249,7 +256,12 @@ pub(super) fn put_back(
     let was = link.loaded_preset()?;
     link.write_playing(wanted)?;
     let now = link.loaded_preset()?;
-    if !has_all(&now, wanted) || fork_of(&now) != fork_of(wanted) {
+    let is_right = if has_played {
+        has_all(&now, wanted)
+    } else {
+        !differs(wanted, &now)
+    };
+    if !is_right || fork_of(&now) != fork_of(wanted) {
         return Ok(Err(
             "The pedal did not make that change as asked. Check the preset before saving it."
                 .into(),
@@ -276,7 +288,7 @@ pub(super) fn swap_version(
     let Some(wanted) = yours.or(stored.as_ref()) else {
         return Ok(Err(NOTHING_SAVED.into()));
     };
-    let mut done = match put_back(link, preset, wanted)? {
+    let mut done = match put_back(link, preset, wanted, yours.is_some())? {
         Ok(done) => done,
         Err(problem) => return Ok(Err(problem)),
     };
