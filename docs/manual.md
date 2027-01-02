@@ -505,9 +505,9 @@ last bit. The stripes change color as soon as the string is in tune for most ear
 more exact it is. Rows that are too fast to follow blur, and all of them fade as the string rings out.
 
 **Mute while tuning** silences the pedal by opening its own tuner. Damp the strings first, or it can crackle. The sound
-comes back when you leave the page, and the app remembers what you chose for the next time: then the page mutes again, a second
-after you open it. So a wrong tap in a song does no harm. If the pedal's tuner is
-still open after that, close it on the pedal.
+comes back when you leave the page, and the app remembers what you chose for the next time: then the page mutes
+again, a second after you open it. So a wrong tap in a song does no harm. If the pedal's tuner is still open after you
+left the page, close it on the pedal.
 
 Like the tracks, the tuner needs a Raspberry Pi. A track pauses when the tuner opens, as both need the same way to the
 pedal. Tap it to go on afterwards.
