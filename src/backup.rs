@@ -48,6 +48,7 @@ const UNSAVED: &str = ".unsaved.json";
 const CHECKED: &str = ".checked";
 /// What is said after a restart if the server stopped while it was writing to the pedal.
 const WRITING: &str = ".writing";
+const CUT_SHORT: &str = "Writing to the pedal was cut short, as the server stopped. The pedal may have only a part of it.";
 /// The offline edits that are in the pedal.
 const SENT: &str = ".sent.json";
 /// How many of them are remembered. A phone asks again within minutes, or days at most.
@@ -531,7 +532,7 @@ impl Library {
 
     /// Keep these words until the pedal has all that is being written to it, as the power can go meanwhile.
     pub fn note_writing(&self, words: &str) {
-        if let Err(error) = fs::write(self.folder.join(WRITING), words) {
+        if let Err(error) = keeping::write(&self.folder.join(WRITING), words) {
             log::warn(format_args!(
                 "It could not be noted that something is being written: {error}"
             ));
@@ -545,7 +546,12 @@ impl Library {
         if let Err(error) = fs::remove_file(&file) {
             log::warn(format_args!("{}", trouble(&file, &error)));
         }
-        Some(words).filter(|words| !words.is_empty())
+        // An empty one is what is left of it on a disk that lost its power.
+        Some(if words.is_empty() {
+            CUT_SHORT.into()
+        } else {
+            words
+        })
     }
 
     /// When an automatic backup last found nothing new, in seconds since 1970.

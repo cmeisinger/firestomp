@@ -3212,6 +3212,27 @@ fn a_restore_that_a_restart_cut_short_is_told_once() {
     assert_eq!(stopped(&mut rig).problem, None);
     rig.restart();
     assert_eq!(problem(&rig), None, "this one went well");
+
+    // As a disk may leave it that lost its power.
+    fs::write(rig.folder.join(".writing"), "").unwrap();
+    rig.restart();
+    let words = problem(&rig).unwrap();
+    assert!(words.starts_with("Writing to the pedal was cut short"));
+}
+
+#[test]
+fn a_pedal_that_goes_right_after_a_restore_is_told_at_once() {
+    let mut rig = Rig::new("gone-at-the-end");
+    let backup = backed_up(&mut rig);
+    rig.xl().stored[1] = ("Other".into(), Some(fixture("full-rig")));
+    rig.pedal.restore(&backup, &PRESETS_ONLY, None).unwrap();
+    // All is written, and the app only looks once more at the impulse responses.
+    rig.xl().before = Some((op::LIST_IRS, 0, Box::new(|xl| xl.unplugged = true)));
+    let problem = stopped(&mut rig).problem.unwrap();
+    assert!(problem.contains("connection"), "{problem}");
+    rig.xl().unplugged = false;
+    rig.restart();
+    assert_eq!(rig.pedal.state().backups.unwrap().problem, None);
 }
 
 #[test]
