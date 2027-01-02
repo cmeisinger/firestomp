@@ -28,7 +28,7 @@ const BURST: Duration = Duration::from_millis(200);
 
 pub struct Stage {
     /// Its backups are in a folder of their own, which goes away with it.
-    rig: Mutex<Rig>,
+    pub(super) rig: Mutex<Rig>,
     /// What to call the folder.
     name: &'static str,
     pub phones: Phones,
@@ -123,7 +123,7 @@ impl Stage {
 
 /// The app with the pretend pedal of this rig, and what talks to that pedal.
 fn server(rig: &mut Rig) -> (Router, Engine) {
-    let mut pedal = rig.take_pedal();
+    let mut pedal = rig.fresh_pedal();
     pedal.burst = BURST;
     let engine = Engine::start(Box::new(pedal));
     let remote = Remote::start(
