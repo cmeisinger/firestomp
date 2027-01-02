@@ -5534,7 +5534,7 @@ test("songs are played in order from the Live page", async () => {
   // Another preset in between does not lose the place, and the phone remembers it.
   await page.tap("#next");
   await page.until("something else", () => state.preset === 2);
-  assert.equal((await strip())[0], "2 of 4: Brick House");
+  assert.equal((await strip())[0], "2 of 4 is on 01B: Brick House", "such as after a step on the pedal");
   assert.deepEqual(await page.run(() => recallSong()), await page.run(() => songNow));
   await page.tap("#open-set");
   await page.until("its page", () => !$("setlist").hidden);
@@ -8738,7 +8738,7 @@ test("the pedal can be muted while tuning", async () => {
   await visit("sound");
   assert.equal(await page.run(() => $("mute").ariaChecked), "false");
   await visit("tuner");
-  await page.until("it is muted again", () => $("mute").ariaChecked === "true");
+  await page.until("it is muted again", () => $("mute").ariaChecked === "true" && !$("mute").disabled);
   await page.tap("#mute");
   await page.until("it is heard", () => $("mute").ariaChecked === "false");
   await visit("sound");
@@ -8768,12 +8768,14 @@ test("a wrong tap on Tuner mutes nothing and stops no track", async () => {
   });
   await visit("tuner");
   assert.equal(await page.text("#tuner-words"), "Starting…");
+  assert.deepEqual(await page.run(() => [$("mute").ariaChecked, $("mute").disabled]), ["true", true]);
+  assert.match(await page.text("#mute-note"), /silent in a moment/);
   await page.run(() => tune()); // such as after news of a recording: the wait does not begin anew
   await visit("sound");
   await page.run(() => new Promise((done) => { setTimeout(done, SURE + 200); }));
   assert.deepEqual(await page.run(() => tuners), [], "the server was never asked");
   await visit("tuner");
-  await page.until("it is muted after a moment", () => $("mute").ariaChecked === "true");
+  await page.until("it is muted after a moment", () => $("mute").ariaChecked === "true" && !$("mute").disabled);
 
   await visit("sound");
   await page.run(() => { remember("mute-tuner", "no"); player.playing = true; });

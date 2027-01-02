@@ -114,6 +114,7 @@ $("tuner-views").onclick = ({ target }) => {
 chooseTunerView(recall("tuner-view"));
 
 const MUTE_NOTES = {
+  soon: "The pedal goes silent in a moment, as you wanted the last time.",
   off: "This page is not muting the pedal. Damp the strings before you mute, or it can crackle.",
   on: "Your sound comes back when you leave this page.",
   silent: "The pedal is silent already, so there is nothing to mute. Its own tuner may be open.",
@@ -122,7 +123,7 @@ const MUTE_NOTES = {
 
 /** Show whether the pedal is muted. Without a connection it is not. */
 function drawMute(mute) {
-  const isOn = mute === "on";
+  const isOn = mute === "on" || mute === "soon";
   $("mute").ariaChecked = String(isOn);
   $("mute").disabled = !hearing || Boolean(state?.read_only);
   write("mute-state", isOn ? "On" : "Off");
@@ -201,6 +202,7 @@ function tune() {
   const rest = openSince + SURE - performance.now();
   if ((wantsMute() || player.playing) && rest > 0) {
     drawPitch(null, "Starting…");
+    drawMute(wantsMute() ? "soon" : "off"); // or it looks as if that was forgotten
     againTimer = setTimeout(tune, rest);
     return;
   }
