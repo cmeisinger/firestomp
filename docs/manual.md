@@ -115,7 +115,8 @@ that this manual calls "at the end of the page", are then on the left, under the
 - **Another preset:** tap the arrows beside the name. Quick taps all count. Tap the name itself for the list of all
   presets.
 - **Another snapshot:** tap **S1** to **S4**. If a snapshot has a name of its own, it is shown below the number.
-- **A block on or off:** tap it in the row, or tap **On** on its card. A block that is off is grayed out.
+- **A block on or off:** tap it in the row, or tap **On** on its card. A block that is off is grayed out, and its
+  button is red.
 - **Tempo:** drag its bar, from 40 to 240 beats a minute. In the [Stage look](#three-looks-for-the-live-page) you can
   tap it.
 - **A note** that you keep with a preset, such as "neck pickup, tune down to D", shows below the name. Tap it to

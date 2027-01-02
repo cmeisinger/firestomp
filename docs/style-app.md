@@ -32,10 +32,11 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 ## Colors
 
 - Only the variables at the top of `web/app.css`. There are fifteen palettes, and each has to work.
-- `--signal` is for what matters now: the main button, the slot, what is chosen. `--danger` is for losing something, and
-  for mistakes, never for good news. `--red` is only for **Rename** and **Delete…** on the Live page, and is the same in
-  every palette. Each kind of block has its own color, the same everywhere. The tuner's view
-  **Like the pedal** has fixed colors too, as the pedal's screen has.
+- `--signal` is for what matters now: the main button, the slot, what is chosen. `--danger` is for losing something,
+  and for mistakes, never for good news. `--red` is the same in every palette, and only for the Live page: for
+  **Rename** and **Delete…**, and for the button of a block that is off. That of a block that is on has `--active`,
+  which is the color of `--signal`, or green where that is close to red. Each kind of block has its own color, the
+  same everywhere. The tuner's view **Like the pedal** has fixed colors too, as the pedal's screen has.
 - Text has a contrast of at least 4.5 to 1 with what is behind it, in every palette. A test checks it.
 - Color is never the only sign. What is off is also dashed and says "Off", what is chosen also has
   `aria-pressed` or `aria-current`.

@@ -388,7 +388,7 @@ test("every palette can be read", async () => {
         (ink) => ["ground", "raised"].map((on) => [`var(--${ink})`, `var(--${on})`, 4.5]),
       ),
       ["var(--on-signal)", "var(--signal)", 4.5], ["var(--on-danger)", "var(--danger)", 4.5],
-      ["var(--on-red)", "var(--red)", 4.5],
+      ["var(--on-red)", "var(--red)", 4.5], ["var(--on-active)", "var(--active)", 4.5],
       ...["ground", "raised"].map((on) => // under a mouse
         ["var(--muted)", `color-mix(in srgb, var(--text) 8%, var(--${on}))`, 4.5]),
       ...kinds.flatMap((kind) => [
@@ -414,6 +414,24 @@ test("every palette can be read", async () => {
     () => [...document.querySelectorAll("#palettes button")].map((b) => getComputedStyle(b).backgroundColor),
   );
   assert.equal(new Set(grounds).size, 15, "each has colors of its own");
+});
+
+test("the button of a block has one color for on and red for off, whatever kind of block it is", async () => {
+  await enter("#sound");
+  const colors = await page.run(() => [...document.querySelectorAll("#palettes button")].map((button) => {
+    button.click();
+    const all = { true: new Set(), false: new Set() };
+    for (const node of document.querySelectorAll("#pieces .switch")) {
+      node.style.transition = "none";
+      all[node.ariaChecked].add(getComputedStyle(node).backgroundColor);
+    }
+    return { on: [...all.true], off: [...all.false] };
+  }));
+  assert.equal(colors.length, 15);
+  for (const { on, off } of colors) {
+    assert.equal(on.length, 1);
+    assert.deepEqual(off, ["rgb(179, 38, 30)"]);
+  }
 });
 
 test("each striped palette has artwork, and words never lie on it", async () => {
