@@ -72,8 +72,9 @@ to Home screen** in the menu. It then opens with an icon, and without the browse
 
 <img src="manual/menu.jpg" alt="The menu, open above the bar" width="230">
 
-The bar at the bottom goes to **Live**, **Presets**, **Tuner** and **Ideas** with one tap. The flame on its left goes to
-the start page. The three lines on its right open the **menu**, which has all of these pages, those four too:
+The bar at the bottom goes to **Live**, **Presets**, **Tuner** and **Ideas** with one tap, or to
+[the pages you choose](#lower-bar). The flame on its left goes to the start page. The three lines on its right open the
+**menu**, which has all of these pages:
 
 | Page | What it is for |
 |---|---|
@@ -605,6 +606,12 @@ All of this is remembered on each phone by itself.
 <img src="manual/look.jpg" alt="The Look page" width="230">
 <img src="screenshots/colors.jpg" alt="The color palettes" width="230">
 
+### Lower bar
+
+Choose which pages of the menu are also in the bar at the bottom: up to four, or none. At first, they are **Live**,
+**Presets**, **Tuner** and **Ideas**. With four on, switch one off before you choose another. They are always in the
+order of the menu, which keeps all of its pages. Each phone or tablet remembers its own.
+
 ### Wi-Fi
 
 Only on a Raspberry Pi that has its own Wi-Fi. See [Playing away from home](#playing-away-from-home).
@@ -723,7 +730,7 @@ that the preset was saved with. Favorites and notes only show for presets that a
 
 Most things on the Live and Presets pages can be tried, also if the server only lets you look. Adding blocks, a second
 path, backups, tracks, ideas, set lists and the tuner need the pedal. Nothing reaches your pedal. In a browser, all
-changes are forgotten when you leave Offline. Tap **Start page** above the bottom bar to leave. The app has to be open
+changes are forgotten when you leave Offline. Tap **Start page** above the lower bar to leave. The app has to be open
 already if the server is switched off: it cannot load without it. An app that keeps what you change offline can also
 add blocks there.
 
