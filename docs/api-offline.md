@@ -186,7 +186,7 @@ the result to the slot of the edit, by the same rules as any other. Nobody has t
 - Blocks are found by their `id`. One with the same `id` and model as in the preset that the edit began from was only
   moved, and keeps all that an app cannot see. For a copy, that is the original. One with the same `id` and another
   model keeps the footswitch that turns it on and off, if that is still in `assignments`.
-- A new block needs an `id` that the preset did not have, not even for a block that you removed. Otherwise the server
+- A new block needs an `id` that the preset did not have, and not that of a block that you removed. Otherwise the server
   takes the new one for the old one. Take a number from 100 to 999: the pedal's own are lower, and those of cabs are
   higher. For the cab of a new amp, take the `id` of the amp plus 1000.
 - The pedal numbers blocks by their places. So once there is a newer backup, `/own-presets` can have other ids for
