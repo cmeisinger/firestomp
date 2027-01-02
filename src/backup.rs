@@ -48,7 +48,7 @@ const UNSAVED: &str = ".unsaved.json";
 const CHECKED: &str = ".checked";
 /// What is said after a restart if the server stopped while it was writing to the pedal.
 const WRITING: &str = ".writing";
-const CUT_SHORT: &str = "Writing to the pedal was cut short, as the server stopped. The pedal may have only a part of it.";
+const CUT_SHORT: &str = "Writing to the pedal was cut short, as the server stopped. It may have only a part of it.";
 /// The offline edits that are in the pedal.
 const SENT: &str = ".sent.json";
 /// How many of them are remembered. A phone asks again within minutes, or days at most.
