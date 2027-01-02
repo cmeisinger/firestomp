@@ -4950,7 +4950,7 @@ test("the ideas on S3 are looked through, brought back and deleted", async () =>
   await status("Copying 1 idea");
   await page.run(() => { ideas = [{ ...window.there[0].about }]; });
   await comes(null);
-  await status("Done. Play or download it under Ideas.");
+  await status("Done. Under Ideas, you can play or download what came back.");
   await page.until("the new list", () => $("s3-idea-list").textContent.includes("also on the server"));
   await page.run(() => {
     window.s3Problem = "That idea is no longer on S3.";

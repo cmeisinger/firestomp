@@ -397,21 +397,27 @@ impl Shelf {
         Ok(())
     }
 
-    /// Take in one that came back. Its files are all on the same disk, in another folder. One that is here stays as it is.
+    /// Take in one that came back. Its files are all on the same disk, in another folder. One that is here stays as it
+    /// is.
     pub fn take_in(&mut self, id: &str, came: &Came) -> Result<(), String> {
         if !is_id(id) || self.find(id).is_ok() {
             return Ok(());
         }
         let frames = frames_in(&came.sound, Which::Sound).ok_or(DAMAGED)?;
-        if let Some(guitar) = &came.guitar {
-            frames_in(guitar, Which::Guitar).ok_or(DAMAGED)?;
+        // A damaged one of the guitar is no reason to lose the sound.
+        let guitar = came.guitar.as_ref();
+        let guitar = guitar.filter(|file| frames_in(file, Which::Guitar).is_some());
+        if came.guitar.is_some() && guitar.is_none() {
+            log::warn(format_args!(
+                "The guitar of an idea is damaged on S3, so only its sound came back."
+            ));
         }
         let about = came.about.clone().filter(|about| about.id == id);
         let mut idea = about.unwrap_or_else(|| Idea::unknown(id, SystemTime::now()));
         idea.seconds = frames as f64 / RATE as f64;
         // The sound goes last, as it is found again by that.
         let moved = fs::create_dir_all(self.home.join(FOLDER)).and_then(|()| {
-            if let Some(guitar) = &came.guitar {
+            if let Some(guitar) = guitar {
                 fs::rename(guitar, self.file(id, Which::Guitar))?;
             }
             self.describe(&idea);
@@ -642,11 +648,18 @@ pub(super) mod tests {
         // The guitar is no finished sound, and the other way round.
         for bad in [
             came(None, &guitar, None),
-            came(None, &sound, Some(&sound)),
             came(None, &aside.join("none"), None),
         ] {
             assert_eq!(shelf.take_in(&id, &bad), Err(DAMAGED.into()));
         }
+        let without = came(Some(&about), &sound, Some(&aside));
+        let spare = aside.join("spare");
+        fs::copy(&sound, &spare).unwrap();
+        shelf.take_in(&id, &without).unwrap();
+        assert_eq!(shelf.ideas.len(), 1, "the sound alone is worth a lot");
+        assert!(!shelf.file(&id, Which::Guitar).exists());
+        shelf.delete(&id).unwrap();
+        fs::rename(&spare, &sound).unwrap();
         shelf.take_in("../evil", &whole).unwrap();
         assert_eq!(shelf.ideas, vec![]);
         let longer = Idea {
