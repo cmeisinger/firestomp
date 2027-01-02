@@ -14,7 +14,7 @@ use firewalker::firmware::Newest;
 use firewalker::ideas::Ideas;
 use firewalker::keeping::Home;
 use firewalker::releases::{Places, Releases};
-use firewalker::remote::Remote;
+use firewalker::remote::{Remote, Sounds};
 use firewalker::s3::Access;
 use firewalker::tracks::Tracks;
 use firewalker::tuner::Tuner;
@@ -1782,7 +1782,7 @@ fn no_storage() -> Remote {
         None,
         "/".as_ref(),
         Favorites::load(None),
-        None,
+        Sounds::default(),
         Access::default,
         || (),
         Calm::default(),

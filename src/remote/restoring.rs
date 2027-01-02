@@ -1,6 +1,6 @@
 //! Brings what is in S3 back to the running server: the backups that are missing
-//! here, the starred presets, the notes, the set lists and the backing tracks. Nothing that is here is replaced or
-//! deleted.
+//! here, the starred presets, the notes, the set lists, the backing tracks and the ideas. Nothing that is here is
+//! replaced or deleted.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,14 +35,14 @@ pub(super) const INDEX: &str = "/backup.json";
 const LARGEST: u64 = 32 * 1024 * 1024;
 
 /// Where things come back from, and where they go.
-struct Origin<'a> {
-    home: &'a Path,
+pub(super) struct Origin<'a> {
+    pub home: &'a Path,
     /// Where files are until they are whole.
-    arriving: &'a Path,
-    bucket: &'a Bucket,
-    choice: &'a Choice,
+    pub arriving: &'a Path,
+    pub bucket: &'a Bucket,
+    pub choice: &'a Choice,
     /// Of the choices, to tell whether it still counts.
-    turn: u64,
+    pub turn: u64,
 }
 
 impl Inner {
@@ -66,7 +66,7 @@ impl Inner {
         // A backup counts from when its index is there, so those come last.
         missing.sort_by_key(|name| (name.ends_with(INDEX), name.clone()));
         let [starred, noted, blocks, setlists, listed] =
-            lists_there(&bucket, &choice, self.tracks.is_some())?;
+            lists_there(&bucket, &choice, self.sounds.tracks.is_some())?;
         self.now().waiting = missing.len();
 
         let arriving = home.join(ARRIVING);
@@ -107,13 +107,17 @@ impl Inner {
             let (songs, trouble) = self.fetch_tracks(&origin, &listed)?;
             damaged.extend(trouble);
             damaged.dedup();
+            let (came, trouble) = self.fetch_ideas(&origin)?;
             if damaged.is_empty() {
                 let mut now = self.now();
-                if now.turn == turn && self.tracks.is_some() {
+                if now.turn == turn && self.sounds.tracks.is_some() {
                     now.kept.replaceable = LISTS.map(String::from).into();
                     self.store(&now.kept)?;
                 }
-                Ok(files + songs)
+            }
+            damaged.extend(trouble);
+            if damaged.is_empty() {
+                Ok(files + songs + came)
             } else {
                 Err(Some(format!(
                     "{} Everything else is back.",
@@ -132,7 +136,7 @@ impl Inner {
         origin: &Origin,
         lists: &[String],
     ) -> Result<(usize, Option<&'static str>), Option<String>> {
-        let Some(tracks) = &self.tracks else {
+        let Some(tracks) = &self.sounds.tracks else {
             return Ok((0, None));
         };
         let songs = there(origin.choice, tracks::FOLDER) + "/";

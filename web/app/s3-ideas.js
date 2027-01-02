@@ -1,9 +1,14 @@
 /* Ideas on S3: the page with the copies there, and what the Ideas page knows about them. */
 
-let copies = { can_look: false, whole: [], partly: [] }; // what the server has copied, by its own record
+// What the server knows by itself: which ideas it has copied, and which it is bringing back.
+let copies = { can_look: false, whole: [], partly: [], coming: [], problem: null };
+const LONGEST_WAIT = 8000; // for S3 to say whether it has a copy, in ms
+let comingTimer = null; // asks again while ideas come back and the page with them is open
+let isAwaited = false; // whether somebody here waits for one
 let copiesTimer = null; // asks again while the Ideas page is open
 
 const isOnS3 = ({ id }) => copies.whole.includes(id);
+const isHere = ({ id }) => ideas.some((idea) => idea.id === id);
 
 /** Find out which ideas were copied. This does not ask S3, so it is quick. */
 async function lookForCopies() {
@@ -30,7 +35,8 @@ function copiesInWords() {
   const count = ideas.filter(isOnS3).length;
   if (!count) return "Ideas are only on the server, with no other copy. Download the ones you want to keep.";
   if (count === ideas.length) return "All ideas here have a copy on S3.";
-  return "Ideas marked “on S3” have a copy there. The others are only on the server so far.";
+  return "Ideas marked “on S3” have a copy there. The others are only on the server. Download the ones you want to"
+    + " keep.";
 }
 
 /** Ask for something about the ideas there. Gives what `take` makes of the answer, or a `problem` in words. */
@@ -43,35 +49,86 @@ async function askS3(address, take, options) {
   }
 }
 
+/** Tell the server to do something with an idea there. Gives what went wrong, if anything did. */
+async function tellS3(what, id) {
+  const headers = { ...OWN_MARK.headers, "Content-Type": "application/json" };
+  const wanted = { method: "POST", headers, body: JSON.stringify({ id }) };
+  const { problem } = await askS3(`/remote/ideas/${what}`, () => ({}), wanted);
+  return problem;
+}
+
 /** Look at what is there, each time the page is opened. */
-async function openS3Ideas() {
+function openS3Ideas() {
+  isAwaited = false;
   $("s3-idea-list").replaceChildren();
+  write("s3-ideas-status", "");
   if (offline) return write("s3-ideas-note", "The server gets your ideas from S3, so this does not work offline.");
   write("s3-ideas-note", "Looking on S3…");
+  watchComing();
+  return listS3Ideas();
+}
+
+/** Fetch the list of what is there. */
+async function listS3Ideas() {
   const { ideas: found, problem } = await askS3("/remote/ideas", (answer) => answer.json());
   if (pageNow() !== "s3-ideas") return;
   if (problem) return write("s3-ideas-note", problem);
   drawS3Ideas(found);
 }
 
+/** Say how it goes for as long as ideas come back. */
+async function watchComing() {
+  clearInterval(comingTimer);
+  comingTimer = setInterval(lookWhatComes, 2000);
+  await lookWhatComes();
+}
+
+/** Say which ideas are still to come, and when the last one has. */
+async function lookWhatComes() {
+  if (pageNow() !== "s3-ideas") return clearInterval(comingTimer);
+  await lookForCopies();
+  const count = copies.coming.length;
+  if (count) {
+    isAwaited = true;
+    write("s3-ideas-status", `Copying ${plural(count, "idea")} back to the server. This waits while something plays or`
+      + " is recorded.");
+    return;
+  }
+  clearInterval(comingTimer);
+  if (!isAwaited) return;
+  isAwaited = false;
+  write("s3-ideas-status", copies.problem ?? "It is back. Play or download it under Ideas.");
+  await listS3Ideas();
+}
+
+/** Have an idea come back to the server. There it can be played and downloaded like any other. */
+async function bringBack(idea) {
+  $("s3-idea").close();
+  const problem = await tellS3("restore", idea.id);
+  if (problem) return say(problem);
+  isAwaited = true;
+  if (pageNow() === "s3-ideas") await watchComing();
+}
+
 /** What to call an idea there. */
 const nameThere = ({ about }) => (about ? ideaName(about) : "Unknown idea");
 
 /** What else there is to say about it. */
-function aboutThere({ about, bytes, has_sound: hasSound, is_here: isHere }) {
+function aboutThere(idea) {
+  const { about, bytes, has_sound: hasSound } = idea;
   return [
     about ? clock(about.seconds) : "its name is missing",
     about && aboutIdea(about),
     !hasSound && "without its sound",
     inMegabytes(bytes / 1e6),
-    isHere ? "also on the server" : "only on S3",
+    isHere(idea) ? "also on the server" : "only on S3",
   ].filter(Boolean).join(" · ");
 }
 
 /** Draw the list of what is there. */
 function drawS3Ideas(ideasThere) {
   write("s3-ideas-note", ideasThere.length
-    ? `${plural(ideasThere.length, "idea")} on S3. Tap one to download or delete it. To hear it, download it first.`
+    ? `${plural(ideasThere.length, "idea")} on S3. Tap one to copy it back to the server or to delete it.`
     : "There are no ideas on S3 yet. While Remote storage is on, the server copies new ones within a few minutes.");
   $("s3-idea-list").replaceChildren(...ideasThere.map((idea) => element(
     "button",
@@ -81,38 +138,24 @@ function drawS3Ideas(ideasThere) {
   )));
 }
 
-/** Have the phone keep one of the two sounds from there. Whether that works is found out first, as the browser would
- *  otherwise keep a file with the refusal in it. */
-async function downloadFromS3(idea, which, words) {
-  $("s3-idea").close();
-  say("Asking S3 for it…");
-  const address = `/remote/ideas/${idea.id}/${which}`;
-  const stop = new AbortController();
-  const { problem } = await askS3(address, () => ({}), { signal: stop.signal });
-  if (problem) return say(problem);
-  stop.abort(); // the browser fetches it again, and shows how far it is
-  say("The download has begun.", true);
-  saveSound(address, `${nameThere(idea)} ${words}`);
-}
-
 /** Offer what can be done with an idea there. */
 function openS3Idea(idea) {
-  const { id, has_sound: hasSound, has_guitar: hasGuitar, is_here: isHere } = idea;
+  const { id, has_sound: hasSound } = idea;
   $("s3-idea-title").textContent = nameThere(idea);
   $("s3-idea-about").textContent = aboutThere(idea);
-  $("s3-sound").hidden = !hasSound;
-  $("s3-guitar").hidden = !hasGuitar;
-  $("s3-sound").onclick = () => downloadFromS3(idea, "sound", "sound");
-  $("s3-guitar").onclick = () => downloadFromS3(idea, "guitar", "guitar only");
+  $("s3-bring-back").hidden = !hasSound || isHere(idea); // nobody could play one without its sound
+  $("s3-bring-back").onclick = () => bringBack(idea);
   $("delete-s3-idea").onclick = () => {
     $("s3-idea").close();
     $("forget-s3-title").textContent = `Delete ${nameThere(idea)} from S3?`;
-    $("forget-s3-text").textContent = isHere
+    // By now somebody can have deleted it from the server.
+    $("forget-s3-text").textContent = isHere(idea)
       ? "It stays on the server, and is not copied to S3 again."
-      : "The server does not have it any more, so this may be the only copy. This cannot be undone.";
+      : "The server does not have it, so this may be the only copy. This cannot be undone.";
     $("confirm-forget-s3").onclick = async () => {
       $("forget-s3").close();
-      const problem = await deleteFromS3(id);
+      say("Deleting…", true);
+      const problem = await tellS3("delete", id);
       if (problem) return say(problem);
       say("Deleted from S3.", true);
       if (pageNow() === "s3-ideas") openS3Ideas();
@@ -124,23 +167,30 @@ function openS3Idea(idea) {
 $("close-s3-idea").onclick = () => $("s3-idea").close();
 $("cancel-forget-s3").onclick = () => $("forget-s3").close();
 
-/** Delete an idea there. Gives what went wrong, if anything did. */
-async function deleteFromS3(id) {
-  const headers = { ...OWN_MARK.headers, "Content-Type": "application/json" };
-  const wanted = { method: "POST", headers, body: JSON.stringify({ id }) };
-  const { problem } = await askS3("/remote/ideas/delete", () => ({}), wanted);
-  return problem;
+/** What is lost with an idea that goes from the server, by what there is of it on S3. */
+function forgetInWords({ is_there: isThere, is_whole: isWhole, problem }) {
+  if (problem) return `${problem} So it is not known whether S3 has a copy. Deleting cannot be undone.`;
+  if (isWhole) return "Should the copy on S3 go, too? As long as it stays, you can get the idea back from there.";
+  if (isThere) return "Only a part of it is on S3. Without the one on the server, you cannot get all of it back.";
+  return "Both the sound and the guitar are removed from the server. This cannot be undone.";
 }
 
 /** Ask before an idea goes from the server, and whether the copy on S3 should go, too. */
 async function askWhatToDelete(idea) {
   const { id } = idea;
-  await lookForCopies(); // it may have been copied a moment ago
-  const isThere = [...copies.whole, ...copies.partly].includes(id);
+  let there = {};
+  if (copies.can_look) {
+    // Its mark is not enough: another server or somebody at Amazon can have deleted the copy.
+    say("Looking whether S3 has a copy…", true);
+    const signal = AbortSignal.timeout(LONGEST_WAIT);
+    there = await askS3(`/remote/ideas/${id}`, (answer) => answer.json(), { signal });
+    $("message").hidden = true;
+    if (pageNow() !== "ideas") return;
+  }
+  const isThere = Boolean(there.is_there);
   $("forget-idea-title").textContent = `Delete ${ideaName(idea)}?`;
-  $("forget-idea-text").textContent = isThere
-    ? "Should the copy on S3 go, too? What you delete cannot be brought back."
-    : "Both the sound and the guitar are removed from the server. This cannot be undone.";
+  $("forget-idea-text").textContent = forgetInWords(there);
+  $("forget-idea-choices").className = isThere ? "stack" : "pair";
   $("confirm-forget-idea").textContent = isThere ? "Only from the server" : "Delete";
   $("forget-both").hidden = !isThere;
   $("confirm-forget-idea").onclick = () => {
@@ -149,8 +199,9 @@ async function askWhatToDelete(idea) {
   };
   $("forget-both").onclick = async () => {
     $("forget-idea").close();
+    say("Deleting…", true);
     // There first. If that goes wrong, it can be tried again from here.
-    const problem = await deleteFromS3(id);
+    const problem = await tellS3("delete", id);
     if (problem) return say(`${problem} The idea is still on the server.`);
     send({ type: "delete_idea", id });
   };

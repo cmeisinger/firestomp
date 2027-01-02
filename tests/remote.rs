@@ -17,7 +17,8 @@ use firewalker::backup::{Kind, Library};
 use firewalker::calm::Calm;
 use firewalker::card::Turn;
 use firewalker::favorites::Favorites;
-use firewalker::remote::{Choice, Remote, Status, Typed, try_restore};
+use firewalker::ideas::Ideas;
+use firewalker::remote::{Choice, Remote, Sounds, Status, Typed, try_restore};
 use firewalker::s3::{Access, Keys};
 use firewalker::tracks::{Order, Tracks};
 
@@ -57,12 +58,10 @@ async fn take(
         let answer = format!("<Error><Code>{code}</Code></Error>");
         return (StatusCode::FORBIDDEN, answer.into());
     }
-    if method == Method::PUT {
-        let stuck = *storage.stuck.lock().unwrap();
-        if stuck.is_some_and(|part| uri.path().contains(part)) {
-            *storage.is_stuck.lock().unwrap() = true;
-            std::future::pending::<()>().await;
-        }
+    let stuck = *storage.stuck.lock().unwrap();
+    if uri.query().is_none() && stuck.is_some_and(|part| uri.path().contains(part)) {
+        *storage.is_stuck.lock().unwrap() = true;
+        std::future::pending::<()>().await;
     }
     let mut files = storage.files.lock().unwrap();
     if method == Method::PUT {
@@ -210,7 +209,7 @@ fn start_with(home: &Path, address: SocketAddr, favorites: Favorites) -> Remote 
         Some(home.into()),
         home,
         favorites,
-        None,
+        Sounds::default(),
         access,
         || (),
         Calm::default(),
@@ -411,7 +410,7 @@ async fn backing_tracks_go_there_and_come_back() {
         endpoint: Some(format!("http://{address}")),
     };
     let favorites = starred_in(&new.0);
-    let songs = Some(here.clone());
+    let songs = songs_only(here.clone());
     let remote = Remote::start(
         Some(new.0.clone()),
         &new.0,
@@ -494,7 +493,7 @@ async fn what_is_missing_is_said() {
         Some(home.0.clone()),
         &home.0,
         starred_in(&home.0),
-        None,
+        Sounds::default(),
         Access::default,
         || (),
         Calm::default(),
@@ -518,7 +517,7 @@ async fn what_is_missing_is_said() {
         Some(home.0.clone()),
         &home.0,
         starred_in(&home.0),
-        None,
+        Sounds::default(),
         Access::default,
         || (),
         Calm::default(),
@@ -570,7 +569,7 @@ async fn a_damaged_list_does_not_replace_the_one_there() {
         Some(home.0.clone()),
         &home.0,
         favorites,
-        Some(songs),
+        songs_only(songs),
         access,
         || (),
         Calm::default(),
@@ -620,11 +619,19 @@ fn start_all(home: &Home, address: SocketAddr) -> Remote {
         Some(home.0.clone()),
         &home.0,
         favorites,
-        Some(tracks_in(home)),
+        songs_only(tracks_in(home)),
         access,
         || (),
         Calm::default(),
     )
+}
+
+/// A place for songs, and none for ideas.
+fn songs_only(tracks: Tracks) -> Sounds {
+    Sounds {
+        tracks: Some(tracks),
+        ideas: None,
+    }
 }
 
 fn tracks_in(home: &Home) -> Tracks {
@@ -701,7 +708,7 @@ async fn a_key_typed_into_the_app_is_used_and_kept_to_itself() {
             Some(home.0.clone()),
             &home.0,
             starred_in(&home.0),
-            None,
+            Sounds::default(),
             access,
             || (),
             Calm::default(),
@@ -867,7 +874,7 @@ async fn what_is_only_on_the_pedal_is_asked_for_first() {
         Some(home.0.clone()),
         &home.0,
         starred_in(&home.0),
-        None,
+        Sounds::default(),
         access,
         keep,
         Calm::default(),
@@ -1080,7 +1087,7 @@ async fn a_new_server_does_not_lose_what_an_earlier_one_knew() {
         endpoint: Some(format!("http://{address}")),
     };
     let favorites = starred_in(&home.0);
-    let songs = Some(here.clone());
+    let songs = songs_only(here.clone());
     let remote = Remote::start(
         Some(home.0.clone()),
         &home.0,
@@ -1318,7 +1325,7 @@ async fn copied(remote: &Remote) -> Status {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn ideas_go_there_and_can_be_looked_through_downloaded_and_deleted() {
+async fn ideas_go_there_and_can_be_looked_through_and_deleted() {
     let storage = Storage::default();
     *storage.may_delete.lock().unwrap() = true;
     let home = Home::new("ideas");
@@ -1350,7 +1357,9 @@ async fn ideas_go_there_and_can_be_looked_through_downloaded_and_deleted() {
     let known = told(phone, "/remote/ideas/known").await;
     assert_eq!(
         known,
-        serde_json::json!({ "can_look": true, "whole": [OLDER, IDEA], "partly": [] })
+        serde_json::json!({
+            "can_look": true, "whole": [OLDER, IDEA], "partly": [], "coming": [], "problem": null
+        })
     );
 
     // One of another server, one without words, and things that only look like ideas.
@@ -1379,15 +1388,6 @@ async fn ideas_go_there_and_can_be_looked_through_downloaded_and_deleted() {
             (serde_json::Value::Null, false.into(), false.into())
         );
         assert!(list["ideas"][0]["bytes"].as_u64() > Some(15));
-    }
-
-    for (which, what) in [("sound", "the sound"), ("guitar", "guitar")] {
-        let (status, body) = ask(phone, &format!("GET /remote/ideas/{IDEA}/{which}"), "").await;
-        assert_eq!((status, &*body), (200, what));
-    }
-    for bad in ["00000000000000ee", "..%2Fbackups", "x"] {
-        let (status, problem) = ask(phone, &format!("GET /remote/ideas/{bad}/sound"), "").await;
-        assert!(status == 422 && problem.contains("no longer"), "{problem}");
     }
 
     // Deleted there, it stays here, and does not go there again, also under a new name and after a restart.
@@ -1456,13 +1456,11 @@ async fn a_key_that_may_not_delete_leaves_ideas_as_they_were() {
     let foreign = "POST /remote/ideas/delete HTTP/1.0\r\nOrigin: http://evil.example\r\nX:";
     assert_eq!(ask(phone, foreign, &wanted).await.0, 403);
     *storage.refusal.lock().unwrap() = Some("AccessDenied");
-    for path in ["/remote/ideas", &format!("/remote/ideas/{IDEA}/sound")] {
-        let (status, problem) = ask(phone, &format!("GET {path}"), "").await;
-        assert!(
-            status == 422 && problem.contains("may not list"),
-            "{problem}"
-        );
-    }
+    let (status, problem) = ask(phone, "GET /remote/ideas", "").await;
+    assert!(
+        status == 422 && problem.contains("may not list"),
+        "{problem}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1486,7 +1484,7 @@ async fn nothing_is_sent_while_something_plays_or_is_recorded() {
         Some(home.0.clone()),
         &home.0,
         stars,
-        None,
+        Sounds::default(),
         access,
         || (),
         quiet,
@@ -1515,8 +1513,6 @@ async fn nothing_is_sent_while_something_plays_or_is_recorded() {
         (&known["whole"][0], &known["partly"][0]),
         (&serde_json::Value::Null, &IDEA.into())
     );
-    let (status, problem) = ask(phone, &format!("GET /remote/ideas/{IDEA}/guitar"), "").await;
-    assert!(status == 422 && problem.contains("recorded"), "{problem}");
 
     let asked = *storage.asked.lock().unwrap();
     assert_eq!(copied(&remote).await.waiting, 2);
@@ -1544,4 +1540,329 @@ async fn an_idea_that_cannot_be_copied_holds_up_nothing_else() {
     let status = done(&remote).await;
     assert!(status.problem.is_some());
     assert_eq!((status.copied, ideas_there(&storage).len()), (2, 0));
+}
+
+/// A sound as it is recorded, with so many moments in it: the finished one, or the guitar.
+fn recorded(is_guitar: bool, moments: u32) -> Vec<u8> {
+    let (channels, bytes) = if is_guitar { (1, 3) } else { (2, 2) };
+    let size = moments * u32::from(channels * bytes);
+    let mut file = b"RIFF".to_vec();
+    file.extend((size + 36).to_le_bytes());
+    file.extend(b"WAVEfmt \x10\0\0\0\x01\0");
+    file.extend(u16::to_le_bytes(channels));
+    file.extend(48_000_u32.to_le_bytes());
+    file.extend((48_000 * u32::from(channels * bytes)).to_le_bytes());
+    file.extend((channels * bytes).to_le_bytes());
+    file.extend((bytes * 8).to_le_bytes());
+    file.extend(b"data");
+    file.extend(size.to_le_bytes());
+    file.extend(vec![7; size as usize]);
+    file
+}
+
+/// Put an idea of a second there, as if another server had copied it.
+fn put_idea_there(storage: &Storage, id: &str, name: &str) {
+    let about =
+        format!(r#"{{"id":"{id}","made":10,"preset":"01A Lead","name":"{name}","seconds":1.0}}"#);
+    storage.put(&format!("ideas/{id}-guitar.wav"), &recorded(true, 48_000));
+    storage.put(&format!("ideas/{id}-sound.wav"), &recorded(false, 48_000));
+    storage.put(&format!("ideas/{id}.json"), about.as_bytes());
+}
+
+/// A server that keeps ideas, and can play them.
+fn start_with_ideas(home: &Home, address: SocketAddr, calm: &Calm) -> (Remote, Ideas) {
+    let access = move || Access {
+        keys: Some(Keys {
+            id: "AKID".into(),
+            secret: "the secret".into(),
+        }),
+        endpoint: Some(format!("http://{address}")),
+    };
+    let tracks = tracks_in(home);
+    let turn = Turn::default();
+    let ideas = Ideas::of_the_pedal(home.0.clone(), turn, tracks.clone(), calm.clone());
+    let sounds = Sounds {
+        tracks: Some(tracks),
+        ideas: Some(ideas.clone()),
+    };
+    let stars = starred_in(&home.0);
+    let remote = Remote::start(
+        Some(home.0.clone()),
+        &home.0,
+        stars,
+        sounds,
+        access,
+        || (),
+        calm.clone(),
+    );
+    (remote, ideas)
+}
+
+/// Ask for an idea to come back, and wait until it has or cannot. Gives what the server then knows.
+async fn bring_back(phone: SocketAddr, id: &str) -> serde_json::Value {
+    let wanted = format!(r#"{{"id":"{id}"}}"#);
+    let (status, problem) = ask(phone, "POST /remote/ideas/restore", &wanted).await;
+    assert_eq!(status, 204, "{problem}");
+    for _ in 0..500 {
+        let known = told(phone, "/remote/ideas/known").await;
+        if known["coming"].as_array().unwrap().is_empty() {
+            return known;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("it never came");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idea_comes_back_to_the_server() {
+    let storage = Storage::default();
+    let home = Home::new("ideas-back");
+    put_idea_there(&storage, IDEA, "Riff");
+    let calm = Calm::default();
+    let (remote, ideas) = start_with_ideas(&home, storage.open().await, &calm);
+    let phone = serve(&remote).await;
+    let wanted = format!(r#"{{"id":"{IDEA}"}}"#);
+    let (status, problem) = ask(phone, "POST /remote/ideas/restore", &wanted).await;
+    assert!(
+        status == 422 && problem.contains("Save a bucket"),
+        "{problem}"
+    );
+    // Also with copying off.
+    let off = Choice {
+        enabled: false,
+        ..choice("bucket")
+    };
+    remote.choose(off).unwrap();
+    let listed = ideas.clone();
+    let list = move || ideas_of(&listed);
+    assert_eq!(
+        bring_back(phone, IDEA).await["problem"],
+        serde_json::Value::Null
+    );
+    assert_eq!(list()[0]["name"], "Riff");
+    assert_eq!(list()[0]["seconds"], 1.0);
+    let sound = fs::read(home.0.join(format!("ideas/{IDEA}-sound.wav"))).unwrap();
+    assert_eq!(sound, recorded(false, 48_000));
+    assert!(!home.0.join("ideas.partial").exists());
+    assert_eq!(
+        told(phone, "/remote/ideas").await["ideas"][0]["is_here"],
+        true
+    );
+
+    // It need not go there again. One that is here already stays as it is.
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(copied(&remote).await.problem, None);
+    let of_ideas = || ideas_there(&storage).len();
+    assert_eq!((*storage.written.lock().unwrap(), of_ideas()), (0, 3));
+    bring_back(phone, IDEA).await;
+    assert_eq!(list().len(), 1);
+
+    // What is not there or makes no sense does not come, and says why. One without words comes without a name.
+    storage.put("ideas/00000000000000bb-guitar.wav", &recorded(true, 48_000));
+    storage.put(
+        "ideas/00000000000000cc-sound.wav",
+        b"no sound at all, but something else",
+    );
+    storage.put("ideas/00000000000000dd-sound.wav", &recorded(false, 48_000));
+    storage.put("ideas/00000000000000dd.json", b"{");
+    for (id, why) in [
+        ("00000000000000ee", "no longer on S3"),
+        ("00000000000000bb", "not on S3"),
+        ("00000000000000cc", "damaged"),
+    ] {
+        let known = bring_back(phone, id).await;
+        let problem = known["problem"].as_str().unwrap();
+        assert!(problem.contains(why), "{problem}");
+        assert_eq!(list().len(), 1);
+    }
+    bring_back(phone, "00000000000000dd").await;
+    assert_eq!(list()[1]["name"], serde_json::Value::Null);
+    let evil = r#"{"id":"../backups"}"#;
+    assert_eq!(ask(phone, "POST /remote/ideas/restore", evil).await.0, 422);
+    let foreign = "POST /remote/ideas/restore HTTP/1.0\r\nOrigin: http://evil.example\r\nX:";
+    assert_eq!(ask(phone, foreign, &wanted).await.0, 403);
+}
+
+/// The ideas that the phones see.
+fn ideas_of(ideas: &Ideas) -> Vec<serde_json::Value> {
+    let list: serde_json::Value = serde_json::from_str(&ideas.list()).unwrap();
+    list["ideas"].as_array().unwrap().clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idea_waits_to_come_back_while_something_plays() {
+    let storage = Storage::default();
+    let home = Home::new("ideas-patient");
+    put_idea_there(&storage, IDEA, "Riff");
+    put_idea_there(&storage, OLDER, "Old");
+    let calm = Calm::default();
+    let (remote, ideas) = start_with_ideas(&home, storage.open().await, &calm);
+    remote.choose(choice("bucket")).unwrap();
+    done(&remote).await;
+    let phone = serve(&remote).await;
+    *storage.stuck.lock().unwrap() = Some("-sound.wav");
+    for id in [IDEA, OLDER, IDEA] {
+        let wanted = format!(r#"{{"id":"{id}"}}"#);
+        assert_eq!(
+            ask(phone, "POST /remote/ideas/restore", &wanted).await.0,
+            204
+        );
+    }
+    for _ in 0..200 {
+        if *storage.is_stuck.lock().unwrap() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(*storage.is_stuck.lock().unwrap());
+    let kept = calm.keep();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    *storage.stuck.lock().unwrap() = None;
+    let asked = *storage.asked.lock().unwrap();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert_eq!(
+        *storage.asked.lock().unwrap(),
+        asked,
+        "S3 hears nothing of it"
+    );
+    let known = told(phone, "/remote/ideas/known").await;
+    assert_eq!(known["coming"], serde_json::json!([IDEA, OLDER]));
+    assert_eq!(ideas_of(&ideas).len(), 0);
+    drop(kept);
+    let known = bring_back(phone, OLDER).await;
+    assert_eq!(known["problem"], serde_json::Value::Null);
+    assert_eq!(ideas_of(&ideas).len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_bucket_ends_what_was_on_its_way() {
+    let storage = Storage::default();
+    let home = Home::new("ideas-elsewhere");
+    put_idea_there(&storage, IDEA, "Riff");
+    let calm = Calm::default();
+    let (remote, ideas) = start_with_ideas(&home, storage.open().await, &calm);
+    remote.choose(choice("bucket")).unwrap();
+    let phone = serve(&remote).await;
+    let kept = calm.keep();
+    let wanted = format!(r#"{{"id":"{IDEA}"}}"#);
+    assert_eq!(
+        ask(phone, "POST /remote/ideas/restore", &wanted).await.0,
+        204
+    );
+    remote.choose(choice("other")).unwrap();
+    drop(kept);
+    done(&remote).await;
+    let known = told(phone, "/remote/ideas/known").await;
+    assert_eq!(known["coming"], serde_json::json!([]));
+    assert_eq!(ideas_of(&ideas).len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_brings_the_ideas_back_too() {
+    let storage = Storage::default();
+    let home = Home::new("ideas-all");
+    put_idea_there(&storage, IDEA, "Riff");
+    put_idea_there(&storage, OLDER, "Old");
+    let calm = Calm::default();
+    let (remote, ideas) = start_with_ideas(&home, storage.open().await, &calm);
+    remote.choose(choice("bucket")).unwrap();
+    done(&remote).await;
+    bring_back(serve(&remote).await, OLDER).await;
+    remote.restore().unwrap();
+    let status = done(&remote).await;
+    assert_eq!((status.restored, status.restore_problem), (Some(3), None));
+    assert_eq!(ideas_of(&ideas).len(), 2);
+    assert_eq!(*storage.written.lock().unwrap(), 0, "none goes back there");
+
+    // One that is damaged holds up nothing else.
+    storage.put("ideas/00000000000000cc-sound.wav", b"something else");
+    put_idea_there(&storage, "00000000000000dd", "Last");
+    remote.restore().unwrap();
+    let problem = done(&remote).await.restore_problem.unwrap();
+    assert!(problem.contains("Some of the ideas"), "{problem}");
+    assert_eq!(ideas_of(&ideas).len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whether_a_copy_is_there_is_looked_up() {
+    let storage = Storage::default();
+    *storage.may_delete.lock().unwrap() = true;
+    let home = Home::new("ideas-looked-up");
+    put_idea(&home, IDEA, "Riff", 20);
+    let remote = start(&home.0, storage.open().await);
+    remote.choose(choice("bucket")).unwrap();
+    done(&remote).await;
+    let phone = serve(&remote).await;
+    let address = format!("/remote/ideas/{IDEA}");
+    let whole = serde_json::json!({ "is_there": true, "is_whole": true });
+    assert_eq!(told(phone, &address).await, whole);
+
+    // Somebody else deleted a part of it. Then all of it. Each time it goes there again.
+    let forget = |kind: &str| {
+        let mut files = storage.files.lock().unwrap();
+        files.retain(|name, _| !name.contains(kind));
+    };
+    for (kind, is_there) in [("-sound.wav", true), (IDEA, false)] {
+        forget(kind);
+        assert_eq!(copied(&remote).await.problem, None);
+        let known = told(phone, "/remote/ideas/known").await;
+        assert_eq!(known["whole"][0], IDEA, "nobody told it");
+        let found = serde_json::json!({ "is_there": is_there, "is_whole": false });
+        assert_eq!(told(phone, &address).await, found);
+        copied(&remote).await;
+        assert_eq!(told(phone, &address).await, whole);
+    }
+    storage.put(&format!("ideas/{IDEA}-sound.wav"), b"short");
+    assert_eq!(told(phone, &address).await["is_whole"], false);
+    assert_eq!(ask(phone, "GET /remote/ideas/passcode", "").await.0, 422);
+
+    // Deleting once more, when that fails, does not bring it back there.
+    let wanted = format!(r#"{{"id":"{IDEA}"}}"#);
+    let delete = "POST /remote/ideas/delete";
+    assert_eq!(ask(phone, delete, &wanted).await.0, 204);
+    *storage.refusal.lock().unwrap() = Some("SlowDown");
+    assert_eq!(ask(phone, delete, &wanted).await.0, 422);
+    assert_eq!(ask(phone, &format!("GET {address}"), "").await.0, 422);
+    *storage.refusal.lock().unwrap() = None;
+    assert_eq!(copied(&remote).await.problem, None);
+    assert_eq!(ideas_there(&storage).len(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bad_small_file_hides_no_other() {
+    let storage = Storage::default();
+    let home = Home::new("ideas-bad");
+    let remote = start(&home.0, storage.open().await);
+    remote.choose(choice("bucket")).unwrap();
+    put_idea_there(&storage, IDEA, "Riff");
+    put_idea_there(&storage, "00000000000000ab", "Else");
+    storage.put("ideas/00000000000000aa.json", &[b' '; 5000]);
+    storage.put("ideas/00000000000000ac.json", b"{}\n#status 200 0\n{}");
+    let list = told(serve(&remote).await, "/remote/ideas").await;
+    let list = list["ideas"].as_array().unwrap();
+    let names: Vec<_> = list
+        .iter()
+        .filter_map(|i| i["about"]["name"].as_str())
+        .collect();
+    assert_eq!((list.len(), names.len()), (4, 2), "{names:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_problem_stays_while_copying_waits() {
+    let storage = Storage::default();
+    let home = Home::new("ideas-problem");
+    put_idea(&home, IDEA, "Riff", 20);
+    let calm = Calm::default();
+    let (remote, _ideas) = start_with_ideas(&home, storage.open().await, &calm);
+    *storage.refused.lock().unwrap() = Some("ideas");
+    remote.choose(choice("bucket")).unwrap();
+    assert!(done(&remote).await.problem.is_some());
+    let kept = calm.keep();
+    assert!(
+        copied(&remote).await.problem.is_some(),
+        "nothing was solved"
+    );
+    *storage.refused.lock().unwrap() = None;
+    drop(kept);
+    assert_eq!(copied(&remote).await.problem, None);
 }

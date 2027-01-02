@@ -3,18 +3,14 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::io::{self, Read, Write as _};
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-/// Goes between the answers that curl prints, before the status of each.
-const MARK: &str = "\n#status ";
 /// How often to ask for more of a list. There are up to a thousand files in each.
 const MOST_PAGES: usize = 200;
-/// How much of a file to wait for before it counts as coming, in bytes.
-const FIRST: usize = 16 * 1024;
-/// How often to look whether sending has to stop.
+/// How often to look whether it has to stop.
 const LOOK: Duration = Duration::from_millis(20);
 
 /// What S3 asks for to let somebody in. The secret is never shown, logged or sent to a phone.
@@ -88,6 +84,8 @@ pub struct Bucket {
     scheme: &'static str,
     region: String,
     keys: Keys,
+    /// Goes between the answers that curl prints, before the status of each. No file there can know it.
+    mark: String,
 }
 
 impl Bucket {
@@ -107,11 +105,13 @@ impl Bucket {
         } else {
             return Err("AWS_ENDPOINT_URL on the server has to start with https://.".into());
         };
+        let number = getrandom::u64().map_err(|e| e.to_string())?;
         Ok(Self {
             address: format!("{}/{name}", endpoint.trim_end_matches('/')),
             scheme,
             region: region.into(),
             keys,
+            mark: format!("\n#{number:016x} "),
         })
     }
 
@@ -132,22 +132,22 @@ impl Bucket {
             self.step(&encoded(name, "/"), &[("upload-file", path)])
         };
         let steps = together(files.iter().map(step));
-        let said = Self::begin(&steps, "--fail-with-body").and_then(|mut curl| {
-            // What it says about this few files fits into what the system holds for it meanwhile.
-            while matches!(curl.try_wait(), Ok(None)) {
-                if has_to_stop() {
-                    let _ = curl.kill();
-                    break;
-                }
-                std::thread::sleep(LOOK);
-            }
-            Self::end(curl)
-        });
+        let said = self.run_until(&steps, has_to_stop);
         arrived(files.len(), said, "put files in", |_| String::new())
     }
 
     /// Fetch files by their names there, none larger than this. Says the same.
     pub fn get(&self, files: &[(PathBuf, String)], largest: u64) -> (usize, Option<String>) {
+        self.get_until(files, largest, || false)
+    }
+
+    /// The same, but break off as soon as `has_to_stop` says so.
+    pub fn get_until(
+        &self,
+        files: &[(PathBuf, String)],
+        largest: u64,
+        has_to_stop: impl Fn() -> bool,
+    ) -> (usize, Option<String>) {
         let step = |(path, name): &(PathBuf, String)| {
             let options = [
                 ("output", path.display().to_string()),
@@ -155,7 +155,7 @@ impl Bucket {
             ];
             self.step(&encoded(name, "/"), &options)
         };
-        let said = Self::run(&together(files.iter().map(step)));
+        let said = self.run_until(&together(files.iter().map(step)), has_to_stop);
         // The answer went to the file, also when it says what is wrong.
         let answer = |place: usize| {
             let read = std::fs::read(&files[place].0).unwrap_or_default();
@@ -164,40 +164,15 @@ impl Bucket {
         arrived(files.len(), said, "read files in", answer)
     }
 
-    /// What is in these small files there, none larger than `largest`. It ends before the first that cannot be read.
-    pub fn read(&self, names: &[String], largest: u64) -> Result<Vec<String>, String> {
+    /// What is in these small files there, none larger than `largest`. Nothing for one that cannot be read.
+    pub fn read(&self, names: &[String], largest: u64) -> Result<Vec<Option<String>>, String> {
         let step = |name: &String| {
             let options = [("max-filesize", largest.to_string())];
             self.step(&encoded(name, "/"), &options)
         };
-        let said = Self::run(&together(names.iter().map(step)))?;
-        let fine = said.into_iter().take_while(|(status, _)| *status == 200);
-        Ok(fine.map(|(_, answer)| answer).collect())
-    }
-
-    /// Fetch one file bit by bit, for what is too large to keep here. The first bit is there already, so an error that
-    /// comes later means that it broke off.
-    pub fn open(&self, name: &str) -> Result<Coming, String> {
-        let said = format!("%{{stderr}}{MARK}%{{http_code}} %{{exitcode}}\n");
-        let step = self.step(&encoded(name, "/"), &[("write-out", said)]);
-        let mut coming = Coming {
-            curl: Self::begin(&step, "--fail")?,
-            first: vec![0; FIRST],
-        };
-        let out = coming.curl.stdout.as_mut().expect("it was asked for");
-        let count = out.read(&mut coming.first).unwrap_or(0);
-        coming.first.truncate(count);
-        if count > 0 {
-            return Ok(coming);
-        }
-        let mut said = String::new();
-        let err = coming.curl.stderr.as_mut().expect("it was asked for");
-        let _ = err.read_to_string(&mut said);
-        let status = said.split_once(MARK).map_or(0, |(_, s)| status_in(s));
-        Err(match status {
-            200 | 404 => "That file is no longer there.".into(),
-            status => explain(status, "", "read files in"),
-        })
+        let said = self.end(Self::begin(&together(names.iter().map(step)), false)?)?;
+        let fine = |(status, answer)| (status == 200).then_some(answer);
+        Ok(said.into_iter().map(fine).collect())
     }
 
     /// Remove files by their names there. Says the same. One that is not there counts as removed.
@@ -211,7 +186,7 @@ impl Bucket {
             );
         }
         let step = |name: &String| self.step(&encoded(name, "/"), &[("request", "DELETE".into())]);
-        let said = Self::run(&together(names.iter().map(step))).map(|said| {
+        let said = self.run(&together(names.iter().map(step))).map(|said| {
             let fine = |(status, answer)| (if status == 204 { 200 } else { status }, answer);
             said.into_iter().map(fine).collect()
         });
@@ -239,7 +214,7 @@ impl Bucket {
                 }
                 None => {}
             }
-            let said = Self::run(&self.step(&query, &[]))?;
+            let said = self.run(&self.step(&query, &[]))?;
             let (status, answer) = said.first().cloned().unwrap_or_default();
             if status != 200 {
                 return Err(explain(status, &answer, "list"));
@@ -264,19 +239,38 @@ impl Bucket {
 
     /// Have curl do these steps. Gives the status and the answer of each, up to
     /// the first that fails.
-    fn run(steps: &str) -> Result<Vec<(u16, String)>, String> {
-        Self::end(Self::begin(steps, "--fail-with-body")?)
+    fn run(&self, steps: &str) -> Result<Vec<(u16, String)>, String> {
+        self.end(Self::begin(steps, true)?)
     }
 
-    /// Have curl begin with these steps. `failing` is what it does with the words of a refusal.
-    fn begin(steps: &str, failing: &str) -> Result<Child, String> {
+    /// The same, but break off as soon as `has_to_stop` says so. What curl says has to fit into what the system holds
+    /// for it meanwhile, so this is for few files, and none that it says itself.
+    fn run_until(
+        &self,
+        steps: &str,
+        has_to_stop: impl Fn() -> bool,
+    ) -> Result<Vec<(u16, String)>, String> {
+        let mut curl = Self::begin(steps, true)?;
+        while matches!(curl.try_wait(), Ok(None)) {
+            if has_to_stop() {
+                let _ = curl.kill();
+                break;
+            }
+            std::thread::sleep(LOOK);
+        }
+        self.end(curl)
+    }
+
+    /// Have curl begin with these steps. It can end with the first that fails.
+    fn begin(steps: &str, ends_early: bool) -> Result<Child, String> {
         // The keys go in here and not on the command line, which anybody on this
         // computer can read. `-q` leaves out the settings of whoever runs this.
         let mut curl = Command::new("curl")
-            .args(["-q", "--silent", failing, "--fail-early", "--config", "-"])
+            .args(["-q", "--silent", "--fail-with-body"])
+            .args(ends_early.then_some("--fail-early"))
+            .args(["--config", "-"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped()) // silent, unless it is asked to say something there
             .spawn()
             .map_err(missing)?;
         let mut input = curl.stdin.take().expect("it was asked for");
@@ -291,12 +285,12 @@ impl Bucket {
     }
 
     /// Wait until it is done with them, and read what it says.
-    fn end(curl: Child) -> Result<Vec<(u16, String)>, String> {
+    fn end(&self, curl: Child) -> Result<Vec<(u16, String)>, String> {
         let output = curl.wait_with_output().map_err(missing)?;
         let text = String::from_utf8_lossy(&output.stdout);
         let mut said = vec![];
         let mut rest = &*text;
-        while let Some((answer, after)) = rest.split_once(MARK) {
+        while let Some((answer, after)) = rest.split_once(&*self.mark) {
             let (status, after) = after.split_once('\n').unwrap_or((after, ""));
             said.push((status_in(status), answer.into()));
             rest = after;
@@ -318,7 +312,10 @@ impl Bucket {
             ("max-time", "3600".into()),
             ("speed-limit", "1000".into()),
             ("speed-time", "60".into()),
-            ("write-out", format!("{MARK}%{{http_code}} %{{exitcode}}\n")),
+            (
+                "write-out",
+                format!("{}%{{http_code}} %{{exitcode}}\n", self.mark),
+            ),
         ];
         let mut step = String::new();
         for (option, value) in common.iter().chain(options) {
@@ -327,37 +324,6 @@ impl Bucket {
         // A bracket in a file's name is a bracket.
         step.push_str("globoff\n");
         step
-    }
-}
-
-/// A file on its way from there. Whoever drops it does not want the rest.
-pub struct Coming {
-    curl: Child,
-    /// What is here and was not read yet.
-    first: Vec<u8>,
-}
-
-impl Read for Coming {
-    fn read(&mut self, part: &mut [u8]) -> io::Result<usize> {
-        if !self.first.is_empty() {
-            let count = self.first.len().min(part.len());
-            part[..count].copy_from_slice(&self.first[..count]);
-            self.first.drain(..count);
-            return Ok(count);
-        }
-        let out = self.curl.stdout.as_mut().expect("it was asked for");
-        let count = out.read(part)?;
-        if count == 0 && !part.is_empty() && !self.curl.wait()?.success() {
-            return Err(io::Error::other("The file broke off."));
-        }
-        Ok(count)
-    }
-}
-
-impl Drop for Coming {
-    fn drop(&mut self) {
-        let _ = self.curl.kill();
-        let _ = self.curl.wait();
     }
 }
 

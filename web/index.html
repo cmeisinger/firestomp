@@ -284,7 +284,7 @@
       </div>
       <div id="idea-list" class="backup-list"></div>
       <a id="open-s3-ideas" class="option-row" href="#s3-ideas" hidden>
-        <span>Ideas on S3 <span class="what">Download the copies there, or delete them.</span></span>
+        <span>Ideas on S3 <span class="what">Copy them back to the server, or delete them there.</span></span>
         <span aria-hidden="true">›</span>
       </a>
     </section>
@@ -293,6 +293,7 @@
       <a class="back" href="#ideas"><span aria-hidden="true">‹</span> Ideas</a>
       <h1 id="s3-ideas-title">Ideas on S3</h1>
       <p id="s3-ideas-note" role="status"></p>
+      <p id="s3-ideas-status" role="status"></p>
       <div id="s3-idea-list" class="backup-list"></div>
     </section>
 
@@ -498,9 +499,9 @@
       </div>
       <div class="backup-now">
         <h2>Restore</h2>
-        <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets,
-          notes, kept blocks and set lists. Nothing here is replaced, and nothing on the pedal changes. Ideas do
-          not come back this way: download them under Ideas.</p>
+        <p>Brings back the backups, backing tracks and ideas that are missing here, also ideas that you deleted
+          only from the server. It adds the starred presets, notes, kept blocks and set lists. Nothing here is
+          replaced, and nothing on the pedal changes.</p>
         <p id="restore-setup" hidden>It does not set up the Pi. On a new one, run the installer first.</p>
         <button id="restore-remote">Restore from S3</button>
         <p id="remote-restored" role="status"></p>
@@ -1299,10 +1300,10 @@
   <dialog id="forget-idea" class="ask" aria-labelledby="forget-idea-title">
     <h2 id="forget-idea-title"></h2>
     <p id="forget-idea-text"></p>
-    <div class="pair">
+    <div id="forget-idea-choices" class="pair">
       <button id="cancel-forget-idea">Cancel</button>
       <button id="confirm-forget-idea" class="danger">Delete</button>
-      <button id="forget-both" class="danger" hidden>From both</button>
+      <button id="forget-both" class="danger" hidden>From the server and S3</button>
     </div>
   </dialog>
 
@@ -1310,8 +1311,7 @@
     <h2 id="s3-idea-title"></h2>
     <p id="s3-idea-about"></p>
     <div class="stack">
-      <button id="s3-sound" type="button">Download the sound</button>
-      <button id="s3-guitar" type="button">Download the guitar only</button>
+      <button id="s3-bring-back" type="button">Copy back to the server</button>
       <button id="delete-s3-idea" type="button">Delete from S3…</button>
       <button id="close-s3-idea" type="button" autofocus>Cancel</button>
     </div>

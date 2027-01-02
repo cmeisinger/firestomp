@@ -130,16 +130,11 @@ function nameIdea(idea) {
   return now || ideaName(idea);
 }
 
-/** Have the phone keep a sound from the server under this name. It is too large to fetch it here first. */
-function saveSound(address, name) {
-  // Some signs in a name cannot be in a file's.
-  const file = `${name.replace(/[^\p{L}\p{N} '&()+-]/gu, "_")}.wav`;
-  element("a", { href: address, download: file }).click();
-}
-
-/** Have it keep one of the two sounds of an idea. */
+/** Have the phone keep one of the two sounds. It is too large to fetch it here first. */
 function downloadIdea(idea, which, words) {
-  saveSound(`/ideas/${idea.id}/${which}`, `${nameIdea(idea)} ${words}`);
+  // Some signs in a name cannot be in a file's.
+  const name = `${nameIdea(idea)} ${words}`.replace(/[^\p{L}\p{N} '&()+-]/gu, "_");
+  element("a", { href: `/ideas/${idea.id}/${which}`, download: `${name}.wav` }).click();
 }
 
 /** Offer what can be done with an idea. */

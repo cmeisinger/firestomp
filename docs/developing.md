@@ -320,7 +320,7 @@ down, and `THIRD-PARTY-LICENSES` is up to date.
 | `src/firmware.rs` | Looks up the newest firmware on Line 6's website, with the program `curl` |
 | `src/responses.rs` | Turns a sound file into what the pedal keeps as an impulse response |
 | `src/settings.rs` | The pedal's own settings that the app shows, with their numbers and choices |
-| `src/remote/` | Copies backups, impulse responses, favorites, tracks and ideas to S3, brings or tries bringing them back, lists and deletes ideas there, keeps the key |
+| `src/remote/` | Copies what the server keeps to S3, brings that back or tries it, lists and deletes the ideas there, keeps the key |
 | `src/s3.rs` | Puts files in S3, lists, fetches and removes them, with the program `curl` |
 | `src/favorites.rs` | Starred presets, kept in `favorites.json` |
 | `src/notes.rs` | Notes about presets, kept in `notes.json` |

@@ -1,7 +1,7 @@
 //! Keeps the ideas as files on the server. Each has two: the finished sound, and the guitar alone.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -24,10 +24,17 @@ const LARGEST_ALL: u64 = 5 * 1024 * 1024 * 1024;
 const MOST: usize = 1000;
 /// How long the part of a WAV file is that says what is in the rest of it, in bytes.
 const HEADER: u64 = 44;
+/// More than the longest sound can have, in bytes: 16 minutes of the finished one.
+pub(crate) const LARGEST: u64 = HEADER + MOST_SECONDS * RATE as u64 * 4;
+/// More than the longest idea has.
+const MOST_SECONDS: u64 = 16 * 60;
+/// Nothing was made later than this, in seconds since 1970: the year 2100.
+const LATEST: u64 = 4_102_444_800;
 
 const GONE: &str = "That idea is no longer there.";
 const FULL: &str = "The server keeps 5 GB of ideas at most. Delete some first.";
 const TOO_MANY: &str = "The server keeps 1000 ideas at most. Delete some first.";
+const DAMAGED: &str = "The copy of that idea on S3 is damaged.";
 const NOT_DELETED: &str = "The idea could not be deleted from the server. Try again.";
 const NOT_FINISHED: &str = "The idea could not be finished, as the server's storage had a problem. What was stored \
                             of it is kept, and the server tries again when it starts.";
@@ -158,7 +165,19 @@ impl Idea {
         let mut idea: Self = serde_json::from_str(text).ok()?;
         idea.preset = tidy(&idea.preset);
         idea.name = idea.name.map(|name| tidy(&name)).filter(|n| !n.is_empty());
-        (idea.is_fine() && idea.id == id).then_some(idea)
+        let is_likely = idea.made < LATEST && idea.seconds <= MOST_SECONDS as f64;
+        (idea.is_fine() && is_likely && idea.id == id).then_some(idea)
+    }
+
+    /// One about which nothing else is known.
+    fn unknown(id: &str, made: SystemTime) -> Self {
+        Self {
+            id: id.into(),
+            made: seconds_since_1970(made),
+            preset: String::new(),
+            name: None,
+            seconds: 0.0,
+        }
     }
 
     pub(crate) fn made(&self) -> u64 {
@@ -170,6 +189,31 @@ impl Idea {
         let frames = (self.seconds * RATE as f64) as u64;
         Which::BOTH.map(|which| frames * which.frame()).iter().sum()
     }
+}
+
+/// What came back of an idea.
+pub(crate) struct Came {
+    /// Nothing if nobody knows what it is.
+    pub about: Option<Idea>,
+    pub sound: PathBuf,
+    pub guitar: Option<PathBuf>,
+}
+
+/// How many moments are in a file, if it is one that could have been recorded here.
+fn frames_in(file: &Path, which: Which) -> Option<u64> {
+    let mut file = File::open(file).ok()?;
+    let size = file.metadata().ok()?.len().checked_sub(HEADER)?;
+    let mut start = [0; HEADER as usize];
+    file.read_exact(&mut start).ok()?;
+    let frames = size / which.frame();
+    let is_whole = frames > 0 && size.is_multiple_of(which.frame()) && size < LARGEST;
+    (is_whole && which.header(frames) == start).then_some(frames)
+}
+
+/// Put a file in its place once all of it is on the disk, so that a power cut leaves no empty one there.
+fn move_whole(from: &Path, to: &Path) -> io::Result<()> {
+    OpenOptions::new().write(true).open(from)?.sync_all()?;
+    fs::rename(from, to)
 }
 
 /// An idea that is being recorded.
@@ -250,13 +294,9 @@ impl Shelf {
                 continue;
             };
             let written = entry.metadata().and_then(|about| about.modified());
-            let idea = Idea {
-                id: id.into(),
-                made: seconds_since_1970(written.unwrap_or(UNIX_EPOCH)),
-                preset: String::new(),
-                name: None,
-                seconds: 0.0,
-            };
+            // Its small file still knows its name if only the list is lost.
+            let idea = Idea::read(&self.home, id);
+            let idea = idea.unwrap_or_else(|| Idea::unknown(id, written.unwrap_or(UNIX_EPOCH)));
             if idea.is_fine() && self.find(id).is_err() {
                 self.ideas.push(idea);
             }
@@ -342,6 +382,44 @@ impl Shelf {
             return Err(TOO_MANY.into());
         }
         Ok(())
+    }
+
+    /// Whether one of so many bytes may come back.
+    pub fn has_room_for(&self, bytes: u64) -> Result<(), String> {
+        self.has_room()?;
+        let size: u64 = self.ideas.iter().map(Idea::size).sum();
+        if size.saturating_add(bytes) > LARGEST_ALL {
+            return Err(FULL.into());
+        }
+        Ok(())
+    }
+
+    /// Take in one that came back. Its files are somewhere else on the same disk. One that is here stays as it is.
+    pub fn take_in(&mut self, id: &str, came: &Came) -> Result<(), String> {
+        if !is_id(id) || self.find(id).is_ok() {
+            return Ok(());
+        }
+        let frames = frames_in(&came.sound, Which::Sound).ok_or(DAMAGED)?;
+        if let Some(guitar) = &came.guitar {
+            frames_in(guitar, Which::Guitar).ok_or(DAMAGED)?;
+        }
+        let about = came.about.clone().filter(|about| about.id == id);
+        let mut idea = about.unwrap_or_else(|| Idea::unknown(id, SystemTime::now()));
+        idea.seconds = frames as f64 / RATE as f64;
+        // The sound goes last, as it is found again by that.
+        let moved = fs::create_dir_all(self.home.join(FOLDER)).and_then(|()| {
+            if let Some(guitar) = &came.guitar {
+                move_whole(guitar, &self.file(id, Which::Guitar))?;
+            }
+            self.describe(&idea);
+            move_whole(&came.sound, &self.file(id, Which::Sound))
+        });
+        self.ideas.push(idea);
+        let stored = moved.map_err(|_| NOT_STORED.to_string());
+        stored.and_then(|()| self.store()).inspect_err(|_| {
+            self.ideas.pop();
+            let _ = self.remove_files(id);
+        })
     }
 
     /// Get ready for a new one.
@@ -518,9 +596,80 @@ pub(super) mod tests {
         );
         let idea = Idea::from_outside(&said(id, r#""  ""#), id).unwrap();
         assert_eq!(idea.name, None);
-        for bad in [said("fedcba9876543210", "null"), "{".into(), String::new()] {
+        let long = said(id, "null").replace("2.5", "1e300");
+        let late = said(id, "null").replace("\"made\":1", "\"made\":1000000000000000");
+        for bad in [
+            said("fedcba9876543210", "null"),
+            "{".into(),
+            String::new(),
+            long,
+            late,
+        ] {
             assert!(Idea::from_outside(&bad, id).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn an_idea_that_comes_back_is_checked_first() {
+        let mut shelf = shelf("back");
+        let id = take(&mut shelf, 1);
+        shelf.finish(&id).unwrap();
+        shelf.rename(&id, "Riff").unwrap();
+        let about = shelf.ideas[0].clone();
+        let aside = shelf.home.join("aside");
+        fs::create_dir(&aside).unwrap();
+        let [sound, guitar] = Which::BOTH.map(|which| {
+            let file = aside.join(format!("{which:?}"));
+            fs::copy(shelf.file(&id, which), &file).unwrap();
+            file
+        });
+        let came = |about: Option<&Idea>, sound: &Path, guitar: Option<&Path>| Came {
+            about: about.cloned(),
+            sound: sound.into(),
+            guitar: guitar.map(Into::into),
+        };
+        // One that is here is not replaced.
+        shelf.rename(&id, "Better").unwrap();
+        let whole = came(Some(&about), &sound, Some(&guitar));
+        shelf.take_in(&id, &whole).unwrap();
+        assert_eq!(shelf.ideas[0].name.as_deref(), Some("Better"));
+        assert!(sound.exists());
+
+        shelf.delete(&id).unwrap();
+        // The guitar is no finished sound, and the other way round.
+        for bad in [
+            came(None, &guitar, None),
+            came(None, &sound, Some(&sound)),
+            came(None, &aside.join("none"), None),
+        ] {
+            assert_eq!(shelf.take_in(&id, &bad), Err(DAMAGED.into()));
+        }
+        shelf.take_in("../evil", &whole).unwrap();
+        assert_eq!(shelf.ideas, vec![]);
+        let longer = Idea {
+            seconds: 9.0,
+            ..about.clone()
+        };
+        let whole = came(Some(&longer), &sound, Some(&guitar));
+        shelf.take_in(&id, &whole).unwrap();
+        assert_eq!(shelf.ideas, [about], "as long as it really is");
+        assert_eq!(Shelf::load(shelf.home.clone()).ideas, shelf.ideas);
+
+        // Nobody knows what this one is. Where nothing can be written, nothing stays in the list.
+        let other = "0123456789abcdef";
+        fs::copy(shelf.file(&id, Which::Sound), &sound).unwrap();
+        let bare = came(Some(&longer), &sound, None);
+        shelf.take_in(other, &bare).unwrap();
+        let idea = shelf.find(other).unwrap();
+        assert_eq!((idea.seconds, &idea.name), (1.0, &None));
+        assert!(shelf.has_room_for(1).is_ok());
+        assert_eq!(shelf.has_room_for(LARGEST_ALL), Err(FULL.into()));
+        shelf.delete(other).unwrap();
+        fs::copy(shelf.file(&id, Which::Sound), &sound).unwrap();
+        fs::create_dir(shelf.file(other, Which::Sound)).unwrap();
+        assert_eq!(shelf.take_in(other, &bare), Err(NOT_STORED.into()));
+        assert_eq!(shelf.ideas.len(), 1);
+        fs::remove_dir_all(&shelf.home).unwrap();
     }
 
     #[test]
@@ -542,6 +691,11 @@ pub(super) mod tests {
         let sound = fs::read(again.file(&id, Which::Sound)).unwrap();
         assert_eq!(sound[40..44], (48_000 * 4_u32).to_le_bytes());
 
+        fs::write(shelf.home.join(LIST), "{").unwrap();
+        let again = Shelf::load(shelf.home.clone());
+        let idea = again.find(&id).unwrap();
+        assert_eq!(idea.preset, "01A Green Push", "the small file knows");
+        fs::remove_file(shelf.home.join(name_of_about(&id))).unwrap();
         fs::write(shelf.home.join(LIST), "{").unwrap();
         let again = Shelf::load(shelf.home.clone());
         let idea = again.find(&id).unwrap();

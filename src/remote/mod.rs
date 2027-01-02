@@ -1,8 +1,7 @@
 //! Copies what the server keeps to S3, in the background: the backups, which have all that is on the
 //! pedal, the starred presets, the notes, the backing tracks, the ideas, and how the Pi is set up. Nothing ever
 //! waits for it, but it waits while something plays or is recorded. It deletes nothing there by itself, except old
-//! backups if somebody chose how many to keep. It can bring them back from there too, except for the ideas and how the
-//! Pi is set up.
+//! backups if somebody chose how many to keep. It can bring them back from there too, except for how the Pi is set up.
 
 mod ideas;
 mod keys;
@@ -11,6 +10,7 @@ mod setup;
 mod tidying;
 mod trying;
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -22,9 +22,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
 
 use crate::calm::Calm;
 use crate::favorites::{Favorites, NOTES};
+use crate::ideas::Ideas;
 use crate::keeping::{is_aside, keep, or_put_aside};
 use crate::kept_blocks::BLOCKS;
 use crate::log;
@@ -48,6 +50,8 @@ const TOO_LONG: Duration = Duration::from_hours(24);
 const AT_ONCE: usize = 25;
 /// The same in bytes, as a track can be as large as thousands of presets.
 const MOST_AT_ONCE: u64 = 32 * 1024 * 1024;
+/// How many phones can ask S3 something at the same time.
+const MOST_ASKERS: usize = 4;
 /// Where the choices are kept, and what has been copied.
 const FILE: &str = "remote-storage.json";
 /// More than the choices can take, in bytes.
@@ -160,6 +164,10 @@ struct Now {
     /// What there was when the key was not allowed to remove an old backup there. It is tried again once that
     /// is different, or somebody asks.
     refused: Option<tidying::Refused>,
+    /// The ideas that somebody wants back from there, in the order in which they come.
+    wanted: Vec<String>,
+    /// Why the last of those did not come.
+    not_back: Option<String>,
     /// Somebody asked to have everything back, and it is not all here yet.
     restoring: bool,
     /// What came of that the last time: how many files, or what went wrong.
@@ -203,6 +211,20 @@ pub struct Status {
     pub restore_problem: Option<String>,
 }
 
+impl Now {
+    /// Whether somebody waits for something from there. That goes before sending anything.
+    fn is_awaited(&self) -> bool {
+        self.restoring || !self.wanted.is_empty()
+    }
+}
+
+/// Where songs and ideas go when they come back from S3. Without a place they stay there.
+#[derive(Clone, Default)]
+pub struct Sounds {
+    pub tracks: Option<Tracks>,
+    pub ideas: Option<Ideas>,
+}
+
 struct Inner {
     /// Where everything is kept. `None` copies nothing.
     home: Option<PathBuf>,
@@ -210,8 +232,7 @@ struct Inner {
     system: PathBuf,
     access: Box<dyn Fn() -> Access + Send + Sync>,
     favorites: Favorites,
-    /// `None` leaves the songs where they are when everything else comes back.
-    tracks: Option<Tracks>,
+    sounds: Sounds,
     /// Asks for a copy of what is only on the pedal, to find among the backups later.
     keep: Box<dyn Fn() + Send + Sync>,
     /// Whether something plays or is recorded. Sending meanwhile could make it click: the network and the pedal share
@@ -220,6 +241,8 @@ struct Inner {
     now: Mutex<Now>,
     /// What the small files of ideas there said, and when they were put there.
     read: Mutex<BTreeMap<String, (String, crate::ideas::About)>>,
+    /// Lets only a few phones ask S3 at once. Each has a program of its own, which goes on if the phone gives up.
+    askers: Semaphore,
     wake: Condvar,
 }
 
@@ -237,7 +260,7 @@ impl Remote {
         home: Option<PathBuf>,
         system: &Path,
         favorites: Favorites,
-        tracks: Option<Tracks>,
+        sounds: Sounds,
         access: impl Fn() -> Access + Send + Sync + 'static,
         keep: impl Fn() + Send + Sync + 'static,
         calm: Calm,
@@ -251,7 +274,7 @@ impl Remote {
         let is_shorter = |name: &str| {
             let is_aside = |home: &PathBuf| is_aside(&home.join(name));
             let is_whole = |home: &PathBuf| !is_aside(home) && restoring::is_readable(home, name);
-            let tracks = tracks.as_ref().filter(|_| name == tracks::LIST);
+            let tracks = sounds.tracks.as_ref().filter(|_| name == tracks::LIST);
             !home.as_ref().is_some_and(is_whole) || tracks.is_some_and(Tracks::is_missing_some)
         };
         let mut has_shorter = false;
@@ -265,10 +288,11 @@ impl Remote {
                 system: system.into(),
                 access: Box::new(access),
                 favorites,
-                tracks,
+                sounds,
                 keep: Box::new(keep),
                 calm,
                 read: Mutex::default(),
+                askers: Semaphore::new(MOST_ASKERS),
                 now: Mutex::new(Now {
                     kept,
                     typed,
@@ -337,6 +361,8 @@ impl Remote {
             kept.last = now.kept.last;
         }
         now.kept = kept;
+        now.wanted.clear();
+        now.not_back = None;
         now.turn += 1;
         now.waiting = 0;
         now.refused = None;
@@ -417,6 +443,8 @@ impl Inner {
     /// Copy what is new, wait, and look again, for as long as the program runs.
     fn work(&self) {
         let home = self.home.as_deref().expect("not started without one");
+        // What the power cut off.
+        let _ = std::fs::remove_dir_all(home.join(ideas::ARRIVING));
         loop {
             if self.now().restoring {
                 let result = self.restore(home);
@@ -428,42 +456,46 @@ impl Inner {
                     Err(problem) => problem.map(Err),
                 };
             }
+            self.fetch_wanted(home);
             // A restore asked for during this is not missed: it stays asked for.
-            let problem = self.copy(home).err();
+            let copied = self.copy(home);
             // Only ever holds what was on its way.
             let _ = std::fs::remove_dir_all(home.join(setup::HELD));
             let mut now = self.now();
             now.copying = now.asked && now.kept.choice.enabled; // it looks again at once
-            let pause = if problem.is_some() {
+            let pause = if copied.is_err() {
                 AFTER_PROBLEM
             } else {
                 EVERY
             };
-            now.problem = problem.flatten();
-            now.failing = now
-                .problem
-                .is_some()
-                .then(|| now.failing.unwrap_or_else(Instant::now));
-            if let Some(problem) = &now.problem {
-                log::warn(format_args!("Copying to S3 stopped: {problem}"));
+            // Having to wait says nothing about whether the problem from before is over.
+            if copied != Ok(false) {
+                now.problem = copied.err().flatten();
+                now.failing = now
+                    .problem
+                    .is_some()
+                    .then(|| now.failing.unwrap_or_else(Instant::now));
+                if let Some(problem) = &now.problem {
+                    log::warn(format_args!("Copying to S3 stopped: {problem}"));
+                }
             }
             let _waited = self
                 .wake
-                .wait_timeout_while(now, pause, |now| !now.asked && !now.restoring)
+                .wait_timeout_while(now, pause, |now| !now.asked && !now.is_awaited())
                 .unwrap_or_else(PoisonError::into_inner);
         }
     }
 
     /// Copy everything that is not there yet. An error without words means that
-    /// something else was chosen meanwhile.
-    fn copy(&self, home: &Path) -> Result<(), Option<String>> {
+    /// something else was chosen meanwhile. Says whether it got to the end, and not if it has to be calm.
+    fn copy(&self, home: &Path) -> Result<bool, Option<String>> {
         let (choice, turn, was_asked) = {
             let mut now = self.now();
             let was_asked = std::mem::take(&mut now.asked);
             (now.kept.choice.clone(), now.turn, was_asked)
         };
         if !choice.enabled {
-            return Ok(());
+            return Ok(true);
         }
         // It takes the pedal a moment, so what comes of it is found the next time.
         (self.keep)();
@@ -488,7 +520,7 @@ impl Inner {
             new
         };
         if self.calm.is_on() {
-            return Ok(());
+            return Ok(false);
         }
         self.keep_earlier(home, &bucket, &choice, turn, &new)?;
         let first_idea = new
@@ -496,12 +528,16 @@ impl Inner {
             .position(|(name, _)| ideas::id_in(name).is_some());
         let (others, ideas) = new.split_at(first_idea.unwrap_or(new.len()));
         // Nothing that goes wrong with an idea holds up a backup.
-        if self.send(home, &bucket, &choice, turn, others)? {
-            self.tidy(home, &bucket, &choice, turn, was_asked)?;
-            self.sweep(home, &bucket, &choice, turn)?;
-            self.send(home, &bucket, &choice, turn, ideas)?;
+        if !self.send(home, &bucket, &choice, turn, others)? {
+            return Ok(false);
         }
-        Ok(())
+        self.tidy(home, &bucket, &choice, turn, was_asked)?;
+        let swept = self.sweep(home, &bucket, &choice, turn);
+        if swept == Err(None) {
+            return Err(None);
+        }
+        let is_done = self.send(home, &bucket, &choice, turn, ideas)?;
+        swept.map(|()| is_done)
     }
 
     /// Send these. Says whether all of them went. If it has to be calm, they go later, which is no problem.
@@ -531,7 +567,11 @@ impl Inner {
                 .iter()
                 .map(|(name, _)| (setup::place(home, name), restoring::there(choice, name)))
                 .collect();
-            let (arrived, problem) = bucket.put_until(&files, || self.calm.is_on());
+            let was_stopped = Cell::new(false);
+            let (arrived, problem) = bucket.put_until(&files, || {
+                was_stopped.set(self.calm.is_on() || self.now().is_awaited());
+                was_stopped.get()
+            });
             let mut now = self.now();
             if now.turn != turn {
                 now.asked = true; // look again at once, for the new choice
@@ -542,7 +582,8 @@ impl Inner {
             log::debug(format_args!("Copied {arrived} files to S3"));
             now.kept.last = Some(seconds_since_1970(SystemTime::now()));
             self.store(&now.kept)?;
-            if arrived < some.len() && self.calm.is_on() {
+            if arrived < some.len() && was_stopped.get() {
+                now.asked |= now.is_awaited(); // then it goes on right after that
                 return Ok(false);
             }
             // Songs and ideas take long, so what is new by now goes first, and so does somebody who wants to restore.
@@ -690,8 +731,9 @@ pub fn router(remote: Remote) -> Router {
         .route("/remote/restore", post(restore))
         .route("/remote/ideas", get(ideas::list))
         .route("/remote/ideas/known", get(ideas::known))
+        .route("/remote/ideas/restore", post(ideas::restore))
         .route("/remote/ideas/delete", post(ideas::delete))
-        .route("/remote/ideas/{id}/{which}", get(ideas::download))
+        .route("/remote/ideas/{id}", get(ideas::look))
         .layer(DefaultBodyLimit::max(LARGEST_CHOICE))
         .with_state(remote)
 }
@@ -842,7 +884,7 @@ mod tests {
             None,
             Path::new("/"),
             Favorites::load(None),
-            None,
+            Sounds::default(),
             Access::default,
             || (),
             Calm::default(),

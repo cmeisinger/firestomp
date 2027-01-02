@@ -15,7 +15,7 @@ use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
 use firewalker::firmware::Newest;
 use firewalker::offline_edits::Allowed;
-use firewalker::remote::Remote;
+use firewalker::remote::{Remote, Sounds};
 use firewalker::s3::Access;
 use firewalker::sim::SimulatedPedal;
 use firewalker::web;
@@ -80,7 +80,7 @@ fn app_with(device: Box<dyn Device>, library: Option<Library>, favorites: Favori
             None,
             Path::new("/"),
             Favorites::load(None),
-            None,
+            Sounds::default(),
             Access::default,
             || (),
             Calm::default(),

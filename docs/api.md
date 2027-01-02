@@ -64,7 +64,7 @@ follow to another name.
   `Host`. Otherwise `/live`, `/tuner`, `/passcode` and whatever changes something answer with 403.
 - Some addresses keep the pedal or the backups busy. They need a header called `x-firewalker`, with any value, or else
   answer with 403: all that begin with `/setlist`, `/presets/`, `/saved`, `/versions/`, `/tries/`, `/own-presets` and
-  `/offline-edits`, and `/remote/ideas` itself. An app can send it with every request.
+  `/offline-edits`. So do `/remote/ideas` and `/remote/ideas/{id}`. An app can send the header with every request.
 
 ### The passcode
 
@@ -462,7 +462,7 @@ that is `false` again, `is_kept` says whether there is an idea, and `problem` wh
 | `GET /settings`, `GET /firmware` | [The pedal itself](api-addresses.md#the-pedal-itself): its settings, and the newest firmware |
 | `POST /tracks`, `POST /tracks/{id}/{at}`, `GET /ideas/{id}/{which}` | [Tracks and ideas](api-addresses.md#tracks-and-ideas) as files |
 | `GET /remote`, `POST /remote`, `POST /remote/keys`, `POST /remote/copy`, `POST /remote/restore` | [The copy in S3](api-addresses.md#the-copy-in-s3) |
-| `GET /remote/ideas`, `GET /remote/ideas/known`, `GET /remote/ideas/{id}/{which}`, `POST /remote/ideas/delete` | [The ideas in S3](api-addresses.md#the-ideas-in-s3) |
+| `GET /remote/ideas`, `GET /remote/ideas/known`, `GET /remote/ideas/{id}`, `POST /remote/ideas/restore`, `POST /remote/ideas/delete` | [The ideas in S3](api-addresses.md#the-ideas-in-s3) |
 | `GET /update`, `POST /update` | [Updates of the server](api-addresses.md#updates) |
 | `GET /wifi`, `POST /wifi` | [The Wi-Fi of the Raspberry Pi](api-addresses.md#wi-fi) |
 | `GET /usage/{span}`, `GET /resources` | [Processor and memory](api-addresses.md#processor-and-memory) |
