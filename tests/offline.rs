@@ -1151,9 +1151,7 @@ fn an_amp_brings_its_cab_and_what_was_removed_takes_its_switch_along() {
         add(stored, cab);
     });
     is_built(&mut rig, &wanted);
-    let (_, bytes) = rig.xl().stored[0].clone();
-    let now = Preset::parse(&bytes.unwrap()).unwrap();
-    assert!(firewalker::assignments::in_words(&now, &models).is_empty());
+    assert_eq!(crate::own(&rig)["stored"][0]["assignments"], json!([]));
 }
 
 #[test]

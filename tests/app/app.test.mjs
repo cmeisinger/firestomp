@@ -9512,19 +9512,23 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   const own = await ownPresets(TAKEN, true);
   const as = (index, change) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
     stored: { ...own.stored[index], ...change }, copied_from: null });
-  const without = (index) => as(index, { blocks: own.stored[index].blocks.slice(1) });
-  await inApp({ format: 1, slots: { 0: as(0, { tempo: 77 }), 1: without(1), 2: without(2), 3: without(3) } });
-  await page.before(() => {
-    window.builds = true;
-    window.checks = { 2: { answer: "refused", words: "The pedal cannot add that." } };
+  const without = (index) => as(index, {
+    blocks: own.stored[index].blocks.slice(1),
+    snapshots: own.stored[index].snapshots.map((s) => ({ ...s, enabled: s.enabled.slice(1) })),
   });
+  await inApp({ format: 1, slots: { 0: as(0, { tempo: 77 }), 1: without(1), 3: without(3), 4: without(4) } });
   await withTaker();
+  await page.run(() => {
+    window.builds = true;
+    window.checks = { 4: { answer: "refused", words: "The pedal cannot add that." } };
+    return askWhetherTaken();
+  });
   await page.tap("#open-sending");
   await page.until("it says what cannot be built", () =>
-    document.querySelector('[data-slot="2"]').textContent.includes("cannot add that"));
+    document.querySelector('[data-slot="4"]').textContent.includes("cannot add that"));
   const rows = await sendingRows();
   assert.match(rows[1], /The pedal has to build this one\./);
-  assert.doesNotMatch(rows[0] + rows[2], /has to build/);
+  assert.doesNotMatch(rows[0] + rows[3], /has to build/);
   assert.equal(await page.text("#send-edits"), "Send 3 presets");
   await page.tap("#send-edits");
   assert.equal(await page.text("#build-title"), "The pedal builds 2 presets");
