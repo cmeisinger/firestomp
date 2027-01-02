@@ -38,7 +38,8 @@ who has one hand free and no time. How the code is written is in [style-code.md]
   is on, the button and the light have `--active`. That is the same as `--signal`, but green in the palettes where
   `--signal` is close to red. Each kind of block has its own color, the same everywhere. The tuner's view
   **Like the pedal** has fixed colors too, as the pedal's screen has.
-- Text has a contrast of at least 4.5 to 1 with what is behind it, in every palette. A test checks it.
+- Text has a contrast of at least 4.5 to 1 with what is behind it, in every palette. A test checks it. So a small word
+  in the color of a block is mixed with the color of the text.
 - Color is never the only sign. What is off is also dashed and says "Off", what is chosen also has
   `aria-pressed` or `aria-current`.
 - A new palette sets the eight colors of the surfaces and the signal. A light one also joins the list
@@ -115,8 +116,9 @@ who has one hand free and no time. How the code is written is in [style-code.md]
   first Live, Presets, Tuner and Ideas. The menu keeps those, too. What is set up once is under Settings.
 - The menu is a plain list with square corners, one page to a line, and no wider than its longest name. To add a page,
   put a link into `#menu` in `web/index.html`, and its name into `PAGES` in `web/app/pages.js`, in the same order.
-- The address says which page is open, so going back works. Open one with `openPage` or a plain link,
-  never with `location.hash`: Safari on an iPhone then loads the whole app again.
+- The address says which page is open, so going back works. Going back closes an open dialog first, and the page stays.
+  Open a page with `openPage` or a plain link, never with `location.hash`: Safari on an iPhone then loads the whole app
+  again.
 - A dialog asks one thing, or shows one thing. The safe button comes first, the one that changes
   something second. It closes if the preset it was about is no longer playing.
 - Something that takes long shows how far it is, and does not block the rest of the app.

@@ -175,8 +175,9 @@ and the others are refused.
 If the server restarts meanwhile, `version` begins again. Then do not wait any longer, and look at the slots. If a move
 was cut off, some of them can have something else already. What they had before is in the newest backup in `/backups`
 whose `replaced` is `true`, if it was not in that list before the move. So ask for the list before you send a move.
-`restore` with the `id` of that backup puts it back. If there is no new one, nothing was written. **Do not just take the
-newest backup:** the server soon makes one by itself after a restart, of what is in the slots then.
+`restore` with the `id` of that backup puts it back. If there is no new one, nothing was written. If something was cut
+off while it was written, `problem` in `backups` says so after the restart. Servers up to 1.4.0 do not say it. **Do not
+just take the newest backup:** the server soon makes one by itself after a restart, of what is in the slots then.
 
 ## The usual tasks
 

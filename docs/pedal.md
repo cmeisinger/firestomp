@@ -120,13 +120,14 @@ If you add something, say honestly where it is from.
 ## Not tried on a real pedal
 
 The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80, and so has `--only offline`, which sends
-offline edits. Not tried yet:
+offline edits, also those for which the pedal builds the preset in a blank slot (`--try-offline-blocks`). Not tried yet:
 
-- Using the pedal while an offline edit is being written, such as turning a knob or loading that slot
+- Using the pedal while an offline edit is being written, such as turning a knob or loading that slot, and sending edits
+  from an app on a phone
 - Changing device settings and preset numbering (`--also settings`)
 - Installing, renaming and deleting impulse responses (`--also irs`)
 - Restoring settings, impulse responses and favorites
-- Importing a whole setlist (**Import all**)
+- Importing a whole setlist (**Import all**), and a real power cut while the app restores, imports or moves presets
 - Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
 - Recording ideas in the app (**Record**) for 15 minutes, while presets change, or with somebody playing since the gaps

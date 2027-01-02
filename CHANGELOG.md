@@ -4,6 +4,13 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 ## Unreleased
 
+**Not tried yet:** copying ideas to a real S3 bucket, recording on a real pedal while that waits, and a real power cut
+in the middle of a restore. Sending presets with other blocks was tried on one real HX Stomp XL, but not yet from an
+app. Most of the rest was tried only with the pretend pedal.
+
+**If Remote storage is on,** your ideas are copied to your bucket at Amazon after this update, also those you recorded
+before. Amazon charges for the room. If you do not want that, switch Remote storage off before you update.
+
 ### New
 
 - **Ideas are copied to S3** while Remote storage is on, also those you recorded before. **Ideas on S3**, on the Ideas
@@ -17,14 +24,16 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   [#85](https://github.com/cmeisinger/firewalker/pull/85))
 - **The On and Off button of a block** has one color for on, whatever kind of block it is, and is red for off, in every
   palette ([#86](https://github.com/cmeisinger/firewalker/pull/86))
-- **For apps that send offline changes:** new presets can be sent, and those with blocks that were added, changed,
-  moved or removed. The pedal builds them in a blank slot, which can be heard. Tried on one real HX Stomp XL. This is off until you [switch it
+- **For apps that send offline changes:** new presets can be sent, and those with blocks that were added, changed, moved
+  or removed. The pedal builds them in a blank slot, which can be heard. This is off until you [switch it
   on](docs/manual.md#sending-offline-changes) ([#83](https://github.com/cmeisinger/firewalker/pull/83),
   [#88](https://github.com/cmeisinger/firewalker/pull/88), [#89](https://github.com/cmeisinger/firewalker/pull/89),
   [#92](https://github.com/cmeisinger/firewalker/pull/92), [#94](https://github.com/cmeisinger/firewalker/pull/94))
 
 ### Changed
 
+- If you muted the pedal the last time, or a track plays, **Tuner** waits a second before it mutes or stops that. So a
+  wrong tap in the middle of a song does no harm ([#99](https://github.com/cmeisinger/firewalker/pull/99))
 - **Restore from S3** also brings back ideas that you deleted only from the server
   ([#79](https://github.com/cmeisinger/firewalker/pull/79))
 - Opening **Tuner** no longer ends a recording. It asks first
@@ -55,9 +64,10 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - If the server stops during a restore, such as in a power cut, the Backups page says so afterwards, and what to do
   ([#93](https://github.com/cmeisinger/firewalker/pull/93))
 - Tracks can be deleted on a full memory card. An idea that could not be finished because of the card is tried again
-  with the next recording, and no longer only after a restart ([#95](https://github.com/cmeisinger/firewalker/pull/95))
-- When the song that is on is removed from its set list, the set goes on
-  ([#96](https://github.com/cmeisinger/firewalker/pull/96))
+  before the next recording begins, and no longer only after a restart
+  ([#95](https://github.com/cmeisinger/firewalker/pull/95))
+- When the song that is on is removed from its set list, the set goes on with the next one. If it was the last one, the
+  set goes on with the next song you add ([#96](https://github.com/cmeisinger/firewalker/pull/96))
 - Going back closes an open question first. **Add a block** closes if another phone loads another preset
   ([#96](https://github.com/cmeisinger/firewalker/pull/96))
 - If some of several IRs that you add cannot be used, the app names each of them
@@ -72,8 +82,9 @@ What changed in each release of Firewalker. The numbers follow [semantic version
   ([#97](https://github.com/cmeisinger/firewalker/pull/97))
 - If setting up HTTPS did not come to its end, the installer no longer gives you an address with https
   ([#97](https://github.com/cmeisinger/firewalker/pull/97))
-- If the pedal stops answering, the log has what was said last, to find out why
-  ([#80](https://github.com/cmeisinger/firewalker/pull/80), [#97](https://github.com/cmeisinger/firewalker/pull/97))
+- If the pedal stops answering, the log has what was said last and what a phone had asked for, without names, to find
+  out why ([#80](https://github.com/cmeisinger/firewalker/pull/80),
+  [#97](https://github.com/cmeisinger/firewalker/pull/97))
 
 ### Going back
 

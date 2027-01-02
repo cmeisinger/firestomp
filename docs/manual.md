@@ -463,7 +463,8 @@ you practice each day. Set lists are kept on the server, not on the pedal, so ev
   type that first. You can go on adding songs until you tap **Done**. A preset can be in a list more than once.
 - **Change the order:** press a song for a moment until it lifts, and drag it. Or tap **…** beside it, choose its
   **Place in the list**, and tap **Save**.
-- **Change or remove a song:** tap **…** beside it. There you can give it another name or preset, or tap **Remove…**.
+- **Change or remove a song:** tap **…** beside it. There you can give it another name or preset, or tap **Remove…**. If
+  that song is on, the set goes on with the next one.
 - **Play:** tap a song. The app loads its preset and goes to the Live page. There, a row above the snapshots says which
   song is on and which comes next. Its arrows go to the song before and to the next one.
 - **Stop:** tap the name of the song on the Live page, and then **Stop playing this set list**.
@@ -504,7 +505,8 @@ last bit. The stripes change color as soon as the string is in tune for most ear
 more exact it is. Rows that are too fast to follow blur, and all of them fade as the string rings out.
 
 **Mute while tuning** silences the pedal by opening its own tuner. Damp the strings first, or it can crackle. The sound
-comes back when you leave the page, and the app remembers what you chose for the next time. If the pedal's tuner is
+comes back when you leave the page, and the app remembers what you chose for the next time: then the page mutes again, a second
+after you open it. So a wrong tap in a song does no harm. If the pedal's tuner is
 still open after that, close it on the pedal.
 
 Like the tracks, the tuner needs a Raspberry Pi. A track pauses when the tuner opens, as both need the same way to the
@@ -533,9 +535,11 @@ Backups are kept on the server.
   a preset that were only in a deleted backup are gone with it.
 
 **To put something back,** tap a backup. Then tap one preset in it, or restore a part or all of it. The app says what
-will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put
-back, from the copy that it made. If that was the preset you were playing, **Undo** plays it again too. IRs and
-favorite blocks that it put into free slots stay. **Leave the pedal alone until it is done.**
+will be replaced, copies that first, and checks each thing after writing it. So what a restore replaced can be put back,
+from the copy that it made. If that was the preset you were playing, **Undo** plays it again too. IRs and favorite
+blocks that it put into free slots stay. If the server stops meanwhile, such as in a power cut, this page says so
+afterwards. [Backups, S3 and files](backups.md#restoring) says what to do then. **Leave the pedal alone until it is
+done.**
 
 If there has been no backup for days, or copying to S3 has failed for a day, the Live page says so. These backups are
 not HX Edit's kind: each program can only restore its own.
@@ -760,11 +764,12 @@ app asks which one you want to keep. What is replaced is copied into a backup fi
 - Some changes cannot be sent, such as those to footswitches or to knobs that snapshots change. The app says so, and
   keeps them. Change them back in Offline to send the rest of that preset.
 - New presets, and those with blocks that were added, changed for others, moved or removed, cannot be sent either,
-  unless the settings also have `--try-offline-blocks`, as in `OPTIONS="--try-offline-edits --try-offline-blocks …`.
-  That was tried on one real HX Stomp XL, with made-up presets. The pedal then builds each of them in a blank slot, so you need one.
-  Nothing is stored there. It takes some seconds and can be heard, so turn your amp down. Save what you are playing
-  first. It is loaded again at the end, but you cannot undo its last changes then, and its tries are gone. Take
-  `--try-offline-blocks` out again before you go back to version 1.4.0 or older, which does not start with it.
+  unless the settings also have `--try-offline-blocks`, as in `OPTIONS="--try-offline-edits --try-offline-blocks …`. The
+  pedal then builds each of them in a blank slot, so you need one. Nothing is stored there. It takes some seconds and
+  can be heard, so turn your amp down. Save what you are playing first. It is loaded again at the end, but you cannot
+  undo its last changes then, and its tries are gone. This was tried on one real HX Stomp XL, with made-up presets, but
+  not yet from an app. Take `--try-offline-blocks` out again before you go back to version 1.4.0 or older, which does
+  not start with it.
 
 ## Using HX Edit as well
 
@@ -853,5 +858,5 @@ first and leave out what is private, and do not send Line 6's files along.
   while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
   changed for another. The same goes for what is new since version 1.2.2: set lists, several tries, kept blocks,
   **Surprise me**, a preset for a track, the speed trainer, and the tuner's two new views. Ideas were only recorded for
-  up to a minute and a half. Make a full backup before you use those.
+  up to a minute and a half, and copied only to a pretend S3. Make a full backup before you use those.
 - **Firmware:** it was tried with 3.80.
