@@ -1982,6 +1982,12 @@ dialog p.message.good {
   color: var(--ground);
 }
 
+/* It quotes what somebody else wrote, so it can be long. Below the buttons, it covers none. */
+#note p.message {
+  position: static;
+  margin-top: 12px;
+}
+
 .message.good {
   background: var(--text);
   color: var(--ground);

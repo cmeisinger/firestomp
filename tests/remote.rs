@@ -41,6 +41,8 @@ struct Storage {
     stuck: Arc<Mutex<Option<&'static str>>>,
     /// Whether one of those is on its way.
     is_stuck: Arc<Mutex<bool>>,
+    /// Whether it deletes nothing for now, and lets everybody wait for that.
+    slow: Arc<Mutex<bool>>,
 }
 
 async fn take(
@@ -64,6 +66,10 @@ async fn take(
     if uri.query().is_none() && stuck.is_some_and(|part| uri.path().contains(part)) {
         *storage.is_stuck.lock().unwrap() = true;
         std::future::pending::<()>().await;
+    }
+    while method == Method::DELETE && *storage.slow.lock().unwrap() {
+        *storage.is_stuck.lock().unwrap() = true;
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let mut files = storage.files.lock().unwrap();
     if method == Method::PUT {
@@ -1906,8 +1912,25 @@ async fn whether_a_copy_is_there_is_looked_up() {
     assert_eq!(told(phone, &address).await["is_whole"], false);
     assert_eq!(ask(phone, "GET /remote/ideas/passcode", "").await.0, 422);
 
-    // Deleting once more, when that fails, does not bring it back there.
+    // While S3 takes long to delete it, its files are still listed.
+    forget(IDEA);
+    assert_eq!(told(phone, &address).await["is_there"], false);
+    copied(&remote).await;
+    assert_eq!(told(phone, &address).await, whole);
+    *storage.slow.lock().unwrap() = true;
     let wanted = format!(r#"{{"id":"{IDEA}"}}"#);
+    let asked_to = wanted.clone();
+    let going =
+        tokio::spawn(async move { ask(phone, "POST /remote/ideas/delete", &asked_to).await.0 });
+    while !*storage.is_stuck.lock().unwrap() {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let found = serde_json::json!({ "is_there": true, "is_whole": false });
+    assert_eq!(told(phone, &address).await, found);
+    *storage.slow.lock().unwrap() = false;
+    assert_eq!(going.await.unwrap(), 204);
+
+    // Deleting once more, when that fails, does not bring it back there.
     let delete = "POST /remote/ideas/delete";
     assert_eq!(ask(phone, delete, &wanted).await.0, 204);
     *storage.refusal.lock().unwrap() = Some("SlowDown");
