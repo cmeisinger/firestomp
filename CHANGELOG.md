@@ -6,8 +6,8 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 
 **Not tried yet:** copying ideas to a real S3 bucket, recording on a real pedal while that waits, a real power cut in
 the middle of a restore, and recording with somebody playing since the repair below. A test program sent made-up presets
-with other blocks to one real HX Stomp XL, but nobody has done that from an app yet. Most of the rest was tried only
-with the pretend pedal, a program that acts like the real one.
+with other blocks to one real HX Stomp XL, but nobody has done that from an app yet. Most of the other changes were
+tried only with the pretend pedal, a program that acts like the real one.
 
 **If Remote storage is on,** your ideas are copied to your bucket at Amazon after this update, also those you recorded
 before. Amazon charges for the room. If you do not want that, switch Remote storage off before you update. Then your
@@ -35,7 +35,7 @@ backups are not copied either.
 ### Changed
 
 - If you muted the pedal the last time you tuned, or a track plays, **Tuner** waits a second before it mutes the pedal
-  or pauses the track. So a wrong tap in the middle of a song does no harm
+  or pauses the track. So if you open it by mistake, go back within that second, and nothing stops
   ([#99](https://github.com/cmeisinger/firewalker/pull/99))
 - **Restore from S3** also brings back ideas that you deleted only from the server
   ([#79](https://github.com/cmeisinger/firewalker/pull/79))
@@ -71,8 +71,8 @@ backups are not copied either.
   ([#95](https://github.com/cmeisinger/firewalker/pull/95))
 - Restoring or importing one preset stops and says so if somebody put another preset in that slot while the question was
   open, such as from another phone ([#103](https://github.com/cmeisinger/firewalker/pull/103))
-- In the same way, a note no longer goes to the wrong preset or over what somebody else wrote, and moving a preset no
-  longer drops unsaved changes that the question did not mention
+- In the same way, a note no longer goes to the wrong preset, and the app asks before it replaces what somebody else
+  wrote meanwhile. Moving a preset no longer drops unsaved changes that the question did not mention
   ([#104](https://github.com/cmeisinger/firewalker/pull/104))
 - On a phone on its side, Undo, A/B and Save no longer cover the pages in the lower bar, where a tap on **Tuner** could
   hit **Save**. On small phones the pages make way for them, and can still be opened from the menu
