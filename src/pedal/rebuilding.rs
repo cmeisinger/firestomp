@@ -44,10 +44,10 @@ pub(super) struct Away {
     blank: usize,
     /// Whether the pedal was told to go there.
     has_left: bool,
-    /// What the app last had the pedal play there, as bytes. Two while one takes the place of the other.
-    there: Vec<Vec<u8>>,
-    /// The slot that is being changed, and what it becomes.
-    placing: Option<(usize, Pair)>,
+    /// The whole preset that the app sent last, as bytes.
+    sent: Option<Vec<u8>>,
+    /// What last played there, as bytes.
+    seen: Option<Vec<u8>>,
 }
 
 impl Away {
@@ -57,8 +57,8 @@ impl Away {
             snapshot,
             blank,
             has_left: false,
-            there: vec![],
-            placing: None,
+            sent: None,
+            seen: None,
         }
     }
 
@@ -74,10 +74,9 @@ impl Away {
     fn try_back(&self, link: &mut Link) -> hx_usb::Result<Option<Preset>> {
         let place = patiently(link, Link::info)?.preset;
         if place != self.blank {
-            // It may have been loaded just before a change that was for the blank slot. Then it does not play what is
-            // stored there.
-            let plays = patiently(link, Link::loaded_preset)?;
-            if has_blocks(&plays) && self.made().any(|made| is_same(&made, &plays)) {
+            // It may have been loaded just before the app sent a preset that was for the blank slot. Then it does not
+            // play what is stored there.
+            if is_any_of(&patiently(link, Link::loaded_preset)?, [&self.sent]) {
                 patiently(link, |link| link.load_preset(place))?;
             }
             return Ok(None);
@@ -112,28 +111,25 @@ impl Away {
         }
     }
 
-    /// Whether this is what the app has made there, or nothing yet.
+    /// Whether this is what the app was building there, or nothing yet. A block that was just being put there is not
+    /// known, as somebody may have gone on with it.
     fn is_ours(&self, plays: &Preset) -> bool {
-        let is_placed = |there: &Preset| {
-            self.placing.is_some_and(|(slot, becomes)| {
-                plays.slots.get(slot).map(models_in) == Some(becomes)
-                    && are_others_same(there, plays, slot)
-            })
-        };
-        !has_blocks(plays) || (self.made()).any(|there| is_same(&there, plays) || is_placed(&there))
+        !has_blocks(plays) || is_any_of(plays, [&self.sent, &self.seen])
     }
 
-    /// What the app last had the pedal play there.
-    fn made(&self) -> impl Iterator<Item = Preset> {
-        self.there.iter().filter_map(|bytes| Preset::parse(bytes))
-    }
-
-    /// Read what the app has made there by now.
+    /// Read what plays there.
     fn look(&mut self, link: &mut Link) -> hx_usb::Result<Preset> {
         let plays = patiently(link, Link::loaded_preset)?;
-        self.there = vec![plays.encode()];
-        self.placing = None;
+        self.note(link, &plays)?;
         Ok(plays)
+    }
+
+    /// Remember what plays there, unless it is another slot by now.
+    fn note(&mut self, link: &mut Link, plays: &Preset) -> hx_usb::Result<()> {
+        if patiently(link, Link::info)?.preset == self.blank {
+            self.seen = Some(plays.encode());
+        }
+        Ok(())
     }
 
     /// Have the pedal play this there, unless another one plays by now.
@@ -146,7 +142,7 @@ impl Away {
         if let Some(stopped) = is_over(link, self, end)? {
             return Ok(Err(stopped));
         }
-        self.there.push(preset.encode());
+        self.sent = Some(preset.encode());
         link.write_playing(preset)?;
         if let Some(stopped) = is_over(link, self, end)? {
             return Ok(Err(stopped));
@@ -196,7 +192,6 @@ impl Away {
             return Ok(Err(stopped));
         }
         let before = self.look(link)?;
-        self.placing = Some((slot, becomes));
         let problem = match rebuild(link, slot, was, becomes) {
             Ok(Ok(())) => {
                 self.look(link)?;
@@ -218,6 +213,13 @@ impl Away {
             Stopped::ForNow(DISTURBED.into())
         }))
     }
+}
+
+/// Whether a preset is one of these, which are bytes.
+fn is_any_of<const N: usize>(plays: &Preset, others: [&Option<Vec<u8>>; N]) -> bool {
+    let others = others.into_iter().flatten();
+    let mut others = others.filter_map(|bytes| Preset::parse(bytes));
+    others.any(|other| is_same(&other, plays))
 }
 
 /// Choose a snapshot, and wait until it plays. Gives what plays then.
@@ -457,7 +459,7 @@ impl Plan {
                         return Ok(Err(stopped));
                     }
                     built = choose(link, index)?;
-                    away.there = vec![built.encode()];
+                    away.note(link, &built)?;
                 }
             }
         }

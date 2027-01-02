@@ -84,7 +84,8 @@ pub(super) fn stretches(preset: &Preset) -> Vec<(usize, Range<usize>)> {
             let first = lane.span.start;
             if lane.branch == 0 {
                 stretches.push((path, start..first));
-                beside = first - start..lane.span.end - start;
+                // While the app builds a second path, its first lane can begin before the row does.
+                beside = first.saturating_sub(start)..lane.span.end.saturating_sub(start);
                 start = lane.span.end;
                 stretches.push((path, lane.span.clone()));
             } else {

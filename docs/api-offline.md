@@ -173,9 +173,10 @@ the result to the slot of the edit, by the same rules as any other. Nobody has t
   `wait` if somebody loads another preset or does something else on the pedal meanwhile, or if building takes longer
   than 40 seconds.
 - If the connection to the pedal is lost halfway, the server loads what played before once the pedal is back. It only
-  does so if the blank slot still has nothing or exactly what was being built. If somebody has loaded another preset or
-  has done anything to this one, saved or not, the pedal stays there. Send the same again, with the same `id`, and it
-  starts from the beginning.
+  does so if the blank slot still has nothing or exactly what was being built. If somebody has loaded another preset
+  or has done anything to this one, saved or not, the pedal stays there. It also stays if the connection was lost just
+  while a block was put there, as nobody can tell what came after. What is half built is not saved then. Once another
+  preset is loaded, send the same again, with the same `id`, and it starts from the beginning.
 - Once the pedal has begun to build, `epoch` in the `state` goes up, even if nothing is sent in the end. What could be
   undone in the preset that plays is gone then, and so are its tries.
 - Only the pedal knows whether it has enough processing power. If not, the answer is `refused`, and its `words` name the

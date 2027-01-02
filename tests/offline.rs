@@ -1017,6 +1017,24 @@ fn a_new_preset_is_built_from_nothing_with_two_paths() {
 }
 
 #[test]
+fn a_second_path_that_is_only_half_built_does_not_get_in_the_way() {
+    let mut rig = rig("offline-half-a-path");
+    let own = own(&rig);
+    let wanted = edit(&own, 5, |stored| {
+        stored["name"] = json!("From the couch");
+        add(stored, new_block("Simple Delay", 3, 1, 3));
+        stored["fork"] = json!({ "split": 4, "join": 10 });
+    });
+    // The block is there, and the pedal does not know yet where its path begins.
+    rig.xl().while_placing = Some(Box::new(|xl| xl.unplugged = true));
+    let answer = build(&mut rig, &wanted);
+    assert!(matches!(answer, Answer::Wait { .. }), "{answer:?}");
+    rig.xl().unplugged = false;
+    let state = rig.until("connected again", |s| s.problem.is_none());
+    assert!(state.edited && state.blocks.len() == 1, "{state:?}");
+}
+
+#[test]
 fn blocks_are_moved_and_exchanged() {
     let mut rig = rig("offline-moved");
     let own = own(&rig);
@@ -1293,10 +1311,11 @@ fn what_played_is_back_after_a_cable_was_pulled_while_building() {
         rig.settle_long();
         let own = own(&rig);
         let before = rig.xl().stored.clone();
-        let wanted = edit(&own, 1, |stored| {
-            add(stored, new_block("Minotaur", 90, 0, 7));
-        });
-        rig.xl().while_placing = Some(Box::new(|xl| xl.unplugged = true));
+        let wanted = with_a_block(&own);
+        // Not right while the block is put there, but once the app has seen that it is.
+        rig.xl().while_placing = Some(Box::new(|xl| {
+            xl.before = Some((op::PRESET_INFO, 1, Box::new(|xl| xl.unplugged = true)));
+        }));
         let answer = build(&mut rig, &wanted);
         assert!(
             matches!(&answer, Answer::Wait { words } if words.contains("was lost")),
@@ -1351,6 +1370,68 @@ fn a_sound_built_by_hand_while_the_cable_was_out_stays() {
     let state = rig.settle();
     assert_eq!(rig.xl().buffer, sound);
     assert!(state.preset == blank && state.edited, "{state:?}");
+}
+
+#[test]
+fn what_somebody_does_to_a_half_built_sound_while_the_cable_is_out_stays() {
+    let acts: [fn(&mut Xl); 4] = [
+        |_| {},
+        |xl| xl.turn(8, false, 0, Value::F32(0.125)),
+        |xl| xl.switch(8, false),
+        |xl| xl.choose_snapshot(1),
+    ];
+    for (count, act) in acts.into_iter().enumerate() {
+        let mut rig = rig(&format!("offline-build-half-{count}"));
+        let own = own(&rig);
+        rig.xl().while_placing = Some(Box::new(|xl| xl.unplugged = true));
+        let answer = build(&mut rig, &with_a_block(&own));
+        assert!(matches!(answer, Answer::Wait { .. }), "{answer:?}");
+        act(&mut rig.xl());
+        let blank = rig.xl().playing;
+        let sound = rig.xl().buffer.clone();
+        rig.xl().unplugged = false;
+        rig.until("connected again", |s| s.problem.is_none());
+        let state = rig.settle();
+        assert_eq!(rig.xl().buffer, sound, "{count}");
+        assert!(state.preset == blank && state.edited, "{count}: {state:?}");
+        // It can be sent once another one is loaded.
+        rig.pedal.select_preset(PRESETS - 1).unwrap();
+        rig.settle();
+        is_done_building(&mut rig, &with_a_block(&own));
+    }
+}
+
+#[test]
+fn a_knob_turned_in_another_preset_while_a_snapshot_is_awaited_stays() {
+    for others in [0, 5, 15] {
+        let mut rig = rig(&format!("offline-build-awaits-{others}"));
+        let own = own(&rig);
+        let wanted = edit(&own, 5, |stored| {
+            stored["name"] = json!("New");
+            add(stored, new_block("Minotaur", 1, 0, 0));
+            stored["snapshots"][2]["enabled"][0] = json!(false);
+        });
+        // The snapshot is never chosen, as somebody loads another preset right then. A moment later, they turn a knob.
+        rig.xl().before = Some((
+            op::SELECT_SNAPSHOT,
+            0,
+            Box::new(move |xl| {
+                xl.load(0);
+                xl.ignore.insert(op::SELECT_SNAPSHOT);
+                let turn = |xl: &mut Xl| xl.turn(1, false, 0, Value::F32(0.125));
+                xl.before = Some((op::READ_PRESET, others, Box::new(turn)));
+            }),
+        ));
+        let answer = build(&mut rig, &wanted);
+        assert!(matches!(answer, Answer::Wait { .. }), "{answer:?}");
+        assert!(rig.xl().before.is_none());
+        let stored = Preset::parse(rig.xl().stored[0].1.as_ref().unwrap()).unwrap();
+        let now = Preset::parse(&rig.xl().buffer).unwrap();
+        assert_ne!(now.slots[1].values, stored.slots[1].values, "{others}");
+        rig.xl().ignore.clear();
+        let state = rig.settle();
+        assert!(state.preset == 0 && state.edited, "{others}: {state:?}");
+    }
 }
 
 #[test]
