@@ -374,8 +374,8 @@ impl Pedal {
             other => other.flatten(),
         };
         let mut began = Description::of(&was.name, bytes.as_deref(), &self.models);
-        // After sending, a phone goes on with the numbers that it gave the blocks, until it has a newer backup. Those of
-        // a copy are from its original, and not from what its slot had.
+        // After sending, a phone goes on with the numbers that it gave the blocks, until it has a newer
+        // backup. Those of a copy are from its original, and not from what its slot had.
         if let (Some(base), None) = (&edit.base, &edit.copied_from) {
             began.take_numbers_of(base);
         }
