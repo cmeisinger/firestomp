@@ -137,7 +137,11 @@ function sayWhetherSaved() {
   if (unsureSave === null || offline) return;
   const isSame = unsureSave === state.preset;
   if (isSame && state.edited) {
-    unsureTimer ||= setTimeout(() => tellOfSave("and your changes are not saved. Save again."), STILL_SAVING);
+    unsureTimer ||= setTimeout(() => {
+      unsureTimer = 0;
+      // If the connection is lost again, the next state decides.
+      if (isOnline) tellOfSave("and your changes are not saved. Save again.");
+    }, STILL_SAVING);
   } else tellOfSave(isSame ? "but everything is saved." : "so look whether that preset was saved.");
 }
 

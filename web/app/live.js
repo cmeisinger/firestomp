@@ -40,7 +40,14 @@ function draw() {
   if (deletingEpoch !== null && state.epoch !== deletingEpoch) $("delete").close();
   $("open-versions").hidden = !state.backups;
   $("open-copy").disabled = isNew(preset) && !state.blocks.length; // nothing to copy
-  if (state.preset !== versionsOf) $("versions").close();
+  if (state.preset !== versionsOf && $("versions").open) {
+    $("restore").close(); // it may ask about one of them
+    $("versions").close();
+  }
+  if ($("models").open && adding.epoch !== state.epoch) {
+    leaveModels();
+    say("The preset changed meanwhile. Nothing was done.");
+  }
   drawVersions();
   drawTries();
   tellSurprise();

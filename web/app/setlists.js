@@ -2,7 +2,9 @@
 
 let setlists = []; // what the server has
 let shownList = Number(recall("shown-set-list")) || null; // the one whose page was opened last
-let songNow = recallSong(); // the song that is on, and the list it is played from
+// The song that is on, and the list it is played from. If it was taken out of the list, `gone` has its name, and
+// the songs that were before and after it, the nearest first.
+let songNow = recallSong();
 // The song whose preset the pedal was asked for, until it plays. `isUnsure` if the line was lost since.
 let songNext = null;
 let newList = null; // the name of the list that was asked for, to open it once it is there
@@ -19,7 +21,7 @@ function recallSong() {
 
 /** Note which song is on. `null` stops playing from a list. */
 function setSong(song) {
-  songNow = song && { list: song.list, song: song.song };
+  songNow = song && { list: song.list, song: song.song, gone: song.gone };
   songNext = null;
   remember("song-now", JSON.stringify(songNow));
   drawSetlists();
@@ -27,11 +29,22 @@ function setSong(song) {
 
 const setlistOf = (id) => setlists.find((list) => list.id === id);
 
-/** The list that is played from, and the place of a song in it. `null` if one of them is gone. */
-function placeInSet({ list: id, song } = {}) {
+/**
+ * The list that is played from, the place of a song in it, and the songs `before` and `after` it. If the song was taken
+ * out, `isGone` says so, and it is between those two. `null` if there is nothing to play from.
+ */
+function placeInSet({ list: id, song, gone } = {}) {
   const list = setlistOf(id);
-  const at = list ? list.songs.findIndex((one) => one.id === song) : -1;
-  return at < 0 ? null : { list, at };
+  if (!list?.songs.length) return null;
+  const { songs } = list;
+  const at = songs.findIndex((one) => one.id === song);
+  if (at >= 0) return { list, at, before: songs[at - 1], after: songs[at + 1], isGone: false };
+  if (!gone) return null;
+  // Others may have been taken out or moved since.
+  const [before, after] = [gone.before, gone.after].map((ids) =>
+    ids.map((one) => songs.find((other) => other.id === one)).find(Boolean));
+  // If nothing is left of those after it, others may have been added since.
+  return { list, at, before, after: after ?? songs[songs.indexOf(before) + 1], isGone: true };
 }
 
 /** What a song is called: by its own name, or else by that of its preset. */
@@ -39,7 +52,15 @@ const songInWords = ({ name, preset }) => name || presets[preset]?.name;
 
 /** Take the lists from the server. */
 function takeSetlists(lists) {
+  const on = placeInSet(songNow ?? undefined);
   setlists = lists;
+  if (on && !on.isGone && !placeInSet(songNow)) { // its sound plays on, and the set goes on
+    const ids = on.list.songs.map((song) => song.id);
+    songNow.gone = {
+      name: songInWords(on.list.songs[on.at]), before: ids.slice(0, on.at).reverse(), after: ids.slice(on.at + 1),
+    };
+    remember("song-now", JSON.stringify(songNow));
+  }
   named = null; // it was taken, so no later problem is about it
   const added = newList !== null && lists.find((list) => list.name === newList);
   drawSetlists();
@@ -90,6 +111,7 @@ function drawSongs() {
   const list = offline ? null : setlistOf(shownList);
   const on = placeInSet(songNow ?? undefined);
   const isOn = Boolean(list) && on?.list === list;
+  const onNow = isOn && !on.isGone ? on.at : null;
   write("setlist-title", list?.name ?? "Set list");
   for (const id of ["song-list", "add-songs", "change-setlist"]) $(id).hidden = !list;
   $("stop-set").hidden = !isOn;
@@ -99,13 +121,13 @@ function drawSongs() {
   }
   const note = "Tap a song to play from there. Press one for a moment to drag it to another place.";
   write("setlist-note", !list.songs.length ? "No songs yet. Add the first one." : state?.read_only ? "" : note);
-  const drawnFrom = JSON.stringify([list, isOn && on.at, state?.read_only,
+  const drawnFrom = JSON.stringify([list, onNow, state?.read_only,
     list.songs.map(({ preset }) => presets[preset]?.name), isNumbered()]);
   if (drawnFrom === drawnList) return;
   drawnList = drawnFrom;
   if (carried?.strip === $("song-list")) stopCarrying(); // what it was carried over is replaced
   const giveBack = keepFocus($("song-list"));
-  $("song-list").replaceChildren(...list.songs.map((song, at) => songRow(list, song, at, isOn && on.at === at)));
+  $("song-list").replaceChildren(...list.songs.map((song, at) => songRow(list, song, at, onNow === at)));
   giveBack();
 }
 
@@ -154,7 +176,7 @@ function arriveAtSong() {
 /** Go to the next song or the one before. Quick taps count from where those before them lead. */
 function stepSong(by) {
   const now = placeInSet(songNext && isUnderWay() ? songNext : songNow);
-  const song = now?.list.songs[now.at + by];
+  const song = by < 0 ? now?.before : now?.after;
   if (song) playSong(now.list, song);
 }
 $("set-back").onclick = () => stepSong(-1);
@@ -173,10 +195,10 @@ function drawSet() {
   const now = setOnLive();
   $("set-now").hidden = !now;
   if (!now) return;
-  const { list: { songs, name }, at } = now;
-  const [before, after] = [songs[at - 1], songs[at + 1]];
-  write("set-song", `${at + 1} of ${songs.length}: ${songInWords(songs[at])}`);
-  write("set-next", after ? `Next: ${songInWords(after)}` : `Last song of ${name}`);
+  const { list: { songs, name }, at, before, after, isGone } = now;
+  write("set-song", isGone ? `${songNow.gone.name}: removed from ${name}`
+    : `${at + 1} of ${songs.length}: ${songInWords(songs[at])}`);
+  write("set-next", after ? `Next: ${songInWords(after)}` : isGone ? "No more songs after it" : `Last song of ${name}`);
   // At either end, an arrow can no longer be used. What the keyboard was on must not get lost with it.
   const isAtEnd = (!before && document.activeElement === $("set-back"))
     || (!after && document.activeElement === $("set-on"));
