@@ -444,8 +444,11 @@ impl Pedal {
         // Nobody knows what plays now, so it has to be compared with what its slot has.
         self.missed |= !is_back;
         self.stale |= !is_back;
+        match &back {
+            Some(back) => self.edits.loaded_as(back),
+            None => self.edits.loaded(),
+        }
         self.loaded = back.map(Arc::new);
-        self.edits.loaded();
         self.forget_changes();
         self.state.edited = false;
         self.state.epoch += 1;

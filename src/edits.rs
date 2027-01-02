@@ -51,6 +51,13 @@ enum Fresh {
     Seen(Box<Preset>),
 }
 
+impl Fresh {
+    fn as_it_is(preset: &Preset) -> Self {
+        let copy = Preset::parse(&preset.encode());
+        copy.map_or(Self::Unknown, |copy| Self::Seen(Box::new(copy)))
+    }
+}
+
 /// How much is known of the snapshot that plays.
 #[derive(Default, PartialEq, Eq)]
 enum Snapshot {
@@ -121,6 +128,19 @@ impl Edits {
         self.switching = true;
         self.explained = true;
         self.loading = Some(0);
+    }
+
+    /// The app had a preset loaded, and read it once the pedal was done. What is different from now on is an edit, also
+    /// if its announcement is lost while the app goes on writing.
+    pub fn loaded_as(&mut self, preset: &Preset) {
+        self.forget();
+        self.switching = false;
+        self.explained = false;
+        self.loading = None;
+        let now = heard(preset);
+        self.clean = Some(now.clone());
+        self.last = Some(now);
+        self.fresh = Fresh::as_it_is(preset);
     }
 
     /// The app saved the preset.
@@ -232,8 +252,7 @@ impl Edits {
             if self.edited {
                 self.fresh = Fresh::Unknown;
             } else if is_certain {
-                let copy = Preset::parse(&loaded.encode());
-                self.fresh = copy.map_or(Fresh::Unknown, |copy| Fresh::Seen(Box::new(copy)));
+                self.fresh = Fresh::as_it_is(loaded);
             }
         }
         if is_certain {

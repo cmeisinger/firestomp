@@ -1369,6 +1369,41 @@ fn somebody_who_loads_another_preset_meanwhile_keeps_it() {
 }
 
 #[test]
+fn what_is_switched_while_a_built_preset_is_written_stays() {
+    for (is_announced, is_left) in [(true, true), (false, true), (true, false), (false, false)] {
+        let mut rig = rig(&format!("offline-pressed-{is_announced}-{is_left}"));
+        let own = own(&rig);
+        let wanted = with_a_block(&own);
+        let was_on = rig.xl().sound().slots[1].enabled;
+        let press = move |xl: &mut Xl| {
+            xl.switch(1, !was_on);
+            if is_announced {
+                xl.announce(49);
+            }
+        };
+        rig.xl().meanwhile = Some(("press", Box::new(press)));
+        let answer = build(&mut rig, &wanted);
+        assert!(matches!(answer, Answer::Done { .. }), "{answer:?}");
+        assert!(rig.settle_long().edited, "{is_announced} {is_left}");
+        if is_left {
+            // Then it is only in the list of snapshots.
+            rig.xl().choose_snapshot(1);
+            rig.xl().announce(42);
+            rig.xl().announce(46);
+            rig.settle_long();
+        }
+        let sound = rig.xl().buffer.clone();
+        let wanted = with_a_block(&crate::own(&rig));
+        let answer = build(&mut rig, &wanted);
+        assert!(
+            matches!(&answer, Answer::Wait { words } if words.contains("not saved")),
+            "{is_announced} {is_left}: {answer:?}"
+        );
+        assert_eq!(rig.xl().buffer, sound);
+    }
+}
+
+#[test]
 fn what_played_is_back_after_a_cable_was_pulled_while_building() {
     for is_saved in [false, true] {
         let mut rig = rig(&format!("offline-build-unplugged-{is_saved}"));
