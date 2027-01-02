@@ -3,8 +3,8 @@
 /** On its own, because a preset can be renamed while nothing else changes. */
 function drawName() {
   drawNote();
-  $("slot").textContent = asOnPedal(presets[state.preset]?.label ?? "");
-  $("name").textContent = presets[state.preset]?.name;
+  write("slot", asOnPedal(presets[state.preset]?.label ?? ""));
+  write("name", presets[state.preset]?.name ?? "");
 }
 
 /** Draw everything that depends on the state of the pedal. */

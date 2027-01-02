@@ -146,7 +146,7 @@ function drawSave(preset) {
   if ($("save").open) drawChanges("save");
   $("open-save").hidden = state.read_only || !state.edited || state.comparing;
   $("open-save").disabled = saving || looking;
-  $("open-save").textContent = saving ? "Saving…" : "Save…"; // where to is asked next
+  write("open-save", saving ? "Saving…" : "Save…"); // where to is asked next
   if (!isSaver || saving) return;
   isSaver = false;
   if (document.activeElement !== document.body) return;
