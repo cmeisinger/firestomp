@@ -424,9 +424,10 @@ in `coming`. That can take long, as it waits while something plays or is recorde
 
     { "is_there": true, "is_whole": true }
 
-`is_there` says whether S3 has any of its files, and `is_whole` whether it has all that the server has. Ask this before
-you let somebody delete an idea from the server only. What the server copied can be gone: another server or somebody at
-Amazon may have deleted it. If copying is on, the server then copies it again.
+`is_there` says whether S3 has any of its files, and `is_whole` whether it has all that the server has. While the server
+is deleting them there, `is_whole` is `false`. Ask this before you let somebody delete an idea from the server only. What
+the server copied can be gone: another server or somebody at Amazon may have deleted it. If copying is on, the server
+then copies it again.
 
 `delete_idea` deletes an idea from the server only, and `POST /remote/ideas/delete` only from S3. An idea that was
 deleted there and is still on the server is not copied again. To delete both, begin with S3: if that goes wrong, the
