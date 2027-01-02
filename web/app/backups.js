@@ -254,12 +254,13 @@ function drawStored(backup, stored) {
   const listed = stored.filter((p) => backup.replaced || !isUnused(p));
   const left = stored.length - listed.length;
   const note = `Not listed: ${plural(left, "unused slot")}. Restoring everything includes them.`;
-  $("backup-presets").replaceChildren(...listed.map((p) => storedRow(p, now(p.index)?.name)),
+  $("backup-presets").replaceChildren(...listed.map((p) => storedRow(p, now(p.index))),
     ...left ? [element("p", { className: "empty", textContent: note })] : []);
 }
 
-/** One preset in a backup. `now` is what its slot is called on the pedal. */
-function storedRow(preset, now) {
+/** One preset in a backup. `there` is what its slot has on the pedal. */
+function storedRow(preset, there) {
+  const now = there?.name;
   const { index } = preset;
   const label = asOnPedal(preset.label);
   const name = preset.file ? preset.name : "Empty";
@@ -267,7 +268,7 @@ function storedRow(preset, now) {
     : `This empties ${label}, which now has “${now}”.`;
   const button = element("button", {
     type: "button", textContent: "Restore", ariaLabel: `Restore ${label} ${name}`, hidden: state.read_only,
-    onclick: () => confirmRestore(`Restore ${label}?`, consequences, { index }),
+    onclick: () => confirmRestore(`Restore ${label}?`, consequences, { index, there }),
   });
   button.dataset.restore = index;
   const isRenamed = now !== undefined && now !== preset.name;
@@ -283,10 +284,10 @@ $("close-backup").onclick = () => $("backup").close();
 
 /**
  * Ask before putting back one slot, or all of these parts if there is no index. `hear` plays it instead, if it can.
- * `changes` is what it changes.
+ * `changes` is what it changes, and `there` what the slot has by the words of the question.
  */
 function confirmRestore(question, consequences,
-  { index = null, parts = ["presets"], id = opened.id, hear = null, changes = [] } = {}) {
+  { index = null, parts = ["presets"], id = opened.id, hear = null, changes = [], there = null } = {}) {
   const loses = state.edited && parts.includes("presets") && (index === null || index === state.preset);
   $("restore-title").textContent = question;
   $("restore-text").textContent = `${consequences} What is replaced is copied to the server first, so you can`
@@ -306,6 +307,11 @@ function confirmRestore(question, consequences,
     $("versions").close();
     $("backup").close();
     scrollTo(0, 0);
+    const now = there && presets[index];
+    if (now && (now.name !== there.name || isNew(now) !== isNew(there))) {
+      say(`There is another preset in ${asOnPedal(now.label)} now: “${now.name}”. Look again before you replace it.`);
+      return;
+    }
     const isSent = send({ type: "restore", backup: id, parts, index, discard: loses });
     if (isSent && isVersion) askedAt = state.backups.version;
   };

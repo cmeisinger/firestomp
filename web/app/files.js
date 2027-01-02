@@ -153,6 +153,8 @@ function losesEdits() {
   return state.edited && (isReplaced || coming.some((p) => !p.is_exact));
 }
 
+let told = null; // what the question says is lost
+
 /** Say what importing replaces and loses. */
 function tellWhere() {
   const slot = slotChosen();
@@ -164,10 +166,20 @@ function tellWhere() {
     : `This replaces “${presets[slot].name}” in ${asOnPedal(presets[slot].label)}.`;
   $("place-text").textContent = `${consequences} What is replaced is copied to the server first, so you can put it`
     + ` back from Backups.${losesEdits() ? droppedInWords() : ""}`;
+  // Somebody can build a sound there and never name it.
+  told = JSON.stringify([$("place-text").textContent, slot === null || isNew(presets[slot])]);
 }
 $("place-slot").onchange = tellWhere;
 $("cancel-place").onclick = () => $("place").close();
 $("confirm-place").onclick = () => {
+  const before = told;
+  const slot = slotChosen();
+  if (slot !== null) listSlots($("place-slot"), slot);
+  tellWhere();
+  if (told !== before) {
+    say("Something has changed meanwhile. Read again what is replaced.");
+    return;
+  }
   $("place").close();
   scrollTo(0, 0);
   send({ type: "import", file: found.id, preset: placing, slot: slotChosen(), discard: losesEdits() });

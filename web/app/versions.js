@@ -120,7 +120,8 @@ function versionsInWords(versions) {
 }
 
 /** One version, which a tap plays or puts back after a question. */
-function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
+function versionRow(there, { id, taken, name, unsaved }) {
+  const { index, label, name: now } = there;
   const place = asOnPedal(label);
   const then = `${place} as it was ${unsaved ? "on" : "before"} ${when(taken)}`;
   const hear = () => {
@@ -139,7 +140,7 @@ function versionRow({ index, label, name: now }, { id, taken, name, unsaved }) {
     wantedRow = null;
     askedFor = id;
     confirmRestore(then, `“Put back” saves “${name}” in ${place}, in place of “${now}”.`,
-      { index, id, hear, changes: changes?.length === 0 ? [[UNNAMED, ""]] : changes ?? [] });
+      { index, id, hear, there, changes: changes?.length === 0 ? [[UNNAMED, ""]] : changes ?? [] });
   };
   const row = element("button", { type: "button", onclick: () => ask() },
   element("span", { textContent: when(taken) }),

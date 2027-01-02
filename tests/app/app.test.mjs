@@ -3456,6 +3456,18 @@ test("backups are listed and one preset is restored", async () => {
   assert.doesNotMatch(await page.text("#restore-text"), /unsaved/);
   await page.tap("#cancel-restore");
   assert.deepEqual(await page.asked(), []);
+  // Another phone saves something else there while the question is open.
+  const put = (name, unused = false) => page.run((...there) => {
+    presets = presets.map((p) => (p.index === 1 ? { ...p, name: there[0], unused: there[1] } : p));
+  }, name, unused);
+  await page.tap("[data-restore='1']");
+  await put("Mine");
+  await page.tap("#confirm-restore");
+  assert.match(await page.text("#message"), /another preset in 01B now: “Mine”/);
+  assert.deepEqual(await page.asked(), []);
+  await put("Brick House");
+  await page.tap("#backup-list button:nth-child(2)");
+  await page.until("its presets again", () => $("backup").open && document.querySelectorAll(".stored").length);
   await page.tap("[data-restore='1']");
   await page.tap("#confirm-restore");
   assert.deepEqual(
@@ -6907,6 +6919,16 @@ test("a preset is imported into a slot of choice", async () => {
   assert.doesNotMatch(await page.text("#place-text"), /unsaved/);
   await page.choose("#place-slot", "0");
   assert.match(await page.text("#place-text"), /^This replaces “Glass Morning” in 01A\..*unsaved changes/);
+  // Another phone saves something else there while the question is open.
+  const call = (name) => page.run((to) => { presets = presets.map((p) => (p.index ? p : { ...p, name: to })); }, name);
+  await call("Mine");
+  await page.tap("#confirm-place");
+  assert.match(await page.text("#message"), /changed meanwhile/);
+  assert.match(await page.text("#place-text"), /^This replaces “Mine” in 01A\./);
+  assert.deepEqual(await page.asked(), []);
+  await call("Glass Morning");
+  await page.tap("#confirm-place");
+  assert.match(await page.text("#place-text"), /^This replaces “Glass Morning”/);
   await page.tap("#confirm-place");
   assert.deepEqual(await page.asked(), [{ type: "import", file: 7, preset: 0, slot: 0, discard: true }]);
 
