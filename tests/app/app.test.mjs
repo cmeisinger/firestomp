@@ -8806,6 +8806,43 @@ test("a wrong tap on Tuner mutes nothing and stops no track", async () => {
   await page.until("it is muted", () => $("mute").ariaChecked === "true");
 });
 
+test("the tuner does not promise again and again that the pedal goes silent", async () => {
+  await enter();
+  await page.run(() => {
+    remember("mute-tuner", "yes");
+    window.tries = 0;
+    window.states = [];
+    // As with a pedal that is not plugged in: each time, the server says what is wrong, and ends it.
+    window.WebSocket = class {
+      constructor() {
+        tries += 1;
+        setTimeout(() => { this.onmessage?.({ data: '{"hz":null,"problem":"The pedal sends no sound."}' }); }, 20);
+        setTimeout(() => { this.onclose?.(); }, 60);
+      }
+
+      close() { this.isClosed = true; }
+    };
+    WebSocket.OPEN = 1;
+    const state = $("mute-state");
+    new MutationObserver(() => states.push(state.textContent))
+      .observe(state, { childList: true, characterData: true, subtree: true });
+  });
+  await visit("tuner");
+  await page.until("it tries again", () => tries === 3);
+  await page.until("and again", () => $("mute-state").textContent === "Off");
+  assert.deepEqual(await page.run(() => states), ["On", "Off"]);
+
+  // Whoever does not want it after all sees that at once.
+  await page.run(() => {
+    openPage("sound");
+    openPage("tuner");
+  });
+  assert.equal(await page.text("#mute-state"), "On");
+  await page.run(() => { $("mute").disabled = false; $("mute").click(); });
+  assert.equal(await page.text("#mute-state"), "Off");
+  assert.equal(await page.run(() => recall("mute-tuner")), "no");
+});
+
 test("offline the tuner says that it needs the pedal", async () => {
   await enter();
   await page.run(() => toStart());

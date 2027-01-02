@@ -7,7 +7,7 @@ const LINGER = 1000; // how long a note stays after the string is quiet
 const NO_NOTE = "Play one string.";
 const TRY_AGAIN = 3000; // such as after the pedal was switched on
 const SURE = 1000; // whoever tapped Tuner by mistake in a song has left by then, before it is silent
-const MUTED_BY = 3000; // so long after it was asked for, it does not get muted any more
+const MUTED_BY = 4000; // if it is not silent so long after the page was opened, it does not get so by itself
 const NO_NEWS = 5000; // the server says something many times a second, so by then it is gone
 
 const NEAR = 10; // so close to a note, the small boxes that show it more exactly light up too
@@ -138,9 +138,11 @@ function drawMute(heard) {
 const askMute = (mute) => { if (hearing?.readyState === WebSocket.OPEN) hearing.send(JSON.stringify({ mute })); };
 $("mute").onclick = () => {
   const isWanted = $("mute").ariaChecked !== "true";
-  muteDue = 0;
   remember("mute-tuner", isWanted ? "yes" : "no");
   askMute(isWanted);
+  if (!muteDue) return; // the server says how it is at once
+  muteDue = 0;
+  drawMute("off");
 };
 
 /** Take in what the server hears. */
@@ -205,8 +207,8 @@ function tune() {
     return;
   }
   if (hearing) return;
-  const rest = Math.max(0, openSince + SURE - performance.now());
-  muteDue = wantsMute() ? performance.now() + rest + MUTED_BY : 0;
+  const rest = openSince + SURE - performance.now();
+  muteDue = wantsMute() ? openSince + MUTED_BY : 0;
   if ((wantsMute() || player.playing) && rest > 0) {
     drawPitch(null, "Starting…");
     drawMute("off");
