@@ -6242,7 +6242,7 @@ test("what is used of a stereo IR is chosen and remembered", async () => {
   assert.match(await page.text("#new-list .now"), /^This file is stereo\. The right channel is used/);
   await refuseBad();
   await pickSounds("bad.wav");
-  await page.until("refused", () => $("message").textContent.startsWith("This is not a sound file"));
+  await page.until("refused", () => $("message").textContent.startsWith("bad.wav: This is not a sound file"));
   assert.equal(await count(".new-response"), 1, "what was chosen before stays");
 });
 
