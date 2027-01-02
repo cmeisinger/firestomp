@@ -27,8 +27,8 @@ const UNREADABLE: &str = "The version you started from cannot be read.";
 const NO_BLANK: &str =
     "The pedal builds this in a blank slot, and none is blank. Empty one of the slots first.";
 const BUILDING: &str = "This has other blocks, so the pedal has to build it. That takes some seconds, and you can hear \
-    it. Turn your amp down. What plays now is loaded again afterwards. After that, Undo cannot go back any further, \
-    and the tries of that preset are gone.";
+    it. Turn your amp down. What plays now is loaded again afterwards. After that, Undo cannot go back any further.";
+const TRIES: &str = " The tries of that preset will be gone, so save what you want to keep first.";
 const UNKNOWN_BASE: &str = "The slot no longer has the version you started from.";
 
 /// What a slot has, with its name.
@@ -391,7 +391,8 @@ impl Pedal {
                 moved_to: None,
             };
             let why = Why::Building;
-            let words = BUILDING.into();
+            let has_tries = !self.tries.numbers().is_empty();
+            let words = format!("{BUILDING}{}", if has_tries { TRIES } else { "" });
             return Ok(Tried::Answered(Answer::Ask { why, now, words }));
         }
         let Some(blank) = self.blank_slot(index)? else {

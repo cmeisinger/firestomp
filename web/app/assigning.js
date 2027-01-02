@@ -58,6 +58,7 @@ function openAssign(block) {
   const rows = block.params.map((param) => controlRow(param, isForSnapshots(id, param.id), command));
   $("control-rows").replaceChildren(...rows.map((row) => row.node));
   $("footswitch-list").replaceChildren();
+  $("assign-offline").hidden = !keepsEdits();
   assigning = { id, epoch, footswitch, midi, rows, switches: new Map() };
   drawAssign();
   $("assign").showModal();

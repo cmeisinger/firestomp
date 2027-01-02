@@ -487,7 +487,8 @@ async function sendAll(edits) {
     for (const [at, [index, agreed]] of edits.entries()) {
       const which = edits.length > 1 ? `, ${at + 1} of ${edits.length}` : "";
       const what = `${asOnPedal(presets[index].label)}${which}`;
-      progress = agreed?.even_building ? `Building and sending ${what}. You can hear it.` : `Sending ${what}…`;
+      progress = agreed?.even_building
+        ? `Building and sending ${what}. You can hear it. Leave the pedal alone.` : `Sending ${what}…`;
       isFollowed = at < edits.length - 1;
       drawSending();
       slow = setTimeout(() => {
@@ -556,6 +557,11 @@ $("send-edits").onclick = () => {
     return;
   }
   write("build-title", `The pedal builds ${plural(built, "preset")}`);
+  const { length: count } = state?.tries ?? [];
+  const tries = count === 1 ? "one try. It will be gone, so save it first if you want to keep it."
+    : `${count} tries. They will be gone, so save what you want to keep first.`;
+  $("build-tries").hidden = !count;
+  write("build-tries", `The preset that is playing has ${tries}`);
   $("build-presets").showModal();
 };
 $("build-later").onclick = () => $("build-presets").close();
