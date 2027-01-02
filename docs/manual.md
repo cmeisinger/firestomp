@@ -507,8 +507,8 @@ more exact it is. Rows that are too fast to follow blur, and all of them fade as
 
 **Mute while tuning** silences the pedal by opening its own tuner. Damp the strings first, or it can crackle. The sound
 comes back when you leave the page, and the app remembers what you chose. The next time, the page mutes the pedal again,
-a second after you open it, so a wrong tap in the middle of a song does no harm. If the pedal's tuner is still open
-after you left the page, close it on the pedal.
+a second after you open it. So if you open it by mistake, go back within that second, and your sound stays. If the
+pedal's tuner is still open after you left the page, close it on the pedal.
 
 Like the tracks, the tuner needs a Raspberry Pi. A track pauses a second after you open the tuner, as both need the same
 way to the pedal. Tap it to go on afterwards.
@@ -618,6 +618,9 @@ All of this is remembered on each phone by itself.
 Choose which pages of the menu are also in the bar at the bottom: up to four, or none. At first, they are **Live**,
 **Presets**, **Tuner** and **Ideas**. With four on, switch one off before you choose another. They are always in the
 order of the menu, which keeps all of its pages. Each phone or tablet remembers its own.
+
+On a small phone on its side, these pages make way for **Undo**, **A/B** and **Save** on the Live page, once you have
+changed something. They come back when you load another preset, and are in the menu until then.
 
 ### Wi-Fi
 
@@ -766,7 +769,7 @@ app asks which one you want to keep. What is replaced is copied into a backup fi
   keeps them. Change them back in Offline to send the rest of that preset.
 - New presets, and those with blocks that were added, changed for others, moved or removed, cannot be sent either,
   unless the settings also have `--try-offline-blocks`, as in `OPTIONS="--try-offline-edits --try-offline-blocks …`. The
-  pedal then builds each of them in a blank slot, so you need one. Nothing is stored there. It takes some seconds and
+  pedal then builds each of them in an empty slot, so you need one. Nothing is stored there. It takes some seconds and
   can be heard, so turn your amp down. Save what you are playing first. It is loaded again at the end, but you cannot
   undo its last changes then, and its tries are gone. This was tried on one real HX Stomp XL, with made-up presets, but
   not yet from an app. Take `--try-offline-blocks` out again before you go back to version 1.4.0 or older, which does

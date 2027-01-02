@@ -104,8 +104,8 @@ To set it up:
    - **Restore from S3** and the page **Ideas on S3** need both `s3:GetObject` and `s3:ListBucket`. Without them, the
      server cannot see the lists of an earlier one either, and replaces them.
    - Deleting needs `s3:DeleteObject`: of ideas on **Ideas on S3**, for which the server also needs `s3:ListBucket`,
-     and of old backups if **Keep at most** has a number. Without it, copying goes on, and the Backups page says that
-     the old ones stay.
+     and of old backups if **Keep at most** has a number. Without `s3:DeleteObject`, copying goes on, and the
+     Backups page says that the old ones stay.
 3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
    ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
    the secret, and neither is copied to S3. The connection to the server is not encrypted, so type
