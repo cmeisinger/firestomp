@@ -16,11 +16,18 @@ function inMenu() {
 /** What is in the bar, in the order of the menu. */
 const inBar = () => inMenu().filter(({ page }) => shortcuts.includes(page)).slice(0, MOST_SHORTCUTS);
 
+/** Put these in place of what is there. The keyboard stays where it was, if that is still one of them. */
+function refill(id, all) {
+  const focused = document.activeElement?.id;
+  $(id).replaceChildren(...all);
+  all.find((one) => one.id === focused)?.focus();
+}
+
 /** Put the shortcuts into the bar, and say in Settings which they are. */
 function drawBar() {
   const all = inBar();
   const link = ({ page, name }) => element("a", { id: `bar-${page}`, href: `#${page}`, textContent: name });
-  $("bar-pages").replaceChildren(...all.map(link));
+  refill("bar-pages", all.map(link));
   $("bar-pages").hidden = all.length === 0;
   write("shortcuts-summary", all.map(({ name }) => name).join(", ") || "None");
   drawShortcuts();
@@ -39,9 +46,7 @@ function drawShortcuts() {
       onclick: () => (isFull && !isOn ? say("Four are on. Switch one off first.") : switchShortcut(page)) }, name,
       element("span", { className: "on-off", textContent: isOn ? "On" : "Off", ariaHidden: "true" }));
   });
-  const focused = document.activeElement?.id;
-  $("shortcut-list").replaceChildren(...rows);
-  if (rows.some(({ id }) => id === focused)) $(focused).focus();
+  refill("shortcut-list", rows);
 }
 
 /** Take a page into the bar, or out of it. One that is not in the menu now goes if there would be too many. */
@@ -52,3 +57,4 @@ function switchShortcut(page) {
   remember("shortcuts", shortcuts.join(","));
   drawBar();
 }
+drawBar(); // and again once it is known whether there is any gear

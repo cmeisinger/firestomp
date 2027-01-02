@@ -5158,6 +5158,27 @@ test("people choose which pages are in the bar", async () => {
   assert.deepEqual(await texts("#bar-pages > *"), ["Live", "Presets", "Tracks", "Tuner"]);
 });
 
+test("the bar has its pages before the gear has arrived, and the keyboard keeps its place in it", async () => {
+  await page.before(() => {
+    const real = window.fetch;
+    const waits = new Promise((done) => { window.sendModels = done; });
+    window.fetch = async (address, options) => {
+      if (address === "/models") await waits;
+      return real(address, options);
+    };
+  });
+  await page.open(server.address);
+  await page.tap("#proceed");
+  await page.until("the Live page", () => !$("sound").hidden);
+  assert.deepEqual(await texts("#bar-pages > *"), ["Live", "Presets", "Tuner", "Ideas"]);
+  await page.run(() => {
+    $("bar-tuner").focus();
+    window.sendModels();
+  });
+  await page.until("the gear", () => !$("menu-gear").hidden);
+  assert.equal(await page.run(() => document.activeElement.id), "bar-tuner");
+});
+
 test("the menu closes in every way one would try", async () => {
   await enter();
   const closes = async (how, work) => {
