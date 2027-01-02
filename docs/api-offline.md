@@ -142,7 +142,7 @@ is not sure whether an edit is a copy, it should not send it, as the server cann
 - new presets, and blocks that were added, changed for others, moved or removed, unless it takes
   [presets with other blocks](#presets-with-other-blocks)
 - changed footswitches and assignments, and knobs that snapshots change
-- switches in a snapshot that never played, as nobody can tell what it has
+- switches in a snapshot that never played, as nobody can tell what it has, unless the pedal builds the preset
 - an edit without `copied_from` that may be a copy: to an app it looks the same as another preset in the newest backup,
   and has the same blocks as what it began from. Two such presets can still differ in what an app does not see, such as
   the knobs of each snapshot. If they do not differ, the edit is sent
@@ -190,10 +190,10 @@ the result to the slot of the edit, by the same rules as any other. Nobody has t
 - `split` and `join` of the `fork` are even numbers up to 16. The `position` of a block on the second path is at least
   `split` and less than `join`.
 - What the pedal gives a new block by itself, such as a pedal for a wah, can be in `assignments` or be left out. Nothing
-  else can be assigned to a new block, and what was assigned to the others has to stay. Otherwise the answer is
-  `refused` before anything can be heard.
-- A block can be on or off in any snapshot, also in those that never played: the pedal then plays them once while it
-  builds.
+  else can be assigned to a new block, and what was assigned to a block that stays the same has to stay. Otherwise the
+  answer is `refused` before anything can be heard.
+- A block can be on or off in any snapshot, also in those that never played. If one of those differs from the snapshot
+  that the preset is saved with, the pedal plays it once while it builds.
 
 ## Values as people read them
 
