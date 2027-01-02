@@ -11097,17 +11097,29 @@ const UP_TO_DATE = {
   newest: { version: "1.1.0", notes: "", page: "https://github.com/x", is_newer: false },
 };
 
+test("a search puts whole words first", async () => {
+  await enter();
+  assert.deepEqual(await page.run(() => {
+    const made = (name, category) => ({ name, category, based_on: null, subtypes: [], choices: [] });
+    const list = [made("Arbitrator", "Drive"), made("Rate", "Drive"), made("Rat", "Drive"), made("Amp", "Amp"),
+      made("Twin Harmony", "Pitch"), made("Twinny", "Delay")];
+    const names = (search) => sorted(list, "", search).flatMap(([, group]) => group.map((m) => m.name));
+    return [names("rat"), names("twin"), names("")];
+  }), [["Rat", "Rate", "Arbitrator"], ["Twin Harmony", "Twinny"],
+    ["Arbitrator", "Rat", "Rate", "Amp", "Twin Harmony", "Twinny"]]);
+});
+
 test("a newer version is announced, and installed after a question", async () => {
   await enter();
   await visit("system");
-  const newest = { version: "1.2.0", notes: "## New\n- **Better** [knobs](http://x)", is_newer: true,
+  const newest = { version: "1.2.0", notes: "## New\r\n- **Better**\r\n  [knobs](http://x)\r\n- More", is_newer: true,
     page: "https://github.com/x" };
   await pretendUpdates({ ...UP_TO_DATE, newest });
   assert.equal(await page.text("#update-summary"), "Version 1.2.0 is available.");
   await visit("updates");
   await page.until("it says which", () => !$("update-offer").hidden);
   assert.equal(await page.text("#version-now"), "You have version 1.1.0, build abc1234.");
-  assert.equal(await page.text("#offer-notes"), "New\n• Better knobs");
+  assert.equal(await page.text("#offer-notes"), "New\n• Better knobs\n• More");
   await page.tap("#install-update");
   assert.match(await page.text("#confirm-update-text"), /presets and settings stay.* version 1\.1\.0 comes back\.$/);
   await page.tap("#no-update");

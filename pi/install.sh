@@ -188,7 +188,8 @@ echo "Firewalker is running, build $(curl --silent http://127.0.0.1/build)."
 # Not `name`: on an update, what was chosen before counts.
 known=$(sed -n 's/^OPTIONS=.*--name \([^ "]*\).*/\1/p' /etc/firewalker.conf)
 scheme=http
-if [ -n "$known" ] && [ -e /etc/nginx/conf.d/firewalker.conf ]; then scheme=https; fi
+# Only if https.sh came to its end, the app is behind nginx.
+if [ -n "$known" ] && grep -q '^OPTIONS=.*--listen 127\.0\.0\.1:8088' /etc/firewalker.conf; then scheme=https; fi
 address=$scheme://${known:-$(hostname).local}
 if [ -e "$home/line6-data/HX_ModelCatalog.json" ] || grep -q '^OPTIONS=.*--simulate' /etc/firewalker.conf; then
     echo "Open $address on a phone in the same network."

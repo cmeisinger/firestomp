@@ -347,7 +347,7 @@ button:disabled {
   color: inherit;
 }
 
-button:disabled:active {
+button:disabled:active:not(.switch) { /* On and Off keep their own colors */
   background: var(--raised);
 }
 

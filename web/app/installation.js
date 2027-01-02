@@ -70,8 +70,9 @@ function drawUpdates({ version, build: commit, newest, can_install: canInstall, 
   }
 }
 
-/** What is new, without the signs that make headings and links on GitHub. */
-const plain = (notes) => notes.replace(/^#+\s*/gm, "").replace(/\*\*|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+/** What is new, without the signs that make headings and links on GitHub, and without line breaks inside a sentence. */
+const plain = (notes) => notes.replace(/\r/g, "").replace(/^(?!#)(.+)\n[ \t]*(?=[^\s#*-])/gm, "$1 ")
+  .replace(/^#+\s*/gm, "").replace(/\*\*|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
   .replace(/^[-*] /gm, "• ").trim();
 
 /** What the last check of the files found, and the version that can be installed to repair it, if there is one. */
