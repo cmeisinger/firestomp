@@ -46,7 +46,7 @@ function draw() {
   }
   if ($("models").open && adding.epoch !== state.epoch) {
     leaveModels();
-    say("The preset changed meanwhile, so nothing was added.");
+    say("The preset changed meanwhile. Nothing was done.");
   }
   drawVersions();
   drawTries();

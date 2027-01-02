@@ -54,11 +54,13 @@ $("response-files").onchange = async () => {
   const files = [...$("response-files").files];
   const slot = goal;
   const side = $("stereo-side").value;
-  const ready = [];
+  const [ready, refused] = [[], []];
   for (const file of files) {
-    const answer = await askForFile(`/responses?side=${side}`, { method: "POST", body: file }, file.name);
+    const answer = await askForFile(`/responses?side=${side}`, { method: "POST", body: file },
+      (problem) => refused.push(`${file.name}: ${problem}`));
     if (answer) ready.push({ ...JSON.parse(answer), side, name: nameFrom(file.name) });
   }
+  if (refused.length) say(refused.join(" "));
   $("response-files").value = ""; // so that the same one can be chosen again
   if (!ready.length) return;
   const isFree = (place) => !responseIn(place);

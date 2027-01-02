@@ -2,7 +2,8 @@
 
 let setlists = []; // what the server has
 let shownList = Number(recall("shown-set-list")) || null; // the one whose page was opened last
-// The song that is on, and the list it is played from. If it was taken out of the list, `gone` is where it was.
+// The song that is on, and the list it is played from. If it was taken out of the list, `gone` has its name, and
+// the songs that were before and after it, the nearest first.
 let songNow = recallSong();
 // The song whose preset the pedal was asked for, until it plays. `isUnsure` if the line was lost since.
 let songNext = null;
@@ -38,8 +39,11 @@ function placeInSet({ list: id, song, gone } = {}) {
   const { songs } = list;
   const at = songs.findIndex((one) => one.id === song);
   if (at >= 0) return { list, at, before: songs[at - 1], after: songs[at + 1], isGone: false };
-  if (!Number.isInteger(gone)) return null;
-  return { list, at: gone, before: songs.slice(0, gone).at(-1), after: songs[gone], isGone: true };
+  if (!gone) return null;
+  // Others may have been taken out or moved since.
+  const [before, after] = [gone.before, gone.after].map((ids) =>
+    ids.map((one) => songs.find((other) => other.id === one)).find(Boolean));
+  return { list, at, before, after, isGone: true };
 }
 
 /** What a song is called: by its own name, or else by that of its preset. */
@@ -50,7 +54,10 @@ function takeSetlists(lists) {
   const on = placeInSet(songNow ?? undefined);
   setlists = lists;
   if (on && !placeInSet(songNow)) { // its sound plays on, and the set goes on
-    songNow.gone = on.at;
+    const ids = on.list.songs.map((song) => song.id);
+    songNow.gone = {
+      name: songInWords(on.list.songs[on.at]), before: ids.slice(0, on.at).reverse(), after: ids.slice(on.at + 1),
+    };
     remember("song-now", JSON.stringify(songNow));
   }
   named = null; // it was taken, so no later problem is about it
@@ -188,7 +195,7 @@ function drawSet() {
   $("set-now").hidden = !now;
   if (!now) return;
   const { list: { songs, name }, at, before, after, isGone } = now;
-  write("set-song", isGone ? `Removed from ${name}` : `${at + 1} of ${songs.length}: ${songInWords(songs[at])}`);
+  write("set-song", isGone ? `${songNow.gone.name}: removed from ${name}` : `${at + 1} of ${songs.length}: ${songInWords(songs[at])}`);
   write("set-next", after ? `Next: ${songInWords(after)}` : isGone ? "No more songs after it" : `Last song of ${name}`);
   // At either end, an arrow can no longer be used. What the keyboard was on must not get lost with it.
   const isAtEnd = (!before && document.activeElement === $("set-back"))

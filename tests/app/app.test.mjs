@@ -5436,16 +5436,19 @@ test("songs are played in order from the Live page", async () => {
 
 test("a set goes on after the song that is on was taken out of it", async () => {
   await enter();
-  await makeSet("Friday", [[1, "Sober"], [3, "Velvet"], [2, "Encore"]]);
-  await page.tap(".song:nth-child(2) button");
-  await page.until("the second one is on", () => state.preset === 3 && $("set-song").textContent === "2 of 3: Velvet");
-  const takeOut = () => page.run(() => {
+  await makeSet("Friday", [[1, "Sober"], [0, "Opener"], [3, "Velvet"], [2, "Encore"]]);
+  await page.tap(".song:nth-child(3) button");
+  await page.until("the third one is on", () => state.preset === 3 && $("set-song").textContent === "3 of 4: Velvet");
+  const takeOut = (at = 1) => page.run((place) => {
     const { id, songs: all } = setlists[0];
-    send({ type: "remove_song", setlist: id, song: all[1].id });
-  });
-  await takeOut();
-  await page.until("it is gone", () => $("set-song").textContent === "Removed from Friday");
-  assert.deepEqual(await strip(), ["Removed from Friday", "Next: Encore"]);
+    send({ type: "remove_song", setlist: id, song: all[place].id });
+  }, at);
+  await takeOut(2);
+  await page.until("it is gone", () => setlists[0].songs.length === 3);
+  await takeOut(1); // one more, before it, must not skip the next one
+  await page.until("that too", () => setlists[0].songs.length === 2);
+  await page.until("it is gone", () => $("set-song").textContent === "Velvet: removed from Friday");
+  assert.deepEqual(await strip(), ["Velvet: removed from Friday", "Next: Encore"]);
   assert.equal(await page.run(() => state.preset), 3, "it still plays");
   assert.deepEqual(await page.run(() => recallSong()), await page.run(() => songNow));
   await page.tap("#open-set");
