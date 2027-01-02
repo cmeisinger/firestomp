@@ -626,7 +626,7 @@ impl Device for SimulatedPedal {
         self.check()?;
         if !TEMPO.contains(&bpm) {
             return Err(format!(
-                "Tempo must be between {} and {}",
+                "Tempo must be between {} and {}.",
                 TEMPO.start(),
                 TEMPO.end()
             ));
