@@ -29,6 +29,8 @@ struct Storage {
     refusal: Arc<Mutex<Option<&'static str>>>,
     /// A part of the names that it does not take.
     refused: Arc<Mutex<Option<&'static str>>>,
+    /// A part of the names that it has in its archive, and does not give away.
+    kept_back: Arc<Mutex<Option<&'static str>>>,
     asked: Arc<Mutex<usize>>,
     written: Arc<Mutex<usize>>,
     /// Whether the key may remove files.
@@ -85,6 +87,11 @@ async fn take(
         return (StatusCode::NO_CONTENT, vec![]);
     }
     assert_eq!(method, Method::GET);
+    let kept_back = *storage.kept_back.lock().unwrap();
+    if uri.query().is_none() && kept_back.is_some_and(|part| uri.path().contains(part)) {
+        let answer = "<Error><Code>InvalidObjectState</Code></Error>";
+        return (StatusCode::FORBIDDEN, answer.into());
+    }
     match uri.query() {
         Some(query) => (StatusCode::OK, list(&files, uri.path(), query).into()),
         None => match files.get(uri.path()) {
@@ -1781,6 +1788,15 @@ async fn a_restore_brings_the_ideas_back_too() {
     let problem = done(&remote).await.restore_problem.unwrap();
     assert!(problem.contains("Some of the ideas"), "{problem}");
     assert_eq!(ideas_of(&ideas).len(), 3);
+
+    // Neither does one that S3 does not give away.
+    put_idea_there(&storage, "00000000000000ee", "Another");
+    put_idea_there(&storage, "00000000000000ff", "Archived");
+    *storage.kept_back.lock().unwrap() = Some("00000000000000ff");
+    remote.restore().unwrap();
+    let problem = done(&remote).await.restore_problem.unwrap();
+    assert!(problem.contains("Some of the ideas"), "{problem}");
+    assert_eq!(ideas_of(&ideas).len(), 4);
 }
 
 #[tokio::test(flavor = "multi_thread")]

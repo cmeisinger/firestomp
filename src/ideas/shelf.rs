@@ -199,6 +199,15 @@ pub(crate) struct Came {
     pub guitar: Option<PathBuf>,
 }
 
+impl Came {
+    /// Have it all on the disk, so that a power cut leaves no empty file in a place where a whole one belongs. That can
+    /// take seconds on a memory card, so nothing else should have to wait for it.
+    pub fn sync(&self) -> io::Result<()> {
+        let mut files = self.guitar.iter().chain([&self.sound]);
+        files.try_for_each(|file| OpenOptions::new().write(true).open(file)?.sync_all())
+    }
+}
+
 /// How many moments are in a file, if it is one that could have been recorded here.
 fn frames_in(file: &Path, which: Which) -> Option<u64> {
     let mut file = File::open(file).ok()?;
@@ -208,12 +217,6 @@ fn frames_in(file: &Path, which: Which) -> Option<u64> {
     let frames = size / which.frame();
     let is_whole = frames > 0 && size.is_multiple_of(which.frame()) && size < LARGEST;
     (is_whole && which.header(frames) == start).then_some(frames)
-}
-
-/// Put a file in its place once all of it is on the disk, so that a power cut leaves no empty one there.
-fn move_whole(from: &Path, to: &Path) -> io::Result<()> {
-    OpenOptions::new().write(true).open(from)?.sync_all()?;
-    fs::rename(from, to)
 }
 
 /// An idea that is being recorded.
@@ -394,7 +397,7 @@ impl Shelf {
         Ok(())
     }
 
-    /// Take in one that came back. Its files are somewhere else on the same disk. One that is here stays as it is.
+    /// Take in one that came back. Its files are all on the same disk, in another folder. One that is here stays as it is.
     pub fn take_in(&mut self, id: &str, came: &Came) -> Result<(), String> {
         if !is_id(id) || self.find(id).is_ok() {
             return Ok(());
@@ -409,10 +412,10 @@ impl Shelf {
         // The sound goes last, as it is found again by that.
         let moved = fs::create_dir_all(self.home.join(FOLDER)).and_then(|()| {
             if let Some(guitar) = &came.guitar {
-                move_whole(guitar, &self.file(id, Which::Guitar))?;
+                fs::rename(guitar, self.file(id, Which::Guitar))?;
             }
             self.describe(&idea);
-            move_whole(&came.sound, &self.file(id, Which::Sound))
+            fs::rename(&came.sound, self.file(id, Which::Sound))
         });
         self.ideas.push(idea);
         let stored = moved.map_err(|_| NOT_STORED.to_string());

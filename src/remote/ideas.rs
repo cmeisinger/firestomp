@@ -19,7 +19,7 @@ use super::restoring::{self, Origin};
 use super::{Choice, Inner, Kept, Remote, Version, refusal, settled, version_of};
 use crate::ideas::{self, About, Came, FOLDER, Ideas, Which, is_id};
 use crate::log;
-use crate::s3::{Bucket, Found};
+use crate::s3::{Bucket, Found, is_forbidden};
 use crate::web::{OWN_MARK, in_the_back, is_own_page};
 
 /// How many of the small files to read at once.
@@ -410,11 +410,18 @@ impl Inner {
     /// Bring back the ones that somebody asked for, one after the other.
     pub(super) fn fetch_wanted(&self, home: &Path) {
         loop {
-            let Some(id) = self.now().wanted.first().cloned() else {
-                return;
+            let (id, turn) = {
+                let now = self.now();
+                let Some(id) = now.wanted.first().cloned() else {
+                    return;
+                };
+                (id, now.turn)
             };
             let brought = self.fetch_wanted_one(home, &id);
             let mut now = self.now();
+            if now.turn != turn {
+                continue; // it may be wanted from another bucket by now
+            }
             now.wanted.retain(|wanted| *wanted != id);
             if let Err(Some(problem)) = brought {
                 log::warn(format_args!("An idea did not come back from S3: {problem}"));
@@ -459,7 +466,16 @@ impl Inner {
         self.now().waiting = found.iter().map(|(_, files)| files.len()).sum();
         let (mut count, mut trouble) = (0, None);
         for (id, files) in &found {
-            match self.bring(origin, ideas, id, files)? {
+            let brought = self.bring(origin, ideas, id, files).or_else(|problem| {
+                // If S3 still answers, it is only this one that cannot be fetched.
+                let problem = problem.ok_or(None)?;
+                if is_forbidden(&problem) || files_there(origin.bucket, origin.choice, id).is_err()
+                {
+                    return Err(Some(problem));
+                }
+                Ok(Err(problem))
+            });
+            match brought? {
                 Ok(came) => count += came,
                 Err(problem) => {
                     log::warn(format_args!("An idea did not come back from S3: {problem}"));
@@ -482,6 +498,9 @@ impl Inner {
         id: &str,
         files: &[Found],
     ) -> Result<Brought, Option<String>> {
+        if ideas.has(id) {
+            return Ok(Ok(0)); // it came in another way meanwhile
+        }
         let has = |name: &String| files.iter().any(|file| file.name == *name);
         let [guitar, sound, about] = names_of(id);
         if !has(&sound) {
@@ -511,12 +530,17 @@ impl Inner {
             sound: origin.arriving.join("sound"),
             guitar: has(&guitar).then(|| origin.arriving.join("guitar")),
         };
+        // Before anything is locked, as somebody may want to record just now.
+        came.sync().map_err(trouble)?;
         let mut now = self.now();
         if now.turn != origin.turn {
             return Err(None);
         }
         if let Err(problem) = ideas.take_in(id, &came) {
             return Ok(Err(problem));
+        }
+        if now.kept.unwanted.contains(id) {
+            return Ok(Ok(files.len())); // somebody deletes it there just now
         }
         // They came from there, so they need not go there again.
         let names = [&guitar, &sound, &about].into_iter();
@@ -525,7 +549,6 @@ impl Inner {
                 now.kept.copied.insert(name.clone(), version_of(&file));
             }
         }
-        now.kept.unwanted.remove(id);
         self.store(&now.kept)?;
         Ok(Ok(files.len()))
     }

@@ -192,15 +192,16 @@ async function askWhatToDelete(idea) {
   forgetting += 1;
   const turn = forgetting;
   let there = {};
+  if (!copies.can_look) await lookForCopies(); // it may only not be known yet
   if (copies.can_look) {
     // Its mark is not enough: another server or somebody at Amazon can have deleted the copy.
     say("Checking whether S3 has a copy…", true);
     const signal = AbortSignal.timeout(LONGEST_WAIT);
     there = await askS3(`/remote/ideas/${id}`, (answer) => answer.json(), { signal });
-    // Not over another question, or in place of a newer one.
-    if (turn !== forgetting || pageNow() !== "ideas" || document.querySelector("dialog[open]")) return;
-    $("message").hidden = true;
+    if (turn === forgetting) $("message").hidden = true;
   }
+  // Not over another question, or in place of a newer one.
+  if (turn !== forgetting || pageNow() !== "ideas" || document.querySelector("dialog[open]")) return;
   const isThere = Boolean(there.is_there);
   $("forget-idea-title").textContent = `Delete ${ideaName(idea)}?`;
   $("forget-idea-text").textContent = forgetInWords(there);

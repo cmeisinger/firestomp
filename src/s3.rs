@@ -456,6 +456,8 @@ fn explain(status: u16, answer: &str, deed: &str) -> String {
         (_, "PermanentRedirect" | "AuthorizationHeaderMalformed") | (301 | 307, _) => {
             "The bucket is in another region."
         }
+        // A rule of the bucket can move files there when they get old.
+        (_, "InvalidObjectState") => "S3 keeps it in its archive. Take it out at Amazon first.",
         (403, _) => return format!("{MAY_NOT} {deed} that bucket."),
         _ => return format!("S3 could not do it, with error {status}."),
     };
