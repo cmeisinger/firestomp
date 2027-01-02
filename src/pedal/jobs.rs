@@ -220,6 +220,7 @@ impl Pedal {
                 self.take_names(names);
                 self.look_again();
                 self.moved = restoring.going();
+                self.library.written();
                 let backups = self.backups();
                 backups.restoring = None;
                 backups.version += 1;
@@ -296,6 +297,7 @@ impl Pedal {
         let done = restoring.stopped();
         log::error(format_args!("{done} {problem}"));
         self.read_at.get_or_insert(Instant::now() + SETTLE);
+        self.library.written();
         let backups = self.backups();
         backups.restoring = None;
         backups.version += 1;

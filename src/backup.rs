@@ -46,6 +46,8 @@ const NEVER_SAVED: &str = " not saved";
 const UNSAVED: &str = ".unsaved.json";
 /// The file that says when an automatic one last found nothing new.
 const CHECKED: &str = ".checked";
+/// What is said after a restart if the server stopped while it was writing to the pedal.
+const WRITING: &str = ".writing";
 /// The offline edits that are in the pedal.
 const SENT: &str = ".sent.json";
 /// How many of them are remembered. A phone asks again within minutes, or days at most.
@@ -498,7 +500,8 @@ impl Library {
         let mut all = self.finished();
         all.retain(|(_, c)| c.device == backup.contents.device && c.full && !c.replaced);
         let is_same = |(folder, contents): (PathBuf, Contents)| {
-            everything(&folder, &contents) == everything(&backup.folder, &backup.contents)
+            are_same_settings(&contents.settings, &backup.contents.settings)
+                && everything(&folder, &contents) == everything(&backup.folder, &backup.contents)
         };
         if all.pop().is_some_and(is_same) {
             // Kept, so that a restart does not make the last backup look old.
@@ -524,6 +527,25 @@ impl Library {
     /// The file with changes that nobody saved. It is only for this computer.
     pub fn unsaved(&self) -> PathBuf {
         self.folder.join(UNSAVED)
+    }
+
+    /// Keep these words until the pedal has all that is being written to it, as the power can go meanwhile.
+    pub fn note_writing(&self, words: &str) {
+        if let Err(error) = fs::write(self.folder.join(WRITING), words) {
+            log::warn(format_args!(
+                "It could not be noted that something is being written: {error}"
+            ));
+        }
+    }
+
+    /// It is written, or somebody was told that it is not. Gives the words that were kept.
+    pub fn written(&self) -> Option<String> {
+        let file = self.folder.join(WRITING);
+        let words = fs::read_to_string(&file).ok()?;
+        if let Err(error) = fs::remove_file(&file) {
+            log::warn(format_args!("{}", trouble(&file, &error)));
+        }
+        Some(words).filter(|words| !words.is_empty())
     }
 
     /// When an automatic backup last found nothing new, in seconds since 1970.
@@ -1033,8 +1055,22 @@ impl Backup {
         Ok(entry.name == name && kept.as_deref() == bytes)
     }
 
-    /// Write the list of what is in it. Gives when it was made.
+    /// Whether there is nothing to restore from it, as only empty slots were replaced.
+    pub fn is_of_nothing(&self) -> bool {
+        let all = &self.contents;
+        all.replaced
+            && all.presets.iter().all(|entry| entry.file.is_none())
+            && all.settings.is_empty()
+            && all.responses.is_empty()
+            && all.favorites.is_empty()
+    }
+
+    /// Write the list of what is in it. Gives when it was made. One of nothing is dropped, as it would
+    /// push out another one.
     pub fn finish(mut self) -> Result<i64> {
+        if self.is_of_nothing() {
+            return Ok(self.contents.taken);
+        }
         let text = serde_json::to_vec_pretty(&self.contents).map_err(|e| e.to_string())?;
         write_new(&self.folder.join(INDEX), &text)?;
         self.finished = true;
@@ -1059,11 +1095,34 @@ impl Drop for Backup {
     }
 }
 
-/// All that a backup holds, to compare it with another one. A file that cannot be read is
+/// Whether a setting still is the same. The pedal can say a number a tiny bit differently from one day to the next.
+pub fn is_same_setting(one: &Json, other: &Json) -> bool {
+    const ROOM: f64 = 1e-6;
+    match (one, other) {
+        (Json::Number(a), Json::Number(b)) if a.is_f64() && b.is_f64() => {
+            let (a, b) = (
+                a.as_f64().unwrap_or(f64::NAN),
+                b.as_f64().unwrap_or(f64::NAN),
+            );
+            (a - b).abs() <= ROOM * a.abs().max(1.0)
+        }
+        _ => one == other,
+    }
+}
+
+fn are_same_settings(some: &BTreeMap<i64, Json>, others: &BTreeMap<i64, Json>) -> bool {
+    some.len() == others.len()
+        && some.iter().all(|(id, value)| {
+            others
+                .get(id)
+                .is_some_and(|other| is_same_setting(value, other))
+        })
+}
+
+/// All that a backup holds but its settings, to compare it with another one. A file that cannot be read is
 /// different from any that can.
 type Everything<'a> = (
     Vec<(usize, &'a str, Option<Vec<u8>>)>,
-    &'a BTreeMap<i64, Json>,
     [Vec<(i64, &'a str, Option<Vec<u8>>)>; 2],
 );
 
@@ -1079,7 +1138,7 @@ fn everything<'a>(folder: &Path, contents: &'a Contents) -> Everything<'a> {
             .map(|s| (s.slot, s.name.as_str(), read(&s.file)));
         all.collect()
     });
-    (presets.collect(), &contents.settings, kept)
+    (presets.collect(), kept)
 }
 
 /// Write a file that is not there yet, and wait for it to reach the disk.
@@ -1241,7 +1300,8 @@ mod tests {
         let folder = Folder::new("same-second");
         let library = Library::new(folder.0.clone());
         for _ in 0..3 {
-            let backup = library.begin("HX Stomp XL", Kind::Replaced).unwrap();
+            let mut backup = library.begin("HX Stomp XL", Kind::Replaced).unwrap();
+            backup.add_setting(16, 1.into());
             backup.finish().unwrap();
         }
         assert_eq!(library.list().len(), 3);
@@ -1343,6 +1403,44 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_that_the_pedal_says_a_tiny_bit_differently_is_the_same() {
+        let same = |a: Json, b: Json| is_same_setting(&a, &b);
+        assert!(same((-0.100_000_024).into(), (-0.100_000_001).into()));
+        assert!(same(440.000_03.into(), 440.0.into()));
+        for (a, b) in [(-0.1, -0.2), (440.0, 440.1), (0.0, 0.01), (0.1, -0.1)] {
+            assert!(!same(a.into(), b.into()), "{a} and {b}");
+        }
+        assert!(!same(1.into(), 2.into()));
+        assert!(!same(1.into(), 1.0.into()), "another kind");
+        assert!(!same(true.into(), 1.into()));
+        assert!(same("A".into(), "A".into()));
+        let some = BTreeMap::from([(46, Json::from(-0.1))]);
+        assert!(!are_same_settings(&some, &BTreeMap::new()));
+        assert!(!are_same_settings(&BTreeMap::new(), &some));
+    }
+
+    #[test]
+    fn a_backup_of_nothing_is_dropped_but_a_whole_one_of_an_empty_pedal_is_not() {
+        let folder = Folder::new("nothing");
+        let library = Library::new(folder.0.clone());
+        for (kind, is_kept) in [
+            (Kind::Replaced, false),
+            (Kind::Sent, false),
+            (Kind::Presets, true),
+        ] {
+            let mut backup = library.begin("HX Stomp XL", kind).unwrap();
+            backup.add(0, "New Preset", None).unwrap();
+            backup.finish().unwrap();
+            assert_eq!(library.list().len(), usize::from(is_kept));
+        }
+        let mut backup = library.begin("HX Stomp XL", Kind::Replaced).unwrap();
+        backup.add(0, "New Preset", None).unwrap();
+        backup.add(1, "Lead", Some(b"one")).unwrap();
+        backup.finish().unwrap();
+        assert_eq!(library.list().len(), 2, "one of them has a sound");
+    }
+
+    #[test]
     fn automatic_backups_are_kept_for_a_while_if_they_have_something_new() {
         let folder = Folder::new("automatic");
         let library = Library::new(folder.0.clone());
@@ -1382,10 +1480,15 @@ mod tests {
             backup.add_setting(35, f64::from(value).into());
             library.finish_if_new(backup).unwrap().is_some()
         };
-        for value in [-0.1, -0.100_000_024, 0.013, 0.014, 0.029] {
+        for value in [-0.1, 0.013, 0.014, 0.029] {
             assert!(is_kept(value), "{value} is new");
             assert!(!is_kept(value), "{value} is the same as before");
         }
+        assert!(is_kept(-0.1));
+        assert!(
+            !is_kept(-0.100_000_024),
+            "the pedal says the same one differently"
+        );
     }
 
     #[test]
