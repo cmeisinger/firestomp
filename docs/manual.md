@@ -751,10 +751,11 @@ app asks which one you want to keep. What is replaced is copied into a backup fi
 - Some changes cannot be sent, such as those to footswitches or to knobs that snapshots change. The app says so, and
   keeps them.
 - New presets, and those with blocks that were added, changed for others, moved or removed, cannot be sent either,
-  unless you put `--try-offline-blocks` after `--try-offline-edits`. Nobody has tried that on a real pedal yet. The
-  pedal then builds each of them in a blank slot, which takes some seconds and can be heard. So turn your amp down, and
-  save what you are playing first. It is loaded again at the end, but you cannot undo its last changes then, and its
-  tries are gone. Nothing is stored in the blank slot.
+  unless the settings also have `--try-offline-blocks`, as in `OPTIONS="--try-offline-edits --try-offline-blocks …`.
+  Nobody has tried that on a real pedal yet. The pedal then builds each of them in a blank slot, so you need one.
+  Nothing is stored there. It takes some seconds and can be heard, so turn your amp down. Save what you are playing
+  first. It is loaded again at the end, but you cannot undo its last changes then, and its tries are gone. Take
+  `--try-offline-blocks` out again before you go back to version 1.4.0 or older, which does not start with it.
 
 ## Using HX Edit as well
 

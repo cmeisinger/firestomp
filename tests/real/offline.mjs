@@ -186,19 +186,44 @@ export const OFFLINE_CHECKS = {
     assert.deepEqual(await bothSnapshots(phone, at.other, play), before, "the copy sounds like the first one");
     assert.equal(await bytesOf(phone, at.work), bytes);
   },
-  "a preset with one block fewer is refused": async (on) => {
+  "a preset with other blocks is built by the pedal, or refused": async (on) => {
     const { phone, at } = on;
     await prepare(on);
+    const { blocks: takesBlocks } = await phone.fetch("/offline-edits");
+    const { blocks: all } = await phone.fetch("/new-blocks");
+    const fresh = Object.values(all).find(({ block }) => block.name === "Minotaur").block;
     const { edited } = await copied(phone);
-    const before = await bytesOf(phone, at.work);
-    const edit = edited(at.work, "fewer", (stored) => {
+    const before = await phone.slots();
+    const edit = edited(at.work, "blocks", (stored) => {
       const index = stored.blocks.findIndex((b) => b.name === "70s Chorus");
       assert.notEqual(index, -1, "the chorus is there");
-      stored.blocks.splice(index, 1);
-      for (const snapshot of stored.snapshots) snapshot.enabled.splice(index, 1);
+      const [{ position }] = stored.blocks.splice(index, 1);
+      stored.blocks.push({ ...fresh, id: 90, lane: 0, position, enabled: true });
+      for (const { enabled } of stored.snapshots) {
+        enabled.splice(index, 1);
+        enabled.push(true);
+      }
     });
     await phone.load(at.other);
-    await gets(phone, edit, "refused");
-    assert.equal(await bytesOf(phone, at.work), before);
+    if (!takesBlocks) {
+      await gets(phone, edit, "refused");
+      assert.deepEqual(await phone.slots(), before);
+      return;
+    }
+    const played = soundOf(phone.state);
+    await gets(phone, edit, "ask", "building");
+    await gets(phone, { ...edit, even_building: true, only_check: true }, "ready");
+    assert.deepEqual(await phone.slots(), before, "nothing is written before the answer");
+    await gets(phone, { ...edit, even_building: true }, "done");
+    assert.deepEqual([phone.state.preset, soundOf(phone.state)], [at.other, played], "what played is back");
+    assert.ok(!phone.state.edited, "and nothing of it is unsaved");
+    const after = await phone.slots();
+    assert.notEqual(after[at.work].bytes, before[at.work].bytes);
+    after[at.work] = before[at.work];
+    assert.deepEqual(after, before, "no other slot was touched");
+    await phone.load(at.work);
+    const names = phone.state.blocks.map(({ name }) => name);
+    assert.ok(names.includes("Minotaur") && !names.includes("70s Chorus"), names.join());
+    assert.ok(phone.state.assignments.some((a) => a.controller.kind === "snapshots"), "snapshots still move the amp");
   },
 };

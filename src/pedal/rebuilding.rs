@@ -26,7 +26,8 @@ const PATIENCE: Duration = Duration::from_secs(40);
 const NO_SUCH_PLACE: &str = "A block is in a place that the pedal does not have.";
 const TOO_MANY: &str = "The pedal has no room for that many blocks.";
 const TWO_PATHS: &str = "The two paths of this preset do not fit together.";
-const WHICH_ONE: &str = "was added by an older version of the app, which did not say whether it is mono or stereo. Add it again.";
+const WHICH_ONE: &str = "was added by an older version of the app, which did not say whether it is mono or \
+    stereo. Add it again.";
 
 /// What played before something was built, and where it is built.
 #[derive(Debug, Clone, Copy)]

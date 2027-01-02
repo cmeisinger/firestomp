@@ -9019,7 +9019,7 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   const rows = (await sendingRows()).join("\n\n");
   assert.match(rows, /My Lead\s+Only what you saved is sent\.[^]*\s+Tempo\s+[\d.]+ → 77/);
   assert.match(rows, /My Rhythm\s+Deletes “My Rhythm” from the pedal\./);
-  assert.match(rows, /Presets with added, replaced, moved or removed blocks cannot be sent yet\./);
+  assert.match(rows, /This server cannot send presets with added, replaced, moved or removed blocks\./);
   assert.match(rows, /Better\s+Name\s+\S.* → Better\s+\S.*\s+(on → off|off → on) in snapshot 2\s+\S/);
   assert.match(rows, /Snapshot 2\s+.* → Solo/);
   assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
@@ -9275,10 +9275,10 @@ test("the list says what each preset was made from, and when all is sent", async
   await withTaker();
   await page.tap("#open-sending");
   const rows = await sendingRows();
-  assert.match(rows[0], /removed blocks cannot be sent yet/, "a path was taken away");
+  assert.match(rows[0], /cannot send presets with added/, "a path was taken away");
   assert.match(rows[1], /Twin\s+A copy of “.*”\s+Tempo\s+[\d.]+ → 77$/);
   assert.match(rows[2], /Lost Twin\s+A copy of another preset$/);
-  assert.match(rows[3], /From Nothing\s+New in an empty slot\s+Presets with added/);
+  assert.match(rows[3], /From Nothing\s+New in an empty slot\s+This server cannot send presets/);
   for (const slot of [3, 10]) await page.run((index) => { delete kept.slots[index]; }, slot);
   const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
   const next = (why) => page.run((ask) => { window.answers = [ask]; }, { answer: "ask", why, now, words: "Well." });

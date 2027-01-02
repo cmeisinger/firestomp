@@ -26,8 +26,9 @@ const NEW: &str = "This server cannot send new presets, only copies of others.";
 const UNREADABLE: &str = "The version you started from cannot be read.";
 const NO_BLANK: &str =
     "The pedal builds this in a blank slot, and none is blank. Empty one of the slots first.";
-const BUILDING: &str = "This has other blocks, so the pedal has to build it. That takes some seconds, and you hear it. \
-    Turn your amp down. What plays now is loaded again after that, and its Undo and tries are gone.";
+const BUILDING: &str = "This has other blocks, so the pedal has to build it. That takes some seconds, and you can hear \
+    it. Turn your amp down. What plays now is loaded again afterwards. You cannot undo its last changes then, and its \
+    tries are gone.";
 const UNKNOWN_BASE: &str = "The slot no longer has the version you started from.";
 
 /// What a slot has, with its name.
@@ -449,7 +450,7 @@ impl Pedal {
         match fit_built(&built, &began, wanted, &new, &self.models) {
             Ok(made) => self.write_edit(edit, was, &wanted.name, Some(&made), playing == index),
             Err(Unfit::OtherBlocks(_)) => Ok(refused(
-                "The pedal built something else than this, so nothing was sent.",
+                "The pedal built something other than this, so nothing was sent.",
             )),
             Err(Unfit::Never(why)) => Ok(refused(&why)),
         }

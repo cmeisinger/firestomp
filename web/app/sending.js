@@ -104,7 +104,8 @@ function whyUnsendable(edit) {
   const { stored, base } = edit;
   if (isSamePreset(stored, base)) return "You have not saved these changes yet. Save them in Offline first.";
   if (needsBuilding(edit) && !buildsBlocks) {
-    return "Presets with added, replaced, moved or removed blocks cannot be sent yet. This one stays on this phone.";
+    return "This server cannot send presets with added, replaced, moved or removed blocks."
+      + " This one stays on this phone.";
   }
   // An older version of the page did not note it. A copy can look the same, and differ in what snapshots do.
   if (edit.copied_from === undefined && base.blocks.length && stored.name !== base.name && !isDeletion(edit)) {

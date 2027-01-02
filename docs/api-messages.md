@@ -107,7 +107,7 @@ The preset that is playing:
 `fork` has `split` and `join`, both as a `position`. The second path runs beside the main one from `split` on, and up
 to the one before `join`:
 
-    "fork": { "split": 0, "join": 3 }
+    "fork": { "split": 0, "join": 4 }
 
 ### Blocks and knobs
 
@@ -122,7 +122,7 @@ They come in the same order as the sound goes through them, first those on the m
 | `name` | Text | What the pedal calls it |
 | `based_on` | Text or `null` | The real amp or pedal that it imitates. `null` if there is none, or nobody knows |
 | `model` | Text or `null` | The `id` in `/models/{id}`. `null` if it is not known |
-| `number` | Whole number or `null` | The pedal's own number for the `model`, as in the `choices` of `/models`. Some models have one for mono and one for stereo. `null` if it is not known |
+| `number` | Whole number or `null` | The pedal's own number for the `model`, as in the `choices` of `/models`. Some models have one number for mono and one for stereo. `null` if it is not known. Servers up to 1.4.0 do not send it |
 | `picture`, `drawing` | Text or `null` | Names for [`/pictures/{name}`](api-addresses.md#pictures): the best one there is, which can be a photo, and Line 6's own |
 | `category` | Text | "dynamics", "drive", "amp", "preamp", "cab", "eq", "modulation", "delay", "reverb", "wah", "pitch", "filter", "ir" (an impulse response), "volume", "send", "looper" or "other" |
 | `enabled` | True or false | Whether it is on, in the snapshot that is playing |
