@@ -10,7 +10,7 @@ use hx_proto::Preset;
 use hx_usb::Error;
 
 use super::TOO_MUCH;
-use super::changes::{Pair, are_others_same, models_in, patiently, rebuild};
+use super::changes::{Pair, are_others_same, models_in, patiently, rebuild_from};
 use super::description::{ASSIGNED, Block, Description, Unfit, never_played};
 use super::layout::{fork_of, has_blocks, move_all, set_fork, slot_at};
 use super::link::Link;
@@ -192,7 +192,15 @@ impl Away {
             return Ok(Err(stopped));
         }
         let before = self.look(link)?;
-        let problem = match rebuild(link, slot, was, becomes) {
+        // Somebody may just have loaded another preset, which must not get the change.
+        let still = patiently(link, Link::loaded_preset)?;
+        if let Some(stopped) = is_over(link, self, end)? {
+            return Ok(Err(stopped));
+        }
+        if !is_same(&before, &still) {
+            return Ok(Err(Stopped::ForNow(DISTURBED.into())));
+        }
+        let problem = match rebuild_from(link, &still, slot, was, becomes) {
             Ok(Ok(())) => {
                 self.look(link)?;
                 return Ok(Ok(()));

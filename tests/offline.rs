@@ -1510,29 +1510,43 @@ fn going_back_is_not_done_again_much_later() {
     assert_eq!(rig.xl().buffer, sound);
 }
 
-#[test]
-fn nothing_half_built_is_called_saved_in_a_preset_that_somebody_loads() {
-    for others in 0..14 {
-        let mut rig = rig(&format!("offline-build-loads-{others}"));
-        let own = own(&rig);
-        let before = rig.xl().stored.clone();
-        rig.xl().before = Some((op::READ_PRESET, others, Box::new(|xl| xl.load(0))));
-        let answer = build(&mut rig, &with_a_block(&own));
-        let has_happened = rig.xl().before.is_none();
-        rig.xl().before = None;
-        if !has_happened || matches!(answer, Answer::Done { .. }) {
-            continue;
-        }
-        assert!(
-            matches!(answer, Answer::Wait { .. }),
-            "{others}: {answer:?}"
-        );
-        assert_eq!(rig.xl().stored, before);
-        let state = rig.settle_long();
-        assert_eq!(rig.xl().playing, state.preset);
-        let is_as_stored = rig.xl().buffer == before[state.preset].1.clone().unwrap();
-        assert!(is_as_stored || state.edited, "{others}: {state:?}");
+/// Somebody loads the first preset right before the app asks for this, so many times after the first. It has to play as
+/// it is stored afterwards.
+fn loads_while_building(request: i64, others: usize) {
+    let mut rig = rig(&format!("offline-build-loads-{request}-{others}"));
+    let own = own(&rig);
+    let before = rig.xl().stored.clone();
+    rig.xl().before = Some((request, others, Box::new(|xl| xl.load(0))));
+    let answer = build(&mut rig, &with_a_block(&own));
+    let has_happened = rig.xl().before.is_none();
+    rig.xl().before = None;
+    if !has_happened || matches!(answer, Answer::Done { .. }) {
+        return;
     }
+    let at = format!("{request} {others}");
+    assert!(matches!(answer, Answer::Wait { .. }), "{at}: {answer:?}");
+    assert_eq!(rig.xl().stored, before);
+    let state = rig.settle_long();
+    assert_eq!(rig.xl().playing, state.preset);
+    let is_as_stored = rig.xl().buffer == before[state.preset].1.clone().unwrap();
+    assert!(is_as_stored, "{at}: {state:?}");
+}
+
+#[test]
+fn a_preset_that_somebody_loads_meanwhile_stays_as_it_is() {
+    let reads = (0..16).map(|others| (op::READ_PRESET, others));
+    let looks = (0..16).map(|others| (op::PRESET_INFO, others));
+    let moments: Vec<_> = reads.chain(looks).collect();
+    // Most of the time goes into waiting.
+    std::thread::scope(|scope| {
+        for some in moments.chunks(4) {
+            scope.spawn(move || {
+                for (request, others) in some {
+                    loads_while_building(*request, *others);
+                }
+            });
+        }
+    });
 }
 
 #[test]

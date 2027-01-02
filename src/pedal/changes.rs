@@ -392,6 +392,17 @@ pub(super) fn rebuild(
     becomes: Pair,
 ) -> hx_usb::Result<Result<()>> {
     let before = patiently(link, Link::loaded_preset)?;
+    rebuild_from(link, &before, slot, was, becomes)
+}
+
+/// The same, where this is what plays before the change.
+pub(super) fn rebuild_from(
+    link: &mut Link,
+    before: &Preset,
+    slot: usize,
+    was: Pair,
+    becomes: Pair,
+) -> hx_usb::Result<Result<()>> {
     if !before
         .slots
         .get(slot)
@@ -407,8 +418,7 @@ pub(super) fn rebuild(
     loop {
         match link.loaded_preset() {
             Ok(after) => {
-                if models_in(&after.slots[slot]) == becomes
-                    && are_others_same(&before, &after, slot)
+                if models_in(&after.slots[slot]) == becomes && are_others_same(before, &after, slot)
                 {
                     return Ok(Ok(()));
                 }
