@@ -1240,7 +1240,8 @@ test("arrows play one amp after another", async () => {
 test("an amp comes back as it was left, whatever else was done meanwhile", async () => {
   await enter();
   await openCard(2);
-  const amp = () => page.run(() => state.blocks.find((b) => b.id === 2));
+  // The pretend pedal's own blocks have no number.
+  const amp = () => page.run(() => ({ ...state.blocks.find((b) => b.id === 2), number: null }));
   const { name, params } = await amp();
   // The one that no other amp is given.
   const { id, min, max, value } = params.find((p) => p.name === "Master");
@@ -9075,8 +9076,9 @@ const withTaker = async (isAsked = false) => {
     const before = window.fetch;
     window.fetch = async (path, options) => {
       if (path !== "/offline-edits") return before(path, options);
-      if (options.method !== "POST") return Response.json({ takes: true });
+      if (options.method !== "POST") return Response.json({ takes: true, blocks: window.builds });
       const edit = JSON.parse(options.body);
+      if (edit.only_check) return Response.json(window.checks?.[edit.slot] ?? { answer: "ready", words: "Fine." });
       window.posted.push(edit);
       const answer = window.answers.shift() ?? {};
       if (answer === "lost") throw new TypeError("no line");
@@ -9139,7 +9141,7 @@ test("what was changed offline is sent when somebody asks for it", async () => {
   const rows = (await sendingRows()).join("\n\n");
   assert.match(rows, /My Lead\s+Only what you saved is sent\.[^]*\s+Tempo\s+[\d.]+ → 77/);
   assert.match(rows, /My Rhythm\s+Deletes “My Rhythm” from the pedal\./);
-  assert.match(rows, /Presets with added, replaced, moved or removed blocks cannot be sent yet\./);
+  assert.match(rows, /This server cannot send presets with added, replaced, moved or removed blocks\./);
   assert.match(rows, /Better\s+Name\s+\S.* → Better\s+\S.*\s+(on → off|off → on) in snapshot 2\s+\S/);
   assert.match(rows, /Snapshot 2\s+.* → Solo/);
   assert.match(rows, /Höher[^]*The pedal can only show plain letters/);
@@ -9395,10 +9397,10 @@ test("the list says what each preset was made from, and when all is sent", async
   await withTaker();
   await page.tap("#open-sending");
   const rows = await sendingRows();
-  assert.match(rows[0], /removed blocks cannot be sent yet/, "a path was taken away");
+  assert.match(rows[0], /cannot send presets with added/, "a path was taken away");
   assert.match(rows[1], /Twin\s+A copy of “.*”\s+Tempo\s+[\d.]+ → 77$/);
   assert.match(rows[2], /Lost Twin\s+A copy of another preset$/);
-  assert.match(rows[3], /From Nothing\s+New in an empty slot\s+Presets with added/);
+  assert.match(rows[3], /From Nothing\s+New in an empty slot\s+This server cannot send presets/);
   for (const slot of [3, 10]) await page.run((index) => { delete kept.slots[index]; }, slot);
   const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
   const next = (why) => page.run((ask) => { window.answers = [ask]; }, { answer: "ask", why, now, words: "Well." });
@@ -9626,6 +9628,80 @@ test("who goes offline after an update is not taken to another page later", asyn
   await page.until("it asks", () => $("ask-sending").open);
   await page.run(() => receive(heard.state));
   assert.equal(await page.shown("#start"), true);
+});
+
+test("the pedal builds presets with other blocks after one yes for all", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const as = (index, change) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], ...change }, copied_from: null });
+  const without = (index) => as(index, {
+    blocks: own.stored[index].blocks.slice(1),
+    snapshots: own.stored[index].snapshots.map((s) => ({ ...s, enabled: s.enabled.slice(1) })),
+  });
+  await inApp({ format: 1, slots: { 0: as(0, { tempo: 77 }), 1: without(1), 3: without(3), 4: without(4) } });
+  await withTaker();
+  await page.run(() => {
+    window.builds = true;
+    window.checks = { 4: { answer: "refused", words: "The pedal cannot add that." } };
+    return askWhetherTaken();
+  });
+  await page.tap("#open-sending");
+  await page.until("it says what cannot be built", () =>
+    document.querySelector('[data-slot="4"]').textContent.includes("cannot add that"));
+  const rows = await sendingRows();
+  assert.match(rows[1], /The pedal has to build this one\./);
+  assert.doesNotMatch(rows[0] + rows[3], /has to build/);
+  assert.equal(await page.text("#send-edits"), "Send 3 presets");
+  await page.tap("#send-edits");
+  assert.equal(await page.text("#build-title"), "The pedal builds 2 presets");
+  await page.tap("#build-later");
+  assert.deepEqual(await posted(), [], "nothing happens without a yes");
+
+  // What holds all of them up is said before anybody turns the amp down.
+  await page.tap("#close-sending");
+  await page.run(() => { window.checks = { 1: { answer: "wait", words: "None is blank." } }; });
+  await page.tap("#open-sending");
+  await page.until("it says so", () => $("sending-text").textContent === "None is blank.");
+  await page.tap("#close-sending");
+  const left = await page.run(async () => {
+    hindrance = "";
+    await learnWhatCanBeBuilt();
+    return hindrance;
+  });
+  assert.equal(left, "", "an answer that comes after the list was closed changes nothing");
+  await page.run(() => { window.checks = { 4: { answer: "refused", words: "The pedal cannot add that." } }; });
+  await page.tap("#open-sending");
+  await page.until("it is known again", () => $("send-edits").textContent === "Send 3 presets");
+
+  // Somebody has heard enough after the first one that is built.
+  await page.run(() => {
+    const answer = window.fetch;
+    window.fetch = (path, options) => {
+      if (window.posted.length === 1) {
+        window.said = $("sending-text").textContent;
+        $("stop-sending").click();
+        window.stops = $("stop-sending").textContent;
+      }
+      return answer(path, options);
+    };
+  });
+  assert.ok(await page.run(() => $("stop-sending").hidden));
+  await page.tap("#send-edits");
+  await page.tap("#build-now");
+  await page.until("it has stopped", () => !isSending);
+  assert.deepEqual((await posted()).map(({ slot, even_building: yes }) => [slot, yes]), [[0, undefined], [1, true]]);
+  assert.deepEqual(await page.run(() => [window.said, window.stops]),
+    ["Building and sending 01B, 2 of 3. You can hear it.", "Stopping after this one…"]);
+  assert.equal(await page.text("#send-edits"), "Send 1 preset");
+
+  // The phone could not know of this one.
+  const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
+  await page.run((ask) => { window.answers = [ask]; sendAll([[3]]); },
+    { answer: "ask", why: "building", now, words: "The pedal has to build it." });
+  await page.until("it asks", () => !isSending);
+  await answerRow("Build it now");
+  assert.equal((await posted()).at(-1).even_building, true);
+  await page.tap("#close-sending");
 });
 
 test("the list says which preset is being sent", async () => {

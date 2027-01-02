@@ -33,7 +33,7 @@ An app that shows photos has to show who took them and their licenses. Both are 
 
 `GET /api` needs no passcode, and also answers while Line 6's files are still missing:
 
-    { "version": 2, "oldest": 1 }
+    { "version": 3, "oldest": 1 }
 
 - `version` goes up with everything that is added to the API.
 - `oldest` is the oldest version that still works as it did. It only goes up if something changes or goes away.

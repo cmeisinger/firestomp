@@ -409,7 +409,7 @@ async fn sent(server: &Running, edit: &Json) -> Json {
 async fn offline_edits_arrive_whatever_goes_wrong() {
     let server = Running::new("offline").await;
     let takes = server.ask("GET /offline-edits", "").await.unwrap();
-    assert_eq!(takes, (200, r#"{"takes":true}"#.into()));
+    assert_eq!(takes, (200, r#"{"blocks":true,"takes":true}"#.into()));
     server.tell(json!({"type": "back_up"})).await;
     until("the backup is there", async || {
         server.ask("GET /own-presets", "").await.unwrap().1 != "null"

@@ -50,7 +50,8 @@ right. It fetches the same kind of package as the one that is installed, 64-bit 
 by itself whether there is a newer one, at most once an hour.
 
 - **To go back by hand** to the version before: `sudo sh /usr/local/lib/firewalker/previous/install.sh`. Before you go
-  back to 1.3.0 or older, take `--try-offline-edits` out of `/etc/firewalker.conf` if it is there
+  back to 1.4.0 or older, take `--try-offline-blocks` out of `/etc/firewalker.conf` if it is there, and for 1.3.0 or
+  older `--try-offline-edits` as well
 - **What it did** is shown by `journalctl -u firewalker-update`.
 - **To switch it off**: `sudo systemctl disable --now firewalker-update.path`. Installing a version by hand switches it
   on again

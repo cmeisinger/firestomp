@@ -1272,6 +1272,7 @@ fn preset(name: &str, tempo: f32, chain: Vec<(u8, u8, bool, Model)>) -> Preset {
                     name: name.into(),
                     based_on: None,
                     model: None,
+                    number: None,
                     picture: None,
                     drawing: None,
                     category,
