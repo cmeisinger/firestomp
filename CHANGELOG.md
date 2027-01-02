@@ -2,11 +2,12 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
-## Unreleased
+## 1.5.0 – 2027-01-02
 
-**Not tried yet:** copying ideas to a real S3 bucket, recording on a real pedal while that waits, and a real power cut
-in the middle of a restore. Sending presets with other blocks was tried on one real HX Stomp XL, but not yet from an
-app. Most of the rest was tried only with the pretend pedal.
+**Not tried yet:** copying ideas to a real S3 bucket, recording on a real pedal while that waits, a real power cut in
+the middle of a restore, and recording with somebody playing since the repair below. A test program sent made-up presets
+with other blocks to one real HX Stomp XL, but nobody has done that from an app yet. Most of the rest was tried only
+with the pretend pedal, a program that acts like the real one.
 
 **If Remote storage is on,** your ideas are copied to your bucket at Amazon after this update, also those you recorded
 before. Amazon charges for the room. If you do not want that, switch Remote storage off before you update. Then your
@@ -26,7 +27,7 @@ backups are not copied either.
 - **The On and Off button of a block** has one color for on, whatever kind of block it is, and is red for off, in every
   palette ([#86](https://github.com/cmeisinger/firewalker/pull/86))
 - **For apps that send offline changes:** new presets can be sent, and those with blocks that were added, changed, moved
-  or removed. The pedal builds them in a blank slot, which can be heard. This is off until you [switch it
+  or removed. The pedal builds them in an empty slot, which can be heard. This is off until you [switch it
   on](docs/manual.md#sending-offline-changes) ([#83](https://github.com/cmeisinger/firewalker/pull/83),
   [#88](https://github.com/cmeisinger/firewalker/pull/88), [#89](https://github.com/cmeisinger/firewalker/pull/89),
   [#92](https://github.com/cmeisinger/firewalker/pull/92), [#94](https://github.com/cmeisinger/firewalker/pull/94))
@@ -68,6 +69,18 @@ backups are not copied either.
 - Tracks can be deleted on a full memory card. An idea that could not be finished because of the card is tried again
   before the next recording begins, and no longer only after a restart
   ([#95](https://github.com/cmeisinger/firewalker/pull/95))
+- Restoring or importing one preset stops and says so if somebody put another preset in that slot while the question was
+  open, such as from another phone ([#103](https://github.com/cmeisinger/firewalker/pull/103))
+- In the same way, a note no longer goes to the wrong preset or over what somebody else wrote, and moving a preset no
+  longer drops unsaved changes that the question did not mention
+  ([#104](https://github.com/cmeisinger/firewalker/pull/104))
+- On a phone on its side, Undo, A/B and Save no longer cover the pages in the lower bar, where a tap on **Tuner** could
+  hit **Save**. On small phones the pages make way for them, and can still be opened from the menu
+  ([#105](https://github.com/cmeisinger/firewalker/pull/105))
+- **Stop** is no longer hidden under "Waiting for the server…" while you record
+  ([#105](https://github.com/cmeisinger/firewalker/pull/105))
+- Offline in a browser, a knob no longer shows a wrong number after Undo or A/B, or after you left the preset and came
+  back. The value itself was right ([#105](https://github.com/cmeisinger/firewalker/pull/105))
 - If you step to another preset while a set list is on, the Live page says in which slot the song is
   ([#101](https://github.com/cmeisinger/firewalker/pull/101))
 - If an idea does not come back from S3, the app says whether it is gone there or damaged

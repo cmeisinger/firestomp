@@ -766,7 +766,7 @@ app asks which one you want to keep. What is replaced is copied into a backup fi
   keeps them. Change them back in Offline to send the rest of that preset.
 - New presets, and those with blocks that were added, changed for others, moved or removed, cannot be sent either,
   unless the settings also have `--try-offline-blocks`, as in `OPTIONS="--try-offline-edits --try-offline-blocks …`. The
-  pedal then builds each of them in a blank slot, so you need one. Nothing is stored there. It takes some seconds and
+  pedal then builds each of them in a empty slot, so you need one. Nothing is stored there. It takes some seconds and
   can be heard, so turn your amp down. Save what you are playing first. It is loaded again at the end, but you cannot
   undo its last changes then, and its tries are gone. This was tried on one real HX Stomp XL, with made-up presets, but
   not yet from an app. Take `--try-offline-blocks` out again before you go back to version 1.4.0 or older, which does
