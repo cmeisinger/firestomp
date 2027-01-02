@@ -132,6 +132,7 @@ function play(preset) {
     before: [], after: [], turned: null,
     aside: null, replaced: [],
   });
+  fillWords();
 }
 
 /** One of the pretend pedal's presets, as the server would describe it. */
@@ -151,7 +152,8 @@ function isChangedOffline() {
   const both = [offline.playing, offline.stored[offline.preset]];
   // What an app kept can have its parts in another order.
   if (keepsEdits()) return !isSamePreset(...both);
-  const [playing, stored] = both.map((p) => JSON.stringify(p));
+  // How a knob is written is no change.
+  const [playing, stored] = both.map((p) => JSON.stringify({ ...p, blocks: p.blocks.map(withWords) }));
   return playing !== stored;
 }
 
@@ -253,6 +255,7 @@ const PRETEND = {
     offline.aside = saved ? offline.playing : null;
     offline.playing = Object.assign(next, { name });
     offline.epoch--;
+    fillWords();
   },
   undo() { stepOffline(offline.before, offline.after); },
   redo() { stepOffline(offline.after, offline.before); },
@@ -377,6 +380,13 @@ function stepOffline(from, to) {
   playing.name = offline.playing.name;
   Object.assign(offline, { playing, snapshot, epoch: offline.epoch - 1, turned: null });
   offline.edited = isChangedOffline();
+  fillWords();
+}
+
+/** What plays now may be from before the server said how a knob is written. */
+function fillWords() {
+  offline.playing.blocks = offline.playing.blocks.map(withWords);
+  askForWords();
 }
 
 /** Do what the pedal would, to the copy, and say whether that was possible. Nothing here reaches the server. */

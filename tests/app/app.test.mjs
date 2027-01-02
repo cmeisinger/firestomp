@@ -777,11 +777,67 @@ test("on its side, a phone keeps Undo and Save in the bar at the bottom", async 
     ["bottom-bar", "afloat"].map((id) => $(id).getBoundingClientRect().toJSON()));
   assert.ok(afloat.top >= bar.top && afloat.bottom <= bar.bottom, "over nothing else");
   assert.equal(await isFree("#pieces .switch"), true);
+  // They come where the pages were, so a finger on its way to one of those hits nothing at first.
+  for (const moves of [true, false]) {
+    await page.movement(moves);
+    await page.run(() => {
+      $("afloat").hidden = true;
+      return $("undo").offsetHeight; // so that it is seen to go
+    });
+    assert.equal(await page.run(() => {
+      $("afloat").hidden = false;
+      const { x, y, width, height } = $("undo").getBoundingClientRect();
+      return $("undo").contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), false);
+    await sleep(600);
+  }
   const buttons = ["#undo", "#open-save", "#open-menu", "#to-start"];
   for (const button of buttons) assert.equal(await isFree(button), true, button);
+  // The pages in the bar make room, or stay beside them without moving if the phone is wide enough.
+  const pages = ["#bar-sound", "#bar-presets", "#bar-tuner", "#bar-ideas"];
+  const places = () => page.run((all) => all.map((s) => document.querySelector(s).getBoundingClientRect().x), pages);
+  assert.equal(await page.run(() => getComputedStyle($("bar-tuner")).visibility), "hidden");
+  for (const width of [800, 852, 932]) {
+    await page.size(width, 393);
+    for (const button of [...buttons, ...pages]) assert.equal(await isFree(button), true, `${button} at ${width}`);
+    const before = await places();
+    await page.run(() => { $("afloat").hidden = true; });
+    assert.deepEqual(await places(), before);
+    await page.run(() => { $("afloat").hidden = false; });
+  }
+  await page.size(667, 375);
   await page.run(() => { socket.onmessage = null; });
   await page.until("it waits for the server", () => $("app").classList.contains("late"));
   for (const button of buttons) assert.equal(await isFree(button), true, `${button} stays in sight`);
+});
+
+test("Stop is in sight while the page waits for the server", async () => {
+  await enter();
+  await page.run(() => show({ type: "recorder", is_on: true, seconds: 3, problem: null }));
+  const sizes = [[393, 852], [852, 393], [820, 1180]];
+  const before = [];
+  const place = () => page.run(() => {
+    const { x, y, width, height } = $("record").getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2, top: y, end: y + height };
+  });
+  for (const size of sizes) {
+    await page.size(...size);
+    before.push(await place());
+  }
+  await page.run(() => { socket.onmessage = null; });
+  await page.until("it says so", () => $("link").checkVisibility());
+  const isStop = (x, y) => page.run((...at) => $("record").contains(document.elementFromPoint(...at)), x, y);
+  for (const [i, size] of sizes.entries()) {
+    await page.size(...size);
+    const { x, top, end } = await place();
+    const words = await page.run(() => $("link").getBoundingClientRect().bottom);
+    assert.ok(top >= words, `${top} is below ${words} at ${size}`);
+    assert.equal(await isStop(before[i].x, before[i].y), true, "a finger on its way to where it was hits it");
+    assert.equal(await isStop(x, end + 20), false, `nothing below it does at ${size}`);
+    assert.equal(await isStop(x, size[1] * .7), false);
+  }
+  await page.run(() => { $("live-track").hidden = false; });
+  assert.equal(await isStop(before[2].x, 34), false, "nor another button above it");
 });
 
 test("a question stays above the phone's keyboard", async () => {
@@ -2292,6 +2348,33 @@ test("a browser asks the server how a knob that was turned offline is written", 
   const asked = await page.run(() => window.asked);
   assert.equal(asked.length, 1, "only once it rests");
   assert.match(asked[0], /,0\.58\]/);
+  // Undo can go back to a step from before the answer.
+  await turn(0.4);
+  await page.run(() => {
+    offline.turned = null;
+    send({ type: "set_tempo", epoch: state.epoch, bpm: 99 });
+  });
+  await page.until("it knows that one too", () => window.now() === "5.8");
+  await page.run(() => send({ type: "undo", epoch: state.epoch }));
+  assert.equal(await page.run(() => window.now()), "5.8");
+  // So can A/B, and a preset that was saved and left at once.
+  await page.run(() => asWritten.clear());
+  await turn(0.45);
+  await page.run(() => {
+    send({ type: "compare", epoch: state.epoch, saved: true });
+    send({ type: "compare", epoch: state.epoch, saved: false });
+  });
+  await page.until("after going back", () => window.now() === "5.8");
+  await page.run(() => asWritten.clear());
+  await turn(0.35);
+  const at = (await state()).preset;
+  await page.run((index) => {
+    send({ type: "save", epoch: state.epoch });
+    send({ type: "select_preset", epoch: state.epoch, index: index + 1 });
+    send({ type: "select_preset", epoch: state.epoch, index });
+  }, at);
+  await page.until("after coming back", () => window.now() === "5.8");
+  assert.equal((await state()).edited, false, "that is no change");
   // Whoever goes on to the next preset meanwhile is left alone.
   await turn(0.6);
   await page.run(() => { offline.playing = structuredClone(offline.playing); });
