@@ -2227,6 +2227,18 @@ dialog p.message.good {
   z-index: 2;
 }
 
+/* Below the words that the server is not heard, which would cover it. */
+body:has(.link:not([hidden])) :is(.record, #record-here).on {
+  top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+}
+
+/* A tap where it just was still counts, unless there is another button. */
+body:has(.link:not([hidden])):not(:has(:is(#live-track, #backups-stopped):not([hidden]))) #record.on::after {
+  position: absolute;
+  inset: -44px 0 0;
+  content: "";
+}
+
 .record.on::before {
   border-radius: 2px;
   background: currentcolor;
@@ -2318,6 +2330,16 @@ dialog p.message.good {
   .record.on,
   #record-here {
     position: static;
+  }
+
+  /* Without a button above it, it is at the top, where the words about the server are. */
+  body:has(.link:not([hidden])) #record.on {
+    position: relative;
+    top: 0;
+  }
+
+  body:has(.link:not([hidden])):not(:has(:is(#live-track, #backups-stopped):not([hidden]))) #record.on {
+    top: 40px;
   }
 
   .tuner:not([hidden]) {
@@ -2754,6 +2776,19 @@ body:has(.offline-bar:not([hidden])) .afloat {
       calc(76px + env(safe-area-inset-left));
   }
 
+  /* On a small phone, the pages in the bar make room for them. They are in the menu too. */
+  body:has(.page:not([hidden]) > .live:not(.playing) ~ .afloat:not([hidden])) .bar-pages {
+    visibility: hidden;
+  }
+
+  /* They come where a page was. A finger that is on its way to that one must not undo anything. */
+  .afloat::after {
+    position: absolute;
+    inset: 0;
+    animation: shield .5s;
+    content: "";
+  }
+
   #compare small {
     display: none;
   }
@@ -2765,6 +2800,36 @@ body:has(.offline-bar:not([hidden])) .afloat {
 
   body:has(.page:not([hidden]) > .afloat:not([hidden])):not(:has(.menu:not([hidden]))) > .message {
     bottom: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+
+@keyframes shield {
+  from,
+  99% {
+    pointer-events: auto;
+  }
+}
+
+/* On most phones, both fit. The pages always have only their half, so that none moves when there is something
+   to save. */
+@media (max-height: 480px) and (min-width: 800px) {
+  .afloat,
+  body:has(.offline-bar:not([hidden])) .afloat {
+    left: calc(50% + 12px);
+  }
+
+  .afloat::after {
+    content: none;
+  }
+
+  .bottom-bar .bar-pages {
+    flex: none;
+    width: calc(50% - 72px);
+    margin-right: auto;
+  }
+
+  body:has(.page:not([hidden]) > .live:not(.playing) ~ .afloat:not([hidden])) .bar-pages {
+    visibility: visible;
   }
 }
 

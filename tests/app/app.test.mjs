@@ -777,11 +777,67 @@ test("on its side, a phone keeps Undo and Save in the bar at the bottom", async 
     ["bottom-bar", "afloat"].map((id) => $(id).getBoundingClientRect().toJSON()));
   assert.ok(afloat.top >= bar.top && afloat.bottom <= bar.bottom, "over nothing else");
   assert.equal(await isFree("#pieces .switch"), true);
+  // They come where the pages were, so a finger on its way to one of those hits nothing at first.
+  for (const moves of [true, false]) {
+    await page.movement(moves);
+    await page.run(() => {
+      $("afloat").hidden = true;
+      return $("undo").offsetHeight; // so that it is seen to go
+    });
+    assert.equal(await page.run(() => {
+      $("afloat").hidden = false;
+      const { x, y, width, height } = $("undo").getBoundingClientRect();
+      return $("undo").contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), false);
+    await sleep(600);
+  }
   const buttons = ["#undo", "#open-save", "#open-menu", "#to-start"];
   for (const button of buttons) assert.equal(await isFree(button), true, button);
+  // The pages in the bar make room, or stay beside them without moving if the phone is wide enough.
+  const pages = ["#bar-sound", "#bar-presets", "#bar-tuner", "#bar-ideas"];
+  const places = () => page.run((all) => all.map((s) => document.querySelector(s).getBoundingClientRect().x), pages);
+  assert.equal(await page.run(() => getComputedStyle($("bar-tuner")).visibility), "hidden");
+  for (const width of [800, 852, 932]) {
+    await page.size(width, 393);
+    for (const button of [...buttons, ...pages]) assert.equal(await isFree(button), true, `${button} at ${width}`);
+    const before = await places();
+    await page.run(() => { $("afloat").hidden = true; });
+    assert.deepEqual(await places(), before);
+    await page.run(() => { $("afloat").hidden = false; });
+  }
+  await page.size(667, 375);
   await page.run(() => { socket.onmessage = null; });
   await page.until("it waits for the server", () => $("app").classList.contains("late"));
   for (const button of buttons) assert.equal(await isFree(button), true, `${button} stays in sight`);
+});
+
+test("Stop is in sight while the page waits for the server", async () => {
+  await enter();
+  await page.run(() => show({ type: "recorder", is_on: true, seconds: 3, problem: null }));
+  const sizes = [[393, 852], [852, 393], [820, 1180]];
+  const before = [];
+  const place = () => page.run(() => {
+    const { x, y, width, height } = $("record").getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2, top: y, end: y + height };
+  });
+  for (const size of sizes) {
+    await page.size(...size);
+    before.push(await place());
+  }
+  await page.run(() => { socket.onmessage = null; });
+  await page.until("it says so", () => $("link").checkVisibility());
+  const isStop = (x, y) => page.run((...at) => $("record").contains(document.elementFromPoint(...at)), x, y);
+  for (const [i, size] of sizes.entries()) {
+    await page.size(...size);
+    const { x, top, end } = await place();
+    const words = await page.run(() => $("link").getBoundingClientRect().bottom);
+    assert.ok(top >= words, `${top} is below ${words} at ${size}`);
+    assert.equal(await isStop(before[i].x, before[i].y), true, "a finger on its way to where it was hits it");
+    assert.equal(await isStop(x, end + 20), false, `nothing below it does at ${size}`);
+    assert.equal(await isStop(x, size[1] * .7), false);
+  }
+  await page.run(() => { $("live-track").hidden = false; });
+  assert.equal(await isStop(before[2].x, 34), false, "nor another button above it");
 });
 
 test("a question stays above the phone's keyboard", async () => {
@@ -1648,6 +1704,12 @@ test("words of a note stay if the connection is lost while somebody writes", asy
   await page.until("back", () => started);
   await page.tap("#add-note");
   assert.deepEqual(await shown(), ["Neck pickup", true]);
+  // Somebody else wrote one meanwhile, which these words are not to replace unasked.
+  await page.run(() => { notes = { 0: "Capo 2" }; });
+  await page.tap("#confirm-note");
+  assert.match(await page.text("#message"), /changed this note to “Capo 2”/);
+  assert.equal(await page.run(() => $("note").open), true);
+  await page.run(() => { notes = {}; draft.over = about.note = ""; $("message").click(); });
   // Also if it was sent and never arrived.
   await page.tap("#confirm-note");
   await page.tap("#add-note");
@@ -1667,6 +1729,30 @@ test("words of a note stay if the connection is lost while somebody writes", asy
   await page.type("#note-text", "Tune down ");
   await page.tap("#confirm-note");
   assert.equal(await page.run(() => draft), null, "nothing new");
+});
+
+test("a note never goes to another preset or over what somebody else wrote", async () => {
+  await enter();
+  await page.intercept();
+  await page.tap("#add-note");
+  await page.type("#note-text", "Neck pickup");
+  const call = (name) => page.run((to) => { presets = presets.map((p) => (p.index ? p : { ...p, name: to })); }, name);
+  await call("Brick House");
+  await page.tap("#confirm-note");
+  assert.match(await page.text("#message"), /^01A has “Brick House” now\. Copy your words/);
+  assert.equal(await page.run(() => $("note").open && $("note-text").value), "Neck pickup");
+  await page.type("#note-text", "Neck pickup, D");
+  assert.equal(await page.run(() => draft.name), "Glass Morning", "the words stay with the preset they are about");
+  await call("Glass Morning");
+  await page.run(() => { notes = { 0: "Capo 2" }; });
+  await page.tap("#confirm-note");
+  assert.match(await page.text("#message"), /changed this note to “Capo 2”/);
+  await page.run(() => { notes = {}; });
+  await page.tap("#confirm-note");
+  assert.match(await page.text("#message"), /deleted this note/);
+  assert.deepEqual(await page.asked(), []);
+  await page.tap("#confirm-note");
+  assert.deepEqual(await page.asked(), [{ type: "set_note", index: 0, note: "Neck pickup, D" }]);
 });
 
 test("a preset can have a note", async () => {
@@ -2262,6 +2348,33 @@ test("a browser asks the server how a knob that was turned offline is written", 
   const asked = await page.run(() => window.asked);
   assert.equal(asked.length, 1, "only once it rests");
   assert.match(asked[0], /,0\.58\]/);
+  // Undo can go back to a step from before the answer.
+  await turn(0.4);
+  await page.run(() => {
+    offline.turned = null;
+    send({ type: "set_tempo", epoch: state.epoch, bpm: 99 });
+  });
+  await page.until("it knows that one too", () => window.now() === "5.8");
+  await page.run(() => send({ type: "undo", epoch: state.epoch }));
+  assert.equal(await page.run(() => window.now()), "5.8");
+  // So can A/B, and a preset that was saved and left at once.
+  await page.run(() => asWritten.clear());
+  await turn(0.45);
+  await page.run(() => {
+    send({ type: "compare", epoch: state.epoch, saved: true });
+    send({ type: "compare", epoch: state.epoch, saved: false });
+  });
+  await page.until("after going back", () => window.now() === "5.8");
+  await page.run(() => asWritten.clear());
+  await turn(0.35);
+  const at = (await state()).preset;
+  await page.run((index) => {
+    send({ type: "save", epoch: state.epoch });
+    send({ type: "select_preset", epoch: state.epoch, index: index + 1 });
+    send({ type: "select_preset", epoch: state.epoch, index });
+  }, at);
+  await page.until("after coming back", () => window.now() === "5.8");
+  assert.equal((await state()).edited, false, "that is no change");
   // Whoever goes on to the next preset meanwhile is left alone.
   await turn(0.6);
   await page.run(() => { offline.playing = structuredClone(offline.playing); });
@@ -3463,7 +3576,7 @@ test("backups are listed and one preset is restored", async () => {
   await page.tap("[data-restore='1']");
   await put("Mine");
   await page.tap("#confirm-restore");
-  assert.match(await page.text("#message"), /another preset in 01B now: “Mine”/);
+  assert.match(await page.text("#message"), /^01B has “Mine” now\./);
   assert.deepEqual(await page.asked(), []);
   await put("Brick House");
   await page.tap("#backup-list button:nth-child(2)");
@@ -4122,6 +4235,12 @@ test("moving on a real pedal says how far it is", async () => {
   await page.tap("[data-index='1']");
   await page.tap("[data-index='3']");
   assert.match(await page.text("#move-text"), /copied to the server first/);
+  // Another phone turns a knob while the question is open. It did not say that this is lost.
+  await page.tap("#cancel-move-preset");
+  await page.tell({ simulated: false, backups, edited: false, preset: 2 });
+  await page.tap("[data-index='3']");
+  assert.doesNotMatch(await page.text("#move-text"), /unsaved/);
+  await page.tell({ simulated: false, backups, edited: true, preset: 2 });
   await page.tap("#confirm-move");
   assert.deepEqual(await page.asked(), [
     { type: "move_preset", from: 1, to: 3, swap: false, name: "Brick House", discard: false },
@@ -6919,6 +7038,17 @@ test("a preset is imported into a slot of choice", async () => {
   assert.doesNotMatch(await page.text("#place-text"), /unsaved/);
   await page.choose("#place-slot", "0");
   assert.match(await page.text("#place-text"), /^This replaces “Glass Morning” in 01A\..*unsaved changes/);
+  // A sound that nobody named is one too.
+  const sound = await page.run(() => {
+    const before = presets;
+    presets = presets.map((p) => (p.index ? p : { ...p, name: "New Preset", unused: false }));
+    tellWhere();
+    const words = $("place-text").textContent;
+    presets = before;
+    tellWhere();
+    return words;
+  });
+  assert.match(sound, /^This replaces “New Preset” with a sound in it in 01A\./);
   // Another phone saves something else there while the question is open.
   const call = (name) => page.run((to) => { presets = presets.map((p) => (p.index ? p : { ...p, name: to })); }, name);
   await call("Mine");

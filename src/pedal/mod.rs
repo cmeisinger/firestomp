@@ -700,6 +700,10 @@ impl Device for Pedal {
         let (names, was_playing) = outcome?;
         self.take_names(names);
         self.unknown.insert(index);
+        // Nobody should be told of a sound in it until it is looked into again.
+        if let Some(inside) = self.inside.get_mut(index) {
+            *inside = Some(vec![]);
+        }
         if was_playing {
             self.edits.loaded();
             self.forget_changes();
