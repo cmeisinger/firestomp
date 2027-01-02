@@ -5184,7 +5184,7 @@ test("an idea that is deleted from the server can stay on S3", async () => {
   // Somebody deletes that copy while the question is open, or S3 does not answer any more.
   await page.run(() => { window.found = { is_there: false, is_whole: false }; });
   await page.tap("#confirm-forget-idea");
-  await page.until("nothing deleted", () => /^The copy on S3 is gone meanwhile/.test($("message").textContent));
+  await page.until("nothing deleted", () => /^S3 no longer has all of this idea/.test($("message").textContent));
   await page.run(() => { window.found = { is_there: true, is_whole: true }; });
   await forget(ids[0]);
   await page.run(() => { window.s3Problem = "away"; });
@@ -5347,7 +5347,13 @@ test("the ideas on S3 are looked through, brought back and deleted", async () =>
   // Somebody deletes the one on the server while the question says that it stays.
   await openRow(1);
   await page.tap("#delete-s3-idea");
-  await page.run(() => { window.sent = []; window.kept = ideas; ideas = []; });
+  await page.run(() => { window.sent = []; $("link").hidden = false; });
+  await page.tap("#confirm-forget-s3");
+  assert.match(await page.text("#message"), /^The server is not answering right now, so nothing was deleted/);
+  await page.run(() => { $("link").hidden = true; });
+  await openRow(1);
+  await page.tap("#delete-s3-idea");
+  await page.run(() => { window.kept = ideas; ideas = []; });
   await page.tap("#confirm-forget-s3");
   assert.match(await page.text("#message"), /^Somebody deleted this idea from the server meanwhile/);
   await page.until("a new list", () => window.sent.length && $("s3-idea-list").children.length === 2);

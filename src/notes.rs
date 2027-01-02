@@ -80,7 +80,7 @@ impl Notes {
         if is_replaced {
             Ok(())
         } else {
-            Err("Somebody else just changed this note, so yours was not kept. Tap Keep to see theirs.".into())
+            Err("Somebody else just changed this note, so yours is not kept yet.".into())
         }
     }
 

@@ -166,6 +166,10 @@ function openS3Idea(idea) {
       : "The server does not have it, so this may be the only copy. This cannot be undone.";
     $("confirm-forget-s3").onclick = async () => {
       $("forget-s3").close();
+      if (isLate()) { // nobody knows what the server has by now
+        say("The server is not answering right now, so nothing was deleted. Try again.");
+        return;
+      }
       if (wasHere && !isHere(idea)) { // no other copy is left, and the question said that there is one
         say("Somebody deleted this idea from the server meanwhile, so nothing was deleted. Look again.");
         openS3Ideas();
@@ -228,7 +232,9 @@ async function askWhatToDelete(idea) {
       say("Checking whether S3 still has the copy…", true);
       const { is_whole: isWhole, problem } = await lookFor(id);
       if (problem) return say("S3 did not say whether it still has the copy, so nothing was deleted. Try again.");
-      if (!isWhole) return say("The copy on S3 is gone meanwhile, so nothing was deleted. Look again.");
+      if (!isWhole) {
+        return say("S3 no longer has all of this idea, so nothing was deleted. Tap Delete again to see what is left.");
+      }
       $("message").hidden = true;
     }
     send({ type: "delete_idea", id });
