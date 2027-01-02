@@ -748,8 +748,9 @@ fn run(
                             } else {
                                 log::debug(format_args!("A phone asks for {command:?}"));
                                 let asked = kind_of(&command);
+                                let was_fine = device.state().problem.is_none();
                                 let outcome = apply(device.as_mut(), command);
-                                if outcome.is_err() && device.state().problem.is_some() {
+                                if was_fine && device.state().problem.is_some() {
                                     log::warn(format_args!("A phone had asked for {asked} then"));
                                 }
                                 outcome

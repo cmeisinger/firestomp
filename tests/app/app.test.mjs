@@ -11227,14 +11227,17 @@ test("a search puts whole words first", async () => {
 test("a newer version is announced, and installed after a question", async () => {
   await enter();
   await visit("system");
-  const newest = { version: "1.2.0", notes: "## New\r\n- **Better**\r\n  [knobs](http://x)\r\n- More", is_newer: true,
-    page: "https://github.com/x" };
+  const notes = ["## New", "One", "two", "", "- **Better**", "  [knobs](http://x),", "  and more of them,", "  at last",
+    "- More", "1. First", "2. Second"].join("\r\n");
+  const newest = { version: "1.2.0", notes, is_newer: true, page: "https://github.com/x" };
   await pretendUpdates({ ...UP_TO_DATE, newest });
   assert.equal(await page.text("#update-summary"), "Version 1.2.0 is available.");
   await visit("updates");
   await page.until("it says which", () => !$("update-offer").hidden);
   assert.equal(await page.text("#version-now"), "You have version 1.1.0, build abc1234.");
-  assert.equal(await page.text("#offer-notes"), "New\n• Better knobs\n• More");
+  assert.equal(await page.text("#offer-notes"), [
+    "New", "One two", "", "• Better knobs, and more of them, at last", "• More", "1. First", "2. Second",
+  ].join("\n"));
   await page.tap("#install-update");
   assert.match(await page.text("#confirm-update-text"), /presets and settings stay.* version 1\.1\.0 comes back\.$/);
   await page.tap("#no-update");

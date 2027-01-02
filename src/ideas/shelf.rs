@@ -431,9 +431,8 @@ impl Shelf {
         })
     }
 
-    /// Get ready for a new one. Nothing else is being recorded then, so it is also the time to try once more to finish
-    /// what could not be finished.
-    pub fn begin(&mut self, preset: &str) -> Result<Taking, String> {
+    /// Finish what could not be finished when it ended, such as on a full card. Not while something is recorded.
+    pub fn finish_earlier(&mut self) {
         let before = std::mem::take(&mut self.ideas);
         self.ideas = before
             .into_iter()
@@ -446,6 +445,10 @@ impl Shelf {
                 Some(mended)
             })
             .collect();
+    }
+
+    /// Get ready for a new one.
+    pub fn begin(&mut self, preset: &str) -> Result<Taking, String> {
         let number = getrandom::u64().map_err(|e| format!("No name for the file: {e}"))?;
         let id = format!("{number:016x}");
         let begun = fs::create_dir_all(self.home.join(FOLDER)).and_then(|()| {
@@ -758,6 +761,7 @@ pub(super) mod tests {
             fs::set_permissions(&file, free).unwrap();
         }
         // The next one that is recorded brings it back, without a restart.
+        shelf.finish_earlier();
         let next = shelf.begin("").unwrap().id;
         assert_eq!(shelf.find(&id).unwrap().seconds, 1.0);
         assert_eq!(Idea::read(&shelf.home, &id).unwrap().seconds, 1.0);
