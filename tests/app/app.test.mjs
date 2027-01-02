@@ -777,6 +777,20 @@ test("on its side, a phone keeps Undo and Save in the bar at the bottom", async 
     ["bottom-bar", "afloat"].map((id) => $(id).getBoundingClientRect().toJSON()));
   assert.ok(afloat.top >= bar.top && afloat.bottom <= bar.bottom, "over nothing else");
   assert.equal(await isFree("#pieces .switch"), true);
+  // They come where the pages were, so a finger on its way to one of those hits nothing at first.
+  for (const moves of [true, false]) {
+    await page.movement(moves);
+    await page.run(() => {
+      $("afloat").hidden = true;
+      return $("undo").offsetHeight; // so that it is seen to go
+    });
+    assert.equal(await page.run(() => {
+      $("afloat").hidden = false;
+      const { x, y, width, height } = $("undo").getBoundingClientRect();
+      return $("undo").contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), false);
+    await sleep(600);
+  }
   const buttons = ["#undo", "#open-save", "#open-menu", "#to-start"];
   for (const button of buttons) assert.equal(await isFree(button), true, button);
   // The pages in the bar make room, or stay beside them without moving if the phone is wide enough.
@@ -800,16 +814,30 @@ test("on its side, a phone keeps Undo and Save in the bar at the bottom", async 
 test("Stop is in sight while the page waits for the server", async () => {
   await enter();
   await page.run(() => show({ type: "recorder", is_on: true, seconds: 3, problem: null }));
-  const old = await page.run(() => $("record").getBoundingClientRect().toJSON());
+  const sizes = [[393, 852], [852, 393], [820, 1180]];
+  const before = [];
+  const place = () => page.run(() => {
+    const { x, y, width, height } = $("record").getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2, top: y, end: y + height };
+  });
+  for (const size of sizes) {
+    await page.size(...size);
+    before.push(await place());
+  }
   await page.run(() => { socket.onmessage = null; });
   await page.until("it says so", () => $("link").checkVisibility());
-  const [top, end] = await page.run(() => [$("record").getBoundingClientRect().top,
-    $("link").getBoundingClientRect().bottom]);
-  assert.ok(top >= end, `${top} is below ${end}`);
-  // A finger on its way to where it was still hits it.
-  const isHit = await page.run(({ x, y, width, height }) =>
-    $("record").contains(document.elementFromPoint(x + width / 2, y + height / 2)), old);
-  assert.equal(isHit, true);
+  const isStop = (x, y) => page.run((...at) => $("record").contains(document.elementFromPoint(...at)), x, y);
+  for (const [i, size] of sizes.entries()) {
+    await page.size(...size);
+    const { x, top, end } = await place();
+    const words = await page.run(() => $("link").getBoundingClientRect().bottom);
+    assert.ok(top >= words, `${top} is below ${words} at ${size}`);
+    assert.equal(await isStop(before[i].x, before[i].y), true, "a finger on its way to where it was hits it");
+    assert.equal(await isStop(x, end + 20), false, `nothing below it does at ${size}`);
+    assert.equal(await isStop(x, size[1] * .7), false);
+  }
+  await page.run(() => { $("live-track").hidden = false; });
+  assert.equal(await isStop(before[2].x, 34), false, "nor another button above it");
 });
 
 test("a question stays above the phone's keyboard", async () => {
@@ -2299,6 +2327,24 @@ test("a browser asks the server how a knob that was turned offline is written", 
   await page.until("it knows that one too", () => window.now() === "5.8");
   await page.run(() => send({ type: "undo", epoch: state.epoch }));
   assert.equal(await page.run(() => window.now()), "5.8");
+  // So can A/B, and a preset that was saved and left at once.
+  await page.run(() => asWritten.clear());
+  await turn(0.45);
+  await page.run(() => {
+    send({ type: "compare", epoch: state.epoch, saved: true });
+    send({ type: "compare", epoch: state.epoch, saved: false });
+  });
+  await page.until("after going back", () => window.now() === "5.8");
+  await page.run(() => asWritten.clear());
+  await turn(0.35);
+  const at = (await state()).preset;
+  await page.run((index) => {
+    send({ type: "save", epoch: state.epoch });
+    send({ type: "select_preset", epoch: state.epoch, index: index + 1 });
+    send({ type: "select_preset", epoch: state.epoch, index });
+  }, at);
+  await page.until("after coming back", () => window.now() === "5.8");
+  assert.equal((await state()).edited, false, "that is no change");
   // Whoever goes on to the next preset meanwhile is left alone.
   await turn(0.6);
   await page.run(() => { offline.playing = structuredClone(offline.playing); });
