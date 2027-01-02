@@ -43,7 +43,8 @@ function placeInSet({ list: id, song, gone } = {}) {
   // Others may have been taken out or moved since.
   const [before, after] = [gone.before, gone.after].map((ids) =>
     ids.map((one) => songs.find((other) => other.id === one)).find(Boolean));
-  return { list, at, before, after, isGone: true };
+  // If nothing is left of those after it, others may have been added since.
+  return { list, at, before, after: after ?? songs[songs.indexOf(before) + 1], isGone: true };
 }
 
 /** What a song is called: by its own name, or else by that of its preset. */
@@ -53,7 +54,7 @@ const songInWords = ({ name, preset }) => name || presets[preset]?.name;
 function takeSetlists(lists) {
   const on = placeInSet(songNow ?? undefined);
   setlists = lists;
-  if (on && !placeInSet(songNow)) { // its sound plays on, and the set goes on
+  if (on && !on.isGone && !placeInSet(songNow)) { // its sound plays on, and the set goes on
     const ids = on.list.songs.map((song) => song.id);
     songNow.gone = {
       name: songInWords(on.list.songs[on.at]), before: ids.slice(0, on.at).reverse(), after: ids.slice(on.at + 1),

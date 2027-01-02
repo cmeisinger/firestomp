@@ -5572,6 +5572,23 @@ test("a set goes on after the song that is on was taken out of it", async () => 
   await page.until("that was the last", () => $("set-next").textContent === "No more songs after it");
   await page.tap("#set-back");
   await page.until("the one before", () => state.preset === 1 && $("set-song").textContent === "1 of 1: Sober");
+
+  // One that is added once the last was taken out comes next. Then the list ends, song by song.
+  const add = (name) => page.run((words) =>
+    send({ type: "add_song", setlist: setlists[0].id, preset: 3, name: words }), name);
+  await add("Bonus");
+  await page.until("two again", () => setlists[0].songs.length === 2);
+  await takeOut(0);
+  await page.until("the one that is on is gone", () => $("set-song").textContent === "Sober: removed from Friday");
+  assert.deepEqual(await strip(), ["Sober: removed from Friday", "Next: Bonus"]);
+  await takeOut(0);
+  await page.until("nothing to play from", () => $("set-now").hidden && !setlists[0].songs.length);
+  await add("Late");
+  await page.until("a new one", () => $("set-next").textContent === "Next: Late");
+  await page.run(() => send({ type: "delete_setlist", id: setlists[0].id }));
+  await page.until("the whole list is gone", () => $("set-now").hidden && !setlists.length);
+  await visit("setlists");
+  assert.match(await page.text("#setlists-note"), /^No set lists yet/);
 });
 
 test("what is open closes with Back, and with another preset", async () => {
