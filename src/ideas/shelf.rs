@@ -431,8 +431,21 @@ impl Shelf {
         })
     }
 
-    /// Get ready for a new one.
+    /// Get ready for a new one. Nothing else is being recorded then, so it is also the time to try once more to finish
+    /// what could not be finished.
     pub fn begin(&mut self, preset: &str) -> Result<Taking, String> {
+        let before = std::mem::take(&mut self.ideas);
+        self.ideas = before
+            .into_iter()
+            .filter_map(|idea| {
+                let was_over = idea.seconds > 0.0;
+                let mended = self.mended(idea)?;
+                if !was_over {
+                    self.describe(&mended);
+                }
+                Some(mended)
+            })
+            .collect();
         let number = getrandom::u64().map_err(|e| format!("No name for the file: {e}"))?;
         let id = format!("{number:016x}");
         let begun = fs::create_dir_all(self.home.join(FOLDER)).and_then(|()| {
@@ -744,8 +757,11 @@ pub(super) mod tests {
             assert_eq!(again.find(&id).unwrap().seconds, 0.0, "{which:?}");
             fs::set_permissions(&file, free).unwrap();
         }
-        assert_eq!(shelf.finish(&id), Ok(()));
+        // The next one that is recorded brings it back, without a restart.
+        let next = shelf.begin("").unwrap().id;
         assert_eq!(shelf.find(&id).unwrap().seconds, 1.0);
+        assert_eq!(Idea::read(&shelf.home, &id).unwrap().seconds, 1.0);
+        assert_eq!(shelf.finish(&next), Ok(()));
 
         // A folder in place of a file cannot be removed like one.
         let sound = shelf.file(&id, Which::Sound);

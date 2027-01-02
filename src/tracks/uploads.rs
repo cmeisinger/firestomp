@@ -148,7 +148,14 @@ async fn finish(tracks: Tracks, id: String, file: PathBuf) {
     });
     match result.await {
         Ok(()) => inner.tell_list(),
-        Err(problem) => lock(&inner.shelf).refuse(&id, &problem),
+        Err(problem) => {
+            let inner = inner.clone();
+            let refused = in_the_back(move || {
+                lock(&inner.shelf).refuse(&id, &problem);
+                Ok(())
+            });
+            let _ = refused.await;
+        }
     }
 }
 
