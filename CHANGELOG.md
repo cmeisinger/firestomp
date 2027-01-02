@@ -18,7 +18,7 @@ What changed in each release of Firewalker. The numbers follow [semantic version
 - **The On and Off button of a block** has one color for on, whatever kind of block it is, and is red for off, in every
   palette ([#86](https://github.com/cmeisinger/firewalker/pull/86))
 - **For apps that send offline changes:** new presets can be sent, and those with blocks that were added, changed,
-  moved or removed. The pedal builds them in a blank slot, which can be heard. This is off until you [switch it
+  moved or removed. The pedal builds them in a blank slot, which can be heard. Tried on one real HX Stomp XL. This is off until you [switch it
   on](docs/manual.md#sending-offline-changes) ([#83](https://github.com/cmeisinger/firewalker/pull/83),
   [#88](https://github.com/cmeisinger/firewalker/pull/88), [#89](https://github.com/cmeisinger/firewalker/pull/89),
   [#92](https://github.com/cmeisinger/firewalker/pull/92), [#94](https://github.com/cmeisinger/firewalker/pull/94))

@@ -123,7 +123,6 @@ The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80, an
 offline edits. Not tried yet:
 
 - Using the pedal while an offline edit is being written, such as turning a knob or loading that slot
-- Having the pedal build presets with other blocks in a blank slot, for offline edits (`--try-offline-blocks`)
 - Changing device settings and preset numbering (`--also settings`)
 - Installing, renaming and deleting impulse responses (`--also irs`)
 - Restoring settings, impulse responses and favorites

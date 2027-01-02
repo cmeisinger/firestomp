@@ -165,7 +165,8 @@ the older version with what was turned. `edited` in the `state` is `true` then.
 With `"blocks": true`, the server also takes new presets, and those with blocks that were added, changed for others,
 moved or removed. The pedal builds them: the server loads a blank slot, puts the blocks there one after another, and
 loads again what played before, with its snapshot. Nothing is stored in the blank slot. Only then does the server write
-the result to the slot of the edit, by the same rules as any other. Nobody has tried this on a real pedal yet.
+the result to the slot of the edit, by the same rules as any other. This was tried
+on one real HX Stomp XL, with made-up edits.
 
 - It takes some seconds, and can be heard. So ask somebody first, once for all that are sent, and send `even_building`.
   Without it, the answer is `ask` with `building`. Wait up to 90 seconds for an answer.
