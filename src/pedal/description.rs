@@ -34,7 +34,7 @@ pub struct Description {
     pub(super) blocks: Vec<Block>,
     pub(super) fork: Option<Fork>,
     pub(super) snapshots: Vec<Snapshot>,
-    snapshot: usize,
+    pub(super) snapshot: usize,
     pub(super) assignments: Vec<Assignment>,
     footswitches: Vec<Footswitch>,
     is_damaged: bool,
@@ -260,6 +260,10 @@ impl Description {
         let mut wanted = self.clone();
         wanted.footswitches.clone_from(&found.footswitches);
         for &slot in new {
+            let given = found.moved_by(slot);
+            if !self.moved_by(slot).0.iter().all(|a| given.0.contains(a)) {
+                continue; // this pedal does not give it all that was wanted, which is refused
+            }
             let is_of_it = |a: &Assignment| [slot, slot + SECOND_HALF].contains(&a.block);
             wanted.assignments.retain(|a| !is_of_it(a));
             let given = found.assignments.iter().filter(|a| is_of_it(a));

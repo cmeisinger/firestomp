@@ -352,6 +352,37 @@ fn switch_like(snapshot: &mut Value, slots: &[Slot]) {
     }
 }
 
+/// Ask the pedal until it answers, as it says no while it is busy. What it still refuses after a while counts.
+pub(super) fn patiently<T>(
+    link: &mut Link,
+    ask: impl Fn(&mut Link) -> hx_usb::Result<T>,
+) -> hx_usb::Result<T> {
+    let give_up = Instant::now() + REBUILD;
+    loop {
+        match ask(link) {
+            Err(error) if !error.loses_session() && Instant::now() < give_up => {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            outcome => return outcome,
+        }
+    }
+}
+
+const fn holds_blocks(slot: &Slot) -> bool {
+    matches!(slot.kind, Kind::Block | Kind::Empty)
+}
+
+/// Whether all blocks but the one in this slot are the same, with the same knobs.
+pub(super) fn are_others_same(before: &Preset, after: &Preset, slot: usize) -> bool {
+    let mut pairs = after.slots.iter().zip(&before.slots).enumerate();
+    after.slots.len() == before.slots.len()
+        && pairs.all(|(index, (now, then))| {
+            index == slot
+                || !holds_blocks(then)
+                || (models_in(now) == models_in(then) && now.values == then.values)
+        })
+}
+
 /// Change a slot's models, and see that this happened and nothing else did. The
 /// pedal can say yes to a request and do nothing.
 pub(super) fn rebuild(
@@ -360,8 +391,7 @@ pub(super) fn rebuild(
     was: Pair,
     becomes: Pair,
 ) -> hx_usb::Result<Result<()>> {
-    let before = link.loaded_preset()?;
-    let holds_blocks = |s: &Slot| matches!(s.kind, Kind::Block | Kind::Empty);
+    let before = patiently(link, Link::loaded_preset)?;
     if !before
         .slots
         .get(slot)
@@ -377,18 +407,14 @@ pub(super) fn rebuild(
     loop {
         match link.loaded_preset() {
             Ok(after) => {
-                let others_same = after.slots.len() == before.slots.len()
-                    && (after.slots.iter().zip(&before.slots).enumerate())
-                        .filter(|(index, (_, then))| *index != slot && holds_blocks(then))
-                        .all(|(_, (now, then))| {
-                            models_in(now) == models_in(then) && now.values == then.values
-                        });
-                if models_in(&after.slots[slot]) == becomes && others_same {
+                if models_in(&after.slots[slot]) == becomes
+                    && are_others_same(&before, &after, slot)
+                {
                     return Ok(Ok(()));
                 }
             }
             // It answers no while busy.
-            Err(Error::Device(_)) => {}
+            Err(error) if !error.loses_session() => {}
             Err(error) => return Err(error),
         }
         if Instant::now() > give_up {

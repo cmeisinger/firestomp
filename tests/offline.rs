@@ -1321,6 +1321,173 @@ fn what_played_is_back_after_a_cable_was_pulled_while_building() {
     }
 }
 
+/// An edit that adds a block to the second preset.
+fn with_a_block(own: &Json) -> Json {
+    edit(own, 1, |stored| {
+        add(stored, new_block("Minotaur", 90, 0, 7));
+    })
+}
+
+/// Somebody builds a sound of their own in this slot, by hand and without saving it. Gives that sound.
+fn builds_by_hand(rig: &Rig, slot: usize) -> Vec<u8> {
+    let mut xl = rig.xl();
+    xl.load(slot);
+    xl.buffer = xl.stored[0].1.clone().unwrap();
+    xl.turn(1, false, 0, Value::F32(0.125));
+    xl.buffer.clone()
+}
+
+#[test]
+fn a_sound_built_by_hand_while_the_cable_was_out_stays() {
+    let mut rig = rig("offline-build-by-hand");
+    let own = own(&rig);
+    rig.xl().while_placing = Some(Box::new(|xl| xl.unplugged = true));
+    let answer = build(&mut rig, &with_a_block(&own));
+    assert!(matches!(answer, Answer::Wait { .. }), "{answer:?}");
+    let blank = rig.xl().playing;
+    let sound = builds_by_hand(&rig, blank);
+    rig.xl().unplugged = false;
+    rig.until("connected again", |s| s.problem.is_none());
+    let state = rig.settle();
+    assert_eq!(rig.xl().buffer, sound);
+    assert!(state.preset == blank && state.edited, "{state:?}");
+}
+
+#[test]
+fn a_pedal_that_is_busy_for_a_moment_still_gets_it() {
+    let mut rig = rig("offline-build-busy");
+    let own = own(&rig);
+    // Each is another edit, as one that was sent already is not built again.
+    let mut count = 0;
+    let mut next = || {
+        count += 1;
+        let mut wanted = with_a_block(&own);
+        wanted["id"] = json!(format!("edit {count}"));
+        wanted
+    };
+    for request in [op::READ_PRESET, op::SELECT_PRESET] {
+        for others in 0..2 {
+            rig.xl().before = Some((
+                op::SELECT_PRESET,
+                others,
+                Box::new(move |xl| {
+                    xl.busy.insert(request, 3);
+                }),
+            ));
+            is_done_building(&mut rig, &next());
+            assert!(rig.xl().before.is_none());
+            assert_eq!(rig.xl().playing, PRESETS - 1);
+            rig.xl().stored[1] = ("Bypassed".into(), Some(fixture("bypassed")));
+            rig.settle();
+        }
+    }
+    // The same if it gives something once that cannot be read.
+    rig.xl().while_placing = Some(Box::new(|xl| xl.garbled = 1));
+    is_done_building(&mut rig, &next());
+    assert_eq!(rig.xl().playing, PRESETS - 1);
+}
+
+#[test]
+fn a_pedal_that_cannot_be_read_for_long_goes_back_to_what_played() {
+    let mut rig = rig("offline-build-unread");
+    let own = own(&rig);
+    rig.xl().while_placing = Some(Box::new(|xl| xl.garbled = 24));
+    let before = rig.xl().stored.clone();
+    let answer = build(&mut rig, &with_a_block(&own));
+    assert!(matches!(answer, Answer::Wait { .. }), "{answer:?}");
+    assert_eq!(rig.xl().playing, PRESETS - 1);
+    assert_eq!(rig.xl().stored, before);
+    let state = rig.settle();
+    assert!(state.preset == PRESETS - 1 && !state.edited, "{state:?}");
+}
+
+#[test]
+fn going_back_is_not_done_again_much_later() {
+    let mut rig = rig("offline-build-much-later");
+    let own = own(&rig);
+    // What played is loaded again, but for a while it cannot be read.
+    rig.xl().before = Some((
+        op::SELECT_PRESET,
+        1,
+        Box::new(|xl| {
+            xl.busy.insert(op::READ_PRESET, 24);
+        }),
+    ));
+    let answer = build(&mut rig, &with_a_block(&own));
+    assert!(matches!(answer, Answer::Wait { .. }), "{answer:?}");
+    rig.xl().busy.clear();
+    let state = rig.settle();
+    assert!(state.preset == PRESETS - 1 && !state.edited, "{state:?}");
+    let blank = rig.xl().stored.iter().position(|(_, b)| b.is_none());
+    let sound = builds_by_hand(&rig, blank.unwrap());
+    rig.xl().announce(4);
+    rig.settle();
+    rig.xl().unplugged = true;
+    rig.until("lost", |s| s.problem.is_some());
+    rig.xl().unplugged = false;
+    rig.until("connected again", |s| s.problem.is_none());
+    assert_eq!(rig.xl().buffer, sound);
+}
+
+#[test]
+fn nothing_half_built_is_called_saved_in_a_preset_that_somebody_loads() {
+    for others in 0..14 {
+        let mut rig = rig(&format!("offline-build-loads-{others}"));
+        let own = own(&rig);
+        let before = rig.xl().stored.clone();
+        rig.xl().before = Some((op::READ_PRESET, others, Box::new(|xl| xl.load(0))));
+        let answer = build(&mut rig, &with_a_block(&own));
+        let has_happened = rig.xl().before.is_none();
+        rig.xl().before = None;
+        if !has_happened || matches!(answer, Answer::Done { .. }) {
+            continue;
+        }
+        assert!(
+            matches!(answer, Answer::Wait { .. }),
+            "{others}: {answer:?}"
+        );
+        assert_eq!(rig.xl().stored, before);
+        let state = rig.settle_long();
+        assert_eq!(rig.xl().playing, state.preset);
+        let is_as_stored = rig.xl().buffer == before[state.preset].1.clone().unwrap();
+        assert!(is_as_stored || state.edited, "{others}: {state:?}");
+    }
+}
+
+#[test]
+fn what_somebody_does_on_the_pedal_meanwhile_is_not_final() {
+    let mut rig = rig("offline-build-disturbed");
+    let own = own(&rig);
+    let acts: [fn(&mut Xl); 2] = [|xl| xl.choose_snapshot(1), |xl| xl.load(xl.playing)];
+    for act in acts {
+        rig.xl().while_placing = Some(Box::new(act));
+        let answer = build(&mut rig, &with_a_block(&own));
+        assert!(
+            matches!(&answer, Answer::Wait { words } if words.contains("Something else happened")),
+            "{answer:?}"
+        );
+        assert_eq!(rig.xl().playing, PRESETS - 1);
+    }
+    is_done_building(&mut rig, &with_a_block(&own));
+}
+
+#[test]
+fn a_footswitch_that_the_pedal_does_not_give_is_not_called_done() {
+    let mut rig = rig("offline-build-no-switch");
+    let own = own(&rig);
+    let wanted = edit(&own, 1, |stored| {
+        add(stored, new_block("Minotaur", 90, 0, 7));
+        let switch = json!({"block": 90, "param": null, "controller": {"kind": "footswitch", "number": 8},
+            "travel": null});
+        stored["assignments"].as_array_mut().unwrap().push(switch);
+    });
+    let before = rig.xl().stored.clone();
+    rig.xl().gives_nothing = true;
+    let answer = build(&mut rig, &wanted);
+    assert!(matches!(answer, Answer::Refused { .. }), "{answer:?}");
+    assert_eq!(rig.xl().stored, before);
+}
+
 /// It is done in the end.
 fn is_done_building(rig: &mut Rig, edit: &Json) {
     let answer = build(rig, edit);

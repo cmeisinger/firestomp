@@ -111,6 +111,7 @@ async fn the_real_pedals_tests_leave_it_as_it_was() {
         xl.stored[9].1 = Some(fixture("bypassed"));
         // A blank slot can also have a preset without blocks.
         xl.stored[3].1 = Some(fixture("empty"));
+        xl.strength = 3;
     });
     let before = rig.xl().stored.clone();
     let settings = rig.xl().settings.clone();
@@ -143,6 +144,7 @@ async fn the_real_pedals_tests_leave_it_as_it_was() {
         ("After quick taps on a block", 6),
         ("After quick snapshots", 6),
         ("Send an offline edit", 6),
+        ("Build and send an edit", 5),
     ] {
         let line = said.lines().find(|line| line.trim().starts_with(kind));
         let often = line.and_then(|line| line.split_whitespace().last()?.parse().ok());

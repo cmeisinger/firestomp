@@ -170,10 +170,11 @@ the result to the slot of the edit, by the same rules as any other. Nobody has t
 - It takes some seconds, and can be heard. So ask somebody first, once for all that are sent, and send `even_building`.
   Without it, the answer is `ask` with `building`. Wait up to 90 seconds for an answer.
 - If something that plays is not saved or no slot is blank, the answer is `wait` before anything is touched. It is also
-  `wait` if somebody loads another preset meanwhile, or if building takes longer than 40 seconds.
+  `wait` if somebody loads another preset or does something else on the pedal meanwhile, or if building takes longer
+  than 40 seconds.
 - If the connection to the pedal is lost halfway, the server loads what played before once the pedal is back. It does
-  not if somebody has loaded another preset or saved something in the blank slot by then. Send the same again, with the
-  same `id`, and it starts from the beginning.
+  not if somebody has loaded another preset by then, or has changed or saved something in the blank slot. Send the same
+  again, with the same `id`, and it starts from the beginning.
 - Once the pedal has begun to build, `epoch` in the `state` goes up, even if nothing is sent in the end. What could be
   undone in the preset that plays is gone then, and so are its tries.
 - Only the pedal knows whether it has enough processing power. If not, the answer is `refused`, and its `words` name the

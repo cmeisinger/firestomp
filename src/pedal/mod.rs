@@ -530,7 +530,6 @@ impl Device for Pedal {
             return Err("There is no such preset.".into());
         }
         self.change(|link| link.load_preset(index))?;
-        self.away = None;
         self.edits.loaded();
         self.forget_changes();
         self.state.edited = false;

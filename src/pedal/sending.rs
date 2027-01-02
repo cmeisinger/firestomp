@@ -405,34 +405,40 @@ impl Pedal {
         if edit.only_check {
             return Ok(ready(edit));
         }
-        let away = Away {
-            playing,
-            snapshot: active_snapshot(&seen),
-            blank,
-        };
-        // If the connection is lost on the way, this says what to go back to.
-        self.away = Some(away);
+        let mut away = Away::new(playing, active_snapshot(&seen), blank);
         let outcome = self.change(|link| {
             if is_untouched(link, Some(&seen), playing)? != Some(true) {
                 return Ok(None);
             }
-            let built = plan.build(link, away, base.as_ref(), wanted);
+            let built = plan.build(link, &mut away, base.as_ref(), wanted);
             let built = match built {
                 // It is still there, and has to play what it did.
                 Err(Error::Device(code)) => {
                     let words = format!("The pedal refused to build this ({code}).");
                     Err(Stopped::Never(words))
                 }
+                Err(error) if !error.loses_session() => {
+                    let words =
+                        "The pedal could not be read just then, so nothing was sent. Try again.";
+                    Err(Stopped::ForNow(words.into()))
+                }
                 other => other?,
             };
             Ok(Some((built, away.go_back(link)?)))
-        })?;
-        self.away = None;
+        });
+        // Once the connection is back, this says what to go back to.
+        if self.link.is_none() {
+            self.away = Some(away);
+        }
+        let outcome = outcome?;
         self.read_at = Some(std::time::Instant::now());
         let Some((built, back)) = outcome else {
             return wait("The preset was changing just then. Try again.");
         };
         let is_back = back.is_some();
+        // Nobody knows what plays now, so it has to be compared with what its slot has.
+        self.missed |= !is_back;
+        self.stale |= !is_back;
         self.loaded = back.map(Arc::new);
         self.edits.loaded();
         self.forget_changes();

@@ -233,6 +233,11 @@ different, also in a snapshot that did not play, and whether the server asks and
 server with `--try-offline-edits` for this. It makes some more backups of all presets, and one of each slot that an edit
 replaces. Turning a knob on the pedal while an edit is being written is not part of it.
 
+If the server also has `--try-offline-blocks`, the pedal builds presets in this group too: a new one, and some with
+blocks that were added, changed for others, moved or removed. One has more amps than the pedal has processing
+power for, and has to be refused. This needs a third blank slot, where the pedal builds them and nothing is stored.
+Without that option, the group only checks that a preset with other blocks is refused.
+
 To only measure how long the pedal takes, add `--only speed`, to the plan and to the run. It switches, turns, moves
 and undoes one thing at a time, and shows the middle and the longest time of each. It also taps quickly, 150 ms apart,
 and checks that the last tap wins. The times go from sending to the first answer that shows it, so they have the

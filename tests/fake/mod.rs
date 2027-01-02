@@ -96,6 +96,16 @@ pub struct Xl {
     pub meanwhile: Option<(&'static str, Act)>,
     /// What happens once while a block is put in its place.
     pub while_placing: Option<Act>,
+    /// What happens once right before it answers a request, after so many others like it.
+    pub before: Option<(i64, usize, Act)>,
+    /// How often it still answers no to a request, as it does while busy.
+    pub busy: HashMap<i64, usize>,
+    /// How often it still gives something that is not a preset.
+    pub garbled: usize,
+    /// A new block gets no footswitch and no pedal.
+    pub gives_nothing: bool,
+    /// How many amps with a cab it has processing power for.
+    pub strength: usize,
     /// Another program has it.
     pub taken: bool,
     /// How long a channel may go without a word before it stops answering there,
@@ -149,6 +159,11 @@ impl Xl {
             loads_otherwise: false,
             meanwhile: None,
             while_placing: None,
+            before: None,
+            busy: HashMap::new(),
+            garbled: 0,
+            gives_nothing: false,
+            strength: usize::MAX,
             taken: false,
             patience: None,
             pace: Duration::ZERO,
@@ -565,7 +580,7 @@ impl Xl {
             });
             return;
         }
-        if self.lists() < 13 {
+        if self.gives_nothing || self.lists() < 13 {
             return; // an HX Stomp's, which has no footswitch 8
         }
         let block = self.models.new_block(u32::try_from(model).unwrap());
@@ -641,8 +656,31 @@ impl Xl {
         });
     }
 
+    /// Whether it has no processing power left for what is to go there.
+    fn is_too_much(&mut self, slot: usize, args: &Value) -> bool {
+        let wanted = args.get(key::MODEL_REF);
+        let cab = wanted.and_then(|w| w.get(key::PAIRED_MODEL)?.as_i64());
+        let others = self.sound().slots.into_iter().enumerate();
+        let amps = others.filter(|(place, s)| *place != slot && s.paired.is_some());
+        cab.is_some_and(|cab| cab >= 0) && amps.count() >= self.strength
+    }
+
     /// The status and result a real one would answer with.
     fn answer(&mut self, opcode: i64, args: &Value) -> (i64, Value) {
+        if let Some((of, others, act)) = self.before.take() {
+            match (of == opcode, others) {
+                (true, 0) => act(self),
+                (is_it, _) => self.before = Some((of, others - usize::from(is_it), act)),
+            }
+        }
+        if let Some(times) = self.busy.get_mut(&opcode).filter(|times| **times > 0) {
+            *times -= 1;
+            return (255, msgmap! { key::ERROR_CODE => Value::Int(-1) });
+        }
+        if opcode == op::READ_PRESET && self.garbled > 0 {
+            self.garbled -= 1;
+            return (0, Value::Bin(b"not a preset".to_vec(), 2));
+        }
         if let Some(code) = self.refuse.get(&opcode) {
             return (255, msgmap! { key::ERROR_CODE => Value::Int(*code) });
         }
@@ -842,6 +880,9 @@ impl Xl {
                 self.edit_switch(number(key::SWITCH) as usize, &[(15, Value::Bool(false))]);
             }
             // It says yes to these two whatever happens.
+            op::SET_MODEL if self.highlighted == Some(slot) && self.is_too_much(slot, args) => {
+                return (255, msgmap! { key::ERROR_CODE => Value::Int(-306) });
+            }
             op::SET_MODEL if self.highlighted == Some(slot) => {
                 let wanted = args.get(key::MODEL_REF).unwrap();
                 let number = |k| wanted.get(k).and_then(Value::as_i64).unwrap();
