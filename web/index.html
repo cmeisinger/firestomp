@@ -1000,7 +1000,18 @@
     </div>
     <p id="sending-text" role="status"></p>
     <div id="sending-list" class="list"></div>
+    <button id="stop-sending" type="button" hidden>Stop after this one</button>
     <button id="send-edits" class="go" type="button">Send</button>
+  </dialog>
+
+  <dialog id="build-presets" class="ask" aria-labelledby="build-title">
+    <h2 id="build-title"></h2>
+    <p>You hear it while it does that, for some seconds each. Turn your amp down, and leave the pedal alone.</p>
+    <p>What plays now is loaded again afterwards. You cannot undo its last changes then, and its tries are gone.</p>
+    <div class="pair">
+      <button id="build-later" type="button">Not now</button>
+      <button id="build-now" class="go" type="button">Build and send</button>
+    </div>
   </dialog>
 
   <dialog id="ask-sending" class="ask" aria-labelledby="ask-sending-title">

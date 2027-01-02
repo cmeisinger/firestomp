@@ -1,16 +1,19 @@
 //! Putting a phone's offline edit into its slot, without ever losing a sound: nothing that somebody may not know of is
 //! replaced, what is replaced is copied first, and what was written is read back.
 
+use std::sync::Arc;
+
 use hx_proto::Preset;
 use hx_usb::Error;
 
 use super::Pedal;
-use super::description::{Description, Unfit, fit, never_played, own_of_active};
+use super::description::{Description, Unfit, fit, fit_built, never_played, own_of_active};
 use super::layout::{fork_of, has_blocks};
 use super::link::Link;
+use super::rebuilding::{Away, Plan, Stopped};
 use crate::backup::{Kind, Library, stored_in};
 use crate::device::{Device, Result, is_unnamed, preset_name, slot_label};
-use crate::edits::{differs, elsewhere, is_same};
+use crate::edits::{active_snapshot, differs, elsewhere, is_same};
 use crate::fingerprint::fingerprint;
 use crate::models::Models;
 use crate::offline_edits::{Answer, Edit, Held, There, Tried, What, Why};
@@ -19,6 +22,12 @@ const GONE: &str = "The version you started from is in none of the backups any m
 const NO_ORIGINAL: &str =
     "The preset that this was copied from is in none of the backups any more.";
 const NO_BASE: &str = "The phone did not say what this was made from.";
+const NEW: &str = "This server cannot send new presets, only copies of others.";
+const UNREADABLE: &str = "The version you started from cannot be read.";
+const NO_BLANK: &str =
+    "The pedal builds this in a blank slot, and none is blank. Empty one of the slots first.";
+const BUILDING: &str = "This has other blocks, so the pedal has to build it. That takes some seconds, and you hear it. \
+    Turn your amp down. What plays now is loaded again after that, and its Undo and tries are gone.";
 const UNKNOWN_BASE: &str = "The slot no longer has the version you started from.";
 
 /// What a slot has, with its name.
@@ -173,6 +182,9 @@ impl Pedal {
                 }
             }
         };
+        if is_there && edit.only_check {
+            return Ok(ready(edit));
+        }
         if is_there {
             return Ok(self.sent(edit, &now));
         }
@@ -191,17 +203,34 @@ impl Pedal {
             return Ok(Tried::Answered(Answer::Ask { why, now, words }));
         }
         let (name, wanted) = match &edit.stored {
-            Some(wanted) if edit.what == What::Change => match self.make(edit, wanted, &now, other)
-            {
-                Ok(preset) => (wanted.name.as_str(), Some(preset)),
-                Err(Unfit::OtherBlocks(why)) => {
-                    let words = why.into();
-                    return Ok(Tried::OtherBlocks(Answer::Refused { words }));
+            Some(wanted) if edit.what == What::Change => {
+                let made = match self.bytes_for(edit, wanted, &now, other) {
+                    Err(unfit) => Err(unfit),
+                    Ok(None) if edit.may_build => {
+                        return self.build_and_write(edit, wanted, &now, None, playing);
+                    }
+                    Ok(None) => Err(Unfit::OtherBlocks(NEW)),
+                    Ok(Some(bytes)) => match fit(&bytes, wanted, &self.models) {
+                        Err(Unfit::OtherBlocks(_)) if edit.may_build => {
+                            return self.build_and_write(edit, wanted, &now, Some(bytes), playing);
+                        }
+                        made => made,
+                    },
+                };
+                match made {
+                    Ok(preset) => (wanted.name.as_str(), Some(preset)),
+                    Err(Unfit::OtherBlocks(why)) => {
+                        let words = why.into();
+                        return Ok(Tried::OtherBlocks(Answer::Refused { words }));
+                    }
+                    Err(Unfit::Never(why)) => return Ok(refused(&why)),
                 }
-                Err(Unfit::Never(why)) => return Ok(refused(&why)),
-            },
+            }
             _ => (now.name.as_str(), None),
         };
+        if edit.only_check {
+            return Ok(ready(edit));
+        }
         self.write_edit(edit, &now, name, wanted.as_ref(), playing == index)
     }
 
@@ -290,14 +319,14 @@ impl Pedal {
         })
     }
 
-    /// The preset that is wanted, made from the bytes of what the edit began from.
-    fn make(
+    /// The bytes of what the edit began from. `None` if that was an empty slot.
+    fn bytes_for(
         &self,
         edit: &Edit,
         wanted: &Description,
         now: &Slot,
         other: Option<Held>,
-    ) -> std::result::Result<Preset, Unfit> {
+    ) -> std::result::Result<Held, Unfit> {
         if wanted.name != now.name {
             let name = preset_name(&wanted.name).map_err(Unfit::Never)?;
             if name != wanted.name {
@@ -313,7 +342,7 @@ impl Pedal {
         } else if edit.fingerprint.is_some() {
             return Err(GONE.into());
         } else if edit.only_if_blank {
-            None // it can only be a copy of another one
+            return Err(Unfit::OtherBlocks(NEW)); // it can only be a copy of another one
         } else {
             let base = edit.base.as_ref().ok_or(NO_BASE)?;
             if !self.in_words(now).is_same(base) {
@@ -321,10 +350,128 @@ impl Pedal {
             }
             now.bytes.clone()
         };
-        let bytes = bytes.ok_or(Unfit::OtherBlocks(
-            "New presets cannot be sent yet, only copies of others.",
-        ))?;
-        fit(&bytes, wanted, &self.models)
+        Ok(bytes)
+    }
+
+    /// Have the pedal build it out of what the edit began from, and write that. First somebody has to agree, as it can
+    /// be heard.
+    fn build_and_write(
+        &mut self,
+        edit: &Edit,
+        wanted: &Description,
+        was: &Slot,
+        bytes: Held,
+        playing: usize,
+    ) -> Result<Tried> {
+        let index = edit.slot;
+        let wait = |words: &str| {
+            let words = words.into();
+            Ok(Tried::Answered(Answer::Wait { words }))
+        };
+        let base = match bytes.as_deref().map(Preset::parse) {
+            Some(None) => return Ok(refused(UNREADABLE)),
+            other => other.flatten(),
+        };
+        let began = Description::of(&was.name, bytes.as_deref(), &self.models);
+        let plan = match Plan::of(&began, wanted, &self.models) {
+            Ok(plan) => plan,
+            Err(why) => return Ok(refused(&why)),
+        };
+        if !edit.even_building {
+            let now = There {
+                fingerprint: was.fingerprint(),
+                is_blank: was.is_blank(),
+                name: was.name.clone(),
+                moved_to: None,
+            };
+            let why = Why::Building;
+            let words = BUILDING.into();
+            return Ok(Tried::Answered(Answer::Ask { why, now, words }));
+        }
+        let Some(blank) = self.blank_slot(index)? else {
+            return wait(NO_BLANK);
+        };
+        // Loading another preset loses changes, also those that nobody may know of.
+        let Some(seen) = self.loaded.clone() else {
+            return wait("The app cannot read what is playing. Load another preset first.");
+        };
+        let stored = self.ask(|link| link.stored_bytes(playing))?;
+        let stored = stored.as_deref().and_then(Preset::parse);
+        let is_unsaved = |stored: &Preset| !elsewhere(&seen, stored).is_empty();
+        if stored.as_ref().is_some_and(is_unsaved) {
+            return wait(UNSAVED);
+        }
+        if edit.only_check {
+            return Ok(ready(edit));
+        }
+        let away = Away {
+            playing,
+            snapshot: active_snapshot(&seen),
+            blank,
+        };
+        // If the connection is lost on the way, this says what to go back to.
+        self.away = Some(away);
+        let outcome = self.change(|link| {
+            if is_untouched(link, Some(&seen), playing)? != Some(true) {
+                return Ok(None);
+            }
+            let built = plan.build(link, away, base.as_ref());
+            let built = match built {
+                // It is still there, and has to play what it did.
+                Err(Error::Device(code)) => {
+                    let words = format!("The pedal refused to build this ({code}).");
+                    Err(Stopped::Never(words))
+                }
+                other => other?,
+            };
+            Ok(Some((built, away.go_back(link)?)))
+        })?;
+        self.away = None;
+        self.read_at = Some(std::time::Instant::now());
+        let Some((built, back)) = outcome else {
+            return wait("The preset was changing just then. Try again.");
+        };
+        let is_back = back.is_some();
+        self.loaded = back.map(Arc::new);
+        self.edits.loaded();
+        self.forget_changes();
+        self.state.edited = false;
+        self.state.epoch += 1;
+        let built = match built {
+            Ok(built) => built,
+            Err(Stopped::Never(why)) => return Ok(refused(&why)),
+            Err(Stopped::ForNow(why)) => return wait(&why),
+        };
+        if !is_back {
+            return wait("Another preset was loaded meanwhile, so nothing was sent. Try again.");
+        }
+        let new: Vec<u32> = plan.new_slots().collect();
+        match fit_built(&built, &began, wanted, &new, &self.models) {
+            Ok(made) => self.write_edit(edit, was, &wanted.name, Some(&made), playing == index),
+            Err(Unfit::OtherBlocks(_)) => Ok(refused(
+                "The pedal built something else than this, so nothing was sent.",
+            )),
+            Err(Unfit::Never(why)) => Ok(refused(&why)),
+        }
+    }
+
+    /// A slot that nobody uses, to build in. The one that the edit goes to only if there is no other.
+    fn blank_slot(&mut self, last: usize) -> Result<Option<usize>> {
+        self.ask(|link| {
+            let names = link.preset_names()?;
+            let all = (0..names.len()).filter(|index| *index != last);
+            for index in all.chain([last]) {
+                let Some(name) = names.get(index).filter(|name| is_unnamed(name)) else {
+                    continue;
+                };
+                let bytes = link.stored_bytes(index)?;
+                let name = name.clone();
+                if (Slot { name, bytes }).is_blank() {
+                    return Ok(Some(index));
+                }
+            }
+            Ok(None)
+        })
     }
 
     /// Write it, once what is there is among the backups, and look whether it came out right.
@@ -461,6 +608,12 @@ fn done(edit: &Edit, fingerprint: String) -> Answer {
         at,
         words,
     }
+}
+
+/// Nothing speaks against it, as far as that can be known before it is tried.
+fn ready(edit: &Edit) -> Tried {
+    let words = format!("{} can get this.", slot_label(edit.slot));
+    Tried::Answered(Answer::Ready { words })
 }
 
 fn refused(words: &str) -> Tried {

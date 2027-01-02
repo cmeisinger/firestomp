@@ -51,7 +51,7 @@ This is the longest one. Here it is with one of its blocks, and that with one of
       "version": null, "tries": [], "trying": null,
       "tempo": 120.0, "snapshot": 0, "snapshots": ["SNAPSHOT 1", "SNAPSHOT 2", "SNAPSHOT 3", "SNAPSHOT 4"],
       "blocks": [{ "id": 1, "part_of": null, "lane": 0, "position": 0,
-        "name": "Minotaur", "based_on": "Klon Centaur", "model": "HD2_DistMinotaur",
+        "name": "Minotaur", "based_on": "Klon Centaur", "model": "HD2_DistMinotaur", "number": 272,
         "picture": "klon-centaur.jpg", "drawing": "drive.png", "category": "drive", "enabled": true,
         "params": [{ "id": 0, "name": "Gain", "value": 0.42, "min": 0.0, "max": 1.0, "step": 0.01,
           "unit": "", "options": [], "text": "4.2" }, …] }, …],
@@ -122,6 +122,7 @@ They come in the same order as the sound goes through them, first those on the m
 | `name` | Text | What the pedal calls it |
 | `based_on` | Text or `null` | The real amp or pedal that it imitates. `null` if there is none, or nobody knows |
 | `model` | Text or `null` | The `id` in `/models/{id}`. `null` if it is not known |
+| `number` | Whole number or `null` | The pedal's own number for the `model`, as in the `choices` of `/models`. Some models have one for mono and one for stereo. `null` if it is not known |
 | `picture`, `drawing` | Text or `null` | Names for [`/pictures/{name}`](api-addresses.md#pictures): the best one there is, which can be a photo, and Line 6's own |
 | `category` | Text | "dynamics", "drive", "amp", "preamp", "cab", "eq", "modulation", "delay", "reverb", "wah", "pitch", "filter", "ir" (an impulse response), "volume", "send", "looper" or "other" |
 | `enabled` | True or false | Whether it is on, in the snapshot that is playing |

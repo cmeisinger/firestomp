@@ -144,7 +144,7 @@ fn server(rig: &mut Rig) -> (Router, Engine) {
         remote,
         None,
     );
-    (web::with_offline_edits(app), engine)
+    (web::with_offline_edits(app, true), engine)
 }
 
 /// Some sample presets. The other slots are blank.

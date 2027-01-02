@@ -65,7 +65,7 @@ async fn serve_device(
     library: Option<Library>,
     favorites: Favorites,
 ) -> String {
-    serve_app(app_with(device, library, favorites).layer(Extension(Allowed))).await
+    serve_app(app_with(device, library, favorites).layer(Extension(Allowed { blocks: true }))).await
 }
 
 /// The app with this pedal, which takes no offline edits by itself.

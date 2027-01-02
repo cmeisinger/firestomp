@@ -94,6 +94,8 @@ pub struct Xl {
     pub loads_otherwise: bool,
     /// What happens once while a slot is written, and what that is called.
     pub meanwhile: Option<(&'static str, Act)>,
+    /// What happens once while a block is put in its place.
+    pub while_placing: Option<Act>,
     /// Another program has it.
     pub taken: bool,
     /// How long a channel may go without a word before it stops answering there,
@@ -146,6 +148,7 @@ impl Xl {
             spoil_sounds: false,
             loads_otherwise: false,
             meanwhile: None,
+            while_placing: None,
             taken: false,
             patience: None,
             pace: Duration::ZERO,
@@ -843,6 +846,9 @@ impl Xl {
                 let wanted = args.get(key::MODEL_REF).unwrap();
                 let number = |k| wanted.get(k).and_then(Value::as_i64).unwrap();
                 self.choose_model(slot, number(key::MODEL), number(key::PAIRED_MODEL));
+                if let Some(act) = self.while_placing.take() {
+                    act(self);
+                }
             }
             op::CLEAR_BLOCK if self.highlighted == Some(slot) => {
                 self.edit_slot(slot, |slot| {

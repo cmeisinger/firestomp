@@ -17,6 +17,17 @@ const SLOTS: [i64; 2] = [0, 22];
 /// presets of a real XL.
 const IN_USE: [i64; 2] = [20, 18];
 
+/// How many columns an XL has, and the slot of the first one on each path.
+const COLUMNS: u8 = 8;
+const FIRST: [u32; 2] = [1, 11];
+
+/// The slot of a place, as the app numbers places. `None` if an XL has no such place.
+pub(super) fn slot_at(lane: u8, position: u8) -> Option<u32> {
+    let column = position / 2;
+    let first = FIRST.get(usize::from(lane))?;
+    (position.is_multiple_of(2) && column < COLUMNS).then(|| first + u32::from(column))
+}
+
 /// Whether anything is in a preset.
 pub fn has_blocks(preset: &Preset) -> bool {
     let layout = preset.layout();
@@ -147,6 +158,26 @@ pub fn fork_of(preset: &Preset) -> Option<Fork> {
     })
 }
 
+/// Move blocks from these slots to those, all at once. False if there is no such slot.
+pub(super) fn move_all(preset: &mut Preset, mut moves: Vec<(usize, usize)>) -> bool {
+    for done in 0..moves.len() {
+        let (from, to) = moves[done];
+        if from == to {
+            continue;
+        }
+        if !preset.swap_slots(from, to) {
+            return false;
+        }
+        // Whatever was there is now where this one came from.
+        for (place, _) in &mut moves[done + 1..] {
+            if *place == to {
+                *place = from;
+            }
+        }
+    }
+    true
+}
+
 /// Divide a preset's blocks over two paths, or put them all on one. A block
 /// takes its settings, snapshots, footswitches and pedals along.
 pub(super) fn divide(preset: &mut Preset, paths: &Paths) -> Result<()> {
@@ -169,21 +200,8 @@ pub(super) fn divide(preset: &mut Preset, paths: &Paths) -> Result<()> {
     let second = second
         .into_iter()
         .zip(places.second.iter().map(|column| split + 1 + column));
-    let mut moves: Vec<(usize, usize)> = main.chain(second).collect();
-    for done in 0..moves.len() {
-        let (from, to) = moves[done];
-        if from == to {
-            continue;
-        }
-        if !preset.swap_slots(from, to) {
-            return Err(NOT_PATHS.into());
-        }
-        // Whatever was there is now where this one came from.
-        for (place, _) in &mut moves[done + 1..] {
-            if *place == to {
-                *place = from;
-            }
-        }
+    if !move_all(preset, main.chain(second).collect()) {
+        return Err(NOT_PATHS.into());
     }
     let fork = (!paths.second.is_empty()).then_some((places.split, places.join));
     set_fork(preset, fork)

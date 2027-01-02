@@ -39,7 +39,7 @@ firewalker: control an HX pedal from a phone
 
 Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
                   [--view-only] [--simulate] [--no-practice-set]
-                  [--try-offline-edits] [--log-level LEVEL] [--log]
+                  [--try-offline-edits] [--try-offline-blocks] [--log-level LEVEL] [--log]
        firewalker --try-restore
 
   --listen   Where to serve the app. Default 127.0.0.1:8088, which only this
@@ -51,6 +51,9 @@ Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
              Anyone on your network can then change and save presets.
   --view-only Look at the pedal, but refuse to change it.
   --try-offline-edits Let phones send what they changed offline to the pedal.
+  --try-offline-blocks
+                      With the one above: also presets with other blocks, which
+                      the pedal builds. Nobody has tried that on a real one yet.
              This is not switched on for everybody yet. Make a backup first.
   --simulate Use a pretend pedal instead of the one plugged in.
   --no-practice-set With --simulate: do without the small set of amps and
@@ -221,7 +224,7 @@ async fn main() -> ExitCode {
         passcode,
     );
     let app = if options.offline_edits {
-        web::with_offline_edits(app)
+        web::with_offline_edits(app, options.offline_blocks)
     } else {
         app
     };
@@ -487,6 +490,7 @@ struct Options {
     no_passcode: bool,
     view_only: bool,
     offline_edits: bool,
+    offline_blocks: bool,
     try_restore: bool,
     log: Level,
 }
@@ -504,6 +508,7 @@ fn parse(
     let mut no_passcode = false;
     let mut view_only = false;
     let mut offline_edits = false;
+    let mut offline_blocks = false;
     let mut try_restore = false;
     let mut log = None;
     while let Some(arg) = args.next() {
@@ -523,6 +528,7 @@ fn parse(
             "--no-passcode" => no_passcode = true,
             "--view-only" => view_only = true,
             "--try-offline-edits" => offline_edits = true,
+            "--try-offline-blocks" => offline_blocks = true,
             "--try-restore" => try_restore = true,
             "--log" => log = Some(Level::Debug),
             "--log-level" => {
@@ -535,6 +541,9 @@ fn parse(
     }
     if !practice_set && !simulate {
         return Err("--no-practice-set only makes sense with --simulate.".into());
+    }
+    if offline_blocks && !offline_edits {
+        return Err("--try-offline-blocks only makes sense with --try-offline-edits.".into());
     }
     if try_restore && simulate {
         return Err("With a pretend pedal, nothing is on S3 to try out.".into());
@@ -554,6 +563,7 @@ fn parse(
         no_passcode,
         view_only,
         offline_edits,
+        offline_blocks,
         try_restore,
         log,
     }))

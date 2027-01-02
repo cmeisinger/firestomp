@@ -3,6 +3,8 @@
 
 /** How long the server can take for one preset, in milliseconds. A real pedal needed about three seconds. */
 const SEND_PATIENCE = 45000;
+/** The same for one that the pedal has to build first. */
+const BUILD_PATIENCE = 90000;
 
 /** How long the list waits for the words of values, in milliseconds. */
 const WORDS_PATIENCE = 5000;
@@ -13,13 +15,16 @@ const AFTER_ANSWER = 500;
 const SLOW = 5000;
 
 let takesEdits = null; // whether this server puts offline edits on the pedal, once it has said so
+let buildsBlocks = false; // whether it also has the pedal build presets with other blocks
 let hasAskedToSend = false; // since the app was opened, or came back from Offline
 let isSending = false;
+let isLastOne = false; // somebody wants no other one to follow
 let progress = ""; // which preset is being sent
 let needsBackup = false; // as something was sent, and the copy on this phone is older
 const leftOut = new Set(); // the slots that nobody wants to send now
 const unfolded = new Set(); // the slots that show all their changes
 const asWritten = new Map(); // how the pedal writes the knobs that were turned offline
+const unbuildable = new Map(); // what the server said about those that the pedal cannot build
 const outcomes = new Map(); // what became of each slot's edit since the list was opened
 
 /** Ask the server whether it takes offline edits at all. An app can be opened long before the server is there, so this
@@ -28,8 +33,11 @@ async function askWhetherTaken() {
   if (!keeper) return;
   try {
     const response = await fetch("/offline-edits", OWN_MARK);
-    if (response.ok) takesEdits = (await response.json()).takes === true;
-    else if (response.status === 404) takesEdits = false; // it is too old
+    if (response.ok) {
+      const { takes, blocks } = await response.json();
+      takesEdits = takes === true;
+      buildsBlocks = blocks === true;
+    } else if (response.status === 404) takesEdits = false; // it is too old
   } catch { /* as above */ }
   drawConnection();
 }
@@ -85,12 +93,17 @@ function hasSameBlocks(...both) {
   return one === other;
 }
 
+/** Whether the pedal has to build a preset for an edit, as it has other blocks. */
+function needsBuilding(edit) {
+  const original = originalOf(edit);
+  return Boolean(!isDeletion(edit) && original && !hasSameBlocks(original, edit.stored));
+}
+
 /** Why there is no use in sending an edit, as far as the phone can tell. `null` if it can be tried. */
 function whyUnsendable(edit) {
   const { stored, base } = edit;
   if (isSamePreset(stored, base)) return "You have not saved these changes yet. Save them in Offline first.";
-  const original = originalOf(edit);
-  if (!isDeletion(edit) && original && !hasSameBlocks(original, stored)) {
+  if (needsBuilding(edit) && !buildsBlocks) {
     return "Presets with added, replaced, moved or removed blocks cannot be sent yet. This one stays on this phone.";
   }
   // An older version of the page did not note it. A copy can look the same, and differ in what snapshots do.
@@ -98,8 +111,20 @@ function whyUnsendable(edit) {
     return "It may be a copy of another preset, so it cannot be sent. It stays on this phone.";
   }
   const names = [stored.name, ...stored.snapshots.map((s) => s.name)];
-  return names.every(isShowable) ? null
-    : `${UNSHOWABLE} Change the name of the preset or its snapshot in Offline first.`;
+  if (!names.every(isShowable)) return `${UNSHOWABLE} Change the name of the preset or its snapshot in Offline first.`;
+  return unbuildable.get(edit) ?? null;
+}
+
+/** Ask the server about each preset that has to be built, so that the list says at once which ones cannot be. */
+async function learnWhatCanBeBuilt() {
+  for (const [index, edit] of pendingEdits()) {
+    if (!needsBuilding(edit) || whyUnsendable(edit)) continue;
+    const said = await offer(edit, index, { even_building: true, only_check: true });
+    if (!$("sending").open || isSending) return;
+    if (said.answer !== "refused") continue;
+    unbuildable.set(edit, asOnPedal(said.words));
+    drawSending();
+  }
 }
 
 /** A name for one value of a knob. */
@@ -240,6 +265,7 @@ const firstBlank = () => presets.find((preset) => isNew(preset) && !(preset.inde
 function answersTo({ why, now, agreed }, index, edit) {
   const isGone = isDeletion(edit);
   if (why === "playing") return [[isGone ? "Delete it now" : "Send it now", { ...agreed, even_playing: true }]];
+  if (why === "building") return [["Build it now", { ...agreed, even_building: true }]];
   const replaced = { ...agreed, replace: now.fingerprint, slot: undefined, only_if_blank: undefined };
   const there = now.is_blank ? `Put it in ${asOnPedal(presets[index].label)}` : "Replace the one on the pedal";
   const answers = why === "taken" ? [] : [[isGone ? `Delete “${now.name}”` : there, replaced]];
@@ -254,7 +280,7 @@ function answersTo({ why, now, agreed }, index, edit) {
 
 /** What a question of the server means for the preset in this slot. */
 function questionInWords({ why, now, words }, index, edit) {
-  if (why === "playing" || why === "taken") return asOnPedal(words);
+  if (["playing", "taken", "building"].includes(why)) return asOnPedal(words);
   const moved = presets[now.moved_to];
   const isIn = moved ? ` The version you started from is in ${asOnPedal(moved.label)} now.` : "";
   if (now.is_blank) return `${asOnPedal(presets[index].label)} on the pedal is empty now.${isIn}`;
@@ -285,7 +311,9 @@ function sendingRow([index, edit]) {
   row.dataset.slot = index;
   const isPartlySaved = edit.playing && !problem
     && "Only what you saved is sent. Your newer changes stay on this phone.";
-  for (const words of [problem, isPartlySaved, outcome?.why ? questionInWords(outcome, index, edit) : outcome?.words]) {
+  const isBuilt = !problem && needsBuilding(edit) && !outcome?.why && "The pedal has to build this one.";
+  const said = outcome?.why ? questionInWords(outcome, index, edit) : outcome?.words;
+  for (const words of [problem, isBuilt, isPartlySaved, said]) {
     if (words) row.append(element("p", { textContent: words }));
   }
   const changes = changesOf(index, edit);
@@ -325,6 +353,8 @@ function drawSendButton() {
   const gone = chosen.filter((index) => isDeletion(kept.slots[index])).length;
   const sent = chosen.length - gone;
   $("close-sending").disabled = isSending;
+  $("stop-sending").hidden = !isSending;
+  $("stop-sending").disabled = isLastOne;
   $("send-edits").disabled = isSending || !chosen.length || !isConnected() || heard.state.read_only;
   const words = [
     sent > 0 && `send ${plural(sent, "preset")}`, gone > 0 && `delete ${sent ? gone : plural(gone, "preset")}`,
@@ -359,13 +389,15 @@ function drawSending() {
 async function offer(edit, index, agreed) {
   const { id, fingerprint, base, copied_from, stored } = edit;
   const body = {
-    id, what: isDeletion(edit) ? "delete" : "change", fingerprint: fingerprint ?? null,
+    // What was looked at before may be another version by now, so that is not remembered as this one.
+    id: id ?? "unnamed", what: isDeletion(edit) ? "delete" : "change", fingerprint: fingerprint ?? null,
     base, copied_from: copied_from ?? undefined, stored, ...agreed, slot: agreed.slot ?? index,
   };
   try {
     const headers = { ...OWN_MARK.headers, "Content-Type": "application/json" };
     const response = await fetch("/offline-edits", {
-      method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(SEND_PATIENCE),
+      method: "POST", headers, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(agreed.even_building ? BUILD_PATIENCE : SEND_PATIENCE),
     });
     const said = response.ok && await response.json();
     if (said?.answer) return said;
@@ -438,6 +470,7 @@ function forgetSent() {
 async function sendAll(edits) {
   if (isSending || isHeld()) return;
   isSending = true;
+  isLastOne = false;
   keepAwake();
   let slow;
   try {
@@ -454,7 +487,7 @@ async function sendAll(edits) {
       progress = "";
       if (!goesOn && at < edits.length - 1) outcomes.get(index).words += " The ones after it were not sent.";
       drawSending();
-      if (!goesOn) break;
+      if (!goesOn || isLastOne) break;
     }
     if (edits.some(([, agreed]) => agreed)) await new Promise((done) => { setTimeout(done, AFTER_ANSWER); });
   } finally {
@@ -486,6 +519,7 @@ $("open-sending").onclick = $("review-edits").onclick = async () => {
   outcomes.clear();
   leftOut.clear();
   unfolded.clear();
+  unbuildable.clear();
   // Somebody may have been trying things out, so what is gone for good needs a tap of its own.
   for (const [index, edit] of pendingEdits()) if (isDeletion(edit)) leftOut.add(index);
   drawSending();
@@ -494,8 +528,32 @@ $("open-sending").onclick = $("review-edits").onclick = async () => {
   await learnWords();
   // A tap while it is drawn again could miss what it was for.
   if ($("sending").open && asWritten.size > before) drawSending();
+  learnWhatCanBeBuilt();
 };
-$("send-edits").onclick = () => sendAll(chosenEdits().map((index) => [index, outcomes.get(index)?.agreed]));
+
+/** Send what is ticked, and have the pedal build what it has to. */
+const sendChosen = () => sendAll(chosenEdits().map((index) => {
+  const agreed = outcomes.get(index)?.agreed;
+  return [index, needsBuilding(kept.slots[index]) ? { ...agreed, even_building: true } : agreed];
+}));
+$("send-edits").onclick = () => {
+  const built = chosenEdits().filter((index) => needsBuilding(kept.slots[index])).length;
+  if (!built) {
+    sendChosen();
+    return;
+  }
+  write("build-title", `The pedal builds ${plural(built, "preset")}`);
+  $("build-presets").showModal();
+};
+$("build-later").onclick = () => $("build-presets").close();
+$("build-now").onclick = () => {
+  $("build-presets").close();
+  sendChosen();
+};
+$("stop-sending").onclick = () => {
+  isLastOne = true;
+  drawSendButton();
+};
 $("close-sending").onclick = () => $("sending").close();
 // Until all is through, nothing may be changed in Offline.
 $("sending").oncancel = (event) => { if (isSending) event.preventDefault(); };

@@ -8926,8 +8926,9 @@ const withTaker = async (isAsked = false) => {
     const before = window.fetch;
     window.fetch = async (path, options) => {
       if (path !== "/offline-edits") return before(path, options);
-      if (options.method !== "POST") return Response.json({ takes: true });
+      if (options.method !== "POST") return Response.json({ takes: true, blocks: window.builds });
       const edit = JSON.parse(options.body);
+      if (edit.only_check) return Response.json(window.checks?.[edit.slot] ?? { answer: "ready", words: "Fine." });
       window.posted.push(edit);
       const answer = window.answers.shift() ?? {};
       if (answer === "lost") throw new TypeError("no line");
@@ -9477,6 +9478,54 @@ test("who goes offline after an update is not taken to another page later", asyn
   await page.until("it asks", () => $("ask-sending").open);
   await page.run(() => receive(heard.state));
   assert.equal(await page.shown("#start"), true);
+});
+
+test("the pedal builds presets with other blocks after one yes for all", async () => {
+  const own = await ownPresets(TAKEN, true);
+  const as = (index, change) => ({ taken: TAKEN, fingerprint: `of ${index}`, base: own.stored[index],
+    stored: { ...own.stored[index], ...change }, copied_from: null });
+  const without = (index) => as(index, { blocks: own.stored[index].blocks.slice(1) });
+  await inApp({ format: 1, slots: { 0: as(0, { tempo: 77 }), 1: without(1), 2: without(2), 3: without(3) } });
+  await page.before(() => {
+    window.builds = true;
+    window.checks = { 2: { answer: "refused", words: "The pedal cannot add that." } };
+  });
+  await withTaker();
+  await page.tap("#open-sending");
+  await page.until("it says what cannot be built", () =>
+    document.querySelector('[data-slot="2"]').textContent.includes("cannot add that"));
+  const rows = await sendingRows();
+  assert.match(rows[1], /The pedal has to build this one\./);
+  assert.doesNotMatch(rows[0] + rows[2], /has to build/);
+  assert.equal(await page.text("#send-edits"), "Send 3 presets");
+  await page.tap("#send-edits");
+  assert.equal(await page.text("#build-title"), "The pedal builds 2 presets");
+  await page.tap("#build-later");
+  assert.deepEqual(await posted(), [], "nothing happens without a yes");
+
+  // Somebody has heard enough after the first one that is built.
+  await page.run(() => {
+    const answer = window.fetch;
+    window.fetch = (path, options) => {
+      if (window.posted.length === 1) $("stop-sending").click();
+      return answer(path, options);
+    };
+  });
+  assert.ok(await page.run(() => $("stop-sending").hidden));
+  await page.tap("#send-edits");
+  await page.tap("#build-now");
+  await page.until("it has stopped", () => !isSending);
+  assert.deepEqual((await posted()).map(({ slot, even_building: yes }) => [slot, yes]), [[0, undefined], [1, true]]);
+  assert.equal(await page.text("#send-edits"), "Send 1 preset");
+
+  // The phone could not know of this one.
+  const now = { name: "Theirs", fingerprint: "theirs", is_blank: false, moved_to: null };
+  await page.run((ask) => { window.answers = [ask]; sendAll([[3]]); },
+    { answer: "ask", why: "building", now, words: "The pedal has to build it." });
+  await page.until("it asks", () => !isSending);
+  await answerRow("Build it now");
+  assert.equal((await posted()).at(-1).even_building, true);
+  await page.tap("#close-sending");
 });
 
 test("the list says which preset is being sent", async () => {

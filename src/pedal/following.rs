@@ -26,6 +26,10 @@ impl Pedal {
         // How it introduces itself is not like its other messages.
         link.forget();
         link.forget();
+        if let Some(away) = self.away {
+            away.go_back_later(&mut link)?;
+            self.away = None;
+        }
         self.read(&mut link, true)?;
         self.state.settings = settings::read_shown(&mut link)?;
         self.open_notebook();

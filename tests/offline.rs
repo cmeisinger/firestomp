@@ -297,15 +297,16 @@ fn what_cannot_be_sent_is_refused_with_its_reason() {
     let mut rig = rig("offline-refused");
     let own = own(&rig);
     let changes: [(&str, Change); 12] = [
-        ("Blocks were", |p| {
+        ("removed blocks", |p| {
             p["blocks"].as_array_mut().unwrap().remove(0);
         }),
-        ("Blocks were", |p| p["blocks"][0]["position"] = json!(14)),
-        ("Blocks were", |p| {
+        ("removed blocks", |p| p["blocks"][0]["position"] = json!(14)),
+        ("removed blocks", |p| {
             p["blocks"][0]["model"] = json!("HD2_Other");
         }),
-        ("Blocks were", |p| {
-            p["fork"] = json!({ "split": 2, "join": 4 });
+        ("removed blocks", |p| {
+            p["blocks"][0]["lane"] = json!(1);
+            p["fork"] = json!({ "split": 0, "join": 4 });
         }),
         ("footswitches", |p| p["footswitches"][0]["color"] = json!(3)),
         ("footswitches", |p| {
@@ -873,4 +874,366 @@ fn unsaved_changes_in_another_snapshot_are_not_lost_after_a_restart() {
     let mut xl = rig.xl();
     xl.choose_snapshot(1);
     assert!((xl.sound().slots[1].values[0] - 0.5).abs() < 1e-6);
+}
+
+/* ---------- Presets with other blocks, which the pedal builds ---------- */
+
+/// A new block as a phone adds it, with every knob where it starts.
+fn new_block(name: &str, id: u32, lane: u8, column: u8) -> Json {
+    let models = models();
+    let mut all = (0..2000).map(|number| models.new_block(number));
+    let block = all.find(|block| block.name == name && block.model.is_some());
+    let mut block = serde_json::to_value(block.expect("there is one with that name")).unwrap();
+    block["id"] = json!(id);
+    block["lane"] = json!(lane);
+    block["position"] = json!(column * 2);
+    block
+}
+
+/// Add it to a preset, on in every snapshot.
+fn add(stored: &mut Json, block: Json) {
+    stored["blocks"].as_array_mut().unwrap().push(block);
+    for snapshot in stored["snapshots"].as_array_mut().unwrap() {
+        snapshot["enabled"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(true));
+    }
+}
+
+/// Take one out, and its cab with it.
+fn remove(stored: &mut Json, id: &Json) {
+    while let Some(place) = stored["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|block| block["id"] == *id || block["part_of"] == *id)
+    {
+        let block = stored["blocks"].as_array_mut().unwrap().remove(place);
+        for snapshot in stored["snapshots"].as_array_mut().unwrap() {
+            snapshot["enabled"].as_array_mut().unwrap().remove(place);
+        }
+        let assignments = stored["assignments"].as_array_mut().unwrap();
+        assignments.retain(|assignment| assignment["block"] != block["id"]);
+    }
+}
+
+/// Send it with the yes to building it, as the server does once no backup has such a preset.
+fn build(rig: &mut Rig, edit: &Json) -> Answer {
+    let mut edit: Edit = serde_json::from_value(edit.clone()).unwrap();
+    edit.even_building = true;
+    edit.may_build = true;
+    match rig.pedal.send_edit(&edit, None) {
+        Ok(Tried::Answered(answer) | Tried::OtherBlocks(answer)) => answer,
+        Err(words) => Answer::Wait { words },
+    }
+}
+
+/// It is built and written, and the slot has all that the phone wanted. What played plays again.
+fn is_built(rig: &mut Rig, edit: &Json) {
+    let slot = usize::try_from(edit["slot"].as_u64().unwrap()).unwrap();
+    let (rest, sound) = (others(rig, slot), rig.xl().buffer.clone());
+    let answer = build(rig, edit);
+    assert!(matches!(answer, Answer::Done { .. }), "{answer:?}");
+    assert_eq!(
+        others(rig, slot),
+        rest,
+        "nothing is stored where it is built"
+    );
+    assert_eq!(rig.xl().playing, PRESETS - 1);
+    assert_eq!(rig.xl().buffer, sound);
+    let state = rig.settle();
+    assert!(!state.edited && state.preset == PRESETS - 1 && !state.can_undo);
+    let (name, bytes) = rig.xl().stored[slot].clone();
+    let read = Description::of(&name, bytes.as_deref(), &models());
+    let wanted: Edit = serde_json::from_value(edit.clone()).unwrap();
+    assert!(read.has_blocks_of(&wanted.stored.unwrap()), "{read:?}");
+}
+
+#[test]
+fn a_preset_with_other_blocks_is_built_in_a_blank_slot() {
+    let mut rig = rig("offline-blocks");
+    let own = own(&rig);
+    let wanted = edit(&own, 1, |stored| {
+        let blocks = stored["blocks"].as_array().unwrap().clone();
+        let first = blocks[0]["id"].clone();
+        remove(stored, &first);
+        add(stored, new_block("Minotaur", 90, 0, 7));
+        stored["blocks"].as_array_mut().unwrap().last_mut().unwrap()["params"][0]["value"] =
+            json!(0.25);
+        stored["tempo"] = json!(97.5);
+    });
+    // Without a yes, nothing happens, and without the switch for it there is no question.
+    let mut asked: Edit = serde_json::from_value(wanted.clone()).unwrap();
+    assert!(matches!(
+        rig.pedal.send_edit(&asked, None).unwrap(),
+        Tried::OtherBlocks(Answer::Refused { .. })
+    ));
+    asked.may_build = true;
+    let heard = rig.xl().asked(op::SELECT_PRESET);
+    let answer = rig.pedal.send_edit(&asked, None).unwrap();
+    assert!(
+        matches!(
+            &answer,
+            Tried::Answered(Answer::Ask {
+                why: Why::Building,
+                ..
+            })
+        ),
+        "{answer:?}"
+    );
+    asked.even_building = true;
+    asked.only_check = true;
+    let answer = rig.pedal.send_edit(&asked, None).unwrap();
+    assert!(
+        matches!(&answer, Tried::Answered(Answer::Ready { .. })),
+        "{answer:?}"
+    );
+    let loads = rig.xl().asked(op::SELECT_PRESET);
+    assert_eq!((loads, writes(&rig)), (heard, 0));
+    is_built(&mut rig, &wanted);
+    // The same again is known.
+    let writes_then = writes(&rig);
+    is_done(&mut rig, &wanted);
+    assert_eq!(writes(&rig), writes_then);
+}
+
+#[test]
+fn a_new_preset_is_built_from_nothing_with_two_paths() {
+    let mut rig = rig("offline-new");
+    let own = own(&rig);
+    let wanted = edit(&own, 5, |stored| {
+        stored["name"] = json!("From the couch");
+        add(stored, new_block("Minotaur", 1, 0, 0));
+        add(stored, new_block("Scream 808", 2, 0, 2));
+        add(stored, new_block("Simple Delay", 3, 1, 3));
+        stored["fork"] = json!({ "split": 4, "join": 10 });
+        // Turned off everywhere, also where nothing ever played.
+        for snapshot in stored["snapshots"].as_array_mut().unwrap() {
+            snapshot["enabled"][1] = json!(false);
+        }
+    });
+    is_built(&mut rig, &wanted);
+}
+
+#[test]
+fn blocks_are_moved_and_exchanged() {
+    let mut rig = rig("offline-moved");
+    let own = own(&rig);
+    let wanted = edit(&own, 0, |stored| {
+        let blocks = stored["blocks"].as_array_mut().unwrap();
+        // The first two change places.
+        let (one, other) = (blocks[0]["position"].clone(), blocks[1]["position"].clone());
+        assert!(blocks[0]["part_of"].is_null() && blocks[1]["part_of"].is_null());
+        (blocks[0]["position"], blocks[1]["position"]) = (other, one);
+    });
+    is_built(&mut rig, &wanted);
+}
+
+#[test]
+fn what_switches_a_block_stays_if_it_becomes_another_one() {
+    let mut rig = rig("offline-switched");
+    rig.xl().load(0);
+    rig.xl().put_on_switch(3, 1, 1);
+    let bytes = rig.xl().buffer.clone();
+    rig.xl().stored[0].1 = Some(bytes);
+    rig.xl().load(PRESETS - 1);
+    rig.restart();
+    let own = own(&rig);
+    let has_switch = |stored: &Json| {
+        let all = stored["assignments"].as_array().unwrap();
+        all.iter().any(|a| a["block"] == 1 && a["param"].is_null())
+    };
+    assert!(has_switch(&own["stored"][0]));
+    let wanted = edit(&own, 0, |stored| {
+        let (old, mut new) = (stored["blocks"][0].clone(), new_block("Minotaur", 1, 0, 0));
+        assert_eq!(old["id"], 1);
+        new["position"] = old["position"].clone();
+        new["enabled"] = old["enabled"].clone();
+        stored["blocks"][0] = new;
+        let all = stored["assignments"].as_array_mut().unwrap();
+        all.retain(|a| a["block"] != 1 || a["param"].is_null());
+    });
+    is_built(&mut rig, &wanted);
+}
+
+#[test]
+fn what_cannot_be_built_is_said_and_touches_no_slot() {
+    let mut rig = rig("offline-no-room");
+    let own = own(&rig);
+    let before = rig.xl().stored.clone();
+    let with = |block: Json| edit(&own, 1, move |stored| add(stored, block));
+    let sound = rig.xl().buffer.clone();
+    let is_refused = |rig: &mut Rig, edit: &Json, why: &str| {
+        let answer = build(rig, edit);
+        assert!(
+            matches!(&answer, Answer::Refused { words } if words.contains(why)),
+            "{answer:?}"
+        );
+        assert_eq!(rig.xl().stored, before);
+        assert_eq!(rig.xl().playing, PRESETS - 1);
+        assert_eq!(rig.xl().buffer, sound);
+    };
+    let taken = own["stored"][1]["blocks"][0]["position"].as_u64().unwrap() as u8 / 2;
+    is_refused(
+        &mut rig,
+        &with(new_block("Minotaur", 90, 0, taken)),
+        "same place",
+    );
+    is_refused(
+        &mut rig,
+        &with(new_block("Minotaur", 90, 0, 8)),
+        "does not have",
+    );
+    is_refused(
+        &mut rig,
+        &with(new_block("Minotaur", 90, 1, 7)),
+        "two paths",
+    );
+    let mut vague = new_block("Minotaur", 90, 0, 7);
+    vague["number"] = Json::Null;
+    is_refused(&mut rig, &with(vague), "mono or stereo");
+    // No processing power is left, which only the pedal knows.
+    let fine = with(new_block("Minotaur", 90, 0, 7));
+    rig.xl().refuse.insert(op::SET_MODEL, -306);
+    is_refused(&mut rig, &fine, "no processing power left for Minotaur");
+    rig.xl().refuse.insert(op::SET_MODEL, -3);
+    is_refused(&mut rig, &fine, "refused Minotaur");
+    rig.xl().refuse.clear();
+    is_built(&mut rig, &fine);
+}
+
+#[test]
+fn a_full_preset_is_built_and_no_fuller_one() {
+    let mut rig = rig("offline-full");
+    let own = own(&rig);
+    let full = |count: u8| {
+        edit(&own, 5, move |stored| {
+            stored["name"] = json!("Full");
+            for column in 0..count {
+                // The pedal gives some of them a switch or a pedal by itself.
+                let name = ["Minotaur", "UK Wah 846", "Simple Delay"][usize::from(column) % 3];
+                add(stored, new_block(name, u32::from(column) + 50, 0, column));
+            }
+        })
+    };
+    let answer = build(&mut rig, &full(9));
+    assert!(matches!(answer, Answer::Refused { .. }), "{answer:?}");
+    is_built(&mut rig, &full(8));
+}
+
+#[test]
+fn an_amp_brings_its_cab_and_what_was_removed_takes_its_switch_along() {
+    let mut rig = rig("offline-amp");
+    rig.xl().load(0);
+    rig.xl().put_on_switch(3, 1, 1);
+    let bytes = rig.xl().buffer.clone();
+    rig.xl().stored[0].1 = Some(bytes);
+    rig.xl().load(PRESETS - 1);
+    rig.restart();
+    let own = own(&rig);
+    let models = models();
+    let amps = (0..2000).map(|number| (number, models.new_block(number)));
+    let (amp, cab) = amps
+        .filter(|(_, block)| block.model.is_some())
+        .find_map(|(amp, _)| {
+            let cab = (0..2000).find(|cab| models.can_add(amp, Some(*cab)))?;
+            Some((models.new_block(amp), models.new_block(cab)))
+        })
+        .unwrap();
+    let wanted = edit(&own, 0, |stored| {
+        remove(stored, &json!(1));
+        let (mut amp, mut cab) = (json!(amp), json!(cab));
+        (amp["id"], amp["lane"], amp["position"]) = (json!(70), json!(0), json!(14));
+        (cab["id"], cab["lane"], cab["position"]) = (json!(71), json!(0), json!(15));
+        cab["part_of"] = json!(70);
+        add(stored, amp);
+        add(stored, cab);
+    });
+    is_built(&mut rig, &wanted);
+    let (_, bytes) = rig.xl().stored[0].clone();
+    let now = Preset::parse(&bytes.unwrap()).unwrap();
+    assert!(firewalker::assignments::in_words(&now, &models).is_empty());
+}
+
+#[test]
+fn nothing_is_built_without_a_blank_slot() {
+    let mut rig = rig("offline-none-blank");
+    for (name, _) in &mut rig.xl().stored {
+        if name == "New Preset" {
+            *name = "Kept for something".into();
+        }
+    }
+    rig.restart();
+    let own = own(&rig);
+    let wanted = edit(&own, 1, |stored| {
+        add(stored, new_block("Minotaur", 90, 0, 7));
+    });
+    let loads = rig.xl().asked(op::SELECT_PRESET);
+    let answer = build(&mut rig, &wanted);
+    assert!(
+        matches!(&answer, Answer::Wait { words } if words.contains("none is blank")),
+        "{answer:?}"
+    );
+    assert_eq!(rig.xl().asked(op::SELECT_PRESET), loads);
+}
+
+#[test]
+fn somebody_who_loads_another_preset_meanwhile_keeps_it() {
+    let mut rig = rig("offline-build-loaded");
+    let own = own(&rig);
+    let before = rig.xl().stored.clone();
+    let wanted = edit(&own, 1, |stored| {
+        add(stored, new_block("Minotaur", 90, 0, 7));
+    });
+    rig.xl().while_placing = Some(Box::new(|xl| xl.load(0)));
+    let answer = build(&mut rig, &wanted);
+    assert!(matches!(answer, Answer::Wait { .. }), "{answer:?}");
+    assert_eq!(rig.xl().playing, 0);
+    assert_eq!(rig.xl().stored, before);
+    let state = rig.settle();
+    assert!(state.preset == 0 && !state.edited, "{state:?}");
+}
+
+#[test]
+fn what_played_is_back_after_a_cable_was_pulled_while_building() {
+    for is_saved in [false, true] {
+        let mut rig = rig(&format!("offline-build-unplugged-{is_saved}"));
+        rig.xl().choose_snapshot(1);
+        rig.xl().announce(42);
+        rig.settle_long();
+        let own = own(&rig);
+        let before = rig.xl().stored.clone();
+        let wanted = edit(&own, 1, |stored| {
+            add(stored, new_block("Minotaur", 90, 0, 7));
+        });
+        rig.xl().while_placing = Some(Box::new(|xl| xl.unplugged = true));
+        let answer = build(&mut rig, &wanted);
+        assert!(
+            matches!(&answer, Answer::Wait { words } if words.contains("was lost")),
+            "{answer:?}"
+        );
+        assert_eq!(rig.xl().stored, before);
+        let blank = rig.xl().playing;
+        assert_ne!(blank, PRESETS - 1);
+        if is_saved {
+            let bytes = rig.xl().buffer.clone();
+            rig.xl().stored[blank] = ("Mine now".into(), Some(bytes));
+        }
+        rig.xl().unplugged = false;
+        let state = rig.until("connected again", |s| s.problem.is_none());
+        assert!(state.unsaved.is_none(), "nothing half built is offered");
+        if is_saved {
+            assert_eq!(state.preset, blank);
+            continue;
+        }
+        assert_eq!((state.preset, state.snapshot), (PRESETS - 1, 1));
+        is_done_building(&mut rig, &wanted);
+    }
+}
+
+/// It is done in the end.
+fn is_done_building(rig: &mut Rig, edit: &Json) {
+    let answer = build(rig, edit);
+    assert!(matches!(answer, Answer::Done { .. }), "{answer:?}");
 }

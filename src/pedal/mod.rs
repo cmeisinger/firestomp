@@ -21,6 +21,7 @@ mod keeping;
 mod known;
 mod layout;
 mod link;
+mod rebuilding;
 mod responses;
 mod restoring;
 mod sending;
@@ -45,6 +46,7 @@ use self::copying::Copying;
 use self::following::explain;
 use self::keeping::Keeping;
 use self::link::{Link, plugged_in};
+use self::rebuilding::Away;
 use self::restoring::{Restoring, Source, favorite_document};
 use self::undoing::{Kept as Moment, Try};
 use self::unsaved::Notebook;
@@ -67,7 +69,7 @@ use crate::settings::{NOT_A_CHOICE, Settings, has_choice};
 use crate::undo::{History, Turning, Way};
 
 pub use self::assigning::{assignments_of, footswitches_of};
-pub use self::description::Description;
+pub use self::description::{Description, from_phone};
 pub use self::known::{Known, known};
 pub use self::layout::{blocks_of, fork_of, has_blocks, spots_of};
 pub use self::link::{Connect, Reached, within_limits};
@@ -186,6 +188,8 @@ pub struct Pedal {
     /// Until then, news of a loaded preset is about the app loading the same one again. What was
     /// kept for undoing still counts.
     loads_again: Option<Instant>,
+    /// What played before the pedal builds something for an edit, until that plays again.
+    away: Option<Away>,
     /// When to read the pedal again, if it has changed.
     read_at: Option<Instant>,
     retry_at: Instant,
@@ -294,6 +298,7 @@ impl Pedal {
             sent_under: false,
             is_news: false,
             loads_again: None,
+            away: None,
             read_at: None,
             retry_at: now,
             retry_wait: LOOK_AGAIN,
@@ -523,6 +528,7 @@ impl Device for Pedal {
             return Err("There is no such preset.".into());
         }
         self.change(|link| link.load_preset(index))?;
+        self.away = None;
         self.edits.loaded();
         self.forget_changes();
         self.state.edited = false;

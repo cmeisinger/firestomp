@@ -747,9 +747,13 @@ app asks which one you want to keep. What is replaced is copied into a backup fi
 - **Leave the pedal alone while it sends.** If you turn a knob of that preset just then, the slot gets your offline
   change, but the pedal goes on playing the older version and shows it as not saved. Do not save that. Tap the preset in
   the list again, and then **Load 01A without saving**, with the name of its slot.
-- New presets cannot be sent yet, nor those with blocks that were added, changed for others, moved or removed. The same
-  goes for some other changes, such as those to footswitches or to knobs that snapshots change. The app says so, and
+- Some changes cannot be sent, such as those to footswitches or to knobs that snapshots change. The app says so, and
   keeps them.
+- New presets, and those with blocks that were added, changed for others, moved or removed, cannot be sent either,
+  unless you put `--try-offline-blocks` after `--try-offline-edits`. Nobody has tried that on a real pedal yet. The
+  pedal then builds each of them in a blank slot, which takes some seconds and can be heard. So turn your amp down, and
+  save what you are playing first. It is loaded again at the end, but you cannot undo its last changes then, and its
+  tries are gone. Nothing is stored in the blank slot.
 
 ## Using HX Edit as well
 
