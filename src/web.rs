@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -62,9 +62,21 @@ const LONGEST_GUESS: usize = 64;
 /// The most of a request or an answer held for one connection, in bytes.
 const MOST_BUFFERED: usize = 64 * 1024;
 
-/// The app loads nothing from elsewhere, and nobody else may show it in a frame.
-const CSP: &str = "default-src 'self'; connect-src 'self' ws: wss:; \
-                   frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+/// The app loads nothing from elsewhere, and nobody else may show it in a frame. It was opened by this `host`. Older
+/// browsers do not count a WebSocket to it as `'self'`.
+fn csp(host: &str) -> String {
+    // An address of IPv6 in brackets cannot be named there.
+    let may_be_named = |c: char| c.is_ascii_alphanumeric() || ".-:".contains(c);
+    let sockets = if !host.is_empty() && host.chars().all(may_be_named) {
+        format!(" ws://{host} wss://{host}")
+    } else {
+        String::new()
+    };
+    format!(
+        "default-src 'self'; connect-src 'self'{sockets}; \
+         frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    )
+}
 
 /// A file of the app, which is built into the program.
 macro_rules! asset {
@@ -721,6 +733,7 @@ async fn guard(request: Request, next: Next) -> Response {
         )
             .into_response();
     }
+    let csp = HeaderValue::from_str(&csp(host));
     let path = request.uri().path();
     let keeps_busy = KEEP_BUSY.iter().any(|start| path.starts_with(start));
     if keeps_busy && !request.headers().contains_key(OWN_MARK) {
@@ -737,10 +750,9 @@ async fn guard(request: Request, next: Next) -> Response {
         response = only_if_new(response, known).await;
     }
     let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CSP),
-    );
+    if let Ok(csp) = csp {
+        headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+    }
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -917,6 +929,8 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, players: Players) {
 /// Tell a phone what the tuner hears, for as long as it has it open.
 async fn tuner(
     tuner: Option<Extension<Tuner>>,
+    ideas: Option<Extension<Ideas>>,
+    Query(manners): Query<Manners>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -925,6 +939,9 @@ async fn tuner(
     };
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if manners.unless_recording && ideas.is_some_and(|Extension(ideas)| ideas.is_recording()) {
+        return StatusCode::CONFLICT.into_response();
     }
     small_messages(ws).on_upgrade(async move |socket| {
         tell_what_is_heard(socket, &tuner).await;
@@ -972,6 +989,14 @@ async fn tell_what_is_heard(mut socket: WebSocket, tuner: &Tuner) {
             return;
         }
     }
+}
+
+/// How a phone opens the tuner.
+#[derive(Deserialize)]
+struct Manners {
+    /// Not if that would end a recording. Without this it does, as it always did.
+    #[serde(default)]
+    unless_recording: bool,
 }
 
 /// What a phone asks of the tuner.

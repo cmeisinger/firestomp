@@ -501,7 +501,9 @@ async fn the_app_is_served_whole() {
         assert!(head.starts_with("http/1.1 200"), "{path}: {head}");
         assert!(head.contains(&format!("content-type: {kind}")), "{path}");
         // Nothing from elsewhere runs in it, and an update shows at once.
+        let own = format!("connect-src 'self' ws://{address} wss://{address}; frame-ancestors");
         assert!(head.contains("content-security-policy: default-src 'self'"));
+        assert!(head.contains(&own), "{head}");
         assert!(head.contains("x-content-type-options: nosniff"));
         assert!(head.contains("cache-control: no-cache"));
         assert!(!body.is_empty(), "{path}");
@@ -2636,6 +2638,13 @@ async fn an_idea_is_recorded_and_both_of_its_sounds_can_be_fetched() {
     phone
         .until(|m| m["type"] == "recorder" && m["seconds"] == 1)
         .await;
+    // A phone that does not want to end it is refused, and then it goes on.
+    let polite = format!("ws://{address}/tuner?unless_recording=true");
+    let refused = tokio_tungstenite::connect_async(&polite).await;
+    assert!(refused.unwrap_err().to_string().contains("409"));
+    phone
+        .until(|m| m["type"] == "recorder" && m["seconds"].as_u64() >= Some(2))
+        .await;
     phone.send(json!({"type": "stop_recording"})).await;
     let list = phone
         .until(|m| m["type"] == "ideas" && m["ideas"][0]["seconds"].as_f64() >= Some(1.0))
@@ -2644,6 +2653,7 @@ async fn an_idea_is_recorded_and_both_of_its_sounds_can_be_fetched() {
     phone
         .until(|m| m["type"] == "recorder" && m["is_on"] == false)
         .await;
+    tokio_tungstenite::connect_async(&polite).await.unwrap();
     for which in ["sound", "guitar"] {
         let file = asked(address, &format!("GET /ideas/{id}/{which}"), b"").await;
         assert!(file.contains(" 200 ") && file.contains("RIFF"), "{which}");

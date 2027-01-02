@@ -287,7 +287,7 @@ pub trait Device: Send {
 
     /// Pretend somebody used the pedal's own controls. Simulator only.
     fn press_panel(&mut self, _action: PanelAction) -> Result<()> {
-        Err("Only the simulated pedal can do that".into())
+        Err("Only the simulated pedal can do that.".into())
     }
 }
 

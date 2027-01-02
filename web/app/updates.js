@@ -157,7 +157,8 @@ function send(command, again = null) {
 function forgetAnswers(wasSent = true) {
   if (saving && state && wasSent) unsureSave = state.preset;
   saving = bringing = leaving = false;
-  noted = null;
+  noted = forgotten = null;
+  offerToStop();
   goOn = savedAs = dropping = null;
   stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = surprise = null;
   newList = null;
@@ -250,9 +251,7 @@ function show(message) {
       drawIdeas();
       break;
     case "ideas":
-      ({ ideas } = message);
-      drawTracks(); // the Live page names the one that is on
-      drawIdeas();
+      takeIdeas(message);
       break;
     case "recorder":
       takeRecorder(message);
@@ -274,7 +273,7 @@ function show(message) {
     }
     case "error":
       saving = false;
-      goOn = stepping = savedAs = wantedVersion = dropping = waitingFor = surprise = null;
+      goOn = forgotten = stepping = savedAs = wantedVersion = dropping = waitingFor = surprise = null;
       bringing = leaving = false;
       noted = null;
       awaited = toShow = toPlay = askedAt = steps = songNext = newList = null;

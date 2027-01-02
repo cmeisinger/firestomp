@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::device::Move;
-use crate::keeping::{keep, or_put_aside, put_aside, read_kept};
+use crate::keeping::{keep, or_put_aside, put_aside, read_kept, remove};
 use crate::log;
 use crate::pitch::RATE;
 use crate::xl::PRESETS;
@@ -44,6 +44,7 @@ const SHORTEST: f64 = 0.5;
 
 const GONE: &str = "That track is no longer there.";
 const FULL: &str = "The server keeps 5 GB of tracks at most. Delete some first.";
+const NOT_DELETED: &str = "The track could not be deleted from the server. Try again.";
 const NOT_STORED: &str = "The track could not be stored on the server. Its storage may be full.";
 
 /// What is known about a song.
@@ -348,14 +349,15 @@ impl Shelf {
         Ok(())
     }
 
+    /// The file goes first. That makes room for the list, which could not be written on a full disk otherwise.
     pub fn delete(&mut self, id: &str) -> Result<(), String> {
         self.find(id)?;
-        self.change(|kept| {
-            kept.tracks.retain(|track| track.id != id);
-            Ok(())
+        remove(&self.file(id)).map_err(|error| {
+            log::error(format_args!("A track could not be deleted: {error}"));
+            NOT_DELETED
         })?;
-        let _ = fs::remove_file(self.file(id));
-        Ok(())
+        self.kept.tracks.retain(|track| track.id != id);
+        self.store()
     }
 
     /// How much there is, with what is on its way.
@@ -602,6 +604,27 @@ mod tests {
         assert!(!shelf.part(&more).exists(), "nothing of it stays");
         let again = shelf.take(&more, 0, b"1234").unwrap_err();
         assert!(again.starts_with("The file changed"), "{again}");
+        fs::remove_dir_all(&shelf.home).unwrap();
+    }
+
+    #[test]
+    fn a_track_is_deleted_although_the_list_cannot_be_written() {
+        let mut shelf = shelf("full");
+        let id = put(&mut shelf, "One");
+        // A folder in place of a file cannot be removed like one.
+        let file = shelf.file(&id);
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        assert_eq!(shelf.delete(&id), Err(NOT_DELETED.into()));
+        assert!(shelf.find(&id).is_ok(), "it stays in the list");
+        fs::remove_dir(&file).unwrap();
+        fs::write(&file, "song").unwrap();
+        // Nor can the list be written there.
+        let list = shelf.home.join(LIST);
+        fs::remove_file(&list).unwrap();
+        fs::create_dir(&list).unwrap();
+        assert!(shelf.delete(&id).is_err());
+        assert!(!file.exists() && shelf.find(&id).is_err());
         fs::remove_dir_all(&shelf.home).unwrap();
     }
 

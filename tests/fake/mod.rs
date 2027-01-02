@@ -92,6 +92,8 @@ pub struct Xl {
     pub spoil_sounds: bool,
     /// Loading a preset turns one of its knobs.
     pub loads_otherwise: bool,
+    /// A snapshot only counts as played once something was switched in it.
+    pub wants_a_change: bool,
     /// Loading a preset rewrites something in the snapshots that do not play, as it does with those of older firmware.
     pub rewrites: bool,
     /// What happens once while a slot is written, and what that is called.
@@ -159,6 +161,7 @@ impl Xl {
             forget_names: false,
             spoil_sounds: false,
             loads_otherwise: false,
+            wants_a_change: false,
             rewrites: false,
             meanwhile: None,
             while_placing: None,
@@ -303,6 +306,7 @@ impl Xl {
     /// seen to.
     pub fn choose_snapshot(&mut self, index: i64) {
         let moved = self.knobs_by_snapshot();
+        let wants_a_change = self.wants_a_change;
         self.edit(|tone| {
             let before = tone.at_mut(&[10, 6]).unwrap().as_i64().unwrap();
             *tone.at_mut(&[10, 6]).unwrap() = Value::Int(index);
@@ -316,7 +320,10 @@ impl Xl {
             let has_played = snapshots[usize::try_from(index).unwrap()]
                 .at_mut(&[0])
                 .unwrap();
-            let is_first = std::mem::replace(has_played, Value::Bool(true)) == Value::Bool(false);
+            let is_first = *has_played == Value::Bool(false);
+            if !wants_a_change {
+                *has_played = Value::Bool(true);
+            }
             let mut keep = |snapshot: i64, bring_back: bool| {
                 let snapshot = &mut snapshots[usize::try_from(snapshot).unwrap()];
                 // Where a real one keeps the knobs is not known, only that it does. Here it is in a list
@@ -760,6 +767,15 @@ impl Xl {
             op::SET_ENABLED => {
                 let on = args.get(key::ENABLED).and_then(Value::as_bool).unwrap();
                 self.switch(slot, on);
+                self.edit(|tone| {
+                    let plays = tone.at_mut(&[10, 6]).unwrap().as_i64().unwrap();
+                    let Some(Value::Array(snapshots)) = tone.at_mut(&[10, 10]) else {
+                        panic!("a preset has snapshots")
+                    };
+                    *snapshots[usize::try_from(plays).unwrap()]
+                        .at_mut(&[0])
+                        .unwrap() = Value::Bool(true);
+                });
             }
             op::SET_PARAM => {
                 let value = args.get(key::VALUE).unwrap().clone();

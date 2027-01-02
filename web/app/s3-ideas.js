@@ -1,7 +1,7 @@
 /* Ideas on S3: the page with the copies there, and what the Ideas page knows about them. */
 
 // What the server knows by itself: which ideas it has copied, and which it is bringing back.
-let copies = { can_look: false, whole: [], partly: [], coming: [], problem: null };
+let copies = { can_look: false, is_copying: false, whole: [], partly: [], coming: [], problem: null };
 const LONGEST_WAIT = 5000; // for S3 to say whether it has a copy, in ms, which is as long as a message stays
 let comingTimer = null; // asks again while ideas come back and the page with them is open
 const comingBack = new Set(); // the ids of those that somebody here waits for
@@ -34,8 +34,13 @@ async function markCopies() {
 /** Where the copies of the ideas are, in words. */
 function copiesInWords() {
   const count = ideas.filter(isOnS3).length;
-  if (!count) return "Ideas are only on the server, with no other copy. Download the ones you want to keep.";
   if (count === ideas.length) return "All ideas here have a copy on S3.";
+  if (copies.is_copying) {
+    const isLeftOut = ideas.some(({ id }) => copies.not_copied?.includes(id));
+    return "New ideas are copied to S3 within a few minutes. Those marked “on S3” are there already."
+      + (isLeftOut ? " One that you deleted from S3 is not copied again." : "");
+  }
+  if (!count) return "Ideas are only on the server, with no other copy. Download the ones you want to keep.";
   return "Ideas marked “on S3” have a copy there. The others are only on the server. Download the ones you want to"
     + " keep.";
 }
@@ -218,7 +223,7 @@ async function askWhatToDelete(idea) {
     // There first. If that goes wrong, it can be tried again from here.
     const problem = await tellS3("delete", id);
     if (problem) return say(`${problem} The idea is still on the server.`);
-    send({ type: "delete_idea", id });
+    if (send({ type: "delete_idea", id })) forgotten = id;
   };
   $("forget-idea").showModal();
 }

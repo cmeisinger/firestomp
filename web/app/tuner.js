@@ -158,17 +158,42 @@ function stopHearing() {
   drawMute("off");
 }
 
+$("stop-and-tune").onclick = () => {
+  if (send({ type: "stop_recording" })) {
+    $("stop-and-tune").disabled = true;
+    write("stop-and-tune", "Stopping…");
+  }
+};
+
+/** The button can be tapped, or tapped again if the connection was lost before the recording ended. */
+function offerToStop() {
+  $("stop-and-tune").disabled = false;
+  write("stop-and-tune", "Stop and tune");
+}
+
 /** Have the server listen to the string while the page is in sight, and stop it otherwise. */
 function tune() {
   clearTimeout(againTimer);
-  if (!started || pageNow() !== "tuner" || offline || document.hidden) {
+  const isOpen = started && pageNow() === "tuner" && !offline && !document.hidden;
+  // Listening would end the recording, and one tap beside Ideas is too little for that. The server refuses it too, as
+  // a phone that just woke up does not know yet what is recorded. But whoever is tuning goes on: with the pedal muted,
+  // it must not get loud because of a tap on another phone.
+  const isRecording = Boolean(recorder?.is_on) && !(isOpen && hearing);
+  $("stop-and-tune").hidden = !isOpen || !isRecording;
+  if (!isRecording) offerToStop();
+  if (isOpen && isRecording) {
+    stopHearing();
+    drawPitch(null, "An idea is being recorded. Stop it to tune.");
+    return;
+  }
+  if (!isOpen) {
     stopHearing();
     drawPitch(null, offline ? "The tuner needs your pedal, so it does not work offline." : NO_NOTE);
     return;
   }
   if (hearing) return;
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  hearing = new WebSocket(`${scheme}://${location.host}/tuner`);
+  hearing = new WebSocket(`${scheme}://${location.host}/tuner?unless_recording=true`);
   drawMute("off");
   let isTold = false;
   const isGone = () => {

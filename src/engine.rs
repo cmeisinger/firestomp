@@ -995,6 +995,9 @@ fn put_in(device: &mut dyn Device, parts: &[NewPart]) -> Result<()> {
     if parts.len() > MOST_PARTS {
         return Err("That is too much at once.".into());
     }
+    if parts.is_empty() {
+        return Err("Nothing was chosen.".into());
+    }
     let preset = device.state().preset;
     let mut is_done = false;
     let mut first_problem = None;
@@ -1400,6 +1403,7 @@ mod tests {
             model: choice.model,
             cab: choice.cab,
         };
+        assert!(put(&mut pedal, vec![]).is_err(), "there is nothing to do");
         let were = names(&pedal);
         let (drive, reverb) = (one(Category::Drive), one(Category::Reverb));
         let called = |choice: &crate::models::Choice| models.new_block(choice.model).name;
