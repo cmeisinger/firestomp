@@ -51,10 +51,10 @@ Usage: firewalker [--listen ADDRESS:PORT] [--name NAME] [--no-passcode]
              Anyone on your network can then change and save presets.
   --view-only Look at the pedal, but refuse to change it.
   --try-offline-edits Let phones send what they changed offline to the pedal.
-  --try-offline-blocks
-                      With the one above: also presets with other blocks, which
-                      the pedal builds. Nobody has tried that on a real one yet.
              This is not switched on for everybody yet. Make a backup first.
+  --try-offline-blocks With the one above: also presets with other blocks, which
+             the pedal builds. Tried on one real HX Stomp XL so far. Make a
+             backup first.
   --simulate Use a pretend pedal instead of the one plugged in.
   --no-practice-set With --simulate: do without the small set of amps and
              effects in sample-data, so that the page for Line 6's files shows.

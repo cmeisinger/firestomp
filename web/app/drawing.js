@@ -2,17 +2,21 @@
 
 let messageTimer = 0;
 
-/** Say something for a few seconds. What went wrong, or is lost, has another color than what `isGood`. */
-function say(text, isGood = false) {
+/**
+ * Say something for a few seconds, or until it is tapped if it `stays`. What went wrong, or is lost, has another color
+ * than what `isGood`.
+ */
+function say(text, isGood = false, stays = false) {
   $("message").classList.toggle("good", isGood);
   placeMessage();
   write("message", asOnPedal(text)); // not read aloud again if it is still the same
   $("message").hidden = false;
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => { $("message").hidden = true; }, 5000);
+  if (!stays) messageTimer = setTimeout(() => { $("message").hidden = true; }, 5000);
 }
 
 $("message").onclick = () => { $("message").hidden = true; };
+document.addEventListener("keydown", ({ key }) => { if (key === "Escape") $("message").hidden = true; });
 
 /** Have what is said in the sheet or question that is open, as anything outside is behind it. */
 function placeMessage() {

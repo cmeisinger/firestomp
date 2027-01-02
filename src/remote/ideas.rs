@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::PoisonError;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Path as Asked, State};
@@ -30,6 +30,8 @@ const LARGEST_ABOUT: u64 = 4096;
 pub(super) const ARRIVING: &str = "ideas.partial";
 /// How often to look whether nothing plays or is recorded any more.
 const LOOK: Duration = Duration::from_millis(500);
+/// A refusal of S3 comes by then. Whatever takes longer is a bad connection.
+const SOON: Duration = Duration::from_secs(10);
 
 /// How many can be on their way back. More than anybody asks for one by one.
 const MOST_WANTED: usize = 100;
@@ -426,6 +428,15 @@ fn is_about(file: &Found, id: &str) -> bool {
     file.name == ideas::name_of_about(id) && file.size <= LARGEST_ABOUT
 }
 
+/// Why the file with this name did not come, by what S3 has now. Otherwise it is the `problem` that it gave.
+fn why_not(listed: &[Found], name: &str, largest: u64, problem: String) -> String {
+    match listed.iter().find(|file| file.name == name) {
+        None => GONE.into(),
+        Some(file) if file.size > largest => TOO_LARGE.into(),
+        Some(_) => problem,
+    }
+}
+
 fn size_of_all(files: &[Found]) -> u64 {
     files
         .iter()
@@ -617,11 +628,22 @@ impl Inner {
                 is_broken_off.set(self.calm.is_on() || self.now().turn != origin.turn);
                 is_broken_off.get() || is_too_large()
             };
+            let start = Instant::now();
             let got = origin.bucket.get_until(&file, largest, has_to_stop);
             match got.1 {
                 None => return Ok(()),
                 Some(_) if is_broken_off.get() => {}
-                Some(problem) => return Err(Some(problem)),
+                Some(_) if is_too_large() => return Err(Some(TOO_LARGE.into())),
+                // An S3 that says nothing would not say more now, and that takes a minute again.
+                Some(problem) if start.elapsed() > SOON => return Err(Some(problem)),
+                Some(problem) => {
+                    // It was fine when it was listed, and somebody else can have changed it since.
+                    let name = &file[0].1;
+                    return Err(Some(match origin.bucket.list(name) {
+                        Ok(listed) => why_not(&listed, name, largest, problem),
+                        Err(_) => problem,
+                    }));
+                }
             }
         }
     }
@@ -726,5 +748,18 @@ mod tests {
         ] {
             assert_eq!(id_in(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn it_says_why_a_file_did_not_come() {
+        let listed = [Found {
+            name: "ideas/a".into(),
+            size: 9,
+            changed: String::new(),
+        }];
+        let why = |name, largest| why_not(&listed, name, largest, "Something else.".into());
+        assert_eq!(why("ideas/b", 10), GONE);
+        assert_eq!(why("ideas/a", 8), TOO_LARGE);
+        assert_eq!(why("ideas/a", 9), "Something else.");
     }
 }
