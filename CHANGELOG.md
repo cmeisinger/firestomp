@@ -9,7 +9,8 @@ in the middle of a restore. Sending presets with other blocks was tried on one r
 app. Most of the rest was tried only with the pretend pedal.
 
 **If Remote storage is on,** your ideas are copied to your bucket at Amazon after this update, also those you recorded
-before. Amazon charges for the room. If you do not want that, switch Remote storage off before you update.
+before. Amazon charges for the room. If you do not want that, switch Remote storage off before you update. Then your
+backups are not copied either.
 
 ### New
 
@@ -32,8 +33,9 @@ before. Amazon charges for the room. If you do not want that, switch Remote stor
 
 ### Changed
 
-- If you muted the pedal the last time, or a track plays, **Tuner** waits a second before it mutes or stops that. So a
-  wrong tap in the middle of a song does no harm ([#99](https://github.com/cmeisinger/firewalker/pull/99))
+- If you muted the pedal the last time you tuned, or a track plays, **Tuner** waits a second before it mutes the pedal
+  or pauses the track. So a wrong tap in the middle of a song does no harm
+  ([#99](https://github.com/cmeisinger/firewalker/pull/99))
 - **Restore from S3** also brings back ideas that you deleted only from the server
   ([#79](https://github.com/cmeisinger/firewalker/pull/79))
 - Opening **Tuner** no longer ends a recording. It asks first
@@ -66,7 +68,7 @@ before. Amazon charges for the room. If you do not want that, switch Remote stor
 - Tracks can be deleted on a full memory card. An idea that could not be finished because of the card is tried again
   before the next recording begins, and no longer only after a restart
   ([#95](https://github.com/cmeisinger/firewalker/pull/95))
-- If you step to another preset while a set list is on, the Live page says where its song is
+- If you step to another preset while a set list is on, the Live page says in which slot the song is
   ([#101](https://github.com/cmeisinger/firewalker/pull/101))
 - If an idea does not come back from S3, the app says whether it is gone there or damaged
   ([#100](https://github.com/cmeisinger/firewalker/pull/100))
@@ -74,9 +76,8 @@ before. Amazon charges for the room. If you do not want that, switch Remote stor
   set goes on with the next song you add ([#96](https://github.com/cmeisinger/firewalker/pull/96))
 - Going back closes an open question first. **Add a block** closes if another phone loads another preset
   ([#96](https://github.com/cmeisinger/firewalker/pull/96))
-- If some of several IRs that you add cannot be used, the app names each of them,
-  until you tap the list ([#96](https://github.com/cmeisinger/firewalker/pull/96),
-  [#99](https://github.com/cmeisinger/firewalker/pull/99))
+- If some of several IRs that you add cannot be used, the app names each of them, and a longer list stays until you tap
+  it ([#96](https://github.com/cmeisinger/firewalker/pull/96), [#99](https://github.com/cmeisinger/firewalker/pull/99))
 - A knob that you turn offline is kept as soon as you let go of it, in apps that keep offline changes. Sending them no
   longer says "Save them first" although nothing was changed ([#89](https://github.com/cmeisinger/firewalker/pull/89),
   [#94](https://github.com/cmeisinger/firewalker/pull/94))

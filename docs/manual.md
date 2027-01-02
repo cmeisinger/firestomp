@@ -467,7 +467,7 @@ you practice each day. Set lists are kept on the server, not on the pedal, so ev
   that song is on, the set goes on with the next one.
 - **Play:** tap a song. The app loads its preset and goes to the Live page. There, a row above the snapshots says which
   song is on and which comes next. Its arrows go to the song before and to the next one. If you step to another preset
-  meanwhile, such as with a foot, it says where the song is: "3 of 8 is on 01C: Velvet".
+  meanwhile, such as with a foot, the row says in which slot the song is: "3 of 8 is on 01C: Velvet".
 - **Stop:** tap the name of the song on the Live page, and then **Stop playing this set list**.
 - **Rename or delete a list:** open it, and tap **Rename…** or **Delete…** at the end. Its presets stay as they are.
 
@@ -506,12 +506,12 @@ last bit. The stripes change color as soon as the string is in tune for most ear
 more exact it is. Rows that are too fast to follow blur, and all of them fade as the string rings out.
 
 **Mute while tuning** silences the pedal by opening its own tuner. Damp the strings first, or it can crackle. The sound
-comes back when you leave the page, and the app remembers what you chose for the next time: then the page mutes
-again, a second after you open it. So a wrong tap in a song does no harm. If the pedal's tuner is still open after you
-left the page, close it on the pedal.
+comes back when you leave the page, and the app remembers what you chose. The next time, the page mutes the pedal again,
+a second after you open it, so a wrong tap in the middle of a song does no harm. If the pedal's tuner is still open
+after you left the page, close it on the pedal.
 
-Like the tracks, the tuner needs a Raspberry Pi. A track pauses when the tuner opens, as both need the same way to the
-pedal. Tap it to go on afterwards.
+Like the tracks, the tuner needs a Raspberry Pi. A track pauses a second after you open the tuner, as both need the same
+way to the pedal. Tap it to go on afterwards.
 
 ## Settings
 
