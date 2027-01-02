@@ -8,6 +8,8 @@ const BUILD_PATIENCE = 90000;
 
 /** How long the list waits for the words of values, in milliseconds. */
 const WORDS_PATIENCE = 5000;
+/** How long a knob has to rest before the server is asked how its value is written, in milliseconds. */
+const WORDS_AFTER = 300;
 const FEW_CHANGES = 3; // as many as are shown before a tap
 /** How long a new question cannot be answered, in milliseconds: it comes to where something else was tapped. */
 const AFTER_ANSWER = 500;
@@ -143,9 +145,29 @@ const withWords = (block) => ({
   ...block, params: block.params.map((p) => ({ ...p, text: p.text ?? asWritten.get(valueKey(block, p)) ?? null })),
 });
 
+let wordsTimer = 0;
+
+/** A browser is not told beforehand how knobs are written, so the server is asked once a knob rests. The placeholder
+ *  presets have knobs of their own, which it does not know. */
+function askForWords() {
+  clearTimeout(wordsTimer);
+  if (keeper || !offline.isOwn) return;
+  wordsTimer = setTimeout(async () => {
+    const playing = offline?.playing;
+    if (playing) await learnWordsOf([playing]);
+    if (playing && offline?.playing === playing) { // still the same one
+      playing.blocks = playing.blocks.map(withWords);
+      show(offlineState());
+    }
+  }, WORDS_AFTER);
+}
+
 /** Ask how the pedal writes what was turned offline. Without an answer, the list only says up or down. */
-async function learnWords() {
-  const shown = pendingEdits().flatMap(([, edit]) => [comparedWith(edit), edit.stored]).filter(Boolean);
+const learnWords = () => learnWordsOf(pendingEdits()
+  .flatMap(([, edit]) => [comparedWith(edit), edit.stored]).filter(Boolean));
+
+/** Ask how the pedal writes the knobs of these presets that have no words yet. */
+async function learnWordsOf(shown) {
   const unknown = shown.flatMap(({ blocks }) => blocks.flatMap((block) => block.params
     .filter((p) => !p.text && !p.options.length && block.model).map((p) => valueKey(block, p))));
   const wanted = [...new Set(unknown)].filter((key) => !asWritten.has(key));
@@ -249,12 +271,18 @@ function changesOf(index, edit) {
   const changes = from ? changesOffline(before, edit.stored) : [];
   if (!changes.length) return [];
   const isWhole = unfolded.has(index) || changes.length <= FEW_CHANGES + 1;
+  // Snapshots that were never played follow the one that plays, and the phone does not know which those are.
+  const isInSome = changes.some(([, how]) => /(?:on|off) in snapshots? /.test(how));
+  const others = element("p", {
+    textContent: "If you never played one of the other snapshots on the pedal, a block can go on or off there, too."
+      + " Check them after sending.",
+  });
   const list = element("ul", { className: "changes", ariaLabel: "What changed" },
     ...listByBlock(isWhole ? changes : changes.slice(0, FEW_CHANGES)));
   // The pedal has something else by now, so its values are not those on the left.
   const isOlder = outcomes.get(index)?.isOlder && !edit.copied_from;
   const hint = element("p", { textContent: "Compared with the version you started from:" });
-  const parts = isOlder ? [hint, list] : [list];
+  const parts = [...isOlder ? [hint] : [], list, ...isInSome ? [others] : []];
   if (isWhole) return parts;
   const more = element("button", {
     type: "button", className: "more-changes", textContent: `Show ${changes.length - FEW_CHANGES} more changes`,

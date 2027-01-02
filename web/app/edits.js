@@ -158,6 +158,8 @@ function keepNow() {
   if (keepTimer) handOver();
 }
 addEventListener("pagehide", keepNow);
+// The app can be closed for good without a word, so a knob is not only kept now and then but also when it is let go.
+for (const end of ["pointerup", "pointercancel", "keyup"]) addEventListener(end, keepNow);
 document.addEventListener("visibilitychange", () => { if (document.hidden) keepNow(); });
 
 /** Whether snapshots move a knob. The copy only has one value for it, so it cannot be turned here. */

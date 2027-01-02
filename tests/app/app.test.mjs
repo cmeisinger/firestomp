@@ -2070,6 +2070,13 @@ test("every kind of change is told apart", async () => {
       for (const one of s.assignments) one.block = { [a.id]: b.id, [b.id]: a.id }[one.block] ?? one.block;
       [a.id, b.id] = [b.id, a.id];
     };
+    // Offline, how far a pedal moves a knob can be without its words.
+    const wordless = (s) => {
+      const travel = { min: 0, max: 1 };
+      const one = { block: s.blocks[0].id, param: knobs[0].id, controller: { kind: "midi", number: 7 } };
+      saved.assignments.push({ ...one, travel: { ...travel, min_text: "0.0", max_text: "10.0" } });
+      s.assignments.push({ ...one, travel: { ...travel, min_text: null, max_text: null } });
+    };
     const byHair = (s) => { s.blocks[0].params[0].value += 1e-6; };
     const isKnob = now.blocks[0].params[0].options.length === 0;
     return {
@@ -2099,12 +2106,14 @@ test("every kind of change is told apart", async () => {
         s.assignments.push({ block: s.blocks[0].id, param: s.blocks[0].params[0].id, travel: null,
           controller: { kind: "snapshots" } });
       }),
-      split: of((s) => { s.blocks[0].lane = 1; }),
-      joined: of(() => { saved.blocks[0].lane = 1; }),
+      wordless: of(wordless),
+      split: of((s) => { s.assignments = structuredClone(saved.assignments); s.blocks[0].lane = 1; }),
+      joined: of((s) => { s.assignments = structuredClone(saved.assignments); saved.blocks[0].lane = 1; }),
     };
   });
   assert.ok(kinds.isKnob);
   assert.deepEqual(kinds.nothing, []);
+  assert.deepEqual(kinds.wordless, []);
   assert.match(kinds.isRecalledSaid, /^Knobs that snapshots change are not compared/);
   assert.deepEqual(kinds.on, [`${kinds.title}: on`]);
   assert.deepEqual(kinds.removed, [`${kinds.title}: removed`]);
@@ -2223,6 +2232,37 @@ test("a knob that is turned offline shows and lists its new value", async () => 
   await lookedUp();
   const [change] = await listed();
   assert.ok(change.includes(`${name} `) && change.endsWith(`→ ${shown}`), change);
+});
+
+test("a browser asks the server how a knob that was turned offline is written", async () => {
+  await withOwnPresets(TAKEN);
+  await page.run(() => {
+    const before = window.fetch;
+    window.asked = [];
+    window.fetch = (path, options) => {
+      if (path !== "/offline-edits/values") return before(path, options);
+      window.asked.push(options.body);
+      return Promise.resolve(new Response(JSON.stringify(JSON.parse(options.body).map(() => "5.8"))));
+    };
+  });
+  await page.tap("#go-offline");
+  const turn = (value) => page.run((v) => {
+    const block = state.blocks.find((b) => b.model && b.params.some((p) => !p.options.length));
+    const knob = block.params.find((p) => !p.options.length);
+    send({ type: "set_param", epoch: state.epoch, block: block.id, param: knob.id, value: v });
+    window.now = () => state.blocks.find((b) => b.id === block.id).params.find((p) => p.id === knob.id).text;
+  }, value);
+  await turn(0.5);
+  await turn(0.58);
+  await page.until("it says it as the pedal does", () => window.now() === "5.8");
+  const asked = await page.run(() => window.asked);
+  assert.equal(asked.length, 1, "only once it rests");
+  assert.match(asked[0], /,0\.58\]/);
+  // Whoever goes on to the next preset meanwhile is left alone.
+  await turn(0.6);
+  await page.run(() => { offline.playing = structuredClone(offline.playing); });
+  await turn(0.7);
+  await page.run(() => $("leave-offline").click());
 });
 
 test("saving works when the changes cannot be listed", async () => {
@@ -8999,6 +9039,11 @@ test("an app around the page keeps what is changed offline", async () => {
   assert.deepEqual(slots[0].base, await page.run(() => window.own.stored[0]), "untouched");
   assert.deepEqual(slots[0].stored, slots[0].base);
   assert.equal(slots[0].playing.blocks[0].params[0].value, max);
+  await offlineDo({ type: "set_param", block, param, value: max });
+  await offlineDo({ type: "set_param", block, param, value: first + 0.01 });
+  await page.run(() => dispatchEvent(new PointerEvent("pointerup", { pointerId: 7 })));
+  assert.equal((await lastKept()).slots[0].playing.blocks[0].params[0].value, first + 0.01, "once it is let go");
+  await page.run(() => { window.calls.length = 1; });
   await offlineDo({ type: "set_param", block, param, value: first });
   await page.run(() => dispatchEvent(new Event("pagehide")));
   assert.equal((await lastKept()).slots[0].playing.blocks[0].params[0].value, first, "before the page is gone");
@@ -9443,6 +9488,7 @@ test("the list shows each change with its value before and now, and a new questi
   const [tempo, ...rest] = (await changes(5)).map((change) => change.join(" "));
   assert.match(tempo, /^Tempo [\d.]+ → 77$/);
   assert.match(rest[0], / (on → off|off → on) in snapshots 1 and 3$/);
+  assert.match((await sendingRows()).join(), /If you never played one of the other snapshots on/);
   assert.deepEqual(rest.slice(1), ["Footswitches and pedals do something else"]);
   assert.equal(await page.run(() => document.documentElement.scrollWidth), 320);
 
