@@ -28,6 +28,8 @@ const page = await browser.phone();
 const seen = new Map();
 
 async function shoot(name) {
+  // What was tapped last looks as if the mouse was still on it.
+  await page.ask("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
   await page.until("every picture in view", () => [...document.querySelectorAll("img")].every((image) => {
     const { top, left } = image.getBoundingClientRect();
     return image.complete || !image.checkVisibility() || top > innerHeight || left > innerWidth;

@@ -2,6 +2,104 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+**Not tried yet:** copying ideas to a real S3 bucket, recording on a real pedal while that waits, and a real power cut
+in the middle of a restore. Sending presets with other blocks was tried on one real HX Stomp XL, but not yet from an
+app. Most of the rest was tried only with the pretend pedal.
+
+**If Remote storage is on,** your ideas are copied to your bucket at Amazon after this update, also those you recorded
+before. Amazon charges for the room. If you do not want that, switch Remote storage off before you update. Then your
+backups are not copied either.
+
+### New
+
+- **Ideas are copied to S3** while Remote storage is on, also those you recorded before. **Ideas on S3**, on the Ideas
+  page, lists them, brings them back and deletes them. If you delete an idea from the server, the app asks whether the
+  copy should go too. Nothing is sent while something plays or is recorded. Amazon charges for the room, and a minute
+  takes about 20 MB ([#79](https://github.com/cmeisinger/firewalker/pull/79),
+  [#82](https://github.com/cmeisinger/firewalker/pull/82), [#91](https://github.com/cmeisinger/firewalker/pull/91))
+- **Record** is on the Ideas page too ([#81](https://github.com/cmeisinger/firewalker/pull/81))
+- **Live, Presets, Tuner and Ideas are in the bar at the bottom,** one tap away. **Settings > Lower bar** chooses
+  other pages, up to four, for each phone ([#84](https://github.com/cmeisinger/firewalker/pull/84),
+  [#85](https://github.com/cmeisinger/firewalker/pull/85))
+- **The On and Off button of a block** has one color for on, whatever kind of block it is, and is red for off, in every
+  palette ([#86](https://github.com/cmeisinger/firewalker/pull/86))
+- **For apps that send offline changes:** new presets can be sent, and those with blocks that were added, changed, moved
+  or removed. The pedal builds them in a blank slot, which can be heard. This is off until you [switch it
+  on](docs/manual.md#sending-offline-changes) ([#83](https://github.com/cmeisinger/firewalker/pull/83),
+  [#88](https://github.com/cmeisinger/firewalker/pull/88), [#89](https://github.com/cmeisinger/firewalker/pull/89),
+  [#92](https://github.com/cmeisinger/firewalker/pull/92), [#94](https://github.com/cmeisinger/firewalker/pull/94))
+
+### Changed
+
+- If you muted the pedal the last time you tuned, or a track plays, **Tuner** waits a second before it mutes the pedal
+  or pauses the track. So a wrong tap in the middle of a song does no harm
+  ([#99](https://github.com/cmeisinger/firewalker/pull/99))
+- **Restore from S3** also brings back ideas that you deleted only from the server
+  ([#79](https://github.com/cmeisinger/firewalker/pull/79))
+- Opening **Tuner** no longer ends a recording. It asks first
+  ([#91](https://github.com/cmeisinger/firewalker/pull/91))
+- **Mute the pedal**, on the Tuner page, is called **Mute while tuning** now
+  ([#91](https://github.com/cmeisinger/firewalker/pull/91))
+- Assigning a footswitch or a pedal offline says at once that the preset cannot be sent then
+  ([#91](https://github.com/cmeisinger/firewalker/pull/91))
+- In a browser, a knob that you turned offline shows its value as the pedal writes it, if the server can be reached
+  ([#94](https://github.com/cmeisinger/firewalker/pull/94))
+- A search for gear puts whole words first ([#97](https://github.com/cmeisinger/firewalker/pull/97))
+- **For programmers:** the API is version 3. It has five new addresses for the ideas on S3, and takes presets with other
+  blocks. Apps made for version 1 go on working, but `put_in` with nothing in it is refused now. The page may only open
+  a WebSocket to the server it came from ([#79](https://github.com/cmeisinger/firewalker/pull/79),
+  [#83](https://github.com/cmeisinger/firewalker/pull/83), [#91](https://github.com/cmeisinger/firewalker/pull/91),
+  [#95](https://github.com/cmeisinger/firewalker/pull/95), [#98](https://github.com/cmeisinger/firewalker/pull/98))
+
+### Repaired
+
+- Recordings on a Raspberry Pi 3 click less. They still can ([#78](https://github.com/cmeisinger/firewalker/pull/78))
+- A volume knob that stands between two steps no longer keeps the automatic backup waiting
+  ([#78](https://github.com/cmeisinger/firewalker/pull/78))
+- Save, Undo and restoring now also notice a change that was lost in a snapshot that is not playing. If the connection
+  breaks during a save, the app says afterwards how it went ([#90](https://github.com/cmeisinger/firewalker/pull/90))
+- Copying or importing into empty slots no longer makes backups with nothing in them, which could push out real ones.
+  Nor is there a new automatic backup only because the pedal gave the same setting as a slightly different number
+  ([#93](https://github.com/cmeisinger/firewalker/pull/93))
+- If the server stops during a restore, such as in a power cut, the Backups page says so afterwards, and what to do
+  ([#93](https://github.com/cmeisinger/firewalker/pull/93))
+- Tracks can be deleted on a full memory card. An idea that could not be finished because of the card is tried again
+  before the next recording begins, and no longer only after a restart
+  ([#95](https://github.com/cmeisinger/firewalker/pull/95))
+- If you step to another preset while a set list is on, the Live page says in which slot the song is
+  ([#101](https://github.com/cmeisinger/firewalker/pull/101))
+- If an idea does not come back from S3, the app says whether it is gone there or damaged
+  ([#100](https://github.com/cmeisinger/firewalker/pull/100))
+- When the song that is on is removed from its set list, the set goes on with the next one. If it was the last one, the
+  set goes on with the next song you add ([#96](https://github.com/cmeisinger/firewalker/pull/96))
+- Going back closes an open question first. **Add a block** closes if another phone loads another preset
+  ([#96](https://github.com/cmeisinger/firewalker/pull/96))
+- If some of several IRs that you add cannot be used, the app names each of them, and a longer list stays until you tap
+  it ([#96](https://github.com/cmeisinger/firewalker/pull/96), [#99](https://github.com/cmeisinger/firewalker/pull/99))
+- A knob that you turn offline is kept as soon as you let go of it, in apps that keep offline changes. Sending them no
+  longer says "Save them first" although nothing was changed ([#89](https://github.com/cmeisinger/firewalker/pull/89),
+  [#94](https://github.com/cmeisinger/firewalker/pull/94))
+- Turning a knob is a little less work for the phone ([#87](https://github.com/cmeisinger/firewalker/pull/87))
+- The small word on each block, such as its type, is easier to read
+  ([#97](https://github.com/cmeisinger/firewalker/pull/97))
+- What is new in a release is shown without line breaks in the middle of a sentence
+  ([#97](https://github.com/cmeisinger/firewalker/pull/97))
+- If setting up HTTPS did not come to its end, the installer no longer gives you an address with https
+  ([#97](https://github.com/cmeisinger/firewalker/pull/97))
+- If the pedal stops answering, the log has what was said last and what a phone had asked for, without names, to find
+  out why ([#80](https://github.com/cmeisinger/firewalker/pull/80),
+  [#97](https://github.com/cmeisinger/firewalker/pull/97))
+
+### Going back
+
+- If you switched on sending presets with other blocks, take `--try-offline-blocks` out of `/etc/firewalker.conf` before
+  you go back to 1.4.0. That version does not know it, and does not start with it
+- Ideas on S3 stay there and go on costing money, and 1.4.0 has no page to see or delete them. So delete those you do
+  not want before you go back. Ideas that you deleted only on S3 are copied there again after the next update, if they
+  are still on the server
+
 ## 1.4.0 – 2027-01-01
 
 **Record** is new, and was not tried yet with somebody playing: make a short recording first, and listen to it. Sending

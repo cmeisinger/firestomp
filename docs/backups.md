@@ -77,18 +77,35 @@ Settings > Remote storage keeps a copy in S3 of what the server has: the backups
 responses and favorite blocks of the pedal, the starred presets, the notes, the blocks kept in the app, the set lists,
 the backing tracks, the ideas, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself
 once a day. It sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there by
-itself, except old backups if **Keep at most** has a number. The passcode is not copied. While it is on, the server also
-reads the pedal's impulse responses after connecting and after each change to them, but not while a track plays or an
-idea is recorded. If they are not as in the newest copy, it makes a new one, which is in the list under Settings >
-Backups like any other. To set it up:
+itself, except old backups if **Keep at most** has a number. The passcode is not copied. All of this goes on with
+`--view-only` too, which only keeps the pedal from being changed. While copying is on, the server also reads the pedal's
+impulse responses after connecting and after each change to them, but not while a track plays or an idea is recorded. If
+they are not as in the newest copy, it makes a new one, which is in the list under Settings > Backups like any other.
+
+To set it up:
 
 1. Make a bucket, and leave its public access blocked.
-2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it
-   also needs `s3:GetObject`, and `s3:ListBucket` on the bucket itself. Without those, the server cannot
-   see the lists of an earlier one either, and replaces them. To keep only so many backups there, it needs
-   `s3:DeleteObject`. Without it, copying goes on, and the Backups page says that the old ones stay.
-   The page **Ideas on S3** needs `s3:ListBucket` and `s3:GetObject` to show them and bring them back, and
-   `s3:DeleteObject` to delete them.
+2. Make a key for that bucket alone. This policy allows everything that the app can do there, and nothing outside the
+   bucket. Write the name of yours in place of `my-pedal`, in both lines:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-pedal" },
+       { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+         "Resource": "arn:aws:s3:::my-pedal/*" }
+     ]
+   }
+   ```
+
+   To only copy, `s3:PutObject` is enough. You can leave out the others:
+
+   - **Restore from S3** and the page **Ideas on S3** need both `s3:GetObject` and `s3:ListBucket`. Without them, the
+     server cannot see the lists of an earlier one either, and replaces them.
+   - Deleting needs `s3:DeleteObject`: of ideas on **Ideas on S3**, for which the server also needs `s3:ListBucket`,
+     and of old backups if **Keep at most** has a number. Without it, copying goes on, and the Backups page says that
+     the old ones stay.
 3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
    ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
    the secret, and neither is copied to S3. The connection to the server is not encrypted, so type

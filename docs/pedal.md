@@ -57,6 +57,12 @@ If you add something, say honestly where it is from.
 - HX Edit's "Stereo IR Import" is a preference of the program, not the pedal. In a recording its left and
   right were swapped.
 - Snapshots are renamed and copied by writing the whole preset back.
+- What is on in a snapshot that never played can only be written once it counts as played. As far as we can tell,
+  playing it for a moment is not enough on a real XL: a block has to be switched in it. So while the app builds a
+  preset, it has such a snapshot play and switches the blocks there (`src/pedal/rebuilding.rs`). Before the app did
+  that, one check of `--only offline` failed on a real XL. Since then, it has passed.
+- The pedal itself stores some values that are outside the range of their knob. So a restored preset can have such
+  values, and the app leaves them as they are: a strict check could refuse somebody's own sounds.
 - A split and a join each hold the slot they come before. A preset with one path has 0 or 1 and 9 there.
   Blocks on the second path are always between the two, in all 20 presets of a real XL that have
   any. Those presets also have a mark (20, 18) in both, which is off in all others.
@@ -118,14 +124,14 @@ If you add something, say honestly where it is from.
 ## Not tried on a real pedal
 
 The usual set of `tests/real/run.mjs` has passed on an XL with firmware 3.80, and so has `--only offline`, which sends
-offline edits. Not tried yet:
+offline edits, also those for which the pedal builds the preset in a blank slot (`--try-offline-blocks`). Not tried yet:
 
-- Using the pedal while an offline edit is being written, such as turning a knob or loading that slot
-- Having the pedal build presets with other blocks in a blank slot, for offline edits (`--try-offline-blocks`)
+- Using the pedal while an offline edit is being written, such as turning a knob or loading that slot, and sending
+  presets with other blocks from an app
 - Changing device settings and preset numbering (`--also settings`)
 - Installing, renaming and deleting impulse responses (`--also irs`)
 - Restoring settings, impulse responses and favorites
-- Importing a whole setlist (**Import all**)
+- Importing a whole setlist (**Import all**), and a real power cut while the app restores, imports or moves presets
 - Moving a block to the other path while a footswitch or pedal is assigned to it
 - Changing a block for another model: whether it keeps its footswitch, and stays off if it was off
 - Recording ideas in the app (**Record**) for 15 minutes, while presets change, or with somebody playing since the gaps

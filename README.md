@@ -56,15 +56,22 @@ Below, the Pi is called `firewalker`, and `you` is your login there.
 
 1. **Install HX Edit** from Line 6's website, connect the pedal, and make a full backup. Then close HX Edit: only one
    program can use the pedal at a time.
-2. **Put the system on a card** with Raspberry Pi Imager. Choose one that says **64-bit** if your Pi can run it, and
-   otherwise one that says **32-bit**. Set the name of the Pi, your login, your Wi-Fi **with its country**, and SSH.
-   Put the card into the Pi and switch it on.
-3. **Get Firewalker.** Open a terminal on the PC or Mac, and go to the Pi:
+2. **Put the system on a card** with Raspberry Pi Imager. For a Pi 3, 4, 5 or Zero 2 W, choose Raspberry Pi OS that says
+   **64-bit**, and for an older one **32-bit**. Before it writes the card, Imager asks for some settings:
+   - the name of the Pi, here `firewalker`
+   - your login and a password
+   - your Wi-Fi, **with its country**
+   - SSH, which has to be on: it lets you type commands on the Pi from another computer
+
+   Then put the card into the Pi and switch it on. The first start takes a few minutes.
+3. **Get Firewalker.** On the PC or Mac, open a terminal: it is called PowerShell on Windows, and Terminal on a Mac. Log
+   in to the Pi:
 
        ssh you@firewalker.local
 
-   Once you are logged in, fetch the package. If you chose the **32-bit** system, write `32bit` in place of `64bit`,
-   here and in step 4:
+   If it asks whether to go on connecting, type `yes`. Then type your password, which does not show. From here on, what
+   you type runs on the Pi. Fetch the package, and if you chose the **32-bit** system, write `32bit` in place of
+   `64bit`, here and in step 4:
 
        curl -fLO https://github.com/cmeisinger/firewalker/releases/latest/download/firewalker-pi-64bit.tar.gz
        sha256sum firewalker-pi-64bit.tar.gz
@@ -72,8 +79,8 @@ Below, the Pi is called `firewalker`, and `you` is your login there.
    The last line shows a long number. It has to be the same as the one after `sha256:` beside this file on the page of
    the [newest release](../../releases/latest). If it is not, delete the file and fetch it again.
 
-   Nobody has tried the 32-bit package on a real Pi yet. Releases up to 1.2.2 do not have one.
-4. **Install it,** still there:
+   Nobody has tried the 32-bit package on a real Pi yet.
+4. **Install it,** in the same window:
 
        tar -xf firewalker-pi-64bit.tar.gz
        sudo sh firewalker/install.sh
@@ -111,6 +118,7 @@ The code, texts and drawings are under the [Apache License 2.0](LICENSE). [NOTIC
 cover: photos, which keep their own licenses, Line 6's files, which are not here, and the names of others.
 [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) has the libraries in the program.
 
-Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, and Raspberry Pi is a trademark of Raspberry
-Pi Ltd. All other names of products and makers belong to their owners too. They are used only to say what a model is
-based on. None of these owners has anything to do with this project.
+Line 6®, Helix® and HX® are trademarks or registered trademarks of Yamaha Guitar Group, Inc. in the U.S. and/or other
+jurisdictions. Raspberry Pi is a trademark of Raspberry Pi Ltd. All other names of products and makers belong to their
+owners too. They are used only to say what a model is based on. None of these owners has anything to do with this
+project.
