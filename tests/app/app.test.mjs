@@ -2070,6 +2070,13 @@ test("every kind of change is told apart", async () => {
       for (const one of s.assignments) one.block = { [a.id]: b.id, [b.id]: a.id }[one.block] ?? one.block;
       [a.id, b.id] = [b.id, a.id];
     };
+    // Offline, how far a pedal moves a knob can be without its words.
+    const wordless = (s) => {
+      const travel = { min: 0, max: 1 };
+      const one = { block: s.blocks[0].id, param: knobs[0].id, controller: { kind: "midi", number: 7 } };
+      saved.assignments.push({ ...one, travel: { ...travel, min_text: "0.0", max_text: "10.0" } });
+      s.assignments.push({ ...one, travel: { ...travel, min_text: null, max_text: null } });
+    };
     const byHair = (s) => { s.blocks[0].params[0].value += 1e-6; };
     const isKnob = now.blocks[0].params[0].options.length === 0;
     return {
@@ -2099,12 +2106,14 @@ test("every kind of change is told apart", async () => {
         s.assignments.push({ block: s.blocks[0].id, param: s.blocks[0].params[0].id, travel: null,
           controller: { kind: "snapshots" } });
       }),
-      split: of((s) => { s.blocks[0].lane = 1; }),
-      joined: of(() => { saved.blocks[0].lane = 1; }),
+      wordless: of(wordless),
+      split: of((s) => { s.assignments = structuredClone(saved.assignments); s.blocks[0].lane = 1; }),
+      joined: of((s) => { s.assignments = structuredClone(saved.assignments); saved.blocks[0].lane = 1; }),
     };
   });
   assert.ok(kinds.isKnob);
   assert.deepEqual(kinds.nothing, []);
+  assert.deepEqual(kinds.wordless, []);
   assert.match(kinds.isRecalledSaid, /^Knobs that snapshots change are not compared/);
   assert.deepEqual(kinds.on, [`${kinds.title}: on`]);
   assert.deepEqual(kinds.removed, [`${kinds.title}: removed`]);
@@ -2223,6 +2232,37 @@ test("a knob that is turned offline shows and lists its new value", async () => 
   await lookedUp();
   const [change] = await listed();
   assert.ok(change.includes(`${name} `) && change.endsWith(`→ ${shown}`), change);
+});
+
+test("a browser asks the server how a knob that was turned offline is written", async () => {
+  await withOwnPresets(TAKEN);
+  await page.run(() => {
+    const before = window.fetch;
+    window.asked = [];
+    window.fetch = (path, options) => {
+      if (path !== "/offline-edits/values") return before(path, options);
+      window.asked.push(options.body);
+      return Promise.resolve(new Response(JSON.stringify(JSON.parse(options.body).map(() => "5.8"))));
+    };
+  });
+  await page.tap("#go-offline");
+  const turn = (value) => page.run((v) => {
+    const block = state.blocks.find((b) => b.model && b.params.some((p) => !p.options.length));
+    const knob = block.params.find((p) => !p.options.length);
+    send({ type: "set_param", epoch: state.epoch, block: block.id, param: knob.id, value: v });
+    window.now = () => state.blocks.find((b) => b.id === block.id).params.find((p) => p.id === knob.id).text;
+  }, value);
+  await turn(0.5);
+  await turn(0.58);
+  await page.until("it says it as the pedal does", () => window.now() === "5.8");
+  const asked = await page.run(() => window.asked);
+  assert.equal(asked.length, 1, "only once it rests");
+  assert.match(asked[0], /,0\.58\]/);
+  // Whoever goes on to the next preset meanwhile is left alone.
+  await turn(0.6);
+  await page.run(() => { offline.playing = structuredClone(offline.playing); });
+  await turn(0.7);
+  await page.run(() => $("leave-offline").click());
 });
 
 test("saving works when the changes cannot be listed", async () => {
@@ -4809,12 +4849,47 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
   await page.tap("#idea-list button");
   assert.match(await page.text("#message"), /^An idea is being recorded/);
   assert.equal(await page.run(() => player.playing), false);
+  // One tap beside Ideas does not end it. Another app that listens does.
   await visit("tuner");
+  assert.equal(await page.text("#tuner-words"), "An idea is being recorded. Stop it to tune.");
+  assert.deepEqual(await page.run(() => [hearing, recorder.is_on]), [null, true]);
+  await page.run(() => { window.other = new WebSocket(`ws://${location.host}/tuner`); });
   await page.until("it ends", () => $("message").textContent.startsWith("The recording stopped because the tuner was"));
+  await page.run(() => window.other.close());
+  await page.until("it listens by itself", () => hearing && $("stop-and-tune").hidden);
   await visit("ideas");
   assert.match(await page.text("#ideas-status"), /^The recording stopped because the tuner was opened/);
   assert.equal((await ideaRows()).length, 2, "it is kept");
   assert.match((await ideaRows())[0], /01A Glass Morning, edited$/, "it would not sound like that preset later");
+
+  await visit("sound");
+  await record();
+  await page.tap("#record");
+  await page.until("it runs", () => recorder.seconds !== null);
+  await visit("tuner");
+  await page.run(() => tune()); // as after the phone was locked, when it does not know yet what the server records
+  await page.run(() => { const was = recorder; recorder = null; tune(); recorder = was; });
+  await page.until("it was refused", () => !hearing);
+  assert.equal(await page.run(() => recorder.is_on), true);
+  page.mistakes = page.mistakes.filter((words) => !words.includes("409"));
+  await page.run(() => tune());
+  // A tap that was lost with the connection can be made again.
+  await page.run(() => {
+    const real = socket.send;
+    socket.send = () => { delete socket.send; if (socket.send !== real) socket.send = real; };
+    $("stop-and-tune").click();
+  });
+  assert.equal(await page.text("#stop-and-tune"), "Stopping…");
+  assert.equal(await page.run(() => { forgetAnswers(); return $("stop-and-tune").disabled; }), false);
+  await page.tap("#stop-and-tune");
+  await page.until("it listens", () => hearing && !recorder.is_on && $("tuner-words").textContent.startsWith("E: "));
+  assert.equal(await page.shown("#stop-and-tune"), false);
+  // Whoever is tuning goes on, whatever another phone begins.
+  assert.equal(await page.run(() => {
+    const was = hearing;
+    takeRecorder({ ...recorder, is_on: true });
+    return hearing === was && $("stop-and-tune").hidden;
+  }), true);
 
   await visit("sound");
   // One tap too many leaves nothing. A phone that was locked from the start to the end hears that there is an idea.
@@ -4856,7 +4931,8 @@ test("ideas need the server", async () => {
 const pretendS3 = () => page.run(() => {
   window.there = [];
   window.sent = [];
-  window.known = { can_look: true, whole: [], partly: [], coming: [], problem: null };
+  window.known = { can_look: true, is_copying: false, whole: [], not_copied: [], partly: [], coming: [],
+    problem: null };
   window.found = { is_there: true, is_whole: true };
   window.s3Problem = null;
   const real = window.fetch;
@@ -4889,7 +4965,11 @@ test("an idea that is deleted from the server can stay on S3", async () => {
     await openIdeas();
   }, change);
   const ids = await page.run(() => ideas.map((idea) => idea.id));
-  await mark({ whole: ids.slice(0, 2) });
+  await mark({ is_copying: true });
+  assert.match(await page.text("#ideas-note"), /^New ideas are copied to S3 within a few minutes\./);
+  await mark({ not_copied: [ids[2]] });
+  assert.match(await page.text("#ideas-note"), /One that you deleted from S3 is not copied again\.$/);
+  await mark({ is_copying: false, not_copied: [], whole: ids.slice(0, 2) });
   assert.match(await page.text("#ideas-note"), /^Ideas marked “on S3” have a copy there/);
   assert.equal((await ideaRows()).filter((row) => row.endsWith(" · on S3")).length, 2);
   await mark({ whole: ids });
@@ -4926,6 +5006,7 @@ test("an idea that is deleted from the server can stay on S3", async () => {
   await forget(ids[1]);
   await page.tap("#forget-both");
   await isGone(ids[1]);
+  await page.until("it says so", () => $("message").textContent === "Deleted.");
   assert.deepEqual((await sent()).at(-1), ["/remote/ideas/delete", JSON.stringify({ id: ids[1] })]);
 
   // If S3 does not say whether it has one, its mark does not count.
@@ -9023,6 +9104,11 @@ test("an app around the page keeps what is changed offline", async () => {
   assert.deepEqual(slots[0].base, await page.run(() => window.own.stored[0]), "untouched");
   assert.deepEqual(slots[0].stored, slots[0].base);
   assert.equal(slots[0].playing.blocks[0].params[0].value, max);
+  await offlineDo({ type: "set_param", block, param, value: max });
+  await offlineDo({ type: "set_param", block, param, value: first + 0.01 });
+  await page.run(() => dispatchEvent(new PointerEvent("pointerup", { pointerId: 7 })));
+  assert.equal((await lastKept()).slots[0].playing.blocks[0].params[0].value, first + 0.01, "once it is let go");
+  await page.run(() => { window.calls.length = 1; });
   await offlineDo({ type: "set_param", block, param, value: first });
   await page.run(() => dispatchEvent(new Event("pagehide")));
   assert.equal((await lastKept()).slots[0].playing.blocks[0].params[0].value, first, "before the page is gone");
@@ -9086,6 +9172,25 @@ test("an app around the page keeps what is changed offline", async () => {
   assert.equal((await lastKept()).slots[0].playing.tempo, 98);
   await page.tap("#go-offline");
   assert.equal((await state()).tempo, 98);
+});
+
+test("offline says early that what switches a block cannot be sent, and it can be changed back", async () => {
+  await enter();
+  await openAssigned(1);
+  assert.equal(await page.shown("#assign-offline"), false);
+  await page.tap("#close-assign");
+  await inApp();
+  await withOwnPresets(TAKEN, true);
+  await page.tap("#go-offline");
+  const before = (await state()).assignments;
+  const { id } = (await state()).blocks.find((block) => block.part_of === null);
+  await page.run((i) => openAssign(state.blocks.find((block) => block.id === i)), id);
+  assert.equal(await page.text("#assign-offline"),
+    "If you change something here, this preset cannot be sent to the pedal yet.");
+  await offlineDo({ type: "assign_switch", block: id, number: 7 });
+  assert.notDeepEqual((await state()).assignments, before);
+  await offlineDo({ type: "undo" });
+  assert.deepEqual((await state()).assignments, before);
 });
 
 test("kept edits come back, also over a newer backup", async () => {
@@ -9448,6 +9553,7 @@ test("the list shows each change with its value before and now, and a new questi
   const [tempo, ...rest] = (await changes(5)).map((change) => change.join(" "));
   assert.match(tempo, /^Tempo [\d.]+ → 77$/);
   assert.match(rest[0], / (on → off|off → on) in snapshots 1 and 3$/);
+  assert.match((await sendingRows()).join(), /If you never played one of the other snapshots on/);
   assert.deepEqual(rest.slice(1), ["Footswitches and pedals do something else"]);
   assert.equal(await page.run(() => document.documentElement.scrollWidth), 320);
 
@@ -9794,6 +9900,15 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   assert.equal(await page.text("#send-edits"), "Send 3 presets");
   await page.tap("#send-edits");
   assert.equal(await page.text("#build-title"), "The pedal builds 2 presets");
+  assert.equal(await page.shown("#build-tries"), false);
+  await page.tap("#build-later");
+  await page.run(() => { state.tries = [1]; });
+  await page.tap("#send-edits");
+  assert.match(await page.text("#build-tries"), /has one try\. It will be gone, so save it first/);
+  await page.tap("#build-later");
+  await page.run(() => { state.tries = [1, 2]; });
+  await page.tap("#send-edits");
+  assert.match(await page.text("#build-tries"), /has 2 tries\. They will be gone, so save what you/);
   await page.tap("#build-later");
   assert.deepEqual(await posted(), [], "nothing happens without a yes");
 
@@ -9831,7 +9946,7 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   await page.until("it has stopped", () => !isSending);
   assert.deepEqual((await posted()).map(({ slot, even_building: yes }) => [slot, yes]), [[0, undefined], [1, true]]);
   assert.deepEqual(await page.run(() => [window.said, window.stops]),
-    ["Building and sending 01B, 2 of 3. You can hear it.", "Stopping after this one…"]);
+    ["Building and sending 01B, 2 of 3. You can hear it. Leave the pedal alone.", "Stopping after this one…"]);
   assert.equal(await page.text("#send-edits"), "Send 1 preset");
 
   // The phone could not know of this one.

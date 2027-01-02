@@ -1365,7 +1365,8 @@ async fn ideas_go_there_and_can_be_looked_through_and_deleted() {
     assert_eq!(
         known,
         serde_json::json!({
-            "can_look": true, "whole": [OLDER, IDEA], "partly": [], "coming": [], "problem": null
+            "can_look": true, "is_copying": true, "whole": [OLDER, IDEA], "not_copied": [],
+            "partly": [], "coming": [], "problem": null
         })
     );
 

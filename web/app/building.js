@@ -68,7 +68,7 @@ function writeEnds(travel, block, param) {
 }
 
 /** Write all values of a preset that was kept when the page did not know how yet. */
-function writeKnobs({ blocks, assignments }) {
+function writeKnobs({ blocks, assignments = [] }) {
   for (const block of blocks) for (const param of block.params) param.text ??= writtenHere(block, param, param.value);
   for (const { block: id, param: knob, travel } of assignments.filter((a) => a.travel)) {
     const block = blocks.find((b) => b.id === id);
