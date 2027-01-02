@@ -14,6 +14,8 @@
   --on-danger: #2a0903;
   --red: #b3261e; /* the same in every palette */
   --on-red: #ffffff;
+  --active: var(--signal); /* a block that is on */
+  --on-active: var(--on-signal);
   --on-tint: #14171a;
 
   --dynamics: #7fb2f0;
@@ -164,6 +166,14 @@
   --muted: #6b5350;
   --signal: #a5304a;
   --on-signal: #ffffff;
+}
+
+/* What matters is red or close to it here, and a block that is off is red. So one that is on is green. */
+[data-palette="daylight"],
+[data-palette="rose"],
+[data-palette="striped"] {
+  --active: #1f7a3f;
+  --on-active: #ffffff;
 }
 
 /* Red is what matters here, so what is lost or wrong is yellow. */
@@ -1288,17 +1298,17 @@ select:disabled {
   font-size: 14px;
 }
 
-.switch {
+button.switch { /* also while it is pressed or cannot be used */
   min-width: 76px;
   min-height: 44px;
-  background: var(--lifted);
-  color: var(--muted);
+  background: var(--red);
+  color: var(--on-red);
   font-weight: 650;
 }
 
 .switch[aria-checked="true"] {
-  background: var(--tint);
-  color: var(--on-tint);
+  background: var(--active);
+  color: var(--on-active);
 }
 
 .titles {
@@ -3744,12 +3754,12 @@ body:has(.menu:not([hidden])) .message {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--signal);
-  box-shadow: 0 0 8px 1px var(--signal);
+  background: var(--active);
+  box-shadow: 0 0 8px 1px var(--active);
 }
 
 .off .stomp::before {
-  background: var(--line);
+  background: var(--red);
   box-shadow: none;
 }
 
@@ -4284,11 +4294,6 @@ body:has(.menu:not([hidden])) .message {
   :root:not(:has(.carrying)) :is(button, select, .option-row, .bar-pages a, .menu a):not(:disabled):hover {
     --glow: color-mix(in srgb, var(--text) 8%, transparent);
     background-image: linear-gradient(var(--glow), var(--glow));
-  }
-
-  /* Small words on it would be too pale in the light palettes. */
-  .switch[aria-checked="false"]:hover {
-    color: var(--text);
   }
 
   /* A wheel only goes up and down, and pulling moves a block. */
