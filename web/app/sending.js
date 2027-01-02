@@ -18,7 +18,9 @@ let takesEdits = null; // whether this server puts offline edits on the pedal, o
 let buildsBlocks = false; // whether it also has the pedal build presets with other blocks
 let hasAskedToSend = false; // since the app was opened, or came back from Offline
 let isSending = false;
+let hindrance = ""; // why nothing can be built now, as the server said when the list was opened
 let isLastOne = false; // somebody wants no other one to follow
+let isFollowed = false; // another one comes after the one that is being sent
 let progress = ""; // which preset is being sent
 let needsBackup = false; // as something was sent, and the copy on this phone is older
 const leftOut = new Set(); // the slots that nobody wants to send now
@@ -122,6 +124,11 @@ async function learnWhatCanBeBuilt() {
     if (!needsBuilding(edit) || whyUnsendable(edit)) continue;
     const said = await offer(edit, index, { even_building: true, only_check: true });
     if (!$("sending").open || isSending) return;
+    if (said.answer === "wait") {
+      hindrance = asOnPedal(said.words);
+      drawSending();
+      return; // it is the same for all of them
+    }
     if (said.answer !== "refused") continue;
     unbuildable.set(edit, asOnPedal(said.words));
     drawSending();
@@ -354,8 +361,9 @@ function drawSendButton() {
   const gone = chosen.filter((index) => isDeletion(kept.slots[index])).length;
   const sent = chosen.length - gone;
   $("close-sending").disabled = isSending;
-  $("stop-sending").hidden = !isSending;
+  $("stop-sending").hidden = !isSending || !isFollowed;
   $("stop-sending").disabled = isLastOne;
+  write("stop-sending", isLastOne ? "Stopping after this one…" : "Stop after this one");
   $("send-edits").disabled = isSending || !chosen.length || !isConnected() || heard.state.read_only;
   const words = [
     sent > 0 && `send ${plural(sent, "preset")}`, gone > 0 && `delete ${sent ? gone : plural(gone, "preset")}`,
@@ -378,7 +386,7 @@ function drawSending() {
   const isPartlyDone = sent.length > 0 && `${plural(sent.length, "preset")} ${sent.length === 1 ? "is" : "are"} done.`
     + " The others are still only on this phone.";
   const isAllDone = !pending.length && "All your changes are on the pedal.";
-  write("sending-text", progress || isLost || isAllDone || needsAnswer || isPartlyDone
+  write("sending-text", progress || isLost || isAllDone || needsAnswer || isPartlyDone || hindrance
     || "Each preset you send replaces the one in its slot on the pedal. The old one is backed up first.");
   if (focused && !$("sending").contains(document.activeElement)) {
     ($("sending-list").querySelector(`[data-slot="${focused}"]`) ?? $("close-sending")).focus();
@@ -472,12 +480,15 @@ async function sendAll(edits) {
   if (isSending || isHeld()) return;
   isSending = true;
   isLastOne = false;
+  hindrance = "";
   keepAwake();
   let slow;
   try {
     for (const [at, [index, agreed]] of edits.entries()) {
       const which = edits.length > 1 ? `, ${at + 1} of ${edits.length}` : "";
-      progress = `Sending ${asOnPedal(presets[index].label)}${which}…`;
+      const what = `${asOnPedal(presets[index].label)}${which}`;
+      progress = agreed?.even_building ? `Building and sending ${what}. You can hear it.` : `Sending ${what}…`;
+      isFollowed = at < edits.length - 1;
       drawSending();
       slow = setTimeout(() => {
         progress += " This can take up to a minute. Your changes are safe on this phone.";
@@ -521,6 +532,7 @@ $("open-sending").onclick = $("review-edits").onclick = async () => {
   leftOut.clear();
   unfolded.clear();
   unbuildable.clear();
+  hindrance = "";
   // Somebody may have been trying things out, so what is gone for good needs a tap of its own.
   for (const [index, edit] of pendingEdits()) if (isDeletion(edit)) leftOut.add(index);
   drawSending();

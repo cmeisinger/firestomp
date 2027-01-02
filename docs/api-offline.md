@@ -189,7 +189,11 @@ the result to the slot of the edit, by the same rules as any other. Nobody has t
   `position`. There can be 8 blocks, where an amp with its cab counts as one.
 - `split` and `join` of the `fork` are even numbers up to 16. The `position` of a block on the second path is at least
   `split` and less than `join`.
-- What the pedal gives a new block by itself, such as a pedal for a wah, can be in `assignments` or be left out.
+- What the pedal gives a new block by itself, such as a pedal for a wah, can be in `assignments` or be left out. Nothing
+  else can be assigned to a new block, and what was assigned to the others has to stay. Otherwise the answer is
+  `refused` before anything can be heard.
+- A block can be on or off in any snapshot, also in those that never played: the pedal then plays them once while it
+  builds.
 
 ## Values as people read them
 

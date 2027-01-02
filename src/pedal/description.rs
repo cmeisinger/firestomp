@@ -11,14 +11,14 @@ use serde::{Deserialize, Deserializer};
 use super::known::{Whole, empty, whole};
 use super::layout::slot_at;
 use super::values::{Knob, SECOND_HALF, in_kind, slot_contents, stored_value, values_of};
-use crate::assignments::{Controller, Footswitch};
+use crate::assignments::{self, Controller, Footswitch};
 use crate::device::{Fork, snapshot_name};
 use crate::edits::active_snapshot;
 use crate::models::Models;
 
 const OTHER_BLOCKS: &str =
     "This server cannot send presets with added, replaced, moved or removed blocks.";
-const ASSIGNED: &str =
+pub(super) const ASSIGNED: &str =
     "What footswitches, pedals, MIDI or snapshots control was changed. That cannot be sent yet.";
 const BY_SNAPSHOT: &str = "Knobs that snapshots change cannot be sent.";
 const NEVER_PLAYED: &str =
@@ -54,13 +54,13 @@ pub(super) struct Block {
     /// Phones only know this since blocks can be sent.
     #[serde(default)]
     pub(super) number: Option<u32>,
-    params: Vec<Param>,
+    pub(super) params: Vec<Param>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(super) struct Param {
-    id: u32,
-    value: f32,
+    pub(super) id: u32,
+    pub(super) value: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -81,6 +81,21 @@ pub(super) struct Assignment {
 pub(super) struct Travel {
     min: f32,
     max: f32,
+}
+
+impl From<&assignments::Assignment> for Assignment {
+    fn from(whole: &assignments::Assignment) -> Self {
+        let ends = whole.travel.as_ref();
+        Self {
+            block: whole.block,
+            param: whole.param,
+            controller: whole.controller,
+            travel: ends.map(|ends| Travel {
+                min: ends.min,
+                max: ends.max,
+            }),
+        }
+    }
 }
 
 impl Description {
@@ -237,22 +252,18 @@ impl Description {
         MovedBy(of_it.collect())
     }
 
-    /// The same preset, as far as the pedal can tell after it has built it from one that `began` describes: it gives
-    /// `new` blocks what it thinks they need, and snapshots that never played follow the one that plays.
-    fn as_built(&self, built: &Preset, began: &Self, new: &[u32], models: &Models) -> Self {
+    /// The same preset, as far as the pedal can tell after it has built it: it gives `new` blocks what it thinks they
+    /// need, and snapshots that never played follow the one that plays. What else a phone did with footswitches and
+    /// pedals was refused before.
+    fn as_built(&self, built: &Preset, new: &[u32], models: &Models) -> Self {
         let found: Self = whole(&self.name, built, models).into();
         let mut wanted = self.clone();
-        if wanted.footswitches == began.footswitches {
-            wanted.footswitches.clone_from(&found.footswitches);
-        }
+        wanted.footswitches.clone_from(&found.footswitches);
         for &slot in new {
-            let given = found.moved_by(slot);
-            if self.moved_by(slot).0.iter().all(|a| given.0.contains(a)) {
-                let is_of_it = |a: &Assignment| [slot, slot + SECOND_HALF].contains(&a.block);
-                wanted.assignments.retain(|a| !is_of_it(a));
-                let given = found.assignments.iter().filter(|a| is_of_it(a));
-                wanted.assignments.extend(given.cloned());
-            }
+            let is_of_it = |a: &Assignment| [slot, slot + SECOND_HALF].contains(&a.block);
+            wanted.assignments.retain(|a| !is_of_it(a));
+            let given = found.assignments.iter().filter(|a| is_of_it(a));
+            wanted.assignments.extend(given.cloned());
         }
         let plays = self.snapshots.get(self.snapshot).cloned();
         for index in never_played(built) {
@@ -266,6 +277,56 @@ impl Description {
             }
         }
         wanted
+    }
+
+    /// Find out before anything is built whether the rest of it can be sent at all. `began` came from these bytes, or
+    /// from nothing. `kept` are the blocks that stay what they are, with the slots they come from and go to.
+    pub(super) fn check_rest(
+        &self,
+        bytes: Option<&[u8]>,
+        began: &Self,
+        kept: &[(u32, u32)],
+        models: &Models,
+    ) -> Result<(), Unfit> {
+        if self.footswitches != began.footswitches {
+            return Err(ASSIGNED.into());
+        }
+        if self.snapshot != began.snapshot || self.snapshots.len() != began.snapshots.len() {
+            return Err(SOMETHING_ELSE.into());
+        }
+        let is_whole = |s: &Snapshot| s.enabled.len() == self.blocks.len();
+        if !self.snapshots.iter().all(is_whole) {
+            return Err(SOMETHING_ELSE.into());
+        }
+        for snapshot in &self.snapshots {
+            snapshot_name(&snapshot.name).map_err(Unfit::Never)?;
+        }
+        let Some(bytes) = bytes else { return Ok(()) };
+        // All but the other blocks, as if nothing had to be built.
+        let mut same = Self {
+            name: self.name.clone(),
+            tempo: self.tempo,
+            ..began.clone()
+        };
+        for (mine, theirs) in same.snapshots.iter_mut().zip(&self.snapshots) {
+            mine.name.clone_from(&theirs.name);
+        }
+        for (from, to) in kept {
+            for half in [0, SECOND_HALF] {
+                let mine = same.blocks.iter_mut().find(|b| b.id == from + half);
+                let theirs = self.blocks.iter().find(|b| b.id == to + half);
+                if let (Some(mine), Some(theirs)) = (mine, theirs) {
+                    mine.params.clone_from(&theirs.params);
+                }
+            }
+        }
+        fit(bytes, &same, models).map(|_| ())
+    }
+
+    /// Whether something is on or off there and not in the snapshot that it is saved with.
+    pub(super) fn is_switched_in(&self, snapshot: usize) -> bool {
+        let enabled = |index: usize| self.snapshots.get(index).map(|s| &s.enabled);
+        enabled(snapshot) != enabled(self.snapshot)
     }
 
     /// Whether a knob has another value in each snapshot.
@@ -292,6 +353,20 @@ impl MovedBy {
 
     pub(super) fn has_switch(&self) -> bool {
         self.0.iter().any(|a| a.param.is_none())
+    }
+
+    /// Whether both are the same.
+    pub(super) fn is_all_of(&self, other: &Self) -> bool {
+        let is_in = |one: &Self, other: &Self| one.0.iter().all(|a| other.0.contains(a));
+        is_in(self, other) && is_in(other, self)
+    }
+
+    /// Whether the pedal gives a new block all of this by itself, or a block that it replaces has the switch already.
+    pub(super) fn is_given(&self, given: &[assignments::Assignment], has_switch: bool) -> bool {
+        let given: Vec<Assignment> = given.iter().map(Assignment::from).collect();
+        let is_its_switch = |a: &Assignment| has_switch && a.param.is_none();
+        let mut all = self.0.iter();
+        all.all(|a| is_its_switch(a) || given.contains(a))
     }
 }
 
@@ -328,12 +403,11 @@ pub fn from_phone<'de, D: Deserializer<'de>>(said: D) -> Result<Option<Descripti
 /// Turn and name what the pedal has built until it is as `wanted`, by the same rules as below.
 pub(super) fn fit_built(
     built: &Preset,
-    began: &Description,
     wanted: &Description,
     new: &[u32],
     models: &Models,
 ) -> Result<Preset, Unfit> {
-    let wanted = wanted.as_built(built, began, new, models);
+    let wanted = wanted.as_built(built, new, models);
     fit(&built.encode(), &wanted, models)
 }
 

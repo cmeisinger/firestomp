@@ -1155,6 +1155,97 @@ fn an_amp_brings_its_cab_and_what_was_removed_takes_its_switch_along() {
 }
 
 #[test]
+fn what_cannot_be_written_later_is_refused_before_anything_is_heard() {
+    let mut rig = rig("offline-early");
+    let own = own(&rig);
+    let switch = |block: u32| {
+        json!({ "block": block, "param": null, "controller": { "kind": "footswitch", "number": 2 },
+            "travel": null })
+    };
+    let drive = || new_block("Minotaur", 90, 0, 7);
+    let first = own["stored"][1]["blocks"][0]["id"].as_u64().unwrap() as u32;
+    let change = |more: &dyn Fn(&mut Json)| {
+        edit(&own, 1, |stored| {
+            add(stored, drive());
+            more(stored);
+        })
+    };
+    let assign = |stored: &mut Json, block| {
+        stored["assignments"]
+            .as_array_mut()
+            .unwrap()
+            .push(switch(block));
+    };
+    let wrong = [
+        ("footswitches", change(&|stored| assign(stored, 90))),
+        ("footswitches", change(&|stored| assign(stored, first))),
+        (
+            "footswitches",
+            change(&|stored| stored["footswitches"][0]["color"] = json!(3)),
+        ),
+        (
+            "must be between",
+            change(&|stored| stored["blocks"][0]["params"][0]["value"] = json!(900)),
+        ),
+        (
+            "must be between",
+            change(&|stored| {
+                let new = stored["blocks"].as_array_mut().unwrap().last_mut().unwrap();
+                new["params"][0]["value"] = json!(900);
+            }),
+        ),
+        ("tempo", change(&|stored| stored["tempo"] = json!(900))),
+        (
+            "name",
+            change(&|stored| stored["snapshots"][0]["name"] = json!("   ")),
+        ),
+    ];
+    let loads = rig.xl().asked(op::SELECT_PRESET);
+    for (why, edit) in wrong {
+        let answer = build(&mut rig, &edit);
+        assert!(
+            matches!(&answer, Answer::Refused { words } if words.contains(why)),
+            "{why}: {answer:?}"
+        );
+    }
+    assert_eq!(rig.xl().asked(op::SELECT_PRESET), loads);
+}
+
+#[test]
+fn a_new_block_can_be_off_in_one_snapshot_and_keeps_what_the_pedal_gives_it() {
+    let mut rig = rig("offline-one-snapshot");
+    let own = own(&rig);
+    let models = models();
+    let new = serde_json::to_value(firewalker::new_blocks::NewBlocks::of(&models)).unwrap();
+    let all = new["blocks"].as_object().unwrap().values();
+    let wah = all
+        .clone()
+        .find(|one| one["block"]["name"] == "UK Wah 846")
+        .unwrap();
+    let wanted = edit(&own, 5, |stored| {
+        stored["name"] = json!("Solo only");
+        add(stored, new_block("Minotaur", 1, 0, 0));
+        add(stored, new_block("UK Wah 846", 2, 0, 1));
+        for index in [0, 1, 3] {
+            stored["snapshots"][index]["enabled"][0] = json!(false);
+        }
+        // As the page does it.
+        for mut given in wah["assignments"].as_array().unwrap().clone() {
+            given["block"] = json!(2);
+            stored["assignments"].as_array_mut().unwrap().push(given);
+        }
+    });
+    is_built(&mut rig, &wanted);
+    let now = crate::own(&rig)["stored"][5].clone();
+    let is_on: Vec<_> = (0..4)
+        .map(|index| now["snapshots"][index]["enabled"].clone())
+        .collect();
+    let (off, on) = (json!([false, true]), json!([true, true]));
+    assert_eq!(is_on, [off.clone(), off.clone(), on, off]);
+    assert_ne!(now["assignments"], json!([]));
+}
+
+#[test]
 fn nothing_is_built_without_a_blank_slot() {
     let mut rig = rig("offline-none-blank");
     for (name, _) in &mut rig.xl().stored {

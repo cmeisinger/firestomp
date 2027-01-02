@@ -1239,7 +1239,8 @@ test("arrows play one amp after another", async () => {
 test("an amp comes back as it was left, whatever else was done meanwhile", async () => {
   await enter();
   await openCard(2);
-  const amp = () => page.run(() => state.blocks.find((b) => b.id === 2));
+  // The pretend pedal's own blocks have no number.
+  const amp = () => page.run(() => ({ ...state.blocks.find((b) => b.id === 2), number: null }));
   const { name, params } = await amp();
   // The one that no other amp is given.
   const { id, min, max, value } = params.find((p) => p.name === "Master");
@@ -9535,11 +9536,25 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   await page.tap("#build-later");
   assert.deepEqual(await posted(), [], "nothing happens without a yes");
 
+  // What holds all of them up is said before anybody turns the amp down.
+  await page.tap("#close-sending");
+  await page.run(() => { window.checks = { 1: { answer: "wait", words: "None is blank." } }; });
+  await page.tap("#open-sending");
+  await page.until("it says so", () => $("sending-text").textContent === "None is blank.");
+  await page.tap("#close-sending");
+  await page.run(() => { window.checks = { 4: { answer: "refused", words: "The pedal cannot add that." } }; });
+  await page.tap("#open-sending");
+  await page.until("it is known again", () => $("send-edits").textContent === "Send 3 presets");
+
   // Somebody has heard enough after the first one that is built.
   await page.run(() => {
     const answer = window.fetch;
     window.fetch = (path, options) => {
-      if (window.posted.length === 1) $("stop-sending").click();
+      if (window.posted.length === 1) {
+        window.said = $("sending-text").textContent;
+        $("stop-sending").click();
+        window.stops = $("stop-sending").textContent;
+      }
       return answer(path, options);
     };
   });
@@ -9548,6 +9563,8 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   await page.tap("#build-now");
   await page.until("it has stopped", () => !isSending);
   assert.deepEqual((await posted()).map(({ slot, even_building: yes }) => [slot, yes]), [[0, undefined], [1, true]]);
+  assert.deepEqual(await page.run(() => [window.said, window.stops]),
+    ["Building and sending 01B, 2 of 3. You can hear it.", "Stopping after this one…"]);
   assert.equal(await page.text("#send-edits"), "Send 1 preset");
 
   // The phone could not know of this one.

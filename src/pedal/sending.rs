@@ -27,8 +27,8 @@ const UNREADABLE: &str = "The version you started from cannot be read.";
 const NO_BLANK: &str =
     "The pedal builds this in a blank slot, and none is blank. Empty one of the slots first.";
 const BUILDING: &str = "This has other blocks, so the pedal has to build it. That takes some seconds, and you can hear \
-    it. Turn your amp down. What plays now is loaded again afterwards. You cannot undo its last changes then, and its \
-    tries are gone.";
+    it. Turn your amp down. What plays now is loaded again afterwards. After that, Undo cannot go back any further, \
+    and the tries of that preset are gone.";
 const UNKNOWN_BASE: &str = "The slot no longer has the version you started from.";
 
 /// What a slot has, with its name.
@@ -374,7 +374,7 @@ impl Pedal {
             other => other.flatten(),
         };
         let began = Description::of(&was.name, bytes.as_deref(), &self.models);
-        let plan = match Plan::of(&began, wanted, &self.models) {
+        let plan = match Plan::of(bytes.as_deref(), &began, wanted, &self.models) {
             Ok(plan) => plan,
             Err(why) => return Ok(refused(&why)),
         };
@@ -416,7 +416,7 @@ impl Pedal {
             if is_untouched(link, Some(&seen), playing)? != Some(true) {
                 return Ok(None);
             }
-            let built = plan.build(link, away, base.as_ref());
+            let built = plan.build(link, away, base.as_ref(), wanted);
             let built = match built {
                 // It is still there, and has to play what it did.
                 Err(Error::Device(code)) => {
@@ -447,7 +447,7 @@ impl Pedal {
             return wait("Another preset was loaded meanwhile, so nothing was sent. Try again.");
         }
         let new: Vec<u32> = plan.new_slots().collect();
-        match fit_built(&built, &began, wanted, &new, &self.models) {
+        match fit_built(&built, wanted, &new, &self.models) {
             Ok(made) => self.write_edit(edit, was, &wanted.name, Some(&made), playing == index),
             Err(Unfit::OtherBlocks(_)) => Ok(refused(
                 "The pedal built something other than this, so nothing was sent.",

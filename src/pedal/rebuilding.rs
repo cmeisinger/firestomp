@@ -11,13 +11,14 @@ use hx_usb::Error;
 
 use super::TOO_MUCH;
 use super::changes::{Pair, rebuild};
-use super::description::{Block, Description};
+use super::description::{ASSIGNED, Block, Description, Unfit, never_played};
 use super::layout::{fork_of, has_blocks, move_all, set_fork, slot_at};
 use super::link::Link;
 use super::values::SECOND_HALF;
 use crate::device::{Fork, slot_label};
 use crate::edits::active_snapshot;
 use crate::models::Models;
+use crate::new_blocks::assignments_given;
 use crate::xl::MOST_BLOCKS;
 
 /// How long building can take, before it is given up.
@@ -144,6 +145,7 @@ fn wholes(preset: &Description) -> Vec<(u32, Whole<'_>)> {
 impl Plan {
     /// How to get from one to the other, or why the pedal cannot have it.
     pub(super) fn of(
+        bytes: Option<&[u8]>,
         began: &Description,
         wanted: &Description,
         models: &Models,
@@ -156,23 +158,31 @@ impl Plan {
             placed: vec![],
             fork: wanted.fork,
         };
-        let mut stays = BTreeSet::new();
+        let (mut stays, mut kept) = (BTreeSet::new(), vec![]);
         for (called, whole) in &now {
             let slot = whole.block.id;
-            let was = then.iter().find(|(id, _)| id == called);
-            let was = was.filter(|_| began.moved_by(*called).is_kept_in(&wanted.moved_by(slot)));
-            let Some((from, was)) = was else {
-                plan.place(whole, (None, None), models)?;
-                continue;
-            };
-            if !was.is_like(whole) {
+            let moved_by = wanted.moved_by(slot);
+            let from = match then.iter().find(|(id, _)| id == called) {
+                Some((from, was)) if was.is_like(whole) => {
+                    if !began.moved_by(*from).is_all_of(&moved_by) {
+                        return Err(ASSIGNED.into());
+                    }
+                    kept.push((*from, slot));
+                    from
+                }
                 // The only way for what switches it to stay is to change the block that is there.
-                if !began.moved_by(*from).has_switch() {
+                Some((from, was))
+                    if began.moved_by(*from).has_switch()
+                        && began.moved_by(*from).is_kept_in(&moved_by) =>
+                {
+                    plan.place(whole, was.models(models)?, models)?;
+                    from
+                }
+                _ => {
                     plan.place(whole, (None, None), models)?;
                     continue;
                 }
-                plan.place(whole, was.models(models)?, models)?;
-            }
+            };
             stays.insert(*from);
             plan.moves.push((*from as usize, slot as usize));
         }
@@ -181,12 +191,36 @@ impl Plan {
                 plan.cleared.push((*id as usize, whole.models(models)?));
             }
         }
+        for placing in &plan.placed {
+            let number = placing.becomes.0.unwrap_or_default();
+            let given = assignments_given(models, number);
+            let moved_by = wanted.moved_by(placing.slot as u32);
+            if !moved_by.is_given(&given, placing.was != (None, None)) {
+                return Err(ASSIGNED.into());
+            }
+        }
+        let rest = wanted.check_rest(bytes, began, &kept, models);
+        rest.map_err(|unfit| match unfit {
+            Unfit::OtherBlocks(why) => why.into(),
+            Unfit::Never(why) => why,
+        })?;
         Ok(plan)
     }
 
     fn place(&mut self, whole: &Whole, was: Pair, models: &Models) -> Result<(), String> {
         let becomes = whole.models(models)?;
         let name = whole.block.name.clone();
+        for (block, number) in [(Some(whole.block), becomes.0), (whole.cab, becomes.1)] {
+            let (Some(block), Some(number)) = (block, number) else {
+                continue;
+            };
+            let known = models.new_block(number).params;
+            for param in &block.params {
+                if let Some(range) = known.iter().find(|p| p.id == param.id) {
+                    range.check(param.value)?;
+                }
+            }
+        }
         let can_be = becomes
             .0
             .is_some_and(|model| models.can_add(model, becomes.1));
@@ -214,6 +248,7 @@ impl Plan {
         link: &mut Link,
         away: Away,
         base: Option<&Preset>,
+        wanted: &Description,
     ) -> hx_usb::Result<Result<Preset, Stopped>> {
         let end = Instant::now() + PATIENCE;
         link.load_preset(away.blank)?;
@@ -264,6 +299,19 @@ impl Plan {
                 return Ok(Err(Stopped::Never(TWO_PATHS.into())));
             }
             link.write_playing(&built)?;
+            built = link.loaded_preset()?;
+        }
+        // What is on in a snapshot can only be written once it has played.
+        let active = active_snapshot(&built);
+        let mut silent = never_played(&built);
+        silent.retain(|index| wanted.is_switched_in(*index));
+        if !silent.is_empty() {
+            for index in silent.into_iter().chain([active]) {
+                if let Some(stopped) = is_over(link, away, end)? {
+                    return Ok(Err(stopped));
+                }
+                link.choose_snapshot(index)?;
+            }
             built = link.loaded_preset()?;
         }
         if let Some(stopped) = is_over(link, away, end)? {
