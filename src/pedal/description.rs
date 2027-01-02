@@ -334,6 +334,16 @@ impl Description {
         fit(bytes, &same, models).map(|_| ())
     }
 
+    /// The slots of the blocks, and whether each is on in this snapshot. A cab goes with its amp.
+    pub(super) fn switched_in(&self, snapshot: usize) -> Vec<(u32, bool)> {
+        let Some(snapshot) = self.snapshots.get(snapshot) else {
+            return vec![];
+        };
+        let all = self.blocks.iter().zip(&snapshot.enabled);
+        let firsts = all.filter(|(block, _)| block.part_of.is_none());
+        firsts.map(|(block, on)| (block.id, *on)).collect()
+    }
+
     /// Whether something is on or off there and not in the snapshot that it is saved with.
     pub(super) fn is_switched_in(&self, snapshot: usize) -> bool {
         let enabled = |index: usize| self.snapshots.get(index).map(|s| &s.enabled);

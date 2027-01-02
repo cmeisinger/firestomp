@@ -1047,6 +1047,53 @@ fn a_new_preset_is_built_from_nothing_with_two_paths() {
 }
 
 #[test]
+fn a_block_is_on_in_any_snapshots_that_never_played_however_the_pedal_counts_those() {
+    let ways = [
+        [true, true, true, false],
+        [false, false, false, true],
+        [false, true, true, false],
+        [true, false, true, false],
+        [false, true, true, true],
+    ];
+    let try_it = |way: usize, is_on: [bool; 4]| {
+        for (wants_a_change, slot) in [(false, 5), (true, 5), (true, 0)] {
+            let name = format!("silent-{way}-{wants_a_change}-{slot}");
+            let mut rig = rig(&name);
+            let before = own(&rig);
+            rig.xl().wants_a_change = wants_a_change;
+            let wanted = edit(&before, slot, |stored| {
+                if slot == 5 {
+                    stored["name"] = json!("From the couch");
+                    add(stored, new_block("Minotaur", 1, 0, 0));
+                }
+                add(stored, new_block("Scream 808", 90, 0, 7));
+                let at = stored["blocks"].as_array().unwrap().len() - 1;
+                for (index, on) in is_on.into_iter().enumerate() {
+                    stored["snapshots"][index]["enabled"][at] = json!(on);
+                }
+            });
+            is_built(&mut rig, &wanted);
+            let read = own(&rig);
+            let stored = &read["stored"][slot];
+            let blocks = stored["blocks"].as_array().unwrap();
+            let at = blocks.iter().position(|b| b["name"] == "Scream 808");
+            let snapshots = stored["snapshots"].as_array().unwrap();
+            let found: Vec<_> = snapshots
+                .iter()
+                .map(|s| s["enabled"][at.unwrap()].as_bool())
+                .collect();
+            assert_eq!(found, is_on.map(Some), "{name}");
+        }
+    };
+    // All at once, as the pretend pedal mostly waits.
+    std::thread::scope(|scope| {
+        for (way, is_on) in ways.into_iter().enumerate() {
+            scope.spawn(move || try_it(way, is_on));
+        }
+    });
+}
+
+#[test]
 fn a_second_path_that_is_only_half_built_does_not_get_in_the_way() {
     let mut rig = rig("offline-half-a-path");
     let own = own(&rig);

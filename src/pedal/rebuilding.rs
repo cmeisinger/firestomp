@@ -17,6 +17,7 @@ use super::link::Link;
 use super::values::SECOND_HALF;
 use crate::device::{Fork, slot_label};
 use crate::edits::{active_snapshot, is_same};
+use crate::log;
 use crate::models::Models;
 use crate::new_blocks::assignments_given;
 use crate::xl::MOST_BLOCKS;
@@ -148,6 +149,68 @@ impl Away {
             return Ok(Err(stopped));
         }
         self.look(link).map(Ok)
+    }
+
+    /// Switch the blocks as they are wanted in the snapshot that plays there. One that only played for a moment, with
+    /// nothing changed in it, did not count as played on a real XL. So one that is right already is switched there and
+    /// back.
+    fn switch(
+        &mut self,
+        link: &mut Link,
+        plays: &Preset,
+        wanted: &Description,
+        snapshot: usize,
+        end: Instant,
+    ) -> hx_usb::Result<Result<(), Stopped>> {
+        let all = wanted.switched_in(snapshot);
+        let is_right =
+            |slot: u32, on| plays.slots.get(slot as usize).map(|slot| slot.enabled) == Some(on);
+        let mut steps: Vec<_> = all
+            .iter()
+            .copied()
+            .filter(|&(slot, on)| !is_right(slot, on))
+            .collect();
+        if let (true, Some(&(slot, on))) = (steps.is_empty(), all.first()) {
+            steps = vec![(slot, !on), (slot, on)];
+        }
+        for (slot, on) in steps {
+            if let Some(stopped) = is_over(link, self, end)? {
+                return Ok(Err(stopped));
+            }
+            patiently(link, |link| link.switch_block(slot, on))?;
+            self.look(link)?;
+        }
+        Ok(Ok(()))
+    }
+
+    /// Wait until the pedal has kept what is on in these snapshots. Gives what plays then.
+    fn until_kept(
+        &mut self,
+        link: &mut Link,
+        mut plays: Preset,
+        snapshots: &[usize],
+        end: Instant,
+    ) -> hx_usb::Result<Result<Preset, Stopped>> {
+        let give_up = Instant::now() + A_MOMENT;
+        loop {
+            if !never_played(&plays)
+                .iter()
+                .any(|index| snapshots.contains(index))
+            {
+                return Ok(Ok(plays));
+            }
+            if Instant::now() > give_up {
+                let played: Vec<_> = plays.snapshot_details().iter().map(|d| d.valid).collect();
+                log::warn(format_args!("Which snapshots count as played: {played:?}"));
+                let words = "The pedal did not keep what is on in a snapshot that never played, so nothing was sent.";
+                return Ok(Err(Stopped::Never(words.into())));
+            }
+            std::thread::sleep(LOOK_AGAIN);
+            if let Some(stopped) = is_over(link, self, end)? {
+                return Ok(Err(stopped));
+            }
+            plays = self.look(link)?;
+        }
     }
 
     /// Put a block in its place there.
@@ -465,13 +528,22 @@ impl Plan {
             let mut silent = never_played(&built);
             silent.retain(|index| wanted.is_switched_in(*index));
             if !silent.is_empty() {
-                for index in silent.into_iter().chain([wanted.snapshot]) {
+                for index in silent.iter().copied().chain([wanted.snapshot]) {
                     if let Some(stopped) = is_over(link, away, end)? {
                         return Ok(Err(stopped));
                     }
                     built = choose(link, index)?;
                     away.note(link, &built)?;
+                    if index != wanted.snapshot
+                        && let Err(stopped) = away.switch(link, &built, wanted, index, end)?
+                    {
+                        return Ok(Err(stopped));
+                    }
                 }
+                built = match away.until_kept(link, built, &silent, end)? {
+                    Ok(built) => built,
+                    Err(stopped) => return Ok(Err(stopped)),
+                };
             }
         }
         if let Some(stopped) = is_over(link, away, end)? {
