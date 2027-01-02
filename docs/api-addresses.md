@@ -45,8 +45,10 @@ people. So are the words that come with 400 and 415.
 ## The tuner
 
 `/tuner` is a WebSocket of its own. While one is open, the server listens to the pedal, and everybody hears the same
-string. A track or a recording stops for that. If the server has no tuner, as the one to test with, opening it is
-answered with 404.
+string. A track or a recording stops for that. So if `is_on` in [`recorder`](api-messages.md#recorder) is `true`, have
+somebody agree before you open it. Your app may not know of a recording yet, such as right after the phone was locked.
+So open `/tuner?unless_recording=true`: while the server records, it then refuses with 409, and the recording goes on.
+If the server has no tuner, as the one to test with, opening it is answered with 404.
 
 Messages come about 25 times a second while a string sounds, and have no `type`:
 
@@ -395,11 +397,15 @@ with a `problem` for people. It also is if four phones are asking S3 already. Tr
 
 `GET /remote/ideas/known` answers with:
 
-    { "can_look": true, "whole": ["62b1bfc1536b48ec"], "partly": [], "coming": [], "problem": null }
+    { "can_look": true, "is_copying": true, "whole": ["62b1bfc1536b48ec"], "not_copied": [], "partly": [],
+      "coming": [], "problem": null }
 
-`can_look` is `false` without a bucket or a key, and with a pretend pedal. `whole` has the ids of the ideas that were
-copied, and `partly` those of which only some files have arrived. `coming` has those that are on their way back to the
-server, and `problem` says for people why one of them did not come, until you ask for another.
+`can_look` is `false` without a bucket or a key, and with a pretend pedal. `is_copying` says whether new ideas are
+copied by themselves. That takes a few minutes, and waits while something plays or is recorded. `is_copying` is `false`
+while copying is off or does not work. `whole` has the ids of the ideas that were copied, and `partly` those of which
+only some files have arrived. `not_copied` has those that somebody deleted only from S3. They are not copied again.
+`coming` has those that are on their way back to the server, and `problem` says for people why one of them did not come,
+until you ask for another.
 
 `GET /remote/ideas` answers with:
 

@@ -1,6 +1,7 @@
 /* Ideas: the page with what was recorded, and the Record button, which is there and on the Live page. */
 
 let ideas = []; // what the server keeps
+let forgotten = null; // the id of the one that is being deleted from S3 and from here
 let recorder = null; // what it records now, once it has said so
 let shownIdea = null; // the one that the player on the page was made for, with its slider
 let listedIdeas = null; // what the list on screen was drawn from
@@ -27,6 +28,18 @@ function takeRecorder(message) {
     else if (recorder.is_kept === false) say("Nothing was recorded.");
     else say("The recording stopped, as the server started again. Look under Ideas for what was kept.");
   }
+  drawIdeas();
+  if (pageNow() === "tuner" && Boolean(before?.is_on) !== recorder.is_on) tune(); // it waits for the end of it
+}
+
+/** Take in which ideas there are. */
+function takeIdeas(message) {
+  ({ ideas } = message);
+  if (forgotten && !ideas.some(({ id }) => id === forgotten)) {
+    forgotten = null;
+    say("Deleted.", true);
+  }
+  drawTracks(); // the Live page names the one that is on
   drawIdeas();
 }
 

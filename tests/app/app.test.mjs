@@ -4809,12 +4809,47 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
   await page.tap("#idea-list button");
   assert.match(await page.text("#message"), /^An idea is being recorded/);
   assert.equal(await page.run(() => player.playing), false);
+  // One tap beside Ideas does not end it. Another app that listens does.
   await visit("tuner");
+  assert.equal(await page.text("#tuner-words"), "An idea is being recorded. Stop it to tune.");
+  assert.deepEqual(await page.run(() => [hearing, recorder.is_on]), [null, true]);
+  await page.run(() => { window.other = new WebSocket(`ws://${location.host}/tuner`); });
   await page.until("it ends", () => $("message").textContent.startsWith("The recording stopped because the tuner was"));
+  await page.run(() => window.other.close());
+  await page.until("it listens by itself", () => hearing && $("stop-and-tune").hidden);
   await visit("ideas");
   assert.match(await page.text("#ideas-status"), /^The recording stopped because the tuner was opened/);
   assert.equal((await ideaRows()).length, 2, "it is kept");
   assert.match((await ideaRows())[0], /01A Glass Morning, edited$/, "it would not sound like that preset later");
+
+  await visit("sound");
+  await record();
+  await page.tap("#record");
+  await page.until("it runs", () => recorder.seconds !== null);
+  await visit("tuner");
+  await page.run(() => tune()); // as after the phone was locked, when it does not know yet what the server records
+  await page.run(() => { const was = recorder; recorder = null; tune(); recorder = was; });
+  await page.until("it was refused", () => !hearing);
+  assert.equal(await page.run(() => recorder.is_on), true);
+  page.mistakes = page.mistakes.filter((words) => !words.includes("409"));
+  await page.run(() => tune());
+  // A tap that was lost with the connection can be made again.
+  await page.run(() => {
+    const real = socket.send;
+    socket.send = () => { delete socket.send; if (socket.send !== real) socket.send = real; };
+    $("stop-and-tune").click();
+  });
+  assert.equal(await page.text("#stop-and-tune"), "Stopping…");
+  assert.equal(await page.run(() => { forgetAnswers(); return $("stop-and-tune").disabled; }), false);
+  await page.tap("#stop-and-tune");
+  await page.until("it listens", () => hearing && !recorder.is_on && $("tuner-words").textContent.startsWith("E: "));
+  assert.equal(await page.shown("#stop-and-tune"), false);
+  // Whoever is tuning goes on, whatever another phone begins.
+  assert.equal(await page.run(() => {
+    const was = hearing;
+    takeRecorder({ ...recorder, is_on: true });
+    return hearing === was && $("stop-and-tune").hidden;
+  }), true);
 
   await visit("sound");
   // One tap too many leaves nothing. A phone that was locked from the start to the end hears that there is an idea.
@@ -4856,7 +4891,8 @@ test("ideas need the server", async () => {
 const pretendS3 = () => page.run(() => {
   window.there = [];
   window.sent = [];
-  window.known = { can_look: true, whole: [], partly: [], coming: [], problem: null };
+  window.known = { can_look: true, is_copying: false, whole: [], not_copied: [], partly: [], coming: [],
+    problem: null };
   window.found = { is_there: true, is_whole: true };
   window.s3Problem = null;
   const real = window.fetch;
@@ -4889,7 +4925,11 @@ test("an idea that is deleted from the server can stay on S3", async () => {
     await openIdeas();
   }, change);
   const ids = await page.run(() => ideas.map((idea) => idea.id));
-  await mark({ whole: ids.slice(0, 2) });
+  await mark({ is_copying: true });
+  assert.match(await page.text("#ideas-note"), /^New ideas are copied to S3 within a few minutes\./);
+  await mark({ not_copied: [ids[2]] });
+  assert.match(await page.text("#ideas-note"), /One that you deleted from S3 is not copied again\.$/);
+  await mark({ is_copying: false, not_copied: [], whole: ids.slice(0, 2) });
   assert.match(await page.text("#ideas-note"), /^Ideas marked “on S3” have a copy there/);
   assert.equal((await ideaRows()).filter((row) => row.endsWith(" · on S3")).length, 2);
   await mark({ whole: ids });
@@ -4926,6 +4966,7 @@ test("an idea that is deleted from the server can stay on S3", async () => {
   await forget(ids[1]);
   await page.tap("#forget-both");
   await isGone(ids[1]);
+  await page.until("it says so", () => $("message").textContent === "Deleted.");
   assert.deepEqual((await sent()).at(-1), ["/remote/ideas/delete", JSON.stringify({ id: ids[1] })]);
 
   // If S3 does not say whether it has one, its mark does not count.
@@ -9023,6 +9064,25 @@ test("an app around the page keeps what is changed offline", async () => {
   assert.equal((await state()).tempo, 98);
 });
 
+test("offline says early that what switches a block cannot be sent, and it can be changed back", async () => {
+  await enter();
+  await openAssigned(1);
+  assert.equal(await page.shown("#assign-offline"), false);
+  await page.tap("#close-assign");
+  await inApp();
+  await withOwnPresets(TAKEN, true);
+  await page.tap("#go-offline");
+  const before = (await state()).assignments;
+  const { id } = (await state()).blocks.find((block) => block.part_of === null);
+  await page.run((i) => openAssign(state.blocks.find((block) => block.id === i)), id);
+  assert.equal(await page.text("#assign-offline"),
+    "If you change something here, this preset cannot be sent to the pedal yet.");
+  await offlineDo({ type: "assign_switch", block: id, number: 7 });
+  assert.notDeepEqual((await state()).assignments, before);
+  await offlineDo({ type: "undo" });
+  assert.deepEqual((await state()).assignments, before);
+});
+
 test("kept edits come back, also over a newer backup", async () => {
   const own = await ownPresets(TAKEN);
   const base = own.stored[1];
@@ -9729,6 +9789,15 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   assert.equal(await page.text("#send-edits"), "Send 3 presets");
   await page.tap("#send-edits");
   assert.equal(await page.text("#build-title"), "The pedal builds 2 presets");
+  assert.equal(await page.shown("#build-tries"), false);
+  await page.tap("#build-later");
+  await page.run(() => { state.tries = [1]; });
+  await page.tap("#send-edits");
+  assert.match(await page.text("#build-tries"), /has one try\. It will be gone, so save it first/);
+  await page.tap("#build-later");
+  await page.run(() => { state.tries = [1, 2]; });
+  await page.tap("#send-edits");
+  assert.match(await page.text("#build-tries"), /has 2 tries\. They will be gone, so save what you/);
   await page.tap("#build-later");
   assert.deepEqual(await posted(), [], "nothing happens without a yes");
 
@@ -9766,7 +9835,7 @@ test("the pedal builds presets with other blocks after one yes for all", async (
   await page.until("it has stopped", () => !isSending);
   assert.deepEqual((await posted()).map(({ slot, even_building: yes }) => [slot, yes]), [[0, undefined], [1, true]]);
   assert.deepEqual(await page.run(() => [window.said, window.stops]),
-    ["Building and sending 01B, 2 of 3. You can hear it.", "Stopping after this one…"]);
+    ["Building and sending 01B, 2 of 3. You can hear it. Leave the pedal alone.", "Stopping after this one…"]);
   assert.equal(await page.text("#send-edits"), "Send 1 preset");
 
   // The phone could not know of this one.

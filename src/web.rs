@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, Path, Request, State};
+use axum::extract::{ConnectInfo, Path, Query, Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -917,6 +917,8 @@ async fn serve_phone(mut socket: WebSocket, shared: Shared, players: Players) {
 /// Tell a phone what the tuner hears, for as long as it has it open.
 async fn tuner(
     tuner: Option<Extension<Tuner>>,
+    ideas: Option<Extension<Ideas>>,
+    Query(manners): Query<Manners>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
@@ -925,6 +927,9 @@ async fn tuner(
     };
     if !is_own_page(&headers) {
         return StatusCode::FORBIDDEN.into_response();
+    }
+    if manners.unless_recording && ideas.is_some_and(|Extension(ideas)| ideas.is_recording()) {
+        return StatusCode::CONFLICT.into_response();
     }
     small_messages(ws).on_upgrade(async move |socket| {
         tell_what_is_heard(socket, &tuner).await;
@@ -972,6 +977,14 @@ async fn tell_what_is_heard(mut socket: WebSocket, tuner: &Tuner) {
             return;
         }
     }
+}
+
+/// How a phone opens the tuner.
+#[derive(Deserialize)]
+struct Manners {
+    /// Not if that would end a recording. Without this it does, as it always did.
+    #[serde(default)]
+    unless_recording: bool,
 }
 
 /// What a phone asks of the tuner.
