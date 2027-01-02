@@ -340,12 +340,16 @@ impl Inner {
 
     fn tell_player(&self, deck: &mut Deck) {
         let at = deck.place();
-        let tempo = deck.song().map(|song| (song.pace() * 100.0).round());
+        // One that was deleted has no ID any more.
+        let song = deck.song().filter(|song| !song.id.is_empty());
+        let (id, tempo) = song
+            .map(|song| (song.id.clone(), (song.pace() * 100.0).round()))
+            .unzip();
         let player = serde_json::json!({
             "type": "player",
-            "id": deck.song().map(|song| song.id.clone()).filter(|id| !id.is_empty()),
+            "id": id,
             "playing": deck.wants_to_play,
-            "at": at,
+            "at": if id.is_some() { at } else { 0.0 },
             "tempo": tempo,
             "problem": deck.problem,
         });
@@ -371,10 +375,16 @@ impl Inner {
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
-        lock(&self.shelf).delete(id)?;
-        self.let_go(id);
-        self.tell_list();
-        Ok(())
+        let (deleted, is_gone) = {
+            let mut shelf = lock(&self.shelf);
+            (shelf.delete(id), shelf.find(id).is_err())
+        };
+        // Its file can be gone although the list could not be stored.
+        if is_gone {
+            self.let_go(id);
+            self.tell_list();
+        }
+        deleted
     }
 
     fn let_go(&self, id: &str) {
@@ -800,7 +810,10 @@ mod tests {
             .follow(Order::DeleteTrack { id: id.clone() })
             .unwrap();
         room.until("silence", Room::is_silent);
-        assert_eq!(room.player()["id"], Value::Null);
+        for what in ["id", "tempo"] {
+            assert_eq!(room.player()[what], Value::Null);
+        }
+        assert_eq!(room.player()["at"], 0.0);
         assert_eq!(room.list()["tracks"], serde_json::json!([]));
         assert!(room.tracks.follow(Order::PlayTrack { id }).is_err());
     }
