@@ -4361,7 +4361,7 @@ test("the Live page says which files were damaged until somebody has seen it", a
     [["notes.json", "tracks.json", "s3-keys.json"],
       /your notes, the list of tracks, and the S3 key .* type in the key again .* After that/, true],
     [["ideas.json"],
-      /the list of ideas when .* Your ideas are still there, but without their names and presets\.$/, false],
+      /the list of ideas when .* Your ideas are still there\.$/, false],
     [["passcode.txt"], /the passcode when .* new passcode, which every phone/, false],
     [["remote-storage.json"], /with the same bucket and folder\.$/, true],
     [["remote-storage.json", "s3-keys.json"], /with the key and the same bucket/, true],
@@ -4777,7 +4777,6 @@ const pretendS3 = () => page.run(() => {
     if (address === "/remote/ideas/known") return Response.json(window.known, { status: window.known ? 200 : 503 });
     const isOne = address !== "/remote/ideas" && options.method !== "POST";
     if (!isOne) window.sent.push([address, options.body]);
-    if (isOne && window.found === "never") await new Promise(() => {});
     if (window.s3Problem === "away") throw new TypeError("no connection");
     if (window.s3Problem) return Response.json({ problem: window.s3Problem }, { status: 422 });
     if (options.method === "POST") {
@@ -4844,7 +4843,7 @@ test("an idea that is deleted from the server can stay on S3", async () => {
   // If S3 does not say whether it has one, its mark does not count.
   await page.run(() => { window.s3Problem = "S3 could not do it."; });
   await forget(ids[2]);
-  assert.match(await page.text("#forget-idea-text"), /^S3 could not do it\. So it is not known whether S3 has/);
+  assert.match(await page.text("#forget-idea-text"), /^S3 did not say whether it has a copy\./);
   assert.equal(await page.shown("#forget-both"), false);
   await page.tap("#cancel-forget-idea");
 
@@ -4862,7 +4861,13 @@ test("an idea that is deleted from the server can stay on S3", async () => {
   await mark({ whole: [ids[2]] });
   await page.run(() => { window.known = null; return markCopies(); });
   assert.match(await page.text("#ideas-note"), /^All ideas here have a copy/);
-  // A question that comes late does not come over another page.
+  // Only the last one that somebody asked for comes, and not over another question or page.
+  await page.run(() => Promise.all([askWhatToDelete({ ...ideas[0], name: "First" }),
+    askWhatToDelete({ ...ideas[0], name: "Second" })]));
+  assert.equal(await page.text("#forget-idea-title"), "Delete Second?");
+  await page.run(() => askWhatToDelete({ ...ideas[0], name: "Third" }));
+  assert.equal(await page.text("#forget-idea-title"), "Delete Second?");
+  await page.tap("#cancel-forget-idea");
   await page.run(async () => {
     const question = askWhatToDelete(ideas[0]);
     openPage("sound");
@@ -4929,13 +4934,23 @@ test("the ideas on S3 are looked through, brought back and deleted", async () =>
   await status("Copying 1 idea back to the server. This waits while something plays");
   assert.deepEqual(await page.run(() => window.sent.at(-1)), ["/remote/ideas/restore", '{"id":"a"}']);
   await comes("The server's storage is nearly full.");
+  await status("An idea did not come back. The server's storage is nearly full.");
+  // That is still said to somebody who was away meanwhile.
+  await back();
+  await open();
   await status("nearly full");
+  // A server that has started again knows nothing of it.
+  await openRow(1);
+  await page.tap("#s3-bring-back");
+  await status("Copying 1 idea");
+  await comes(null);
+  await status("An idea did not come back. Try again.");
   await openRow(1);
   await page.tap("#s3-bring-back");
   await status("Copying 1 idea");
   await page.run(() => { ideas = [{ ...window.there[0].about }]; });
   await comes(null);
-  await status("It is back. Play or download it under Ideas.");
+  await status("Done. Play or download it under Ideas.");
   await page.until("the new list", () => $("s3-idea-list").textContent.includes("also on the server"));
   await page.run(() => {
     window.s3Problem = "That idea is no longer on S3.";

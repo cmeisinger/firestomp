@@ -119,10 +119,11 @@ be brought back at Amazon.
 **Restore from S3**, under Settings > Remote storage, brings back everything but how the Pi is set up, such as after
 moving to another computer. The server goes on running. It fetches the backups, backing tracks and ideas that are
 missing here, also ideas that were deleted only from the server, and adds the starred presets, notes, kept blocks and
-set lists to those here. A kept block with a name that is here already is left out. So is a set list that is still here,
-even if it was changed since. Another one with the same name gets a number, such as "Friday (2)". It replaces and
-deletes nothing here, and changes nothing on the pedal. For that, open one of the backups under Settings > Backups. A
-file counts only once it has arrived whole, and names that would lead elsewhere are skipped.
+set lists to those here. Ideas for which the server has no room stay on S3. A kept block with a name that is here
+already is left out. So is a set list that is still here, even if it was changed since. Another one with the same name
+gets a number, such as "Friday (2)". It replaces and deletes nothing here, and changes nothing on the pedal. For that,
+open one of the backups under Settings > Backups. A file counts only once it has arrived whole, and names that would
+lead elsewhere are skipped.
 
 The files with the stars, notes, kept blocks, set lists and tracks change, so the newest replaces the one on S3. A
 server that finds files of another one there, such as of the one it replaces, first puts those aside under `earlier/`,
@@ -137,9 +138,9 @@ would work for you, do the same:
 
 It does the same into a new temporary folder, reads every file, compares it with the one here if there still is one,
 says what came back and what is missing or different, removes the folder, and stops. It leaves out the backing tracks
-and the ideas, which are large, and only says how many of them were copied. It only reads
-from S3, changes nothing here, and needs no pedal, so the server can go on running. On a Pi, run it as the app's own
-user, with the folder on the SD card, as `/tmp` can be in memory:
+and the ideas, which are large, and only says how many of them were copied. It only reads from S3, changes nothing here,
+and needs no pedal, so the server can go on running. On a Pi, run it as the app's own user, with the folder on the SD
+card, as `/tmp` can be in memory:
 
     sudo -u firewalker-app env TMPDIR=/var/tmp /opt/firewalker/firewalker --try-restore
 

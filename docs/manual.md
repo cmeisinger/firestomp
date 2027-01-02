@@ -429,16 +429,17 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 
 **On S3:** while [Remote storage](#remote-storage) is on, each idea is copied there by itself, with both versions, its
 name and its preset. That waits while something plays or is recorded. Once an idea is there, the Ideas page says "on S3"
-beside it. **Ideas on S3** at the end of that page lists what is there, also what the server no longer has. Tap one
-to delete it there, which leaves the one on the server alone, or for **Copy back to the server**. Then it is under Ideas
-again, where you can play it or download it to your phone. That also waits while something plays or is recorded.
+beside it. **Ideas on S3** at the end of that page lists what is there, also what the server no longer has. Tap one to
+delete it there, which leaves the one on the server alone. If the server no longer has it, you can also tap **Copy back
+to the server**. Once it has come, it is under Ideas again, where you can play or download it. That also waits while
+something plays or is recorded.
 
 **Good to know:**
 
 - No backup has your ideas. Without Remote storage they are only on the server, so download the ones you want to keep.
 - **Restore from S3** brings back all ideas that the server does not have, also those that you deleted only from it.
 - One idea can last 15 minutes. There can be 1000, and all together can take 5 GB, which is about 4 hours. A minute
-  takes about 20 MB.
+  takes about 20 MB. Ideas that come back from S3 count too.
 - When the server's storage is nearly full, it stops recording, so that there is room left for backups.
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
 - Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
@@ -548,9 +549,9 @@ files](backups.md#remote-storage) says how to make the bucket and its key.
    Pi's setup that were left out, as there seems to be a password or a key in them.
 
 **Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi, but not how the Pi was
-set up. It replaces nothing here, and changes nothing on the pedal. For that, open one of the backups
-afterwards. From a real bucket this was only tried out with `--try-restore`, which changes nothing. [Backups, S3 and
-files](backups.md#remote-storage) says how to do that yourself.
+set up. It replaces nothing here, and changes nothing on the pedal. For that, open one of the backups afterwards. From a
+real bucket this was only tried out with `--try-restore`, which changes nothing and leaves out tracks and ideas.
+[Backups, S3 and files](backups.md#remote-storage) says how to do that yourself.
 
 ### Files
 

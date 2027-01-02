@@ -2,9 +2,10 @@
 
 // What the server knows by itself: which ideas it has copied, and which it is bringing back.
 let copies = { can_look: false, whole: [], partly: [], coming: [], problem: null };
-const LONGEST_WAIT = 8000; // for S3 to say whether it has a copy, in ms
+const LONGEST_WAIT = 5000; // for S3 to say whether it has a copy, in ms, which is as long as a message stays
 let comingTimer = null; // asks again while ideas come back and the page with them is open
-let isAwaited = false; // whether somebody here waits for one
+const comingBack = new Set(); // the ids of those that somebody here waits for
+let forgetting = 0; // goes up with each question about deleting, as only the last one counts
 let copiesTimer = null; // asks again while the Ideas page is open
 
 const isOnS3 = ({ id }) => copies.whole.includes(id);
@@ -59,7 +60,7 @@ async function tellS3(what, id) {
 
 /** Look at what is there, each time the page is opened. */
 function openS3Ideas() {
-  isAwaited = false;
+  comingBack.clear();
   $("s3-idea-list").replaceChildren();
   write("s3-ideas-status", "");
   if (offline) return write("s3-ideas-note", "The server gets your ideas from S3, so this does not work offline.");
@@ -89,16 +90,21 @@ async function lookWhatComes() {
   await lookForCopies();
   const count = copies.coming.length;
   if (count) {
-    isAwaited = true;
+    for (const id of copies.coming) comingBack.add(id);
     write("s3-ideas-status", `Copying ${plural(count, "idea")} back to the server. This waits while something plays or`
       + " is recorded.");
     return;
   }
   clearInterval(comingTimer);
-  if (!isAwaited) return;
-  isAwaited = false;
-  write("s3-ideas-status", copies.problem ?? "It is back. Play or download it under Ideas.");
-  await listS3Ideas();
+  const wanted = [...comingBack];
+  comingBack.clear();
+  if (wanted.length) await listS3Ideas();
+  // The server forgets what was to come if it starts again.
+  const isBack = wanted.every((id) => isHere({ id }));
+  const problem = copies.problem ?? (isBack ? null : "Try again.");
+  if (problem) write("s3-ideas-status", `An idea did not come back. ${problem}`);
+  else if (!wanted.length) write("s3-ideas-status", "");
+  else write("s3-ideas-status", `Done. Play or download ${wanted.length > 1 ? "them" : "it"} under Ideas.`);
 }
 
 /** Have an idea come back to the server. There it can be played and downloaded like any other. */
@@ -106,7 +112,7 @@ async function bringBack(idea) {
   $("s3-idea").close();
   const problem = await tellS3("restore", idea.id);
   if (problem) return say(problem);
-  isAwaited = true;
+  comingBack.add(idea.id);
   if (pageNow() === "s3-ideas") await watchComing();
 }
 
@@ -169,8 +175,13 @@ $("cancel-forget-s3").onclick = () => $("forget-s3").close();
 
 /** What is lost with an idea that goes from the server, by what there is of it on S3. */
 function forgetInWords({ is_there: isThere, is_whole: isWhole, problem }) {
-  if (problem) return `${problem} So it is not known whether S3 has a copy. Deleting cannot be undone.`;
-  if (isWhole) return "Should the copy on S3 go, too? As long as it stays, you can get the idea back from there.";
+  if (problem) {
+    return "S3 did not say whether it has a copy. This deletes the idea from the server, and cannot be undone.";
+  }
+  if (isWhole) {
+    return "Should the copy on S3 go, too? If it stays, you can copy the idea back from there. If both go, this cannot"
+      + " be undone.";
+  }
   if (isThere) return "Only a part of it is on S3. Without the one on the server, you cannot get all of it back.";
   return "Both the sound and the guitar are removed from the server. This cannot be undone.";
 }
@@ -178,14 +189,17 @@ function forgetInWords({ is_there: isThere, is_whole: isWhole, problem }) {
 /** Ask before an idea goes from the server, and whether the copy on S3 should go, too. */
 async function askWhatToDelete(idea) {
   const { id } = idea;
+  forgetting += 1;
+  const turn = forgetting;
   let there = {};
   if (copies.can_look) {
     // Its mark is not enough: another server or somebody at Amazon can have deleted the copy.
-    say("Looking whether S3 has a copy…", true);
+    say("Checking whether S3 has a copy…", true);
     const signal = AbortSignal.timeout(LONGEST_WAIT);
     there = await askS3(`/remote/ideas/${id}`, (answer) => answer.json(), { signal });
+    // Not over another question, or in place of a newer one.
+    if (turn !== forgetting || pageNow() !== "ideas" || document.querySelector("dialog[open]")) return;
     $("message").hidden = true;
-    if (pageNow() !== "ideas") return;
   }
   const isThere = Boolean(there.is_there);
   $("forget-idea-title").textContent = `Delete ${ideaName(idea)}?`;
