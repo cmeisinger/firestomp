@@ -12,7 +12,7 @@ use super::layout::{fork_of, set_fork};
 use super::link::Link;
 use super::values::{Knob, SECOND_HALF, in_kind, stored_value};
 use crate::device::{Result, slot_label};
-use crate::edits::differs;
+use crate::edits::has_all;
 use crate::files::{Chosen, Placed, Recipe};
 
 /// Make this preset in a slot, in place of what is there. What is playing is
@@ -87,7 +87,7 @@ pub(super) fn build(
     }
     link.save_playing(index, name)?;
     Ok(match link.stored_preset(index)? {
-        Some(stored) if !differs(&playing, &stored) => Ok(()),
+        Some(stored) if has_all(&stored, &playing) => Ok(()),
         _ => Err(format!("{label} was not saved as it was put together.")),
     })
 }

@@ -149,9 +149,10 @@ const inOrder = (blocks) => blocks.filter((b) => b.part_of === null).toSorted((a
 const row = (phone) => inOrder(phone.state.blocks).map((b) => b.name);
 
 /** This slot plays as before, with nothing unsaved. */
-function isBack(phone, slot, played) {
+async function isBack(phone, slot, played) {
   assert.deepEqual([phone.state.preset, soundOf(phone.state)], [slot, played], "what played is back");
-  assert.ok(!phone.state.edited, "and nothing of it is unsaved");
+  // The pedal can speak of a block after it was done. Then the app looks a few times whether anything is different.
+  await phone.until("nothing of it is unsaved", () => !phone.state.edited, 5000);
 }
 
 /** The pedal builds this edit while another slot plays. It asks first, and only the slot of the edit is written. */
@@ -162,7 +163,7 @@ async function isBuilt({ phone }, edit, playing) {
   await gets(phone, { ...edit, even_building: true, only_check: true }, "ready");
   assert.deepEqual(await phone.slots(), before, "nothing is written before the answer");
   await gets(phone, { ...edit, even_building: true }, "done", undefined, "Build and send an edit");
-  isBack(phone, playing, played);
+  await isBack(phone, playing, played);
   const after = await phone.slots();
   assert.notEqual(after[edit.slot].bytes, before[edit.slot].bytes);
   after[edit.slot] = before[edit.slot];
@@ -378,7 +379,7 @@ export const OFFLINE_CHECKS = {
     const [before, played] = [await phone.slots(), soundOf(phone.state)];
     const { words } = await gets(phone, { ...edit, even_building: true }, "refused");
     assert.match(words, /no processing power left for WhoWatt 100/);
-    isBack(phone, at.work, played);
+    await isBack(phone, at.work, played);
     assert.deepEqual(await phone.slots(), before, "nothing is written");
   },
 };

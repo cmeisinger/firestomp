@@ -11,7 +11,7 @@ use super::link::Link;
 use super::settings::{setting_json, setting_value, write_setting};
 use crate::backup::{Backup, Kept, Kind, Library, Piece, is_same_setting};
 use crate::device::{Move, Result, slot_label};
-use crate::edits::differs;
+use crate::edits::has_all;
 
 const IN_THE_NEWEST: &str =
     " What was there before is in the newest backup called “Replaced or deleted”.";
@@ -480,7 +480,7 @@ fn write(
     let wanted = wanted.flatten();
     link.store(slot.index, &slot.name, wanted.as_ref())?;
     let same = match (link.stored_preset(slot.index)?, &wanted) {
-        (Some(stored), Some(wanted)) => !differs(&stored, wanted),
+        (Some(stored), Some(wanted)) => has_all(&stored, wanted),
         (None, None) => true,
         _ => false,
     };
