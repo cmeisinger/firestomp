@@ -70,8 +70,9 @@ before. Amazon charges for the room. If you do not want that, switch Remote stor
   set goes on with the next song you add ([#96](https://github.com/cmeisinger/firewalker/pull/96))
 - Going back closes an open question first. **Add a block** closes if another phone loads another preset
   ([#96](https://github.com/cmeisinger/firewalker/pull/96))
-- If some of several IRs that you add cannot be used, the app names each of them
-  ([#96](https://github.com/cmeisinger/firewalker/pull/96))
+- If some of several IRs that you add cannot be used, the app names each of them,
+  until you tap the list ([#96](https://github.com/cmeisinger/firewalker/pull/96),
+  [#99](https://github.com/cmeisinger/firewalker/pull/99))
 - A knob that you turn offline is kept as soon as you let go of it, in apps that keep offline changes. Sending them no
   longer says "Save them first" although nothing was changed ([#89](https://github.com/cmeisinger/firewalker/pull/89),
   [#94](https://github.com/cmeisinger/firewalker/pull/94))
