@@ -81,7 +81,7 @@ pub struct Known {
 pub struct Copied {
     /// Whether any of it is there.
     is_there: bool,
-    /// Whether all that is here of it is there, so that the one here can go.
+    /// Whether all that is here of it is there, and nobody is deleting it, so that the one here can go.
     is_whole: bool,
 }
 
@@ -294,6 +294,9 @@ impl Remote {
             return Err(GONE.into());
         }
         let _turn = self.inner.askers.try_acquire().map_err(|_| BUSY)?;
+        // S3 can take long to delete, and lists the files until they are gone.
+        let is_going = || self.inner.now().deleting.iter().any(|one| one == id);
+        let was_going = is_going();
         let mut found = files_there(&bucket, &choice, id)?;
         let files = found.remove(id).unwrap_or_default();
         let size_of = |name: &String| files.iter().find(|f| f.name == *name).map(|f| f.size);
@@ -302,7 +305,7 @@ impl Remote {
             (Some(there), Ok(here)) => *name != about && there != here.len(),
             (there, here) => there.is_none() && (here.is_ok() || *name == sound),
         };
-        let is_whole = !names_of(id).iter().any(is_missing);
+        let is_whole = !was_going && !is_going() && !names_of(id).iter().any(is_missing);
         self.inner.change_if(turn, |kept| {
             for name in names_of(id).iter().filter(|name| size_of(name).is_none()) {
                 kept.copied.remove(name);
