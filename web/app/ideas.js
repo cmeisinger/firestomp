@@ -1,4 +1,4 @@
-/* Ideas: the Record button on the Live page, and the page with what was recorded. */
+/* Ideas: the page with what was recorded, and the Record button, which is there and on the Live page. */
 
 let ideas = []; // what the server keeps
 let recorder = null; // what it records now, once it has said so
@@ -23,14 +23,14 @@ function takeRecorder(message) {
   recorder = message;
   if (before?.is_on && !recorder.is_on) {
     if (recorder.problem) say(recorder.problem);
-    else if (recorder.is_kept) say("Kept under Ideas in the menu.", true);
+    else if (recorder.is_kept) say(pageNow() === "ideas" ? "Kept." : "Kept under Ideas in the menu.", true);
     else if (recorder.is_kept === false) say("Nothing was recorded.");
     else say("The recording stopped, as the server started again. Look under Ideas in the menu for what was kept.");
   }
   drawIdeas();
 }
 
-/** Draw the button that records, and the page if it is open. */
+/** Draw the buttons that record, and the page if it is open. */
 function drawIdeas() {
   drawRecord();
   clearTimeout(ideaTimer);
@@ -48,13 +48,17 @@ function drawIdeas() {
 
 /** It records for everybody, so each phone can stop it. */
 function drawRecord() {
-  $("record").hidden = !recorder || Boolean(offline);
-  if ($("record").hidden) return;
-  $("record").classList.toggle("on", recorder.is_on);
-  const isHeard = recorder.seconds !== null;
-  write("record-text", recorder.is_on ? (isHeard ? `Stop ${clock(recorder.seconds)}` : "Starting…") : "Record");
+  for (const button of ["record", "record-here"]) {
+    $(button).hidden = !recorder || !state || Boolean(offline);
+    if ($(button).hidden) continue;
+    $(button).classList.toggle("on", recorder.is_on);
+    const isHeard = recorder.seconds !== null;
+    write(`${button}-text`, recorder.is_on ? (isHeard ? `Stop ${clock(recorder.seconds)}` : "Starting…") : "Record");
+  }
 }
-$("record").onclick = () => {
+
+/** Begin or end a recording of what the preset that is on sounds like. */
+function toggleRecording() {
   if (recorder.is_on) {
     send({ type: "stop_recording" });
     return;
@@ -62,18 +66,20 @@ $("record").onclick = () => {
   const { label, name } = presets[state.preset];
   // With changes that are not saved, the preset alone would not sound like this later.
   send({ type: "record_idea", preset: `${label} ${name}${state.edited ? ", edited" : ""}` });
-};
+}
+$("record").onclick = toggleRecording;
+$("record-here").onclick = toggleRecording;
 
 /** What there is to say about them. */
 function ideasInWords() {
   if (offline) return "The server keeps your ideas and plays them through your pedal, so they do not work offline.";
-  if (recorder?.is_on) return "Recording now. It shows up here once you stop it on the Live page.";
+  if (recorder?.is_on) return "Recording now. It shows up here once you stop it.";
   if (!tracks.may_play) {
     return "This server was started to look at the pedal, so it does not play ideas. You can still record and download"
       + " them.";
   }
   if (ideas.length) return copiesInWords();
-  return "Nothing is recorded yet. Tap Record on the Live page and play. The server keeps what you hear, and also the"
+  return "Nothing is recorded yet. Tap Record and play. The server keeps what you hear, and also the"
     + " guitar only, without any amp or effects.";
 }
 
