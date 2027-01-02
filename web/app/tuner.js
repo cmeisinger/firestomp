@@ -6,6 +6,7 @@ const STILL_IN_TUNE = 5; // a string moves a little while it rings, and that sho
 const LINGER = 1000; // how long a note stays after the string is quiet
 const NO_NOTE = "Play one string.";
 const TRY_AGAIN = 3000; // such as after the pedal was switched on
+const SURE = 1000; // whoever tapped Tuner by mistake in a song has left by then, before it is silent
 const NO_NEWS = 5000; // the server says something many times a second, so by then it is gone
 
 const NEAR = 10; // so close to a note, the small boxes that show it more exactly light up too
@@ -22,6 +23,7 @@ let hearing = null; // the connection that says what the server hears, while the
 let rightNote = null; // the note that is in tune now, with its octave
 let quietTimer = 0;
 let againTimer = 0;
+let openSince = null; // when the page was opened, while it is in sight
 let newsTimer = 0;
 let rings = []; // what the strobe is about to show, oldest first
 let ringsLate = 0; // how much later than the sound itself the news of it comes at best, by this phone's clock
@@ -175,6 +177,7 @@ function offerToStop() {
 function tune() {
   clearTimeout(againTimer);
   const isOpen = started && pageNow() === "tuner" && !offline && !document.hidden;
+  openSince = isOpen ? openSince ?? performance.now() : null;
   // Listening would end the recording, and one tap beside Ideas is too little for that. The server refuses it too, as
   // a phone that just woke up does not know yet what is recorded. But whoever is tuning goes on: with the pedal muted,
   // it must not get loud because of a tap on another phone.
@@ -192,6 +195,14 @@ function tune() {
     return;
   }
   if (hearing) return;
+  // Whoever muted it the last time wants that again.
+  const mutes = recall("mute-tuner") === "yes" && !state?.read_only;
+  const rest = openSince + SURE - performance.now();
+  if ((mutes || player.playing) && rest > 0) {
+    drawPitch(null, "Starting…");
+    againTimer = setTimeout(tune, rest);
+    return;
+  }
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   hearing = new WebSocket(`${scheme}://${location.host}/tuner?unless_recording=true`);
   drawMute("off");
@@ -206,8 +217,7 @@ function tune() {
     newsTimer = setTimeout(isGone, NO_NEWS);
   };
   waitForNews();
-  // Whoever muted it the last time wants that again.
-  hearing.onopen = () => { if (recall("mute-tuner") === "yes" && !state?.read_only) askMute(true); };
+  hearing.onopen = () => { if (mutes) askMute(true); };
   hearing.onmessage = ({ data }) => {
     waitForNews();
     const heard = JSON.parse(data);

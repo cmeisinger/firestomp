@@ -60,7 +60,7 @@ $("response-files").onchange = async () => {
       (problem) => refused.push(`${file.name}: ${problem}`));
     if (answer) ready.push({ ...JSON.parse(answer), side, name: nameFrom(file.name) });
   }
-  if (refused.length) say(refused.join(" "));
+  if (refused.length) say(refused.join(" "), false, refused.length > 1); // a list takes a while to read
   $("response-files").value = ""; // so that the same one can be chosen again
   if (!ready.length) return;
   const isFree = (place) => !responseIn(place);

@@ -6342,6 +6342,12 @@ test("what is used of a stereo IR is chosen and remembered", async () => {
   await pickSounds("bad.wav");
   await page.until("refused", () => $("message").textContent.startsWith("bad.wav: This is not a sound file"));
   assert.equal(await count(".new-response"), 1, "what was chosen before stays");
+  await page.run(() => { window.timer = messageTimer; });
+  await pickSounds("bad.wav", "also bad.wav");
+  await page.until("both are named", () => $("message").textContent.includes("also bad.wav: This is not"));
+  assert.equal(await page.run(() => messageTimer === timer && !$("message").hidden), true, "a list stays until a tap");
+  await page.tap("#message");
+  assert.equal(await page.shown("#message"), false);
 });
 
 test("IRs wait while the pedal is busy, and cannot change when only looking", async () => {
@@ -8741,6 +8747,35 @@ test("the pedal can be muted while tuning", async () => {
   await page.tell({ read_only: true });
   await page.run(() => drawMute("off"));
   assert.equal(await page.run(() => $("mute").disabled), true, "who only views cannot mute");
+});
+
+test("a wrong tap on Tuner mutes nothing and stops no track", async () => {
+  await enter();
+  await page.run(() => {
+    remember("mute-tuner", "yes");
+    window.tuners = [];
+    const Real = WebSocket;
+    window.WebSocket = class extends Real {
+      constructor(address) { super(address); tuners.push(address); }
+    };
+  });
+  await visit("tuner");
+  assert.equal(await page.text("#tuner-words"), "Starting…");
+  await page.run(() => tune()); // such as after news of a recording: the wait does not begin anew
+  await visit("sound");
+  await page.run(() => new Promise((done) => { setTimeout(done, SURE + 200); }));
+  assert.deepEqual(await page.run(() => tuners), [], "the server was never asked");
+  await visit("tuner");
+  await page.until("it is muted after a moment", () => $("mute").ariaChecked === "true");
+
+  await visit("sound");
+  await page.run(() => { remember("mute-tuner", "no"); player.playing = true; });
+  await visit("tuner");
+  assert.equal(await page.text("#tuner-words"), "Starting…", "a track plays");
+  await page.run(() => { player.playing = false; });
+  await visit("sound");
+  await visit("tuner");
+  assert.equal(await page.run(() => Boolean(hearing)), true, "nothing can be lost, so it listens at once");
 });
 
 test("offline the tuner says that it needs the pedal", async () => {
