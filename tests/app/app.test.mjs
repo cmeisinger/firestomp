@@ -4803,9 +4803,23 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
   assert.equal(await page.run(() => recorder.is_on), true);
   page.mistakes = page.mistakes.filter((words) => !words.includes("409"));
   await page.run(() => tune());
+  // A tap that was lost with the connection can be made again.
+  await page.run(() => {
+    const real = socket.send;
+    socket.send = () => { delete socket.send; if (socket.send !== real) socket.send = real; };
+    $("stop-and-tune").click();
+  });
+  assert.equal(await page.text("#stop-and-tune"), "Stopping…");
+  assert.equal(await page.run(() => { forgetAnswers(); return $("stop-and-tune").disabled; }), false);
   await page.tap("#stop-and-tune");
   await page.until("it listens", () => hearing && !recorder.is_on && $("tuner-words").textContent.startsWith("E: "));
   assert.equal(await page.shown("#stop-and-tune"), false);
+  // Whoever is tuning goes on, whatever another phone begins.
+  assert.equal(await page.run(() => {
+    const was = hearing;
+    takeRecorder({ ...recorder, is_on: true });
+    return hearing === was && $("stop-and-tune").hidden;
+  }), true);
 
   await visit("sound");
   // One tap too many leaves nothing. A phone that was locked from the start to the end hears that there is an idea.
