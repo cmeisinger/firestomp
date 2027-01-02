@@ -195,7 +195,8 @@ function drawSet() {
   $("set-now").hidden = !now;
   if (!now) return;
   const { list: { songs, name }, at, before, after, isGone } = now;
-  write("set-song", isGone ? `${songNow.gone.name}: removed from ${name}` : `${at + 1} of ${songs.length}: ${songInWords(songs[at])}`);
+  write("set-song", isGone ? `${songNow.gone.name}: removed from ${name}`
+    : `${at + 1} of ${songs.length}: ${songInWords(songs[at])}`);
   write("set-next", after ? `Next: ${songInWords(after)}` : isGone ? "No more songs after it" : `Last song of ${name}`);
   // At either end, an arrow can no longer be used. What the keyboard was on must not get lost with it.
   const isAtEnd = (!before && document.activeElement === $("set-back"))
