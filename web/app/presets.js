@@ -179,7 +179,8 @@ function askToMove(from, to) {
     moveAsked = state.backups?.version ?? null;
     pickToMove(null);
     if (isMoving) drawPresetList();
-    send({ type: "move_preset", from, to, swap, name, discard: (swap ? lost.swap : lost.room) && state.epoch === epoch });
+    const discard = (swap ? lost.swap : lost.room) && state.epoch === epoch;
+    send({ type: "move_preset", from, to, swap, name, discard });
   };
   const way = from < to ? ["up", from + 1, to] : ["down", to, from - 1];
   const words = [isNext ? `It changes places with “${presets[to].name}”.`
