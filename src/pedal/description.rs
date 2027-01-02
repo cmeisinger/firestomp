@@ -18,8 +18,8 @@ use crate::models::Models;
 
 const OTHER_BLOCKS: &str =
     "This server cannot send presets with added, replaced, moved or removed blocks.";
-pub(super) const ASSIGNED: &str =
-    "What footswitches, pedals, MIDI or snapshots control was changed. That cannot be sent yet.";
+pub(super) const ASSIGNED: &str = "What footswitches, pedals, MIDI or snapshots control was changed. \
+    That cannot be sent yet. Change it back in Offline to send the rest.";
 const BY_SNAPSHOT: &str = "Knobs that snapshots change cannot be sent.";
 const NEVER_PLAYED: &str =
     "A block was switched on or off in a snapshot that never played. That cannot be sent.";

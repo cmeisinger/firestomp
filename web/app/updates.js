@@ -249,9 +249,7 @@ function show(message) {
       drawIdeas();
       break;
     case "ideas":
-      ({ ideas } = message);
-      drawTracks(); // the Live page names the one that is on
-      drawIdeas();
+      takeIdeas(message);
       break;
     case "recorder":
       takeRecorder(message);

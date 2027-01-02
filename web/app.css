@@ -2308,6 +2308,11 @@ dialog p.message.good {
   font-size: 20px;
 }
 
+.tuner .go {
+  width: 100%;
+  margin-top: 8px;
+}
+
 /* A phone on its side. The tab says already which page it is, and the switch has to fit, beside the note. */
 @media (max-height: 480px) {
   .record.on,
@@ -3352,6 +3357,7 @@ body:has(.menu:not([hidden])) .message {
 }
 
 .ask .go,
+.tuner .go,
 #sending .go,
 #new-responses .go {
   background: var(--signal);

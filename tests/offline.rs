@@ -982,6 +982,15 @@ fn a_preset_with_other_blocks_is_built_in_a_blank_slot() {
         ),
         "{answer:?}"
     );
+    // Tries are gone afterwards, so they are only spoken of if there are any.
+    let words = |answer: Tried| match answer {
+        Tried::Answered(Answer::Ask { words, .. }) => words,
+        other => panic!("{other:?}"),
+    };
+    assert!(!words(answer).contains("tries"));
+    rig.pedal.keep_try().unwrap();
+    let answer = rig.pedal.send_edit(&asked, None).unwrap();
+    assert!(words(answer).ends_with("so save what you want to keep first."));
     asked.even_building = true;
     asked.only_check = true;
     let answer = rig.pedal.send_edit(&asked, None).unwrap();

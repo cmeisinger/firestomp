@@ -445,8 +445,9 @@ something plays or is recorded.
   takes about 20 MB. Ideas that come back from S3 count too.
 - When the server's storage is nearly full, it stops recording, so that there is room left for backups.
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
-- Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
-  is kept. After a power cut, the last moments may be missing.
+- The tuner cannot listen during a recording. If you open its page then, nothing stops until you tap **Stop and tune**.
+  Unplugging the pedal ends the recording, too. What you played until then is kept. After a power cut, the last moments
+  may be missing.
 - A Raspberry Pi 3 loses a tiny bit of the sound now and then. The app fills most of these gaps in a recording, but
   some clicks can still be left.
 
@@ -502,9 +503,9 @@ four times as many stripes go by, so they show smaller differences. Begin with t
 last bit. The stripes change color as soon as the string is in tune for most ears. The slower they drift after that, the
 more exact it is. Rows that are too fast to follow blur, and all of them fade as the string rings out.
 
-**Mute the pedal** silences it while you tune, by opening the pedal's own tuner. Damp the strings first, or it can
-crackle. The sound comes back when you leave the page, and the app remembers what you chose for the next time. If the
-pedal's tuner is still open after that, close it on the pedal.
+**Mute while tuning** silences the pedal by opening its own tuner. Damp the strings first, or it can crackle. The sound
+comes back when you leave the page, and the app remembers what you chose for the next time. If the pedal's tuner is
+still open after that, close it on the pedal.
 
 Like the tracks, the tuner needs a Raspberry Pi. A track pauses when the tuner opens, as both need the same way to the
 pedal. Tap it to go on afterwards.
@@ -757,7 +758,7 @@ app asks which one you want to keep. What is replaced is copied into a backup fi
   change, but the pedal goes on playing the older version and shows it as not saved. Do not save that. Tap the preset in
   the list again, and then **Load 01A without saving**, with the name of its slot.
 - Some changes cannot be sent, such as those to footswitches or to knobs that snapshots change. The app says so, and
-  keeps them.
+  keeps them. Change them back in Offline to send the rest of that preset.
 - New presets, and those with blocks that were added, changed for others, moved or removed, cannot be sent either,
   unless the settings also have `--try-offline-blocks`, as in `OPTIONS="--try-offline-edits --try-offline-blocks …`.
   Nobody has tried that on a real pedal yet. The pedal then builds each of them in a blank slot, so you need one.
