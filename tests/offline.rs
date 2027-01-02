@@ -1047,6 +1047,37 @@ fn a_new_preset_is_built_from_nothing_with_two_paths() {
 }
 
 #[test]
+fn a_block_is_off_in_one_snapshot_that_never_played_however_the_pedal_counts_those() {
+    for (name, wants_a_change) in [("silent-plays", false), ("silent-changes", true)] {
+        let mut rig = rig(name);
+        let before = own(&rig);
+        rig.xl().wants_a_change = wants_a_change;
+        let wanted = edit(&before, 5, |stored| {
+            stored["name"] = json!("From the couch");
+            add(stored, new_block("Minotaur", 1, 0, 0));
+            add(stored, new_block("Scream 808", 2, 0, 2));
+            stored["snapshots"][3]["enabled"][1] = json!(false);
+        });
+        is_built(&mut rig, &wanted);
+        let read = own(&rig);
+        let snapshots = read["stored"][5]["snapshots"].as_array().unwrap();
+        let is_on: Vec<_> = snapshots
+            .iter()
+            .map(|s| s["enabled"][1].as_bool())
+            .collect();
+        assert_eq!(
+            is_on,
+            [Some(true), Some(true), Some(true), Some(false)],
+            "{name}"
+        );
+        // Nobody has played the others, and that is still so.
+        let stored = Preset::parse(rig.xl().stored[5].1.as_ref().unwrap()).unwrap();
+        let played: Vec<_> = stored.snapshot_details().iter().map(|d| d.valid).collect();
+        assert_eq!(played[1..], [false, false, true], "{name}");
+    }
+}
+
+#[test]
 fn a_second_path_that_is_only_half_built_does_not_get_in_the_way() {
     let mut rig = rig("offline-half-a-path");
     let own = own(&rig);
