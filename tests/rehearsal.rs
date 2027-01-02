@@ -9,6 +9,7 @@ use std::process::{Command, Output};
 use std::time::Duration;
 
 use firewalker::backup::Library;
+use firewalker::calm::Calm;
 use firewalker::device::Device;
 use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
@@ -82,6 +83,7 @@ fn app_with(device: Box<dyn Device>, library: Option<Library>, favorites: Favori
             None,
             Access::default,
             || (),
+            Calm::default(),
         ),
         None,
     )

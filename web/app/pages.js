@@ -4,8 +4,10 @@ const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "
   "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
-const PAGES = ["sound", "presets", "tracks", "ideas", "tuner", "setlists", "setlist", "gear", "system",
+const PAGES = ["sound", "presets", "tracks", "ideas", "s3-ideas", "tuner", "setlists", "setlist", "gear", "system",
   ...UNDER_SYSTEM];
+/** The pages that are opened from another one in the menu, other than Settings. */
+const UNDER_OTHERS = { setlist: "setlists", "s3-ideas": "ideas" };
 const pageNow = () => MOVED[location.hash] ?? PAGES.find((page) => location.hash === `#${page}`) ?? "sound";
 const onPresets = () => pageNow() === "presets";
 
@@ -61,7 +63,7 @@ addEventListener("keydown", ({ key }) => {
 /** Mark the page in the menu that this one belongs to. */
 function drawMenu() {
   const page = pageNow();
-  const above = page === "setlist" ? "setlists" : UNDER_SYSTEM.includes(page) ? "system" : page;
+  const above = UNDER_SYSTEM.includes(page) ? "system" : UNDER_OTHERS[page] ?? page;
   for (const link of $("menu").children) link.ariaCurrent = link.hash === `#${above}` ? "page" : null;
 }
 
@@ -107,6 +109,8 @@ function showPage() {
   if (pageNow() === "tracks") drawTracks();
   else if (!isAdding) write("tracks-status", "");
   drawIdeas();
+  if (pageNow() === "ideas") openIdeas();
+  if (pageNow() === "s3-ideas") openS3Ideas();
   drawSetlists();
   if (pageNow() === "remote") openRemote();
   else $("key-secret").value = ""; // nobody else should find it there

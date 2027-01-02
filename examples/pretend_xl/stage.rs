@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use axum::Router;
 use firewalker::backup::Library;
+use firewalker::calm::Calm;
 use firewalker::connections::Limits;
 use firewalker::engine::Engine;
 use firewalker::favorites::Favorites;
@@ -132,6 +133,7 @@ fn server(rig: &mut Rig) -> (Router, Engine) {
         None,
         Access::default,
         || (),
+        Calm::default(),
     );
     let app = web::router(
         engine.clone(),

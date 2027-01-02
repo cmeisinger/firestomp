@@ -35,7 +35,8 @@ use crate::usage::free_room;
 use crate::web::in_the_back;
 
 use mend::{Mender, Moment, kept_of};
-use shelf::{Both, Shelf, Taking, Which};
+use shelf::{Both, Shelf, Taking};
+pub(crate) use shelf::{FOLDER, Idea as About, Which, is_id, name_of, name_of_about};
 
 /// How many pieces of sound there are in a second.
 const PIECES: usize = 50;
@@ -502,7 +503,12 @@ async fn download(
     let Ok((file, size)) = opened.await else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let parts = stream::unfold(Some(file), async |file| {
+    pass_on(file, size)
+}
+
+/// Send a sound of this size to a phone while it is read.
+pub(crate) fn pass_on(sound: impl Read + Send + 'static, size: u64) -> Response {
+    let parts = stream::unfold(Some(sound), async |file| {
         let mut file = file?; // none after a mistake, which ends the answer
         let read = in_the_back(move || {
             let mut part = vec![0; PART];

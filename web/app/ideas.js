@@ -42,6 +42,7 @@ function drawIdeas() {
   $("idea-player").hidden = !idea;
   if (idea) drawIdeaPlayer(idea);
   else shownIdea = null;
+  $("open-s3-ideas").hidden = Boolean(offline) || !copies.can_look;
   drawIdeaList();
 }
 
@@ -71,7 +72,7 @@ function ideasInWords() {
     return "This server was started to look at the pedal, so it does not play ideas. You can still record and download"
       + " them.";
   }
-  if (ideas.length) return "Ideas are only on the server, with no other copy. Download the ones you want to keep.";
+  if (ideas.length) return copiesInWords();
   return "Nothing is recorded yet. Tap Record on the Live page and play. The server keeps what you hear, and also the"
     + " guitar only, without any amp or effects.";
 }
@@ -98,14 +99,14 @@ $("restart-idea").onclick = () => send({ type: "seek_track", id: player.id, at: 
 
 /** All of them, the newest first. */
 function drawIdeaList() {
-  const drawnFrom = JSON.stringify([ideas, tracks.may_play, player.id, player.playing, isNumbered()]);
+  const drawnFrom = JSON.stringify([ideas, tracks.may_play, player.id, player.playing, isNumbered(), copies]);
   if (drawnFrom === listedIdeas) return;
   listedIdeas = drawnFrom;
   const giveBack = keepFocus($("idea-list"));
   $("idea-list").replaceChildren(...[...ideas].sort((a, b) => b.made - a.made).map((idea) => {
     const isOn = idea.id === player.id;
     const now = player.playing ? "Playing" : "Paused";
-    const about = aboutIdea(idea);
+    const about = [aboutIdea(idea), isOnS3(idea) && "on S3"].filter(Boolean).join(" · ");
     return element("div", { className: "track-row" },
       element("button", { type: "button", disabled: !tracks.may_play, onclick: () => toggleTrack(idea.id) },
         element("span", { textContent: ideaName(idea) }),
@@ -129,16 +130,21 @@ function nameIdea(idea) {
   return now || ideaName(idea);
 }
 
-/** Have the phone keep one of the two sounds. It is too large to fetch it here first. */
-function downloadIdea(idea, which, words) {
+/** Have the phone keep a sound from the server under this name. It is too large to fetch it here first. */
+function saveSound(address, name) {
   // Some signs in a name cannot be in a file's.
-  const name = `${nameIdea(idea)} ${words}`.replace(/[^\p{L}\p{N} '&()+-]/gu, "_");
-  element("a", { href: `/ideas/${idea.id}/${which}`, download: `${name}.wav` }).click();
+  const file = `${name.replace(/[^\p{L}\p{N} '&()+-]/gu, "_")}.wav`;
+  element("a", { href: address, download: file }).click();
+}
+
+/** Have it keep one of the two sounds of an idea. */
+function downloadIdea(idea, which, words) {
+  saveSound(`/ideas/${idea.id}/${which}`, `${nameIdea(idea)} ${words}`);
 }
 
 /** Offer what can be done with an idea. */
 function openIdea(idea) {
-  const { id, name } = idea;
+  const { name } = idea;
   $("idea-title").textContent = ideaName(idea);
   $("idea-new-name").value = name ?? "";
   $("idea-new-name").placeholder = ideaName(idea);
@@ -150,12 +156,7 @@ function openIdea(idea) {
   $("download-guitar").onclick = () => downloadIdea(idea, "guitar", "guitar only");
   $("delete-idea").onclick = () => {
     $("idea").close();
-    $("forget-idea-title").textContent = `Delete ${ideaName(idea)}?`;
-    $("confirm-forget-idea").onclick = () => {
-      $("forget-idea").close();
-      send({ type: "delete_idea", id });
-    };
-    $("forget-idea").showModal();
+    askWhatToDelete(idea);
   };
   $("idea").showModal();
 }

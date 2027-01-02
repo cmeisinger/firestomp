@@ -283,6 +283,17 @@
         <p id="idea-problem" role="status"></p>
       </div>
       <div id="idea-list" class="backup-list"></div>
+      <a id="open-s3-ideas" class="option-row" href="#s3-ideas" hidden>
+        <span>Ideas on S3 <span class="what">Download the copies there, or delete them.</span></span>
+        <span aria-hidden="true">›</span>
+      </a>
+    </section>
+
+    <section id="s3-ideas" class="page backups tracks" aria-labelledby="s3-ideas-title" hidden>
+      <a class="back" href="#ideas"><span aria-hidden="true">‹</span> Ideas</a>
+      <h1 id="s3-ideas-title">Ideas on S3</h1>
+      <p id="s3-ideas-note" role="status"></p>
+      <div id="s3-idea-list" class="backup-list"></div>
     </section>
 
     <section id="setlists" class="page backups" aria-labelledby="setlists-title" hidden>
@@ -445,9 +456,9 @@
       <form id="remote-form" class="settings">
         <label>Copy to S3
           <span class="what">The backups, which have all presets, settings, IRs and favorite blocks. Also starred
-            presets, notes, kept blocks, set lists, backing tracks and the Pi's own setup, without ideas, keys,
-            passwords or certificates. Nothing is deleted there, except old backups if you chose how many to
-            keep.</span>
+            presets, notes, kept blocks, set lists, backing tracks, ideas and the Pi's own setup, without keys,
+            passwords or certificates. Nothing is deleted there by itself, except old backups if you chose how
+            many to keep.</span>
           <span id="remote-left-out" class="what" hidden></span>
           <select id="remote-enabled" class="search">
             <option value="no">Off</option>
@@ -488,7 +499,8 @@
       <div class="backup-now">
         <h2>Restore</h2>
         <p>Brings back the backups and backing tracks that are missing here, and adds the starred presets,
-          notes, kept blocks and set lists. Nothing here is replaced, and nothing on the pedal changes.</p>
+          notes, kept blocks and set lists. Nothing here is replaced, and nothing on the pedal changes. Ideas do
+          not come back this way: download them under Ideas.</p>
         <p id="restore-setup" hidden>It does not set up the Pi. On a new one, run the installer first.</p>
         <button id="restore-remote">Restore from S3</button>
         <p id="remote-restored" role="status"></p>
@@ -1286,10 +1298,31 @@
 
   <dialog id="forget-idea" class="ask" aria-labelledby="forget-idea-title">
     <h2 id="forget-idea-title"></h2>
-    <p>Both the sound and the guitar are removed from the server. This cannot be undone.</p>
+    <p id="forget-idea-text"></p>
     <div class="pair">
       <button id="cancel-forget-idea">Cancel</button>
       <button id="confirm-forget-idea" class="danger">Delete</button>
+      <button id="forget-both" class="danger" hidden>From both</button>
+    </div>
+  </dialog>
+
+  <dialog id="s3-idea" class="ask" aria-labelledby="s3-idea-title">
+    <h2 id="s3-idea-title"></h2>
+    <p id="s3-idea-about"></p>
+    <div class="stack">
+      <button id="s3-sound" type="button">Download the sound</button>
+      <button id="s3-guitar" type="button">Download the guitar only</button>
+      <button id="delete-s3-idea" type="button">Delete from S3…</button>
+      <button id="close-s3-idea" type="button" autofocus>Cancel</button>
+    </div>
+  </dialog>
+
+  <dialog id="forget-s3" class="ask" aria-labelledby="forget-s3-title">
+    <h2 id="forget-s3-title"></h2>
+    <p id="forget-s3-text"></p>
+    <div class="pair">
+      <button id="cancel-forget-s3">Cancel</button>
+      <button id="confirm-forget-s3" class="danger">Delete</button>
     </div>
   </dialog>
 

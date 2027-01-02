@@ -179,7 +179,7 @@ async fn main() -> ExitCode {
             }
         }
     } else {
-        Ideas::of_the_pedal(home.clone(), tuner.turn(), tracks.clone(), calm)
+        Ideas::of_the_pedal(home.clone(), tuner.turn(), tracks.clone(), calm.clone())
     };
     let along = tracks.clone();
     let engine = Engine::start_with(pedal, move |going| {
@@ -204,6 +204,7 @@ async fn main() -> ExitCode {
         Some(tracks.clone()),
         Access::of_this_computer,
         keep,
+        calm,
     );
     let library = (!options.simulate).then_some(library);
     let app = web::router(

@@ -13,6 +13,7 @@ use serde::de::DeserializeOwned;
 
 use super::{Inner, Kept, Now, Version, files_in, keys};
 use crate::backup::{Checked, Library};
+use crate::calm::Calm;
 use crate::favorites::{Favorites, NOTES};
 use crate::keeping::read_kept;
 use crate::kept_blocks::{BLOCKS, KeptBlock};
@@ -57,6 +58,8 @@ pub async fn try_restore(
         // They are large, and there may be no room for all of them twice.
         tracks: None,
         keep: Box::new(|| ()),
+        calm: Calm::default(),
+        read: Mutex::default(),
         now: Mutex::new(Now {
             kept: Kept {
                 choice: kept.choice,

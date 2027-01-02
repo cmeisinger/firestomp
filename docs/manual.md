@@ -424,12 +424,19 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 
 - give it a **Name**
 - **Download the sound** or **Download the guitar only** as a WAV file, such as for a recording program on your computer
-- **Delete…** it, which cannot be undone
+- **Delete…** it, which cannot be undone. If it is on S3 as well, the app asks whether to delete it there too. With
+  **Only from the server**, the copy on S3 stays
+
+**On S3:** while [Remote storage](#remote-storage) is on, each idea is copied there by itself, with both versions, its
+name and its preset. That waits while something plays or is recorded. An idea that is there says "on S3". **Ideas on
+S3** at the end of the page lists what is there, also what the server no longer has. Tap one to download it or to delete
+it there. An idea that you delete there stays on the server, and is not copied again. To hear one that is only on S3,
+download it.
 
 **Good to know:**
 
-- Ideas are only on the server. No backup has them, and they are not copied to S3, so download the ones you want to
-  keep.
+- No backup has your ideas, and **Restore from S3** does not bring them back to the server. Without Remote storage they
+  are only on the server, so download the ones you want to keep.
 - One idea can last 15 minutes. There can be 1000, and all together can take 5 GB, which is about 4 hours. A minute
   takes about 20 MB.
 - When the server's storage is nearly full, it stops recording, so that there is room left for backups.
@@ -531,8 +538,8 @@ not HX Edit's kind: each program can only restore its own.
 ### Remote storage
 
 Copies what the server keeps to a bucket of your own at Amazon S3, by itself and in the background: backups, stars,
-notes, kept blocks, set lists, tracks, and how the Pi is set up. Ideas, passwords and keys are not copied.
-Nothing is deleted there, except old backups if you chose how many to keep. [Backups, S3 and
+notes, kept blocks, set lists, tracks, [ideas](#ideas), and how the Pi is set up. Passwords and keys are not copied.
+Nothing is deleted there by itself, except old backups if you chose how many to keep. [Backups, S3 and
 files](backups.md#remote-storage) says how to make the bucket and its key.
 
 1. Type the key under **Key**, and tap **Save key**. Its secret is never shown again.
@@ -540,9 +547,9 @@ files](backups.md#remote-storage) says how to make the bucket and its key.
 3. The line at the top says how it goes. **Copy now** does not wait for the next time. The page also names files of the
    Pi's setup that were left out, as there seems to be a password or a key in them.
 
-**Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi, but not how the Pi was
-set up. It replaces nothing here, and changes nothing on the pedal. For that, open one of the backups afterwards. From a
-real bucket this was only tried out with `--try-restore`, which changes nothing. [Backups, S3 and
+**Restore from S3** brings back what is missing on this server, such as on a new Raspberry Pi, but not your ideas or how
+the Pi was set up. It replaces nothing here, and changes nothing on the pedal. For that, open one of the backups
+afterwards. From a real bucket this was only tried out with `--try-restore`, which changes nothing. [Backups, S3 and
 files](backups.md#remote-storage) says how to do that yourself.
 
 ### Files

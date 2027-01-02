@@ -33,7 +33,7 @@ An app that shows photos has to show who took them and their licenses. Both are 
 
 `GET /api` needs no passcode, and also answers while Line 6's files are still missing:
 
-    { "version": 1, "oldest": 1 }
+    { "version": 2, "oldest": 1 }
 
 - `version` goes up with everything that is added to the API.
 - `oldest` is the oldest version that still works as it did. It only goes up if something changes or goes away.
@@ -64,7 +64,7 @@ follow to another name.
   `Host`. Otherwise `/live`, `/tuner`, `/passcode` and whatever changes something answer with 403.
 - Some addresses keep the pedal or the backups busy. They need a header called `x-firewalker`, with any value, or else
   answer with 403: all that begin with `/setlist`, `/presets/`, `/saved`, `/versions/`, `/tries/`, `/own-presets` and
-  `/offline-edits`. An app can send it with every request.
+  `/offline-edits`, and `/remote/ideas` itself. An app can send it with every request.
 
 ### The passcode
 
@@ -409,6 +409,7 @@ one has it. It can have up to 100 knobs, and 8 KB as JSON:
 A track is a song to play along with. An idea is something that somebody played and recorded. Both are on the server.
 The list of tracks is in `tracks`, and what is playing is in `player`. The list of ideas is in `ideas`, and whether one
 is being recorded is in `recorder`. What is deleted here is gone from the server, and `undo` does not bring it back.
+[The copy of an idea in S3](api-addresses.md#the-ideas-in-s3) stays.
 
 For `play_track`, `play_idea`, `record_idea` and `stop_recording`, `accepted` only means that the server heard it.
 Whether it plays is in `playing` and `problem` of the `player`. Whether it records is in `is_on` of the `recorder`. Once
@@ -461,6 +462,7 @@ that is `false` again, `is_kept` says whether there is an idea, and `problem` wh
 | `GET /settings`, `GET /firmware` | [The pedal itself](api-addresses.md#the-pedal-itself): its settings, and the newest firmware |
 | `POST /tracks`, `POST /tracks/{id}/{at}`, `GET /ideas/{id}/{which}` | [Tracks and ideas](api-addresses.md#tracks-and-ideas) as files |
 | `GET /remote`, `POST /remote`, `POST /remote/keys`, `POST /remote/copy`, `POST /remote/restore` | [The copy in S3](api-addresses.md#the-copy-in-s3) |
+| `GET /remote/ideas`, `GET /remote/ideas/known`, `GET /remote/ideas/{id}/{which}`, `POST /remote/ideas/delete` | [The ideas in S3](api-addresses.md#the-ideas-in-s3) |
 | `GET /update`, `POST /update` | [Updates of the server](api-addresses.md#updates) |
 | `GET /wifi`, `POST /wifi` | [The Wi-Fi of the Raspberry Pi](api-addresses.md#wi-fi) |
 | `GET /usage/{span}`, `GET /resources` | [Processor and memory](api-addresses.md#processor-and-memory) |

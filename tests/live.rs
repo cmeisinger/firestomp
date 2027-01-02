@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use firewalker::backup::Kept;
+use firewalker::calm::Calm;
 use firewalker::connections::Limits;
 use firewalker::device::{Device, Gear, Move, Paths, PresetEntry, Result, State};
 use firewalker::files::Incoming;
@@ -1784,6 +1785,7 @@ fn no_storage() -> Remote {
         None,
         Access::default,
         || (),
+        Calm::default(),
     )
 }
 

@@ -10,6 +10,9 @@ function remoteInWords(remote) {
   if (remote.copying && !remote.waiting) return "Looking for new files…";
   if (remote.copying) return `Copying. ${plural(remote.waiting, "file")} to go.`;
   if (remote.problem) return `${remote.problem} It tries again every few minutes.`;
+  if (remote.waiting) {
+    return `Copying waits while something plays or is recorded. ${plural(remote.waiting, "file")} to go.`;
+  }
   if (!remote.copied) return "On. There is nothing to copy yet.";
   const when = new Date(remote.last * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   return `Up to date. ${plural(remote.copied, "file")} copied, the last on ${when}.`;

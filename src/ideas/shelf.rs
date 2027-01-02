@@ -16,7 +16,7 @@ use super::mend::Moment;
 /// The list of the ideas, in the server's own folder.
 const LIST: &str = "ideas.json";
 /// The folder with the ideas themselves.
-const FOLDER: &str = "ideas";
+pub(crate) const FOLDER: &str = "ideas";
 const LONGEST_NAME: usize = 100;
 /// How much all of them together may take, so that the backups keep some room.
 const LARGEST_ALL: u64 = 5 * 1024 * 1024 * 1024;
@@ -97,6 +97,27 @@ impl Which {
     }
 }
 
+/// Whether this can be the id of an idea. It becomes part of the names of files.
+pub(crate) fn is_id(id: &str) -> bool {
+    let is_digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    id.len() == 16 && id.bytes().all(is_digit)
+}
+
+/// The file with one of the sounds of an idea, by its place in the server's own folder.
+pub(crate) fn name_of(id: &str, which: Which) -> String {
+    let which = match which {
+        Which::Sound => "sound",
+        Which::Guitar => "guitar",
+    };
+    format!("{FOLDER}/{id}-{which}.wav")
+}
+
+/// The small file that says what an idea is. It is for the copy in S3, where the list would be of no use: what is there
+/// can be something else than what is here.
+pub(crate) fn name_of_about(id: &str) -> String {
+    format!("{FOLDER}/{id}.json")
+}
+
 /// What both files get of a piece of sound.
 pub(super) struct Both([Vec<u8>; 2]);
 
@@ -123,8 +144,25 @@ pub struct Idea {
 
 impl Idea {
     fn is_fine(&self) -> bool {
-        let is_digit = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
-        self.id.len() == 16 && self.id.bytes().all(is_digit) && self.seconds >= 0.0
+        is_id(&self.id) && self.seconds >= 0.0
+    }
+
+    /// Read what the small file of this idea says.
+    pub(crate) fn read(home: &Path, id: &str) -> Option<Self> {
+        let read: Option<Self> = read_kept(&home.join(name_of_about(id))).ok()?;
+        read.filter(|idea| idea.is_fine() && idea.id == id)
+    }
+
+    /// The same for one that somebody else may have written.
+    pub(crate) fn from_outside(text: &str, id: &str) -> Option<Self> {
+        let mut idea: Self = serde_json::from_str(text).ok()?;
+        idea.preset = tidy(&idea.preset);
+        idea.name = idea.name.map(|name| tidy(&name)).filter(|n| !n.is_empty());
+        (idea.is_fine() && idea.id == id).then_some(idea)
+    }
+
+    pub(crate) fn made(&self) -> u64 {
+        self.made
     }
 
     /// How many bytes its files take.
@@ -183,7 +221,21 @@ impl Shelf {
         {
             log::error(format_args!("{problem}"));
         }
+        for idea in &shelf.ideas {
+            shelf.describe(idea);
+        }
         shelf
+    }
+
+    /// Have the small file of an idea say what it is, once it is over. If that cannot be written, the next start tries
+    /// again.
+    fn describe(&self, idea: &Idea) {
+        if idea.seconds == 0.0 || Idea::read(&self.home, &idea.id).as_ref() == Some(idea) {
+            return;
+        }
+        if let Err(error) = keep(&self.home.join(name_of_about(&idea.id)), idea) {
+            log::error(format_args!("An idea could not be described: {error}"));
+        }
     }
 
     /// Take in the files that are in no list.
@@ -251,17 +303,17 @@ impl Shelf {
     }
 
     pub fn file(&self, id: &str, which: Which) -> PathBuf {
-        let which = match which {
-            Which::Sound => "sound",
-            Which::Guitar => "guitar",
-        };
-        self.home.join(FOLDER).join(format!("{id}-{which}.wav"))
+        self.home.join(name_of(id, which))
     }
 
     /// The sound goes last. An idea is found again by it, so that nothing stays behind unseen if the power goes between
     /// the two.
     fn remove_files(&self, id: &str) -> Result<(), String> {
-        let files = [Which::Guitar, Which::Sound].map(|which| self.file(id, which));
+        let files = [
+            self.home.join(name_of_about(id)),
+            self.file(id, Which::Guitar),
+            self.file(id, Which::Sound),
+        ];
         files
             .iter()
             .try_for_each(|file| remove(file))
@@ -334,7 +386,11 @@ impl Shelf {
         }
         match self.find(id) {
             Ok(idea) if idea.seconds == 0.0 => Err(NOT_FINISHED),
-            _ => Ok(()),
+            Ok(idea) => {
+                self.describe(idea);
+                Ok(())
+            }
+            Err(_) => Ok(()),
         }
     }
 
@@ -350,7 +406,9 @@ impl Shelf {
             if let Some(idea) = self.ideas.iter_mut().find(|idea| idea.id == id) {
                 idea.name = before;
             }
-        })
+        })?;
+        self.describe(self.find(id)?);
+        Ok(())
     }
 
     /// The files go first. That makes room for the list, which could not be written on a full disk otherwise.
@@ -409,6 +467,7 @@ pub(super) mod tests {
         let mut shelf = shelf("both");
         let id = take(&mut shelf, 2);
         assert!(shelf.delete(&id).is_err(), "it is not over yet");
+        assert!(!shelf.home.join(name_of_about(&id)).exists());
         shelf.finish(&id).unwrap();
         let idea = shelf.find(&id).unwrap();
         assert_eq!(
@@ -433,11 +492,35 @@ pub(super) mod tests {
         let again = Shelf::load(shelf.home.clone());
         assert_eq!(again.ideas, shelf.ideas);
         assert_eq!(again.ideas[0].name.as_deref(), Some("Riff in E"));
+        let about = || Idea::read(&shelf.home, &id);
+        assert_eq!(about().as_ref(), Some(&shelf.ideas[0]), "with its new name");
+        // Ideas from before there was such a file get one.
+        fs::remove_file(shelf.home.join(name_of_about(&id))).unwrap();
+        Shelf::load(shelf.home.clone());
+        assert_eq!(about().as_ref(), Some(&shelf.ideas[0]));
         shelf.delete(&id).unwrap();
         assert!(shelf.delete(&id).is_err());
         assert_eq!(fs::read_dir(shelf.home.join(FOLDER)).unwrap().count(), 0);
         assert_eq!(Shelf::load(shelf.home.clone()).ideas, vec![]);
         fs::remove_dir_all(&shelf.home).unwrap();
+    }
+
+    #[test]
+    fn what_others_say_about_an_idea_is_checked() {
+        let id = "0123456789abcdef";
+        let said = |id: &str, name: &str| {
+            format!(r#"{{"id":"{id}","made":1,"preset":"01A\nLead","name":{name},"seconds":2.5}}"#)
+        };
+        let idea = Idea::from_outside(&said(id, r#""  Riff ""#), id).unwrap();
+        assert_eq!(
+            (&*idea.preset, idea.name.as_deref()),
+            ("01ALead", Some("Riff"))
+        );
+        let idea = Idea::from_outside(&said(id, r#""  ""#), id).unwrap();
+        assert_eq!(idea.name, None);
+        for bad in [said("fedcba9876543210", "null"), "{".into(), String::new()] {
+            assert!(Idea::from_outside(&bad, id).is_none(), "{bad}");
+        }
     }
 
     #[test]

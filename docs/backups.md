@@ -69,11 +69,11 @@ again. The tempo, and where the volume knob stands, are not treated as settings.
 
 ## Remote storage
 
-Settings > Remote storage keeps a copy in S3 of what the server has: the backups, with all presets, settings,
-impulse responses and favorite blocks of the pedal, the starred presets, the notes, the blocks kept in the app, the set
-lists, the backing tracks, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself once
-a day. It sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there, except
-old backups if **Keep at most** has a number. The passcode and the ideas are not copied. While it is on, the server also
+Settings > Remote storage keeps a copy in S3 of what the server has: the backups, with all presets, settings, impulse
+responses and favorite blocks of the pedal, the starred presets, the notes, the blocks kept in the app, the set lists,
+the backing tracks, the ideas, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself
+once a day. It sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there by
+itself, except old backups if **Keep at most** has a number. The passcode is not copied. While it is on, the server also
 reads the pedal's impulse responses after connecting and after each change to them, but not while a track plays or an
 idea is recorded. If they are not as in the newest copy, it makes a new one, which is in the list under Settings >
 Backups like any other. To set it up:
@@ -83,6 +83,7 @@ Backups like any other. To set it up:
    also needs `s3:GetObject`, and `s3:ListBucket` on the bucket itself. Without those, the server cannot
    see the lists of an earlier one either, and replaces them. To keep only so many backups there, it needs
    `s3:DeleteObject`. Without it, copying goes on, and the Backups page says that the old ones stay.
+   **Ideas on S3** needs all of these: to list, to download and to delete.
 3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
    ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
    the secret, and neither is copied to S3. The connection to the server is not encrypted, so type
@@ -103,12 +104,21 @@ For storage that is not Amazon's but works like it, set `AWS_ENDPOINT_URL` to it
 address before starting the server. The choices, and what was copied, are in
 `remote-storage.json`.
 
-**Restore from S3**, on the same page, brings everything back to the running server, such as after moving it to another
-computer. It fetches the backups and backing tracks that are missing here, and adds the starred presets, notes, kept
-blocks and set lists to those here. A kept block with a name that is here already is left out. So is a set list that is
-still here, even if it was changed since. Another one with the same name gets a number, such as "Friday (2)". It
-replaces and deletes nothing here, and changes nothing on the pedal. For that, open one of the backups under Settings >
-Backups. A file counts only once it has arrived whole, and names that would lead elsewhere are skipped.
+Ideas go after everything else, as they are large: a minute takes about 20 MB, and all together can take 5 GB, which
+Amazon charges for. Each has up to three files under `ideas/`: the sound, the guitar only, and a small one with its
+name, its preset, when it was made and how long it is. Nothing is sent while a track or an idea plays or something is
+recorded, as that could make it click. What was on its way then goes again later.
+
+**Ideas on S3**, at the end of the Ideas page, lists, downloads and deletes them, also while copying is off. Everybody
+who can open the app can do that. What is deleted on one side stays on the other, unless you choose to delete both. With
+versioning on for the bucket, what was deleted there is kept as an old version, and can be brought back at Amazon.
+
+**Restore from S3**, on the same page, brings everything but the ideas back to the running server, such as after moving
+it to another computer. It fetches the backups and backing tracks that are missing here, and adds the starred presets,
+notes, kept blocks and set lists to those here. A kept block with a name that is here already is left out. So is a set
+list that is still here, even if it was changed since. Another one with the same name gets a number, such as "Friday
+(2)". It replaces and deletes nothing here, and changes nothing on the pedal. For that, open one of the backups under
+Settings > Backups. A file counts only once it has arrived whole, and names that would lead elsewhere are skipped.
 
 The files with the stars, notes, kept blocks, set lists and tracks change, so the newest replaces the one on S3. A
 server that finds files of another one there, such as of the one it replaces, first puts those aside under `earlier/`,

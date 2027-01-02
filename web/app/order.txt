@@ -28,6 +28,7 @@ firmware
 installation
 tracks
 ideas
+s3-ideas
 setlists
 remote
 wifi

@@ -3,14 +3,19 @@
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::io::Write as _;
+use std::io::{self, Read, Write as _};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
 
 /// Goes between the answers that curl prints, before the status of each.
 const MARK: &str = "\n#status ";
 /// How often to ask for more of a list. There are up to a thousand files in each.
 const MOST_PAGES: usize = 200;
+/// How much of a file to wait for before it counts as coming, in bytes.
+const FIRST: usize = 16 * 1024;
+/// How often to look whether sending has to stop.
+const LOOK: Duration = Duration::from_millis(20);
 
 /// What S3 asks for to let somebody in. The secret is never shown, logged or sent to a phone.
 #[derive(Clone, PartialEq, Eq)]
@@ -72,6 +77,8 @@ fn keys_in(text: &str) -> Option<Keys> {
 pub struct Found {
     pub name: String,
     pub size: u64,
+    /// When it was put there, the way S3 writes it.
+    pub changed: String,
 }
 
 /// A bucket, and how to get in.
@@ -111,11 +118,31 @@ impl Bucket {
     /// Send files, each under its name there. Says how many of them, from the
     /// first on, have arrived, and what went wrong with the next one.
     pub fn put(&self, files: &[(PathBuf, String)]) -> (usize, Option<String>) {
+        self.put_until(files, || false)
+    }
+
+    /// The same, but break off as soon as `has_to_stop` says so. The file on its way then does not arrive.
+    pub fn put_until(
+        &self,
+        files: &[(PathBuf, String)],
+        has_to_stop: impl Fn() -> bool,
+    ) -> (usize, Option<String>) {
         let step = |(path, name): &(PathBuf, String)| {
             let path = path.display().to_string();
             self.step(&encoded(name, "/"), &[("upload-file", path)])
         };
-        let said = Self::run(&together(files.iter().map(step)));
+        let steps = together(files.iter().map(step));
+        let said = Self::begin(&steps, "--fail-with-body").and_then(|mut curl| {
+            // What it says about this few files fits into what the system holds for it meanwhile.
+            while matches!(curl.try_wait(), Ok(None)) {
+                if has_to_stop() {
+                    let _ = curl.kill();
+                    break;
+                }
+                std::thread::sleep(LOOK);
+            }
+            Self::end(curl)
+        });
         arrived(files.len(), said, "put files in", |_| String::new())
     }
 
@@ -135,6 +162,42 @@ impl Bucket {
             String::from_utf8_lossy(&read).into_owned()
         };
         arrived(files.len(), said, "read files in", answer)
+    }
+
+    /// What is in these small files there, none larger than `largest`. It ends before the first that cannot be read.
+    pub fn read(&self, names: &[String], largest: u64) -> Result<Vec<String>, String> {
+        let step = |name: &String| {
+            let options = [("max-filesize", largest.to_string())];
+            self.step(&encoded(name, "/"), &options)
+        };
+        let said = Self::run(&together(names.iter().map(step)))?;
+        let fine = said.into_iter().take_while(|(status, _)| *status == 200);
+        Ok(fine.map(|(_, answer)| answer).collect())
+    }
+
+    /// Fetch one file bit by bit, for what is too large to keep here. The first bit is there already, so an error that
+    /// comes later means that it broke off.
+    pub fn open(&self, name: &str) -> Result<Coming, String> {
+        let said = format!("%{{stderr}}{MARK}%{{http_code}} %{{exitcode}}\n");
+        let step = self.step(&encoded(name, "/"), &[("write-out", said)]);
+        let mut coming = Coming {
+            curl: Self::begin(&step, "--fail")?,
+            first: vec![0; FIRST],
+        };
+        let out = coming.curl.stdout.as_mut().expect("it was asked for");
+        let count = out.read(&mut coming.first).unwrap_or(0);
+        coming.first.truncate(count);
+        if count > 0 {
+            return Ok(coming);
+        }
+        let mut said = String::new();
+        let err = coming.curl.stderr.as_mut().expect("it was asked for");
+        let _ = err.read_to_string(&mut said);
+        let status = said.split_once(MARK).map_or(0, |(_, s)| status_in(s));
+        Err(match status {
+            200 | 404 => "That file is no longer there.".into(),
+            status => explain(status, "", "read files in"),
+        })
     }
 
     /// Remove files by their names there. Says the same. One that is not there counts as removed.
@@ -185,6 +248,7 @@ impl Bucket {
                 Some(Found {
                     name: field(about, "Key")?,
                     size: field(about, "Size")?.parse().ok()?,
+                    changed: field(about, "LastModified").unwrap_or_default(),
                 })
             });
             // They come in order. Some can come once more, see `after`.
@@ -201,28 +265,34 @@ impl Bucket {
     /// Have curl do these steps. Gives the status and the answer of each, up to
     /// the first that fails.
     fn run(steps: &str) -> Result<Vec<(u16, String)>, String> {
-        let missing = |_| "The server needs the program curl to copy to S3.".to_string();
+        Self::end(Self::begin(steps, "--fail-with-body")?)
+    }
+
+    /// Have curl begin with these steps. `failing` is what it does with the words of a refusal.
+    fn begin(steps: &str, failing: &str) -> Result<Child, String> {
         // The keys go in here and not on the command line, which anybody on this
         // computer can read. `-q` leaves out the settings of whoever runs this.
         let mut curl = Command::new("curl")
-            .args([
-                "-q",
-                "--silent",
-                "--fail-with-body",
-                "--fail-early",
-                "--config",
-                "-",
-            ])
+            .args(["-q", "--silent", failing, "--fail-early", "--config", "-"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped()) // silent, unless it is asked to say something there
             .spawn()
             .map_err(missing)?;
         let mut input = curl.stdin.take().expect("it was asked for");
         let sent = input.write_all(steps.as_bytes());
         drop(input);
+        if let Err(error) = sent {
+            let _ = curl.kill();
+            let _ = curl.wait();
+            return Err(format!("curl stopped: {error}"));
+        }
+        Ok(curl)
+    }
+
+    /// Wait until it is done with them, and read what it says.
+    fn end(curl: Child) -> Result<Vec<(u16, String)>, String> {
         let output = curl.wait_with_output().map_err(missing)?;
-        sent.map_err(|e| format!("curl stopped: {e}"))?;
         let text = String::from_utf8_lossy(&output.stdout);
         let mut said = vec![];
         let mut rest = &*text;
@@ -258,6 +328,41 @@ impl Bucket {
         step.push_str("globoff\n");
         step
     }
+}
+
+/// A file on its way from there. Whoever drops it does not want the rest.
+pub struct Coming {
+    curl: Child,
+    /// What is here and was not read yet.
+    first: Vec<u8>,
+}
+
+impl Read for Coming {
+    fn read(&mut self, part: &mut [u8]) -> io::Result<usize> {
+        if !self.first.is_empty() {
+            let count = self.first.len().min(part.len());
+            part[..count].copy_from_slice(&self.first[..count]);
+            self.first.drain(..count);
+            return Ok(count);
+        }
+        let out = self.curl.stdout.as_mut().expect("it was asked for");
+        let count = out.read(part)?;
+        if count == 0 && !part.is_empty() && !self.curl.wait()?.success() {
+            return Err(io::Error::other("The file broke off."));
+        }
+        Ok(count)
+    }
+}
+
+impl Drop for Coming {
+    fn drop(&mut self) {
+        let _ = self.curl.kill();
+        let _ = self.curl.wait();
+    }
+}
+
+fn missing(_: io::Error) -> String {
+    "The server needs the program curl to copy to S3.".into()
 }
 
 /// What S3 said, and 0 if it did not get to say all of it: a file can break off
