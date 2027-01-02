@@ -2098,6 +2098,11 @@ async fn notes_reach_every_phone_and_go_with_what_is_deleted() {
     other
         .until(|m| m["notes"] == json!({"0": "Neck pickup"}))
         .await;
+    let late = json!({"type": "set_note", "index": 0, "note": "Capo 2", "was": ""});
+    other.send(late).await;
+    let error = other.next("error").await;
+    let words = error["message"].as_str().unwrap();
+    assert!(words.starts_with("Somebody else just changed"), "{words}");
     mine.send(note(0, &"a".repeat(201))).await;
     let error = mine.next("error").await;
     assert_eq!(error["message"], "A note has at most 200 characters.");

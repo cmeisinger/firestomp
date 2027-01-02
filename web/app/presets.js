@@ -173,9 +173,15 @@ function askToMove(from, to) {
   // What the question says is lost. If more would be by the time of the answer, the server refuses.
   const lost = { room: loses(false), swap: loses(true) };
   const { epoch } = state;
+  const there = presets[to];
   const go = (swap) => {
     if (isHeld()) return;
     $("move").close();
+    const now = presets[to];
+    if (now.name !== there.name || isNew(now) !== isNew(there)) {
+      say(`${asOnPedal(now.label)} has ${replacedInWords(now)} now. Look again before you move anything there.`);
+      return;
+    }
     moveAsked = state.backups?.version ?? null;
     pickToMove(null);
     if (isMoving) drawPresetList();
