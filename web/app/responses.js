@@ -56,7 +56,7 @@ $("response-files").onchange = async () => {
   const side = $("stereo-side").value;
   const ready = [];
   for (const file of files) {
-    const answer = await askForFile(`/responses?side=${side}`, { method: "POST", body: file });
+    const answer = await askForFile(`/responses?side=${side}`, { method: "POST", body: file }, file.name);
     if (answer) ready.push({ ...JSON.parse(answer), side, name: nameFrom(file.name) });
   }
   $("response-files").value = ""; // so that the same one can be chosen again

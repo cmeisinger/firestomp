@@ -136,13 +136,13 @@ function send(command, again = null) {
     placeMessage(); // on top of the question
     return false;
   }
-  named = again;
+  if (again || offline) named = again && { again, request: commands += 1 };
   if (offline) return pretend(command);
   if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };
     }
-    socket.send(JSON.stringify(command));
+    socket.send(JSON.stringify(again ? { ...command, request: commands } : command));
     return true;
   }
   forgetAnswers();
@@ -278,7 +278,7 @@ function show(message) {
       awaited = toShow = toPlay = askedAt = steps = songNext = newList = null;
       write("add-song-status", "");
       if (carried?.dropped) stopCarrying();
-      nameAgain();
+      if (offline || (message.request && message.request === named?.request)) nameAgain();
       say(swapping ? notSwapped(message.message) : message.message);
       if (state) draw(); // put back anything shown ahead of the pedal
       break;

@@ -126,7 +126,14 @@ function showPage() {
     (heading ?? $("open-presets")).focus({ preventScroll: true });
   }
 }
-addEventListener("hashchange", showPage); // going back, or an address typed in
+// Going back, or an address typed in.
+addEventListener("hashchange", () => {
+  const sheet = document.activeElement.closest("dialog[open]") ?? [...document.querySelectorAll("dialog[open]")].at(-1);
+  if (!sheet || !shownPage) return showPage();
+  // Going back closes what is on top of the page, and the page stays.
+  history.pushState(null, "", `#${shownPage}`);
+  if (sheet.dispatchEvent(new Event("cancel", { cancelable: true }))) sheet.close();
+});
 
 /** Open a page. Setting `location.hash` or following a link would do, but Safari on
  *  an iPhone (seen with 27.2) then loads the whole app again, a moment later. */

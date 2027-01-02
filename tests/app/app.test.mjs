@@ -5434,6 +5434,68 @@ test("songs are played in order from the Live page", async () => {
   assert.equal(await page.shown("#set-now"), false);
 });
 
+test("a set goes on after the song that is on was taken out of it", async () => {
+  await enter();
+  await makeSet("Friday", [[1, "Sober"], [3, "Velvet"], [2, "Encore"]]);
+  await page.tap(".song:nth-child(2) button");
+  await page.until("the second one is on", () => state.preset === 3 && $("set-song").textContent === "2 of 3: Velvet");
+  const takeOut = () => page.run(() => {
+    const { id, songs: all } = setlists[0];
+    send({ type: "remove_song", setlist: id, song: all[1].id });
+  });
+  await takeOut();
+  await page.until("it is gone", () => $("set-song").textContent === "Removed from Friday");
+  assert.deepEqual(await strip(), ["Removed from Friday", "Next: Encore"]);
+  assert.equal(await page.run(() => state.preset), 3, "it still plays");
+  assert.deepEqual(await page.run(() => recallSong()), await page.run(() => songNow));
+  await page.tap("#open-set");
+  assert.deepEqual(await texts("#song-list [aria-current]"), []);
+  assert.equal(await page.shown("#stop-set"), true);
+  await visit("sound");
+  await page.tap("#set-on");
+  await page.until("the next one", () => state.preset === 2 && $("set-song").textContent === "2 of 2: Encore");
+  await takeOut();
+  await page.until("that was the last", () => $("set-next").textContent === "No more songs after it");
+  await page.tap("#set-back");
+  await page.until("the one before", () => state.preset === 1 && $("set-song").textContent === "1 of 1: Sober");
+});
+
+test("what is open closes with Back, and with another preset", async () => {
+  await enter();
+  await visit("presets");
+  await visit("sound");
+  await page.tap("#chain .add");
+  await page.run(() => history.back());
+  await page.until("the list is closed", () => !$("models").open);
+  assert.equal(await page.run(() => pageNow()), "sound", "the page stays");
+  await page.run(() => history.back());
+  await page.until("only then the page before", () => !$("presets").hidden);
+  await visit("sound");
+  await page.tap("#chain .add");
+  await page.run(() => send({ type: "select_preset", index: 2 }));
+  await page.until("closed by another phone", () => !$("models").open);
+  assert.match(await page.text("#message"), /^The preset changed meanwhile/);
+});
+
+test("a question comes back only if its own command is refused", async () => {
+  await enter();
+  await page.run(() => {
+    window.sent = [];
+    socket.send = (text) => window.sent.push(JSON.parse(text));
+  });
+  await page.tap("#open-rename");
+  await page.type("#new-name", "Something");
+  await page.tap("#confirm-rename");
+  const { request } = await page.run(() => window.sent.at(-1));
+  const refuse = (number) => page.run((n) => {
+    show({ type: "error", message: "No.", ...n && { request: n } });
+    return $("rename").open;
+  }, number);
+  assert.equal(await refuse(null), false, "that was about something else");
+  assert.equal(await refuse(request), true);
+  assert.equal(await page.run(() => $("new-name").value), "Something");
+});
+
 test("a song waits for its preset, also if the question comes late", async () => {
   await enter();
   await page.run(() => {
@@ -6084,7 +6146,7 @@ test("IRs are added, renamed, replaced and deleted", async () => {
   assert.equal(await page.run(() => window.isAsked && $("response-files").multiple), true);
   await pickSounds("Caf\u00e9 4x12.wav", "bad.wav", "\u00e9.wav");
   await page.until("both are ready", () => document.querySelectorAll(".new-response").length === 2);
-  assert.match(await page.text("#message"), /not a sound file/);
+  assert.match(await page.text("#message"), /^bad\.wav: .*not a sound file/);
   assert.deepEqual(await page.run(() => [...document.querySelectorAll(".new-response input")].map((i) => i.value)),
     ["Caf 4x12", "IR"]);
   assert.equal(await page.text("#new-text"), "Nothing on the pedal is replaced.");
