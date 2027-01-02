@@ -138,6 +138,15 @@ impl Link {
         }
     }
 
+    /// Write down what was said last, as the pedal does not answer any more.
+    pub(super) fn show_last_words(&self) {
+        if let Ok(said) = self.said.lock() {
+            let words = unreadable::last_words(self.said_before.iter().chain(said.iter()));
+            let since = self.beat_at.elapsed().as_millis();
+            log::warn(format_args!("{words} Last greeted {since} ms ago."));
+        }
+    }
+
     /// Whether what made no sense was only about the pedal's tuner.
     fn is_tuner(&self) -> bool {
         let Ok(said) = self.said.lock() else {
