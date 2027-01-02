@@ -287,6 +287,7 @@ const PRETEND = {
     const turned = offline.playing.blocks[placeOf(block)];
     const knob = turned.params.find((p) => p.id === param);
     Object.assign(knob, { value, text: writtenHere(turned, knob, value) });
+    if (knob.text === null) askForWords();
     offline.edited = true;
   },
   assign_switch({ block, number }) {
