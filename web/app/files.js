@@ -163,7 +163,7 @@ function tellWhere() {
   const consequences = slot === null
     ? `Every slot from ${first} to ${last} becomes as in the file. Slots that are empty there`
       + " are emptied."
-    : `This replaces “${presets[slot].name}” in ${asOnPedal(presets[slot].label)}.`;
+    : `This replaces ${replacedInWords(presets[slot])} in ${asOnPedal(presets[slot].label)}.`;
   $("place-text").textContent = `${consequences} What is replaced is copied to the server first, so you can put it`
     + ` back from Backups.${losesEdits() ? droppedInWords() : ""}`;
   // Somebody can build a sound there and never name it.
