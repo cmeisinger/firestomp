@@ -7,6 +7,7 @@ const LINGER = 1000; // how long a note stays after the string is quiet
 const NO_NOTE = "Play one string.";
 const TRY_AGAIN = 3000; // such as after the pedal was switched on
 const SURE = 1000; // whoever tapped Tuner by mistake in a song has left by then, before it is silent
+const MUTED_BY = 4000; // if it is not silent so long after the page was opened, it does not get so by itself
 const NO_NEWS = 5000; // the server says something many times a second, so by then it is gone
 
 const NEAR = 10; // so close to a note, the small boxes that show it more exactly light up too
@@ -23,6 +24,7 @@ let hearing = null; // the connection that says what the server hears, while the
 let rightNote = null; // the note that is in tune now, with its octave
 let quietTimer = 0;
 let againTimer = 0;
+let muteDue = 0; // until then, the pedal is about to go silent
 let openSince = null; // when the page was opened, while it is in sight
 let newsTimer = 0;
 let rings = []; // what the strobe is about to show, oldest first
@@ -114,6 +116,7 @@ $("tuner-views").onclick = ({ target }) => {
 chooseTunerView(recall("tuner-view"));
 
 const MUTE_NOTES = {
+  soon: "The pedal goes silent in a moment, as you wanted the last time.",
   off: "This page is not muting the pedal. Damp the strings before you mute, or it can crackle.",
   on: "Your sound comes back when you leave this page.",
   silent: "The pedal is silent already, so there is nothing to mute. Its own tuner may be open.",
@@ -121,8 +124,10 @@ const MUTE_NOTES = {
 };
 
 /** Show whether the pedal is muted. Without a connection it is not. */
-function drawMute(mute) {
-  const isOn = mute === "on";
+function drawMute(heard) {
+  if (heard !== "off") muteDue = 0;
+  const mute = performance.now() < muteDue ? "soon" : heard; // or it looks as if what was chosen is forgotten
+  const isOn = mute === "on" || mute === "soon";
   $("mute").ariaChecked = String(isOn);
   $("mute").disabled = !hearing || Boolean(state?.read_only);
   write("mute-state", isOn ? "On" : "Off");
@@ -135,6 +140,9 @@ $("mute").onclick = () => {
   const isWanted = $("mute").ariaChecked !== "true";
   remember("mute-tuner", isWanted ? "yes" : "no");
   askMute(isWanted);
+  if (!muteDue) return; // the server says how it is at once
+  muteDue = 0;
+  drawMute("off");
 };
 
 /** Take in what the server hears. */
@@ -157,6 +165,7 @@ function stopHearing() {
   if (hearing) hearing.onopen = hearing.onclose = hearing.onmessage = null;
   hearing?.close();
   hearing = null;
+  muteDue = 0;
   drawMute("off");
 }
 
@@ -199,8 +208,10 @@ function tune() {
   }
   if (hearing) return;
   const rest = openSince + SURE - performance.now();
+  muteDue = wantsMute() ? openSince + MUTED_BY : 0;
   if ((wantsMute() || player.playing) && rest > 0) {
     drawPitch(null, "Starting…");
+    drawMute("off");
     againTimer = setTimeout(tune, rest);
     return;
   }

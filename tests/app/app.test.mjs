@@ -5534,7 +5534,10 @@ test("songs are played in order from the Live page", async () => {
   // Another preset in between does not lose the place, and the phone remembers it.
   await page.tap("#next");
   await page.until("something else", () => state.preset === 2);
-  assert.equal((await strip())[0], "2 of 4: Brick House");
+  assert.equal((await strip())[0], "2 of 4 is on 01B: Brick House", "such as after a step on the pedal");
+  await page.run(() => { state.settings[27] = 1; draw(); });
+  assert.equal((await strip())[0], "2 of 4 is on 001: Brick House", "as the pedal calls it");
+  await page.run(() => { state.settings[27] = 0; draw(); });
   assert.deepEqual(await page.run(() => recallSong()), await page.run(() => songNow));
   await page.tap("#open-set");
   await page.until("its page", () => !$("setlist").hidden);
@@ -8738,7 +8741,7 @@ test("the pedal can be muted while tuning", async () => {
   await visit("sound");
   assert.equal(await page.run(() => $("mute").ariaChecked), "false");
   await visit("tuner");
-  await page.until("it is muted again", () => $("mute").ariaChecked === "true");
+  await page.until("it is muted again", () => $("mute").ariaChecked === "true" && !$("mute").disabled);
   await page.tap("#mute");
   await page.until("it is heard", () => $("mute").ariaChecked === "false");
   await visit("sound");
@@ -8768,12 +8771,20 @@ test("a wrong tap on Tuner mutes nothing and stops no track", async () => {
   });
   await visit("tuner");
   assert.equal(await page.text("#tuner-words"), "Starting…");
+  assert.deepEqual(await page.run(() => [$("mute").ariaChecked, $("mute").disabled]), ["true", true]);
+  assert.match(await page.text("#mute-note"), /silent in a moment/);
   await page.run(() => tune()); // such as after news of a recording: the wait does not begin anew
   await visit("sound");
   await page.run(() => new Promise((done) => { setTimeout(done, SURE + 200); }));
   assert.deepEqual(await page.run(() => tuners), [], "the server was never asked");
   await visit("tuner");
-  await page.until("it is muted after a moment", () => $("mute").ariaChecked === "true");
+  await page.run(() => {
+    window.said = new Set();
+    window.watch = new MutationObserver(() => said.add($("mute-state").textContent));
+    watch.observe($("mute-state"), { childList: true, characterData: true, subtree: true });
+  });
+  await page.until("it is muted after a moment", () => $("mute-note").textContent.includes("when you leave"));
+  assert.deepEqual(await page.run(() => [$("mute-state").textContent, ...said]), ["On"], "it never said Off meanwhile");
 
   await visit("sound");
   await page.run(() => { remember("mute-tuner", "no"); player.playing = true; });
@@ -8793,6 +8804,43 @@ test("a wrong tap on Tuner mutes nothing and stops no track", async () => {
   });
   assert.equal(await page.run(() => wasOpen), false);
   await page.until("it is muted", () => $("mute").ariaChecked === "true");
+});
+
+test("the tuner does not promise again and again that the pedal goes silent", async () => {
+  await enter();
+  await page.run(() => {
+    remember("mute-tuner", "yes");
+    window.tries = 0;
+    window.states = [];
+    // As with a pedal that is not plugged in: each time, the server says what is wrong, and ends it.
+    window.WebSocket = class {
+      constructor() {
+        tries += 1;
+        setTimeout(() => { this.onmessage?.({ data: '{"hz":null,"problem":"The pedal sends no sound."}' }); }, 20);
+        setTimeout(() => { this.onclose?.(); }, 60);
+      }
+
+      close() { this.isClosed = true; }
+    };
+    WebSocket.OPEN = 1;
+    const state = $("mute-state");
+    new MutationObserver(() => states.push(state.textContent))
+      .observe(state, { childList: true, characterData: true, subtree: true });
+  });
+  await visit("tuner");
+  await page.until("it tries again", () => tries === 3);
+  await page.until("and again", () => $("mute-state").textContent === "Off");
+  assert.deepEqual(await page.run(() => states), ["On", "Off"]);
+
+  // Whoever does not want it after all sees that at once.
+  await page.run(() => {
+    openPage("sound");
+    openPage("tuner");
+  });
+  assert.equal(await page.text("#mute-state"), "On");
+  await page.run(() => { $("mute").disabled = false; $("mute").click(); });
+  assert.equal(await page.text("#mute-state"), "Off");
+  assert.equal(await page.run(() => recall("mute-tuner")), "no");
 });
 
 test("offline the tuner says that it needs the pedal", async () => {
