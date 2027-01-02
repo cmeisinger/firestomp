@@ -876,6 +876,36 @@ fn unsaved_changes_in_another_snapshot_are_not_lost_after_a_restart() {
     assert!((xl.sound().slots[1].values[0] - 0.5).abs() < 1e-6);
 }
 
+#[test]
+fn what_the_pedal_rewrites_as_it_loads_is_not_taken_for_a_change() {
+    let mut rig = two_alike("offline-rewritten", ["Target", "Source"]);
+    let own = own(&rig);
+    rig.xl().rewrites = true;
+    let mut wanted = edit(&own, 2, |stored| stored["tempo"] = json!(97.5));
+    wanted["even_playing"] = json!(true);
+    let waits = |rig: &mut Rig| {
+        let answer = send(rig, &wanted);
+        matches!(&answer, Answer::Wait { words } if words.contains("not saved"))
+    };
+    // Nobody can tell what was loaded before the server started.
+    rig.xl().load(2);
+    rig.restart();
+    assert!(waits(&mut rig));
+    rig.pedal.select_preset(2).unwrap();
+    rig.settle();
+    is_done(&mut rig, &wanted);
+
+    // The pedal builds other blocks too while such a preset plays.
+    let wanted = edit(&own, 1, |stored| {
+        add(stored, new_block("Minotaur", 100, 0, 7));
+    });
+    let same = rig.xl().stored[3].clone();
+    rig.xl().stored[PRESETS - 1] = same;
+    rig.pedal.select_preset(PRESETS - 1).unwrap();
+    rig.settle();
+    is_built(&mut rig, &wanted);
+}
+
 /* ---------- Presets with other blocks, which the pedal builds ---------- */
 
 /// A new block as a phone adds it, with every knob where it starts.

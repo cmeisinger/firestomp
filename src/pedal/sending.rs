@@ -403,7 +403,7 @@ impl Pedal {
         };
         let stored = self.ask(|link| link.stored_bytes(playing))?;
         let stored = stored.as_deref().and_then(Preset::parse);
-        let is_unsaved = |stored: &Preset| !elsewhere(&seen, stored).is_empty();
+        let is_unsaved = |stored: &Preset| self.edits.is_unsaved_elsewhere(&seen, stored);
         if stored.as_ref().is_some_and(is_unsaved) {
             return wait(UNSAVED);
         }
@@ -509,7 +509,7 @@ impl Pedal {
         // Nobody may know of changes in the other snapshots, if they were made before the server started.
         let stored = was.bytes.as_deref().and_then(Preset::parse);
         if let (Some(seen), Some(stored)) = (&seen, &stored)
-            && !elsewhere(seen, stored).is_empty()
+            && self.edits.is_unsaved_elsewhere(seen, stored)
         {
             let words = UNSAVED.into();
             return Ok(Tried::Answered(Answer::Wait { words }));

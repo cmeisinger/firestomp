@@ -92,6 +92,8 @@ pub struct Xl {
     pub spoil_sounds: bool,
     /// Loading a preset turns one of its knobs.
     pub loads_otherwise: bool,
+    /// Loading a preset rewrites something in the snapshots that do not play, as it does with those of older firmware.
+    pub rewrites: bool,
     /// What happens once while a slot is written, and what that is called.
     pub meanwhile: Option<(&'static str, Act)>,
     /// What happens once while a block is put in its place.
@@ -157,6 +159,7 @@ impl Xl {
             forget_names: false,
             spoil_sounds: false,
             loads_otherwise: false,
+            rewrites: false,
             meanwhile: None,
             while_placing: None,
             before: None,
@@ -243,6 +246,19 @@ impl Xl {
         } else {
             self.buffer = fixture("empty");
             self.lists_of_an_xl();
+        }
+        if self.rewrites {
+            self.edit(|tone| {
+                let playing = tone.at_mut(&[10, 6]).unwrap().as_i64();
+                let Some(Value::Array(snapshots)) = tone.at_mut(&[10, 10]) else {
+                    panic!("a preset has snapshots")
+                };
+                for (index, snapshot) in snapshots.iter_mut().enumerate() {
+                    if Some(index as i64) != playing {
+                        *snapshot.at_mut(&[12]).expect("it has a color") = Value::Int(7);
+                    }
+                }
+            });
         }
     }
 
