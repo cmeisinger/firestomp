@@ -57,6 +57,8 @@ If you add something, say honestly where it is from.
 - HX Edit's "Stereo IR Import" is a preference of the program, not the pedal. In a recording its left and
   right were swapped.
 - Snapshots are renamed and copied by writing the whole preset back.
+- The pedal itself stores some values that are outside the range of their knob. So a restored preset can have such
+  values, and the app leaves them as they are: a strict check could refuse somebody's own sounds.
 - A split and a join each hold the slot they come before. A preset with one path has 0 or 1 and 9 there.
   Blocks on the second path are always between the two, in all 20 presets of a real XL that have
   any. Those presets also have a mark (20, 18) in both, which is off in all others.
