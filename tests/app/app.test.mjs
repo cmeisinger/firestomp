@@ -5135,6 +5135,13 @@ test("the menu fits, also with many more pages", async () => {
     assert.deepEqual(await wrong(), [], `${width} by ${height}`);
     await page.key("Escape");
   }
+  // Some phones have wider letters.
+  await page.size(320, 568);
+  await page.run(() => { $("bar-pages").style.letterSpacing = "1px"; });
+  assert.deepEqual(await wrong(), [], "wide letters");
+  const gap = () => page.run(() => $("open-menu").getBoundingClientRect().left
+    - $("bar-pages").lastElementChild.getBoundingClientRect().right);
+  assert.ok(await gap() >= 0, "and the menu button stays free");
   // As if there were pages that are still to be made.
   await page.run(() => {
     const more = Array.from({ length: 9 }, (_, i) => element("a", { href: "#sound", textContent: `Page ${i + 1}` }));
