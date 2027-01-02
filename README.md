@@ -111,6 +111,6 @@ The code, texts and drawings are under the [Apache License 2.0](LICENSE). [NOTIC
 cover: photos, which keep their own licenses, Line 6's files, which are not here, and the names of others.
 [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES) has the libraries in the program.
 
-Line 6, Helix, HX Stomp and HX Edit are trademarks of Yamaha Guitar Group, and Raspberry Pi is a trademark of Raspberry
-Pi Ltd. All other names of products and makers belong to their owners too. They are used only to say what a model is
+Line 6®, Helix® and HX® are trademarks or registered trademarks of Yamaha Guitar Group, Inc. in the U.S. and/or other
+jurisdictions. Raspberry Pi is a trademark of Raspberry Pi Ltd. All other names of products and makers belong to their owners too. They are used only to say what a model is
 based on. None of these owners has anything to do with this project.

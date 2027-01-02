@@ -2,6 +2,63 @@
 
 What changed in each release of Firewalker. The numbers follow [semantic versioning](https://semver.org).
 
+## Unreleased
+
+### New
+
+- **Ideas are copied to S3** while Remote storage is on, also those you recorded before. **Ideas on S3**, on the Ideas
+  page, lists them, brings them back and deletes them. If you delete an idea from the server, the app asks whether the
+  copy should go too. Nothing is sent while something plays or is recorded. Amazon charges for the room, and a minute
+  takes about 20 MB ([#79](https://github.com/cmeisinger/firewalker/pull/79),
+  [#82](https://github.com/cmeisinger/firewalker/pull/82), [#91](https://github.com/cmeisinger/firewalker/pull/91))
+- **Record** is on the Ideas page too ([#81](https://github.com/cmeisinger/firewalker/pull/81))
+- **Live, Presets, Tuner and Ideas are in the bar at the bottom,** one tap away. **Settings > Lower bar** chooses
+  other pages, up to four, for each phone ([#84](https://github.com/cmeisinger/firewalker/pull/84),
+  [#85](https://github.com/cmeisinger/firewalker/pull/85))
+- **On is one color, and Off is red,** on every block and in every palette
+  ([#86](https://github.com/cmeisinger/firewalker/pull/86))
+- **For apps that send offline changes:** new presets can be sent, and those with blocks that were added, changed,
+  moved or removed. The pedal builds them in a blank slot, which can be heard. This is off until you [switch it
+  on](docs/manual.md#sending-offline-changes) ([#83](https://github.com/cmeisinger/firewalker/pull/83),
+  [#88](https://github.com/cmeisinger/firewalker/pull/88), [#89](https://github.com/cmeisinger/firewalker/pull/89),
+  [#92](https://github.com/cmeisinger/firewalker/pull/92), [#94](https://github.com/cmeisinger/firewalker/pull/94))
+
+### Changed
+
+- **Restore from S3** also brings back ideas that you deleted only from the server
+  ([#79](https://github.com/cmeisinger/firewalker/pull/79))
+- Opening **Tuner** no longer ends a recording. It asks first
+  ([#91](https://github.com/cmeisinger/firewalker/pull/91))
+- Assigning a footswitch or a pedal offline says at once that the preset cannot be sent then
+  ([#91](https://github.com/cmeisinger/firewalker/pull/91))
+- A search for gear puts whole words first ([#97](https://github.com/cmeisinger/firewalker/pull/97))
+- **For programmers:** the page may only connect to the server it came from, and `put_in` with nothing in it is
+  refused ([#98](https://github.com/cmeisinger/firewalker/pull/98))
+
+### Repaired
+
+- Recordings on a Raspberry Pi 3 click less. They still can ([#78](https://github.com/cmeisinger/firewalker/pull/78))
+- Save, Undo and restoring now also notice a change that was lost in a snapshot that is not playing. If the connection
+  breaks during a save, the app says afterwards how it went ([#90](https://github.com/cmeisinger/firewalker/pull/90))
+- Copying or importing into empty slots no longer makes backups with nothing in them, which could push out real ones.
+  Nor does a setting that the pedal says in two ways ([#93](https://github.com/cmeisinger/firewalker/pull/93))
+- If the server stops during a restore, such as in a power cut, the Backups page says so afterwards, and what to do
+  ([#93](https://github.com/cmeisinger/firewalker/pull/93))
+- Tracks can be deleted on a full card ([#95](https://github.com/cmeisinger/firewalker/pull/95))
+- When the song that is on is removed from its set list, the set goes on
+  ([#96](https://github.com/cmeisinger/firewalker/pull/96))
+- Going back closes an open question first. **Add a block** closes if another phone loads another preset
+  ([#96](https://github.com/cmeisinger/firewalker/pull/96))
+- The small word on each block is easier to read in the dark palettes
+  ([#97](https://github.com/cmeisinger/firewalker/pull/97))
+- If the pedal stops answering, the log has what was said last, to find out why
+  ([#80](https://github.com/cmeisinger/firewalker/pull/80), [#97](https://github.com/cmeisinger/firewalker/pull/97))
+
+### Going back
+
+- If you switched on sending presets with other blocks, take `--try-offline-blocks` out of `/etc/firewalker.conf` before
+  you go back to 1.4.0. That version does not know it, and does not start with it
+
 ## 1.4.0 – 2027-01-01
 
 **Record** is new, and was not tried yet with somebody playing: make a short recording first, and listen to it. Sending

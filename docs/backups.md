@@ -84,7 +84,19 @@ Backups like any other. To set it up:
    see the lists of an earlier one either, and replaces them. To keep only so many backups there, it needs
    `s3:DeleteObject`. Without it, copying goes on, and the Backups page says that the old ones stay.
    The page **Ideas on S3** needs `s3:ListBucket` and `s3:GetObject` to show them and bring them back, and
-   `s3:DeleteObject` to delete them.
+   `s3:DeleteObject` to delete them. This policy allows all of that, and nothing outside the bucket. Write the name of
+   yours in place of `my-pedal`, in both lines:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::my-pedal" },
+       { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+         "Resource": "arn:aws:s3:::my-pedal/*" }
+     ]
+   }
+   ```
 3. Type the key into the app, on the same page. The server keeps it in `s3-keys.json`, which git
    ignores, and which on a Pi only its own user can read. The app shows its access key ID, but never
    the secret, and neither is copied to S3. The connection to the server is not encrypted, so type
