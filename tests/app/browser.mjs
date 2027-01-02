@@ -3,7 +3,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, link, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -76,7 +76,8 @@ export async function startServer({ port, bare = false, asks = false } = {}) {
     // Away from line6-data and sample-data, as where neither is there.
     folder = await mkdtemp(join(tmpdir(), "firewalker-bare-"));
     program = join(folder, exe);
-    await copyFile(PROGRAM, program);
+    // Not a copy where it can be helped: several at once keep a slow disk busy, and a test that waits for it gives up.
+    await link(PROGRAM, program).catch(() => copyFile(PROGRAM, program));
     if (asks) for (const name of OURS) await copyFile(name, join(folder, name));
   }
   let child = null;

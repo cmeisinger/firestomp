@@ -426,6 +426,15 @@ fn is_about(file: &Found, id: &str) -> bool {
     file.name == ideas::name_of_about(id) && file.size <= LARGEST_ABOUT
 }
 
+/// Why the file with this name did not come, by what S3 has now. Otherwise it is the `problem` that it gave.
+fn why_not(listed: &[Found], name: &str, largest: u64, problem: String) -> String {
+    match listed.iter().find(|file| file.name == name) {
+        None => GONE.into(),
+        Some(file) if file.size > largest => TOO_LARGE.into(),
+        Some(_) => problem,
+    }
+}
+
 fn size_of_all(files: &[Found]) -> u64 {
     files
         .iter()
@@ -621,7 +630,15 @@ impl Inner {
             match got.1 {
                 None => return Ok(()),
                 Some(_) if is_broken_off.get() => {}
-                Some(problem) => return Err(Some(problem)),
+                Some(_) if is_too_large() => return Err(Some(TOO_LARGE.into())),
+                Some(problem) => {
+                    // It was fine when it was listed, and somebody else can have changed it since.
+                    let name = &file[0].1;
+                    return Err(Some(match origin.bucket.list(name) {
+                        Ok(listed) => why_not(&listed, name, largest, problem),
+                        Err(_) => problem,
+                    }));
+                }
             }
         }
     }
@@ -726,5 +743,18 @@ mod tests {
         ] {
             assert_eq!(id_in(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn it_says_why_a_file_did_not_come() {
+        let listed = [Found {
+            name: "ideas/a".into(),
+            size: 9,
+            changed: String::new(),
+        }];
+        let why = |name, largest| why_not(&listed, name, largest, "Something else.".into());
+        assert_eq!(why("ideas/b", 10), GONE);
+        assert_eq!(why("ideas/a", 8), TOO_LARGE);
+        assert_eq!(why("ideas/a", 9), "Something else.");
     }
 }

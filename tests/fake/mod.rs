@@ -1171,6 +1171,12 @@ impl Rig {
         std::mem::replace(&mut self.pedal, next)
     }
 
+    /// Hand over the pedal of a program that starts only now, so that it finds what the one before it left.
+    #[allow(dead_code, reason = "only the pretend XL needs it")]
+    pub fn fresh_pedal(&mut self) -> Pedal {
+        Self::program(&self.xl, models(), &self.folder, false)
+    }
+
     /// Start the program again, as after a restart.
     pub fn restart(&mut self) {
         self.pedal = Self::program(&self.xl, models(), &self.folder, false);

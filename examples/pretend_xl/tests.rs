@@ -1,5 +1,6 @@
 //! The server as another program uses it, and the scenes as a test of that program does.
 
+use std::fs;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -326,6 +327,29 @@ async fn a_restart_leaves_the_pedal_and_the_backups() {
     assert_eq!(server.print(1).await, changed);
     server.done(json!({"do": "reset"})).await;
     assert_eq!(own().await, Json::Null);
+    server.stage.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_finds_what_was_cut_short() {
+    let server = Running::new("cut-short").await;
+    let folder = server.stage.rig.lock().unwrap().folder.clone();
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join(".writing"), "Restoring was cut short.").unwrap();
+    server.done(json!({"do": "restart"})).await;
+    server.found().await;
+    let live = format!("ws://{}/live", server.address);
+    let (mut phone, _) = tokio_tungstenite::connect_async(live).await.unwrap();
+    // At once, and not only after the next one.
+    let told = async {
+        while let Some(Ok(message)) = futures_util::StreamExt::next(&mut phone).await {
+            if message.to_text().unwrap().contains("was cut short") {
+                return;
+            }
+        }
+        panic!("the connection ended");
+    };
+    timeout(Duration::from_secs(20), told).await.unwrap();
     server.stage.stop().await;
 }
 
