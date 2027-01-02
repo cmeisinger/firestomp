@@ -542,6 +542,12 @@ impl Inner {
         if let Err(problem) = ideas.has_room_for(size_of_all(files)) {
             return Ok(Err(problem));
         }
+        {
+            let mut now = self.now();
+            if !now.deleting.iter().any(|one| one == id) {
+                now.kept.unwanted.remove(id); // it was deleted there once, and then put there again
+            }
+        }
         let trouble = |e: std::io::Error| format!("This could not be stored on the server: {e}");
         fs::create_dir_all(origin.arriving).map_err(trouble)?;
         let has_about = files.iter().any(|file| is_about(file, id));
@@ -569,10 +575,10 @@ impl Inner {
         if let Err(problem) = ideas.take_in(id, &came) {
             return Ok(Err(problem));
         }
-        if now.deleting.iter().any(|one| one == id) {
+        // Somebody has deleted it there since this began.
+        if now.kept.unwanted.contains(id) {
             return Ok(Ok(files.len()));
         }
-        now.kept.unwanted.remove(id); // it was deleted there once, and then put there again
         // They came from there, so they need not go there again.
         let names = [&guitar, &sound, &about].into_iter();
         for name in names.filter(|name| **name != about || came.about.is_some()) {
@@ -595,6 +601,8 @@ impl Inner {
         let file = [(place.into(), restoring::there(origin.choice, name))];
         loop {
             self.wait_for_calm(origin.turn)?;
+            // What is left of another one would count for the size of this one.
+            let _ = fs::remove_file(place);
             let is_broken_off = Cell::new(false);
             // Older versions of curl only look at the size that S3 announces.
             let is_too_large = || fs::metadata(place).is_ok_and(|file| file.len() > largest);
