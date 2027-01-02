@@ -334,18 +334,20 @@ impl Plan {
         for (called, whole) in &now {
             let slot = whole.block.id;
             let moved_by = wanted.moved_by(slot);
-            let from = match then.iter().find(|(id, _)| id == called) {
+            // Where it was can be another number than what the phone calls it.
+            let before = then.iter().find(|(theirs, _)| theirs == called);
+            let from = match before.map(|(_, was)| (was.block.id, was)) {
                 Some((from, was)) if was.is_like(whole) => {
-                    if !began.moved_by(*from).is_all_of(&moved_by) {
+                    if !began.moved_by(from).is_all_of(&moved_by) {
                         return Err(ASSIGNED.into());
                     }
-                    kept.push((*from, slot));
+                    kept.push((from, slot));
                     from
                 }
                 // The only way for what switches it to stay is to change the block that is there.
                 Some((from, was))
-                    if began.moved_by(*from).has_switch()
-                        && began.moved_by(*from).is_kept_in(&moved_by) =>
+                    if began.moved_by(from).has_switch()
+                        && began.moved_by(from).is_kept_in(&moved_by) =>
                 {
                     plan.place(whole, was.models(models)?, models)?;
                     from
@@ -355,12 +357,13 @@ impl Plan {
                     continue;
                 }
             };
-            stays.insert(*from);
-            plan.moves.push((*from as usize, slot as usize));
+            stays.insert(from);
+            plan.moves.push((from as usize, slot as usize));
         }
-        for (id, whole) in &then {
-            if !stays.contains(id) {
-                plan.cleared.push((*id as usize, whole.models(models)?));
+        for (_, whole) in &then {
+            let id = whole.block.id;
+            if !stays.contains(&id) {
+                plan.cleared.push((id as usize, whole.models(models)?));
             }
         }
         for placing in &plan.placed {

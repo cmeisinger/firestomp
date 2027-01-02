@@ -10083,6 +10083,8 @@ test("a new block never has the number of one that was removed", async () => {
   await offlineDo({ type: "add_block", spot: await page.run(() => state.spots[0].id), model: gate, cab: null });
   assert.equal((await built()).at(-1)[0], "Noise Gate");
   assert.ok(!before.includes((await ids()).at(-1)), "a number of its own");
+  // Not one that the pedal could have given either, as the phone may not have the original of a copy any more.
+  assert.ok((await ids()).at(-1) >= 100);
   // A copy in another slot has the numbers of its original.
   const empty = await page.run(() => presets.find(isNew).index);
   await offlineDo({ type: "select_preset", index: empty, discard: true });

@@ -7,6 +7,7 @@ let isToldOfPower = false; // once is enough
 const COLUMNS = 8; // how many places a path has
 const MOST_BLOCKS = 8; // in one preset, with an amp and its cab as one
 const APART = 2; // what the positions of two places differ by in a backup
+const FIRST_NEW = 100; // the lowest id of a new block: those of the pedal's own are lower, or belong to a cab
 const ITS_CAB = 1000; // what the id of a cab is more than that of its amp
 
 /** Fetch what blocks are like, once. An older server does not know, and a copy may not have it. */
@@ -120,7 +121,7 @@ function freePlaces(preset) {
     // A column has room for one block, on either path.
     const open = columns.filter((position) => !isTaken(position, false));
     return middles(open, (position) => !isTaken(position, true)).map((position) => {
-      let id = 1;
+      let id = FIRST_NEW;
       while (ids.has(id) || ids.has(id + ITS_CAB)) id++;
       ids.add(id);
       return { id, lane, position };

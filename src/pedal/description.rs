@@ -239,6 +239,13 @@ impl Description {
         self
     }
 
+    /// Call the blocks what they are called there, if it has the same ones in the same places.
+    pub(super) fn take_numbers_of(&mut self, other: &Self) {
+        if self.has_blocks_of(other) && other.called.len() == self.blocks.len() {
+            self.called.clone_from(&other.called);
+        }
+    }
+
     /// What switches and moves the block in a slot, and its cab.
     pub(super) fn moved_by(&self, slot: u32) -> MovedBy {
         let halves = [slot, slot + SECOND_HALF];

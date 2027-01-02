@@ -1049,6 +1049,42 @@ fn blocks_are_moved_and_exchanged() {
 }
 
 #[test]
+fn a_second_edit_can_go_on_with_the_numbers_of_the_phone() {
+    let mut rig = rig("offline-numbers");
+    rig.xl().load(0);
+    rig.xl().put_on_switch(3, 1, 1);
+    let bytes = rig.xl().buffer.clone();
+    rig.xl().stored[0].1 = Some(bytes);
+    rig.xl().load(PRESETS - 1);
+    rig.restart();
+    let swapped = edit(&own(&rig), 0, |stored| {
+        let blocks = stored["blocks"].as_array_mut().unwrap();
+        let (one, other) = (blocks[0]["position"].clone(), blocks[1]["position"].clone());
+        (blocks[0]["position"], blocks[1]["position"]) = (other, one);
+    });
+    is_built(&mut rig, &swapped);
+    let slot = rig.xl().stored[0].clone();
+    // The phone has no newer backup yet. So its blocks are still called what they were before they changed places.
+    let base = swapped["stored"].clone();
+    let mut stored = base.clone();
+    add(&mut stored, new_block("Minotaur", 90, 0, 7));
+    let again = json!({
+        "id": "the second", "slot": 0, "what": "change", "fingerprint": now(&rig, 0), "base": base, "stored": stored,
+    });
+    is_built(&mut rig, &again);
+    let after = rig.xl().stored[0].clone();
+    // With the numbers of a new backup, it comes out the same.
+    rig.xl().stored[0] = slot;
+    rig.restart();
+    let mut anew = edit(&own(&rig), 0, |stored| {
+        add(stored, new_block("Minotaur", 90, 0, 7));
+    });
+    anew["id"] = json!("the same with a new backup");
+    is_built(&mut rig, &anew);
+    assert_eq!(rig.xl().stored[0], after);
+}
+
+#[test]
 fn what_switches_a_block_stays_if_it_becomes_another_one() {
     let mut rig = rig("offline-switched");
     rig.xl().load(0);

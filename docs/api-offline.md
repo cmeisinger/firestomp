@@ -185,8 +185,11 @@ the result to the slot of the edit, by the same rules as any other. Nobody has t
   and without the number, the server refuses to add one of those.
 - Blocks are found by their `id`. One with the same `id` and model as in the preset that the edit began from was only
   moved, and keeps all that an app cannot see. For a copy, that is the original. One with the same `id` and another
-  model keeps the footswitch that turns it on and off, if that is still in `assignments`. A new block needs an `id` that
-  the preset did not have.
+  model keeps the footswitch that turns it on and off, if that is still in `assignments`. A new block needs an `id`
+  that the preset did not have. Take one from 100 to 999: the pedal's own are lower, and those of cabs are higher.
+- After an edit was sent, `/own-presets` has other ids for blocks that are new or were moved, as soon as there is a
+  backup. To go on before that, send what you sent last as the `base`, with your own ids. If it has the same blocks in
+  the same places as the slot, the server goes by its ids.
 - `lane` and `position` say where a block is, as in the `state`. The `position` is an even number from 0 to 14, and no
   two blocks can have the same, not even on two paths. The cab of an amp has `part_of`, and the next number as its
   `position`. There can be 8 blocks, where an amp with its cab counts as one.
