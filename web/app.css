@@ -2756,7 +2756,7 @@ body:has(.offline-bar:not([hidden])) .afloat {
   gap: 20px;
 }
 
-/* The way to the start page on the left, and the menu with all pages on the right */
+/* The way to the start page on the left, the pages for playing, and the menu with all pages on the right */
 .bottom-bar {
   position: fixed;
   z-index: 4; /* over the menu, so that it works while that is open */
@@ -2780,6 +2780,42 @@ body:has(.offline-bar:not([hidden])) .afloat {
   place-items: center;
   background: none;
   border-radius: 0;
+}
+
+.bar-pages {
+  flex: 1;
+  max-width: 560px;
+  margin-left: 8px; /* as whoever just misses the first one would leave for the start page */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.bar-pages a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: clamp(13px, 3.8vw, 17px);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.bar-pages a::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--signal);
+  scale: 0 1;
+}
+
+.bar-pages [aria-current] {
+  color: var(--text);
+}
+
+.bar-pages [aria-current]::before {
+  scale: 1;
 }
 
 .bottom-bar :focus-visible {
@@ -4234,7 +4270,7 @@ body:has(.menu:not([hidden])) .message {
     cursor: pointer;
   }
 
-  :root:not(:has(.carrying)) :is(button, select, .option-row, .menu a):not(:disabled):hover {
+  :root:not(:has(.carrying)) :is(button, select, .option-row, .bar-pages a, .menu a):not(:disabled):hover {
     --glow: color-mix(in srgb, var(--text) 8%, transparent);
     background-image: linear-gradient(var(--glow), var(--glow));
   }

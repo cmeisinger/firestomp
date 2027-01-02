@@ -72,21 +72,21 @@ to Home screen** in the menu. It then opens with an icon, and without the browse
 
 <img src="manual/menu.jpg" alt="The menu, open above the bar" width="230">
 
-The bar at the bottom has two buttons. The flame on the left goes to the start page. The three lines on the right open
-the **menu**, which has all the other pages:
+The bar at the bottom goes to **Live**, **Presets**, **Tuner** and **Ideas** with one tap. The flame on its left goes to
+the start page. The three lines on its right open the **menu**, which has all of these pages, those four too:
 
 | Page | What it is for |
 |---|---|
 | **Live** | The preset that is playing: play it, change it, save it |
 | **Presets** | All presets: find, star, move and delete them |
 | **Tracks** | Songs to play along with |
-| **Ideas** | Record what you play, and listen to it again |
 | **Tuner** | A tuner for guitar and bass |
+| **Ideas** | Record what you play, and listen to it again |
 | **Set lists** | Songs in the order you play them, each with its preset |
 | **Gear** | All amps, effects and microphones, what they are, and which of your presets have them |
 | **Settings** | Backups, copies on S3, files, the pedal's own settings, looks, Wi-Fi and updates |
 
-Where this manual sends you to one of these pages, such as **Settings**, open the menu first.
+Where this manual sends you to a page that is not in the bar, such as **Settings**, open the menu first.
 
 **The start page** says what the USB connection is doing, which version and build of the app this is, and on a Raspberry
 Pi how long it has been on. **Disconnect** lets go of the pedal, so that HX Edit can use it, and **Reconnect** takes it
@@ -418,7 +418,7 @@ lock the phone.
 Each idea is kept in two versions: **the sound** as it came out of the pedal, and **the guitar only**, before any amp or
 effect.
 
-**Listen:** open **Ideas** in the menu and tap one. You hear the sound through the pedal, as loud as it was recorded.
+**Listen:** open **Ideas** and tap one. You hear the sound through the pedal, as loud as it was recorded.
 Tap it again to pause, and drag **Position** to go elsewhere. An idea is called by the day and time you began, until you
 give it a name. Below that is the preset that was on then, with "edited" if it had changes that were not saved. Tap
 **…** beside it to:

@@ -4,7 +4,7 @@ const UNDER_SYSTEM = ["backups", "remote", "files", "settings", "preferences", "
   "firmware", "updates", "wifi", "usage"];
 /** Where to find what had a page of its own, for old bookmarks. */
 const MOVED = { "#export": "files", "#import": "files" };
-const PAGES = ["sound", "presets", "tracks", "ideas", "s3-ideas", "tuner", "setlists", "setlist", "gear", "system",
+const PAGES = ["sound", "presets", "tracks", "tuner", "ideas", "s3-ideas", "setlists", "setlist", "gear", "system",
   ...UNDER_SYSTEM];
 /** The pages that are opened from another one in the menu, other than Settings. */
 const UNDER_OTHERS = { setlist: "setlists", "s3-ideas": "ideas" };
@@ -60,11 +60,12 @@ addEventListener("keydown", ({ key }) => {
   if (key === "Escape" && !document.querySelector("dialog[open]")) leaveMenu(); // one thing at a time
 });
 
-/** Mark the page in the menu that this one belongs to. */
+/** Mark the page in the bar and in the menu that this one belongs to. */
 function drawMenu() {
   const page = pageNow();
   const above = UNDER_SYSTEM.includes(page) ? "system" : UNDER_OTHERS[page] ?? page;
-  for (const link of $("menu").children) link.ariaCurrent = link.hash === `#${above}` ? "page" : null;
+  const links = [...$("bar-pages").children, ...$("menu").children];
+  for (const link of links) link.ariaCurrent = link.hash === `#${above}` ? "page" : null;
 }
 
 let shownPage = null; // the last one, to know which way the next one lies
