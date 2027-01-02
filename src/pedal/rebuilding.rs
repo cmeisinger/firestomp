@@ -17,6 +17,7 @@ use super::link::Link;
 use super::values::SECOND_HALF;
 use crate::device::{Fork, slot_label};
 use crate::edits::{active_snapshot, is_same};
+use crate::log;
 use crate::models::Models;
 use crate::new_blocks::assignments_given;
 use crate::xl::MOST_BLOCKS;
@@ -151,7 +152,8 @@ impl Away {
     }
 
     /// Switch the blocks as they are wanted in the snapshot that plays there. One that only played for a moment, with
-    /// nothing changed in it, did not count as played on a real XL.
+    /// nothing changed in it, did not count as played on a real XL. So one that is right already is switched there and
+    /// back.
     fn switch(
         &mut self,
         link: &mut Link,
@@ -160,10 +162,18 @@ impl Away {
         snapshot: usize,
         end: Instant,
     ) -> hx_usb::Result<Result<(), Stopped>> {
-        for (slot, on) in wanted.switched_in(snapshot) {
-            if plays.slots.get(slot as usize).map(|slot| slot.enabled) == Some(on) {
-                continue;
-            }
+        let all = wanted.switched_in(snapshot);
+        let is_right =
+            |slot: u32, on| plays.slots.get(slot as usize).map(|slot| slot.enabled) == Some(on);
+        let mut steps: Vec<_> = all
+            .iter()
+            .copied()
+            .filter(|&(slot, on)| !is_right(slot, on))
+            .collect();
+        if let (true, Some(&(slot, on))) = (steps.is_empty(), all.first()) {
+            steps = vec![(slot, !on), (slot, on)];
+        }
+        for (slot, on) in steps {
             if let Some(stopped) = is_over(link, self, end)? {
                 return Ok(Err(stopped));
             }
@@ -190,6 +200,8 @@ impl Away {
                 return Ok(Ok(plays));
             }
             if Instant::now() > give_up {
+                let played: Vec<_> = plays.snapshot_details().iter().map(|d| d.valid).collect();
+                log::warn(format_args!("Which snapshots count as played: {played:?}"));
                 let words = "The pedal did not keep what is on in a snapshot that never played, so nothing was sent.";
                 return Ok(Err(Stopped::Never(words.into())));
             }

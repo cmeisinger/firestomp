@@ -1047,34 +1047,50 @@ fn a_new_preset_is_built_from_nothing_with_two_paths() {
 }
 
 #[test]
-fn a_block_is_off_in_one_snapshot_that_never_played_however_the_pedal_counts_those() {
-    for (name, wants_a_change) in [("silent-plays", false), ("silent-changes", true)] {
-        let mut rig = rig(name);
-        let before = own(&rig);
-        rig.xl().wants_a_change = wants_a_change;
-        let wanted = edit(&before, 5, |stored| {
-            stored["name"] = json!("From the couch");
-            add(stored, new_block("Minotaur", 1, 0, 0));
-            add(stored, new_block("Scream 808", 2, 0, 2));
-            stored["snapshots"][3]["enabled"][1] = json!(false);
-        });
-        is_built(&mut rig, &wanted);
-        let read = own(&rig);
-        let snapshots = read["stored"][5]["snapshots"].as_array().unwrap();
-        let is_on: Vec<_> = snapshots
-            .iter()
-            .map(|s| s["enabled"][1].as_bool())
-            .collect();
-        assert_eq!(
-            is_on,
-            [Some(true), Some(true), Some(true), Some(false)],
-            "{name}"
-        );
-        // Nobody has played the others, and that is still so.
-        let stored = Preset::parse(rig.xl().stored[5].1.as_ref().unwrap()).unwrap();
-        let played: Vec<_> = stored.snapshot_details().iter().map(|d| d.valid).collect();
-        assert_eq!(played[1..], [false, false, true], "{name}");
-    }
+fn a_block_is_on_in_any_snapshots_that_never_played_however_the_pedal_counts_those() {
+    let ways = [
+        [true, true, true, false],
+        [false, false, false, true],
+        [false, true, true, false],
+        [true, false, true, false],
+        [false, true, true, true],
+    ];
+    let try_it = |way: usize, is_on: [bool; 4]| {
+        for (wants_a_change, slot) in [(false, 5), (true, 5), (true, 0)] {
+            let name = format!("silent-{way}-{wants_a_change}-{slot}");
+            let mut rig = rig(&name);
+            let before = own(&rig);
+            rig.xl().wants_a_change = wants_a_change;
+            let wanted = edit(&before, slot, |stored| {
+                if slot == 5 {
+                    stored["name"] = json!("From the couch");
+                    add(stored, new_block("Minotaur", 1, 0, 0));
+                }
+                add(stored, new_block("Scream 808", 90, 0, 7));
+                let at = stored["blocks"].as_array().unwrap().len() - 1;
+                for (index, on) in is_on.into_iter().enumerate() {
+                    stored["snapshots"][index]["enabled"][at] = json!(on);
+                }
+            });
+            is_built(&mut rig, &wanted);
+            let read = own(&rig);
+            let stored = &read["stored"][slot];
+            let blocks = stored["blocks"].as_array().unwrap();
+            let at = blocks.iter().position(|b| b["name"] == "Scream 808");
+            let snapshots = stored["snapshots"].as_array().unwrap();
+            let found: Vec<_> = snapshots
+                .iter()
+                .map(|s| s["enabled"][at.unwrap()].as_bool())
+                .collect();
+            assert_eq!(found, is_on.map(Some), "{name}");
+        }
+    };
+    // All at once, as the pretend pedal mostly waits.
+    std::thread::scope(|scope| {
+        for (way, is_on) in ways.into_iter().enumerate() {
+            scope.spawn(move || try_it(way, is_on));
+        }
+    });
 }
 
 #[test]

@@ -169,6 +169,19 @@ async function isBuilt({ phone }, edit, playing) {
   assert.deepEqual(after, before, "no other slot was touched");
 }
 
+/** Each snapshot of the preset that was sent has the blocks on that it should. */
+async function isOnWhere(phone, edit, play) {
+  for (const [index, { enabled }] of edit.stored.snapshots.entries()) {
+    // One that never played keeps what is on in the one before, so each comes after the first.
+    await phone.load(edit.slot);
+    if (index) await play(index);
+    const all = edit.stored.blocks.map((block, i) => ({ ...block, enabled: enabled[i] }));
+    const [found, wanted] = [phone.state.blocks, all].map((blocks) => (
+      inOrder(blocks).map((b) => [b.name, b.position, b.enabled])));
+    assert.deepEqual(found, wanted, `snapshot ${index + 1}`);
+  }
+}
+
 export const OFFLINE_CHECKS = {
   "only what was changed is different, also in a snapshot that did not play": async (on) => {
     const { phone, at } = on;
@@ -353,15 +366,20 @@ export const OFFLINE_CHECKS = {
       stored.snapshots[3].enabled[stored.blocks.length - 1] = false;
     });
     await isBuilt(on, edit, at.other);
-    for (const [index, { enabled }] of edit.stored.snapshots.entries()) {
-      // One that never played keeps what is on in the one before, so each comes after the first.
-      await phone.load(at.work);
-      if (index) await play(index);
-      const all = edit.stored.blocks.map((block, i) => ({ ...block, enabled: enabled[i] }));
-      const [found, wanted] = [phone.state.blocks, all].map((blocks) => (
-        inOrder(blocks).map((b) => [b.name, b.position, b.enabled])));
-      assert.deepEqual(found, wanted, `snapshot ${index + 1}`);
-    }
+    await isOnWhere(phone, edit, play);
+  },
+  "a new block is on in one snapshot that never played, and off in the others": async (on) => {
+    const { phone, at } = on;
+    await needsBuilding(phone);
+    const { play } = await prepare(on);
+    const { edited } = await copied(phone);
+    const minotaur = (await newBlocks(phone)).called("Minotaur");
+    const edit = edited(at.work, "solo", (stored) => {
+      put(stored, { ...minotaur, id: 90, position: 8 });
+      for (const index of [0, 1, 2]) stored.snapshots[index].enabled[stored.blocks.length - 1] = false;
+    });
+    await isBuilt(on, edit, at.other);
+    await isOnWhere(phone, edit, play);
   },
   "a preset that is too much for the pedal is refused, and nothing is written": async (on) => {
     const { phone, at } = on;
