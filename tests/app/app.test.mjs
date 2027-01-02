@@ -4773,11 +4773,15 @@ const pretendS3 = () => page.run(() => {
   const real = window.fetch;
   window.fetch = async (address, options) => {
     if (!String(address).startsWith("/remote/ideas")) return real(address, options);
-    if (address === "/remote/ideas/known") return Response.json(window.known);
+    if (address === "/remote/ideas/known") return Response.json(window.known, { status: window.known ? 200 : 503 });
     window.sent.push([address, options.body]);
     if (window.s3Problem === "away") throw new TypeError("no connection");
     if (window.s3Problem) return Response.json({ problem: window.s3Problem }, { status: 422 });
-    if (options.method === "POST") return new Response(null, { status: 204 });
+    if (options.method === "POST") {
+      const { id } = JSON.parse(options.body);
+      window.there = window.there.filter((idea) => idea.id !== id);
+      return new Response(null, { status: 204 });
+    }
     return address === "/remote/ideas" ? Response.json({ ideas: window.there }) : new Response("RIFF");
   };
 });
@@ -4831,6 +4835,13 @@ test("an idea that is deleted from the server can stay on S3", async () => {
   assert.equal(await page.shown("#forget-both"), false);
   assert.equal(await page.text("#confirm-forget-idea"), "Delete");
   await page.tap("#cancel-forget-idea");
+
+  // Without an answer, what was known before stays. On another page nobody asks any more.
+  await mark({ whole: [ids[2]] });
+  await page.run(() => { window.known = null; return markCopies(); });
+  assert.match(await page.text("#ideas-note"), /^All ideas here have a copy/);
+  await visit("sound");
+  await page.run(() => markCopies());
 });
 
 test("the ideas on S3 are looked through, downloaded and deleted", async () => {
@@ -4908,7 +4919,15 @@ test("the ideas on S3 are looked through, downloaded and deleted", async () => {
   await page.tap("#delete-s3-idea");
   await page.tap("#confirm-forget-s3");
   await note("1 idea on S3.");
-  assert.deepEqual(await page.run(() => window.sent.at(-1)), ["/remote/ideas/delete", '{"id":"b"}']);
+  assert.deepEqual(await page.run(() => window.sent.at(-2)), ["/remote/ideas/delete", '{"id":"b"}']);
+
+  // Whoever has gone on to another page meanwhile hears nothing of it.
+  await page.run(() => {
+    openS3Ideas();
+    openPage("ideas");
+  });
+  await page.until("an answer", () => window.sent.length);
+  assert.equal(await page.text("#s3-ideas-note"), "Looking on S3…");
 });
 
 /* ---------- The menu ---------- */

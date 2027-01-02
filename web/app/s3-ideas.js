@@ -2,7 +2,6 @@
 
 let copies = { can_look: false, whole: [], partly: [] }; // what the server has copied, by its own record
 let copiesTimer = null; // asks again while the Ideas page is open
-let ideasThere = null; // what was found on S3 the last time, once it was
 
 const isOnS3 = ({ id }) => copies.whole.includes(id);
 
@@ -14,14 +13,16 @@ async function lookForCopies() {
 /** Keep the marks on the Ideas page up to date for as long as it is open. */
 async function openIdeas() {
   clearInterval(copiesTimer);
-  const look = async () => {
-    if (pageNow() !== "ideas") return clearInterval(copiesTimer);
-    if (offline || document.hidden) return;
-    await lookForCopies();
-    drawIdeas();
-  };
-  copiesTimer = setInterval(look, 10000);
-  await look();
+  copiesTimer = setInterval(markCopies, 10000);
+  await markCopies();
+}
+
+/** Mark the ideas that are on S3 by now, until another page is opened. */
+async function markCopies() {
+  if (pageNow() !== "ideas") return clearInterval(copiesTimer);
+  if (offline || document.hidden) return;
+  await lookForCopies();
+  drawIdeas();
 }
 
 /** Where the copies of the ideas are, in words. */
@@ -32,29 +33,25 @@ function copiesInWords() {
   return "Ideas marked “on S3” have a copy there. The others are only on the server so far.";
 }
 
-/** Ask for something about the ideas there. Gives the answer if it worked. Otherwise it says why not, in words. */
-async function askS3(address, options) {
-  const silent = { problem: "The server did not answer. Try again." };
+/** Ask for something about the ideas there. Gives what `take` makes of the answer, or a `problem` in words. */
+async function askS3(address, take, options) {
   try {
     const answer = await fetch(address, { ...OWN_MARK, ...options });
-    return answer.ok ? { answer } : await answer.json().catch(() => silent);
+    return await (answer.ok ? take(answer) : answer.json());
   } catch {
-    return silent;
+    return { problem: "The server did not answer. Try again." };
   }
 }
 
 /** Look at what is there, each time the page is opened. */
 async function openS3Ideas() {
-  ideasThere = null;
   $("s3-idea-list").replaceChildren();
   if (offline) return write("s3-ideas-note", "The server gets your ideas from S3, so this does not work offline.");
   write("s3-ideas-note", "Looking on S3…");
-  const { answer, problem } = await askS3("/remote/ideas");
-  const found = await answer?.json().catch(() => null);
+  const { ideas: found, problem } = await askS3("/remote/ideas", (answer) => answer.json());
   if (pageNow() !== "s3-ideas") return;
-  if (!found) return write("s3-ideas-note", problem ?? "The server did not answer. Try again.");
-  ideasThere = found.ideas;
-  drawS3Ideas();
+  if (problem) return write("s3-ideas-note", problem);
+  drawS3Ideas(found);
 }
 
 /** What to call an idea there. */
@@ -72,18 +69,16 @@ function aboutThere({ about, bytes, has_sound: hasSound, is_here: isHere }) {
 }
 
 /** Draw the list of what is there. */
-function drawS3Ideas() {
+function drawS3Ideas(ideasThere) {
   write("s3-ideas-note", ideasThere.length
     ? `${plural(ideasThere.length, "idea")} on S3. Tap one to download or delete it. To hear it, download it first.`
     : "There are no ideas on S3 yet. While Remote storage is on, the server copies new ones within a few minutes.");
-  const giveBack = keepFocus($("s3-idea-list"));
   $("s3-idea-list").replaceChildren(...ideasThere.map((idea) => element(
     "button",
     { type: "button", ariaHasPopup: "dialog", onclick: () => openS3Idea(idea) },
     element("span", { textContent: nameThere(idea) }),
     element("span", { className: "what", textContent: aboutThere(idea) }),
   )));
-  giveBack();
 }
 
 /** Have the phone keep one of the two sounds from there. Whether that works is found out first, as the browser would
@@ -93,8 +88,8 @@ async function downloadFromS3(idea, which, words) {
   say("Asking S3 for it…");
   const address = `/remote/ideas/${idea.id}/${which}`;
   const stop = new AbortController();
-  const { answer, problem } = await askS3(address, { signal: stop.signal });
-  if (!answer) return say(problem);
+  const { problem } = await askS3(address, () => ({}), { signal: stop.signal });
+  if (problem) return say(problem);
   stop.abort(); // the browser fetches it again, and shows how far it is
   say("The download has begun.", true);
   saveSound(address, `${nameThere(idea)} ${words}`);
@@ -120,8 +115,7 @@ function openS3Idea(idea) {
       const problem = await deleteFromS3(id);
       if (problem) return say(problem);
       say("Deleted from S3.", true);
-      ideasThere = ideasThere?.filter((other) => other.id !== id);
-      if (ideasThere && pageNow() === "s3-ideas") drawS3Ideas();
+      if (pageNow() === "s3-ideas") openS3Ideas();
     };
     $("forget-s3").showModal();
   };
@@ -133,7 +127,8 @@ $("cancel-forget-s3").onclick = () => $("forget-s3").close();
 /** Delete an idea there. Gives what went wrong, if anything did. */
 async function deleteFromS3(id) {
   const headers = { ...OWN_MARK.headers, "Content-Type": "application/json" };
-  const { problem } = await askS3("/remote/ideas/delete", { method: "POST", headers, body: JSON.stringify({ id }) });
+  const wanted = { method: "POST", headers, body: JSON.stringify({ id }) };
+  const { problem } = await askS3("/remote/ideas/delete", () => ({}), wanted);
   return problem;
 }
 
