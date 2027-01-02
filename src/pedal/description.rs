@@ -18,8 +18,8 @@ use crate::models::Models;
 
 const OTHER_BLOCKS: &str =
     "This server cannot send presets with added, replaced, moved or removed blocks.";
-pub(super) const ASSIGNED: &str =
-    "What footswitches, pedals, MIDI or snapshots control was changed. That cannot be sent yet.";
+pub(super) const ASSIGNED: &str = "What footswitches, pedals, MIDI or snapshots control was changed. \
+    That cannot be sent yet. Change it back in Offline to send the rest.";
 const BY_SNAPSHOT: &str = "Knobs that snapshots change cannot be sent.";
 const NEVER_PLAYED: &str =
     "A block was switched on or off in a snapshot that never played. That cannot be sent.";
@@ -332,6 +332,16 @@ impl Description {
             }
         }
         fit(bytes, &same, models).map(|_| ())
+    }
+
+    /// The slots of the blocks, and whether each is on in this snapshot. A cab goes with its amp.
+    pub(super) fn switched_in(&self, snapshot: usize) -> Vec<(u32, bool)> {
+        let Some(snapshot) = self.snapshots.get(snapshot) else {
+            return vec![];
+        };
+        let all = self.blocks.iter().zip(&snapshot.enabled);
+        let firsts = all.filter(|(block, _)| block.part_of.is_none());
+        firsts.map(|(block, on)| (block.id, *on)).collect()
     }
 
     /// Whether something is on or off there and not in the snapshot that it is saved with.

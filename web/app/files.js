@@ -36,21 +36,21 @@ function importInWords(backups, isBusy) {
 }
 
 /** Fetch what the server makes of something, or say why it cannot. `null` then. */
-async function askForFile(address, options = OWN_MARK) {
+async function askForFile(address, options = OWN_MARK, tell = say) {
   let answer;
   try {
     // A setlist starts with a space for each preset read, to show that it is on its way.
     answer = (await (await fetch(address, options)).text()).trimStart();
   } catch {
-    say("The server did not answer. Try again.");
+    tell("The server did not answer. Try again.");
     return null;
   }
   try {
     const { problem } = JSON.parse(answer);
     if (!problem) return answer;
-    say(problem);
+    tell(problem);
   } catch {
-    say("The server did not send all of it. Try again.");
+    tell("The server did not send all of it. Try again.");
   }
   return null;
 }

@@ -329,6 +329,7 @@
         <div class="boxes fine" aria-hidden="true"><span class="light"></span></div>
         <div class="boxes coarse" aria-hidden="true"><span class="light"></span></div>
         <p id="tuner-words" class="how" role="status"></p>
+        <button id="stop-and-tune" class="go" hidden>Stop and tune</button>
       </div>
       <div id="tuner-views" class="choices" role="group" aria-label="How the tuner looks">
         <button type="button" data-view="needle">Needle</button>
@@ -336,7 +337,7 @@
         <button type="button" data-view="pedal">Like the pedal</button>
       </div>
       <button id="mute" class="option-row" type="button" role="switch">
-        <span>Mute the pedal <span class="what">Opens the pedal's own tuner, which silences it.</span></span>
+        <span>Mute while tuning <span class="what">Opens the pedal's own tuner, which silences it.</span></span>
         <span id="mute-state" class="on-off" aria-hidden="true"></span>
       </button>
       <p id="mute-note" role="status"></p>
@@ -533,7 +534,8 @@
           <li>Follow its steps, and leave the pedal alone until it has started again.</li>
           <li>Close HX Edit, move the cable back if you moved it, and tap Reconnect on the start page here.</li>
           <li>If HX Edit was updated too, copy Line 6’s files again. Otherwise new amps and effects have no name here.
-            The manual says how.</li>
+            <a href="https://github.com/cmeisinger/firewalker/blob/main/docs/manual.md" target="_blank"
+              rel="noopener">The manual</a> says how.</li>
         </ol>
       </div>
     </section>
@@ -950,6 +952,8 @@
       <h2 id="assign-title"></h2>
       <button id="close-assign">Done</button>
     </div>
+    <p id="assign-offline" class="what" hidden>If you change something here, this preset cannot be
+      sent to the pedal yet.</p>
     <div class="list">
       <section id="bypass" aria-labelledby="bypass-title">
         <h3 id="bypass-title">On and off</h3>
@@ -1022,8 +1026,8 @@
   <dialog id="build-presets" class="ask" aria-labelledby="build-title">
     <h2 id="build-title"></h2>
     <p>Each takes some seconds, and you can hear it. Turn your amp down, and leave the pedal alone.</p>
-    <p>What plays now is loaded again afterwards. After that, Undo cannot go back any further, and the tries of that
-      preset are gone.</p>
+    <p>What plays now is loaded again afterwards. After that, Undo cannot go back any further.</p>
+    <p id="build-tries" hidden></p>
     <div class="pair">
       <button id="build-later" type="button">Not now</button>
       <button id="build-now" class="go" type="button">Build and send</button>

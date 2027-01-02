@@ -58,11 +58,13 @@ $("note-form").onsubmit = (event) => {
   send({ type: "set_note", index: noting, note }, () => $("note").showModal());
 };
 
-let named = null; // brings back the question that was answered last, in case that is refused
+// `again` brings back the question that was answered last, in case that command is refused.
+let named = null;
+let commands = 0; // how many had a number, to know which one is answered
 
 /** Let a name that was refused be corrected instead of typed again. */
 function nameAgain() {
-  named?.();
+  named?.again();
   named = null;
 }
 

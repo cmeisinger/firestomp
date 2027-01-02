@@ -747,7 +747,13 @@ fn run(
                                 Ok(())
                             } else {
                                 log::debug(format_args!("A phone asks for {command:?}"));
-                                apply(device.as_mut(), command)
+                                let asked = kind_of(&command);
+                                let was_fine = device.state().problem.is_none();
+                                let outcome = apply(device.as_mut(), command);
+                                if was_fine && device.state().problem.is_some() {
+                                    log::warn(format_args!("A phone had asked for {asked} then"));
+                                }
+                                outcome
                             };
                             if let Err(problem) = &outcome {
                                 log::debug(format_args!("That was refused: {problem}"));
@@ -881,6 +887,13 @@ fn back_to_the_first(device: &mut dyn Device) -> Result<()> {
     Ok(())
 }
 
+/// What a command is called, without what is in it, such as names.
+fn kind_of(command: &Command) -> String {
+    let whole = format!("{command:?}");
+    let end = whole.find(|c: char| !c.is_alphanumeric());
+    whole[..end.unwrap_or(whole.len())].into()
+}
+
 /// Carry out one command, unless it was meant for another preset. What it changes can be
 /// taken back.
 fn apply(device: &mut dyn Device, command: Command) -> Result<()> {
@@ -982,6 +995,9 @@ fn turn_like(
 fn put_in(device: &mut dyn Device, parts: &[NewPart]) -> Result<()> {
     if parts.len() > MOST_PARTS {
         return Err("That is too much at once.".into());
+    }
+    if parts.is_empty() {
+        return Err("Nothing was chosen.".into());
     }
     let preset = device.state().preset;
     let mut is_done = false;
@@ -1388,6 +1404,7 @@ mod tests {
             model: choice.model,
             cab: choice.cab,
         };
+        assert!(put(&mut pedal, vec![]).is_err(), "there is nothing to do");
         let were = names(&pedal);
         let (drive, reverb) = (one(Category::Drive), one(Category::Reverb));
         let called = |choice: &crate::models::Choice| models.new_block(choice.model).name;

@@ -70,9 +70,21 @@ function drawUpdates({ version, build: commit, newest, can_install: canInstall, 
   }
 }
 
-/** What is new, without the signs that make headings and links on GitHub. */
-const plain = (notes) => notes.replace(/^#+\s*/gm, "").replace(/\*\*|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-  .replace(/^[-*] /gm, "• ").trim();
+/** The lines of a text, each with those that go on with it. A point, a heading and an empty line begin anew. */
+function wholeLines(text) {
+  const lines = [];
+  for (const line of text.split(/\r?\n/)) {
+    const before = lines.at(-1);
+    const isNew = !before || before.startsWith("#") || /^\s*(#|[-*] |\d+\. |$)/.test(line);
+    if (isNew) lines.push(line);
+    else lines[lines.length - 1] = `${before} ${line.trim()}`;
+  }
+  return lines.join("\n");
+}
+
+/** What is new, without the signs that make headings and links on GitHub, and without line breaks inside a sentence. */
+const plain = (notes) => wholeLines(notes).replace(/^#+\s*/gm, "").replace(/\*\*|`/g, "")
+  .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^[-*] /gm, "• ").trim();
 
 /** What the last check of the files found, and the version that can be installed to repair it, if there is one. */
 function drawCheck(check, repair, now) {

@@ -60,8 +60,12 @@ pub struct There {
 pub struct Known {
     /// Whether there is a bucket and a key, so that looking there makes sense.
     can_look: bool,
+    /// Whether new ideas are copied by themselves, and nothing is in the way of that.
+    is_copying: bool,
     /// The ideas that were copied with all their files.
     whole: BTreeSet<String>,
+    /// Those that somebody deleted only there, so that they are not copied again.
+    not_copied: BTreeSet<String>,
     /// Those of which only some files are there yet.
     partly: BTreeSet<String>,
     /// Those that somebody wants back here, in the order in which they come.
@@ -268,9 +272,12 @@ impl Remote {
         let (whole, partly) = ids.into_iter().partition(|id| {
             copied(&ideas::name_of(id, Which::Sound)) && copied(&ideas::name_of_about(id))
         });
+        let can_look = has_keys && self.inner.home.is_some() && !now.kept.choice.bucket.is_empty();
         Known {
-            can_look: has_keys && self.inner.home.is_some() && !now.kept.choice.bucket.is_empty(),
+            can_look,
+            is_copying: can_look && now.kept.choice.enabled && now.problem.is_none(),
             whole,
+            not_copied: now.kept.unwanted.clone(),
             partly,
             coming: now.wanted.clone(),
             problem: now.not_back.clone(),

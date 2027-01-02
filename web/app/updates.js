@@ -136,13 +136,13 @@ function send(command, again = null) {
     placeMessage(); // on top of the question
     return false;
   }
-  named = again;
+  if (again || offline) named = again && { again, request: commands += 1 };
   if (offline) return pretend(command);
   if (socket?.readyState === WebSocket.OPEN) {
     if (command.discard && state.edited && state.backups) {
       dropping = { epoch: state.epoch, count: state.backups.dropped };
     }
-    socket.send(JSON.stringify(command));
+    socket.send(JSON.stringify(again ? { ...command, request: commands } : command));
     return true;
   }
   forgetAnswers(false);
@@ -157,7 +157,8 @@ function send(command, again = null) {
 function forgetAnswers(wasSent = true) {
   if (saving && state && wasSent) unsureSave = state.preset;
   saving = bringing = leaving = false;
-  noted = null;
+  noted = forgotten = null;
+  offerToStop();
   goOn = savedAs = dropping = null;
   stepping = awaited = toShow = requested = toPlay = steps = swapping = wantedVersion = surprise = null;
   newList = null;
@@ -250,9 +251,7 @@ function show(message) {
       drawIdeas();
       break;
     case "ideas":
-      ({ ideas } = message);
-      drawTracks(); // the Live page names the one that is on
-      drawIdeas();
+      takeIdeas(message);
       break;
     case "recorder":
       takeRecorder(message);
@@ -274,13 +273,13 @@ function show(message) {
     }
     case "error":
       saving = false;
-      goOn = stepping = savedAs = wantedVersion = dropping = waitingFor = surprise = null;
+      goOn = forgotten = stepping = savedAs = wantedVersion = dropping = waitingFor = surprise = null;
       bringing = leaving = false;
       noted = null;
       awaited = toShow = toPlay = askedAt = steps = songNext = newList = null;
       write("add-song-status", "");
       if (carried?.dropped) stopCarrying();
-      nameAgain();
+      if (offline || (message.request && message.request === named?.request)) nameAgain();
       say(swapping ? notSwapped(message.message) : message.message);
       if (state) draw(); // put back anything shown ahead of the pedal
       break;

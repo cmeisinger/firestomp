@@ -147,6 +147,11 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Ideas {
+    /// Whether one is being recorded, or about to be.
+    pub(crate) fn is_recording(&self) -> bool {
+        *lock(&self.inner.stage) != Stage::Idle
+    }
+
     /// Records the pedal that is plugged in, when it is its `turn`, and keeps the ideas in this folder. They are played
     /// like the `tracks`. While it records, it asks for `calm`, so that no sound is lost.
     pub fn of_the_pedal(home: PathBuf, turn: Turn, tracks: Tracks, calm: Calm) -> Self {
@@ -346,7 +351,11 @@ impl Inner {
 
     /// Record until nobody wants it any more. Gives whether there is an idea now. An error says why it ended otherwise.
     fn take_down(&self, preset: &str) -> Result<bool, String> {
-        lock(&self.shelf).has_room()?;
+        {
+            let mut shelf = lock(&self.shelf);
+            shelf.finish_earlier(); // before anything is heard, as it can take a moment
+            shelf.has_room()?;
+        }
         if !self.has_spare_room() {
             return Err(NO_ROOM.into());
         }

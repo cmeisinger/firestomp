@@ -347,7 +347,7 @@ button:disabled {
   color: inherit;
 }
 
-button:disabled:active {
+button:disabled:active:not(.switch) { /* On and Off keep their own colors */
   background: var(--raised);
 }
 
@@ -981,7 +981,7 @@ select:disabled {
 
 .block .kind {
   font-size: 13px;
-  color: var(--tint);
+  color: color-mix(in srgb, var(--tint) 65%, var(--text));
 }
 
 .block.off {
@@ -2308,6 +2308,11 @@ dialog p.message.good {
   font-size: 20px;
 }
 
+.tuner .go {
+  width: 100%;
+  margin-top: 8px;
+}
+
 /* A phone on its side. The tab says already which page it is, and the switch has to fit, beside the note. */
 @media (max-height: 480px) {
   .record.on,
@@ -3352,6 +3357,7 @@ body:has(.menu:not([hidden])) .message {
 }
 
 .ask .go,
+.tuner .go,
 #sending .go,
 #new-responses .go {
   background: var(--signal);
