@@ -1298,7 +1298,7 @@ select:disabled {
   font-size: 14px;
 }
 
-.switch {
+button.switch { /* also while it is pressed or cannot be used */
   min-width: 76px;
   min-height: 44px;
   background: var(--red);
@@ -3754,12 +3754,12 @@ body:has(.menu:not([hidden])) .message {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--signal);
-  box-shadow: 0 0 8px 1px var(--signal);
+  background: var(--active);
+  box-shadow: 0 0 8px 1px var(--active);
 }
 
 .off .stomp::before {
-  background: var(--line);
+  background: var(--red);
   box-shadow: none;
 }
 
@@ -4296,7 +4296,6 @@ body:has(.menu:not([hidden])) .message {
     background-image: linear-gradient(var(--glow), var(--glow));
   }
 
-  /* Small words on it would be too pale in the light palettes. */
   /* A wheel only goes up and down, and pulling moves a block. */
   .chain {
     scrollbar-width: thin;

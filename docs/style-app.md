@@ -33,15 +33,17 @@ who has one hand free and no time. How the code is written is in [style-code.md]
 
 - Only the variables at the top of `web/app.css`. There are fifteen palettes, and each has to work.
 - `--signal` is for what matters now: the main button, the slot, what is chosen. `--danger` is for losing something,
-  and for mistakes, never for good news. `--red` is the same in every palette, and only for the Live page: for
-  **Rename** and **Delete…**, and for the button of a block that is off. That of a block that is on has `--active`,
-  which is the color of `--signal`, or green where that is close to red. Each kind of block has its own color, the
-  same everywhere. The tuner's view **Like the pedal** has fixed colors too, as the pedal's screen has.
+  and for mistakes, never for good news. `--red` is the same in every palette, and only for the Live page: **Rename**,
+  **Delete…**, the **Off** button on a block's card, and the light of a pedal that is off on the board. When the block
+  is on, both have `--active`. That is the same as `--signal`, but green in the palettes where `--signal` is close to
+  red. Each kind of block has its own color, the same everywhere. The tuner's view **Like the pedal** has fixed colors
+  too, as the pedal's screen has.
 - Text has a contrast of at least 4.5 to 1 with what is behind it, in every palette. A test checks it.
 - Color is never the only sign. What is off is also dashed and says "Off", what is chosen also has
   `aria-pressed` or `aria-current`.
 - A new palette sets the eight colors of the surfaces and the signal. A light one also joins the list
-  of light ones, which makes the rest darker.
+  of light ones, which makes the rest darker. One whose signal is close to red also joins the list that makes
+  `--active` green.
 - The three striped palettes also have artwork, each a file of its own such as `stripes.svg`. They come
   first in the list. A phone where nothing was chosen has Ember.
   The artwork is only a frame or a strip. Words are never on top of it, and always have a plain ground.

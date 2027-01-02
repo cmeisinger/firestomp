@@ -416,15 +416,25 @@ test("every palette can be read", async () => {
   assert.equal(new Set(grounds).size, 15, "each has colors of its own");
 });
 
-test("the button of a block has one color for on and red for off, whatever kind of block it is", async () => {
+test("the button and the light of a block have one color for on and red for off, whatever kind it is", async () => {
   await enter("#sound");
   const colors = await page.run(() => [...document.querySelectorAll("#palettes button")].map((button) => {
     button.click();
     const all = { true: new Set(), false: new Set() };
     for (const node of document.querySelectorAll("#pieces .switch")) {
       node.style.transition = "none";
-      all[node.ariaChecked].add(getComputedStyle(node).backgroundColor);
+      const { color, backgroundColor } = getComputedStyle(node);
+      all[node.ariaChecked].add(backgroundColor);
+      node.disabled = true; // with a server that only looks
+      const now = getComputedStyle(node);
+      if (now.color !== color || now.backgroundColor !== backgroundColor) all[node.ariaChecked].add("another one");
+      node.disabled = false;
     }
+    document.documentElement.dataset.look = "board";
+    drawChain();
+    const light = (where) => getComputedStyle($("chain").querySelector(`${where} .stomp`), "::before").backgroundColor;
+    all.true.add(light(".block:not(.off)"));
+    all.false.add(light(".off"));
     return { on: [...all.true], off: [...all.false] };
   }));
   assert.equal(colors.length, 15);
