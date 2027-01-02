@@ -9398,7 +9398,7 @@ test("the list shows each change with its value before and now, and a new questi
   const [tempo, ...rest] = (await changes(5)).map((change) => change.join(" "));
   assert.match(tempo, /^Tempo [\d.]+ → 77$/);
   assert.match(rest[0], / (on → off|off → on) in snapshots 1 and 3$/);
-  assert.match((await sendingRows()).join(), /Snapshots that you never played on the pedal can change along/);
+  assert.match((await sendingRows()).join(), /If you never played one of the other snapshots on the pedal, a block can/);
   assert.deepEqual(rest.slice(1), ["Footswitches and pedals do something else"]);
   assert.equal(await page.run(() => document.documentElement.scrollWidth), 320);
 

@@ -274,7 +274,8 @@ function changesOf(index, edit) {
   // Snapshots that were never played follow the one that plays, and the phone does not know which those are.
   const isInSome = changes.some(([, how]) => /(?:on|off) in snapshots? /.test(how));
   const others = element("p", {
-    textContent: "Snapshots that you never played on the pedal can change along with these.",
+    textContent: "If you never played one of the other snapshots on the pedal, a block can go on or off there, too."
+      + " Check them after sending.",
   });
   const list = element("ul", { className: "changes", ariaLabel: "What changed" },
     ...listByBlock(isWhole ? changes : changes.slice(0, FEW_CHANGES)));
