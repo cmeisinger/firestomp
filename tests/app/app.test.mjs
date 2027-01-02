@@ -3055,6 +3055,23 @@ test("the question is about the version that was tapped last", async () => {
   assert.match(await page.text("#restore-changes"), /^Hall/);
 });
 
+test("a save that the connection was lost in says how it went", async () => {
+  await enter();
+  for (const [isEdited, index, words] of [
+    [true, 0, /your changes are not saved\. Save again\.$/],
+    [false, 0, /but everything is saved\.$/],
+    [false, 1, /Look whether that preset was saved\.$/],
+  ]) {
+    await page.run(([edited, preset]) => {
+      saving = true;
+      forgetAnswers();
+      show({ ...state, type: "state", edited, preset });
+    }, [isEdited, index]);
+    assert.match(await page.text("#message"), words);
+    await page.run(() => show({ ...state, type: "state", edited: false, preset: 0 }));
+  }
+});
+
 test("several tries are kept, played and compared", async () => {
   await enter();
   assert.equal(await page.shown("#tries"), false);

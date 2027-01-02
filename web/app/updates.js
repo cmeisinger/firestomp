@@ -155,6 +155,7 @@ function send(command, again = null) {
 
 /** Stop waiting for what the server has not answered: with another connection, it never will. */
 function forgetAnswers() {
+  if (saving && state) unsureSave = state.preset;
   saving = bringing = leaving = false;
   noted = null;
   goOn = savedAs = dropping = null;
@@ -261,6 +262,7 @@ function show(message) {
       state = message;
       draw();
       askAfterAll();
+      sayWhetherSaved();
       goOnStepping();
       playAwaited();
       arriveAtSong();

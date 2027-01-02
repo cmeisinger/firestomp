@@ -948,7 +948,12 @@ impl Xl {
                 // Any slot being written sounds like the one playing being saved.
                 self.announce(5);
             }
-            op::SAVE_PRESET => self.stored[index] = (name(), Some(self.buffer.clone())),
+            op::SAVE_PRESET => {
+                self.stored[index] = (name(), Some(self.buffer.clone()));
+                if let Some((_, act)) = self.meanwhile.take() {
+                    act(self);
+                }
+            }
             other => panic!("the app should never ask for {other}"),
         }
         (0, Value::Nil)

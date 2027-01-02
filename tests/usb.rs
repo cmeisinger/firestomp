@@ -2102,12 +2102,16 @@ fn a_new_preset_never_replaces_a_sound() {
 
 /// What was just stored is without a change in a snapshot that does not play.
 fn lose_a_change(xl: &mut fake::Xl) {
-    let stored = &mut xl.stored[PRESETS - 1].1;
+    lose_in(xl, PRESETS - 1, 0);
+}
+
+fn lose_in(xl: &mut fake::Xl, slot: usize, snapshot: usize) {
+    let stored = &mut xl.stored[slot].1;
     let mut preset = Preset::parse(stored.as_ref().unwrap()).unwrap();
     let Some(Value::Array(snapshots)) = preset.tone.at_mut(&[10, 10]) else {
         panic!("a preset has snapshots")
     };
-    let Some(Value::Array(states)) = snapshots[0].at_mut(&[3]) else {
+    let Some(Value::Array(states)) = snapshots[snapshot].at_mut(&[3]) else {
         panic!("a snapshot has blocks")
     };
     let Value::Array(state) = &mut states[1] else {
@@ -2222,6 +2226,33 @@ fn a_save_that_did_not_take_is_noticed() {
     let error = rig.pedal.save().unwrap_err();
     assert!(error.contains("does not match"), "{error}");
     assert!(rig.pedal.state().edited);
+}
+
+#[test]
+fn what_is_lost_in_another_snapshot_is_noticed_after_saving_and_restoring() {
+    let mut rig = Rig::new("lost-elsewhere");
+    for snapshot in [1, 0] {
+        rig.pedal.select_snapshot(snapshot).unwrap();
+        rig.settle();
+    }
+    let lose = || -> Option<(&'static str, fake::Act)> {
+        Some(("lose", Box::new(|xl| lose_in(xl, 0, 1))))
+    };
+    rig.xl().meanwhile = lose();
+    let error = rig.pedal.save().unwrap_err();
+    assert!(error.contains("does not match"), "{error}");
+    assert!(rig.pedal.state().edited && rig.settle_long().edited);
+
+    rig.pedal.save().unwrap();
+    let backup = backed_up(&mut rig);
+    rig.xl().stored[0].1 = Some(fixture("bypassed"));
+    rig.xl().meanwhile = lose();
+    rig.pedal.restore(&backup, &PRESETS_ONLY, Some(0)).unwrap();
+    let problem = stopped(&mut rig).problem.unwrap();
+    assert!(
+        problem.contains("01A does not match the backup"),
+        "{problem}"
+    );
 }
 
 #[test]

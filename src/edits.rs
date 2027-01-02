@@ -482,6 +482,12 @@ pub fn differs(loaded: &Preset, stored: &Preset) -> bool {
             })
 }
 
+/// Whether all of a preset came out as `wanted`, also in the snapshots that do not play. What the pedal rewrites by
+/// itself does not count.
+pub fn has_all(stored: &Preset, wanted: &Preset) -> bool {
+    !differs(wanted, stored) && elsewhere(wanted, stored).is_empty()
+}
+
 /// Which setting an announcement is about.
 const SETTING: i64 = 118;
 

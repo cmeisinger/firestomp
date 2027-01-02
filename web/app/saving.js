@@ -124,10 +124,21 @@ function drawChanges(question) {
 
 let looking = false; // at the saved version, before the question is asked
 let saving = false;
+let unsureSave = null; // the preset that was being saved when the connection was lost
 let savingEpoch = 0; // the preset load the question was asked about
 let goOn = null; // loads another preset once this one is saved
 let isSaver = false; // whether the save was asked for here, and the keyboard's place went with the button
 let savingIn = 0; // the snapshot it was asked in, as the list is only about that one
+
+/** Say how a save went that the connection was lost in, once the server is back. */
+function sayWhetherSaved() {
+  if (unsureSave === null || offline) return;
+  const isSame = unsureSave === state.preset;
+  unsureSave = null;
+  if (!isSame) return say("The connection was lost while saving. Look whether that preset was saved.");
+  if (state.edited) say("The connection was lost while saving, and your changes are not saved. Save again.");
+  else say("The connection was lost while saving, but everything is saved.");
+}
 
 /** The Save button, and the question it asks, which is only good for one preset load. */
 function drawSave(preset) {
