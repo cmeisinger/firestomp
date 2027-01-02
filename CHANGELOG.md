@@ -96,6 +96,9 @@ backups are not copied either.
 
 - If you switched on sending presets with other blocks, take `--try-offline-blocks` out of `/etc/firewalker.conf` before
   you go back to 1.4.0. That version does not know it, and does not start with it
+- Ideas on S3 stay there and go on costing money, and 1.4.0 has no page to see or delete them. So delete those you do
+  not want before you go back. Ideas that you deleted only on S3 are copied there again after the next update, if they
+  are still on the server
 
 ## 1.4.0 – 2027-01-01
 

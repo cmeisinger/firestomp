@@ -188,8 +188,8 @@ edits from a test, not yet from an app.
   moved, and keeps all that an app cannot see. For a copy, that is the original. One with the same `id` and another
   model keeps the footswitch that turns it on and off, if that is still in `assignments`.
 - A new block needs an `id` that the preset did not have, and not that of a block that you removed. Otherwise the server
-  takes the new one for the old one. Take a number from 100 to 999: the pedal's own are lower, and those of cabs are
-  higher. For the cab of a new amp, take the `id` of the amp plus 1000.
+  takes the new one for the old one. Take a number from 100 to 255: those of the pedal's own blocks are lower, and
+  those of its cabs begin at 257. For the cab of a new amp, take the `id` of the amp plus 1000.
 - The pedal numbers blocks by their places. So once there is a newer backup, `/own-presets` can have other ids for
   blocks that you added or moved. To change the preset again before that, keep your own ids: send the `fingerprint`
   from the answer `done`, and as `base` the `stored` that you sent last. If that has the same blocks in the same
