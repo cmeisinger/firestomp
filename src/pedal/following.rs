@@ -19,7 +19,7 @@ impl Pedal {
         let Some(reached) = (self.reach)()? else {
             return Ok(false);
         };
-        let mut link = Link::new(reached);
+        let mut link = Link::new(reached, self.calm.clone());
         self.take_names(link.preset_names()?);
         self.state.device = link.name().into();
         self.state.firmware = link.firmware();
@@ -168,9 +168,14 @@ impl Pedal {
     }
 
     /// Look what a slot has in it. One at a time, so that nobody waits for it. True if there is
-    /// news for the list of presets.
+    /// news for the list of presets. While it should be calm, only the one that plays, as it may just have been saved.
     fn look_inside(&mut self, link: &mut Link) -> hx_usb::Result<bool> {
-        let Some(index) = self.unknown.pop_first() else {
+        let index = if self.calm.is_on() {
+            self.unknown.take(&self.state.preset)
+        } else {
+            self.unknown.pop_first()
+        };
+        let Some(index) = index else {
             return Ok(false);
         };
         let gear = match link.stored_preset(index) {

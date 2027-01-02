@@ -17,7 +17,7 @@ use firewalker::device::{Device, Param, State};
 use firewalker::models::Models;
 use firewalker::pedal::{Pedal, Reached, within_limits};
 use firewalker::sim::given;
-use hx_proto::frame::{ChannelHeader, MSG_ACK, MSG_DATA, MSG_HELLO};
+use hx_proto::frame::{ChannelHeader, MSG_ACK, MSG_DATA, MSG_HELLO, MSG_KEEPALIVE};
 use hx_proto::msgpack::{Encoder, Key, Value};
 use hx_proto::rpc::{Message, StreamReader, key, op};
 use hx_proto::{ChannelId, Frame, HX_STOMP_XL, Preset, msgmap};
@@ -65,6 +65,8 @@ pub fn block(model: i64) -> Value {
 pub type Act = Box<dyn FnOnce(&mut Xl) + Send>;
 
 pub struct Xl {
+    /// How often it was greeted, on any channel.
+    pub greeted: usize,
     /// Name and document of each slot. An empty one has no document.
     pub stored: Vec<(String, Option<Vec<u8>>)>,
     /// Global settings, by number.
@@ -117,6 +119,7 @@ impl Xl {
         stored[1] = ("Bypassed".into(), Some(fixture("bypassed")));
         Self {
             buffer: fixture("full-rig"),
+            greeted: 0,
             stored,
             // Its volume knob is number 157, and 64 is one it has no use for.
             settings: BTreeMap::from([
@@ -891,6 +894,9 @@ impl Xl {
     fn receive(&mut self, bytes: &[u8]) {
         let frame = Frame::decode(bytes).unwrap();
         let (header, rest) = ChannelHeader::decode(&frame.payload).unwrap();
+        if header.msg_type == MSG_KEEPALIVE {
+            self.greeted += 1;
+        }
         if header.msg_type == MSG_HELLO {
             self.taken_in.remove(&frame.dst);
             self.heard.remove(&frame.dst);

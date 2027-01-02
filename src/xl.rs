@@ -65,7 +65,9 @@ pub const TEMPO: i64 = 16;
 pub const SETTINGS: Range<i64> = 0..256;
 /// Numbers for what the pedal is doing, not how it is set up: the tempo and
 /// number of the preset that is playing, and where its volume knob stands.
-pub const NOT_SETTINGS: [i64; 3] = [TEMPO, 28, 157];
+pub const NOT_SETTINGS: [i64; 3] = [TEMPO, 28, VOLUME_KNOB];
+/// Where its volume knob stands. One that stands between two steps is announced many times a second, for hours.
+pub const VOLUME_KNOB: i64 = 157;
 
 /// As a sound card: the two channels with its own sound, counted from 0.
 pub const SOUND: [usize; 2] = [0, 1];

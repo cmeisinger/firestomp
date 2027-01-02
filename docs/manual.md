@@ -403,9 +403,9 @@ track plays with whatever preset is on.
 **Tracks in stereo** under Settings is for headphones or two speakers. Leave it off with one amp or speaker, or you
 may miss half of the song.
 
-**It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. The app makes the Pi run
-slower while a track plays, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the pedal
-can also take up to a quarter of a second longer to show in the app while a track plays or an idea is recorded.
+**It crackles a little?** A Raspberry Pi 3 can still lose a bit of the sound now and then. While a track plays, the app
+makes the Pi run slower and do less, which helps a lot. Nothing is wrong with your pedal or the song. What you do on the
+pedal can also take up to a quarter of a second longer to show in the app while a track plays or an idea is recorded.
 
 ## Ideas
 
@@ -436,7 +436,8 @@ give it a name. Below that is the preset that was on then, with "edited" if it h
 - A track or idea that is playing pauses when you start to record, and nothing else can play until you stop.
 - Opening the Tuner page on any phone ends the recording, and so does unplugging the pedal. What you played until then
   is kept. After a power cut, the last moments may be missing.
-- Recording was not tried yet with somebody playing. Make a short one first, and listen to it.
+- A Raspberry Pi 3 loses a tiny bit of the sound now and then. The app fills most of these gaps in a recording, but
+  some clicks can still be left.
 
 ## Set lists
 
@@ -828,6 +829,6 @@ first and leave out what is private, and do not send Line 6's files along.
   renaming and deleting IRs, restoring anything but presets, importing a whole setlist, moving a block to the other path
   while a footswitch or pedal is assigned to it, and whether a block keeps its footswitch, and stays off, when it is
   changed for another. The same goes for what is new since version 1.2.2: set lists, several tries, kept blocks,
-  **Surprise me**, a preset for a track, the speed trainer, the tuner's two new views, and recording ideas. Make a full
-  backup before you use those.
+  **Surprise me**, a preset for a track, the speed trainer, and the tuner's two new views. Ideas were only recorded for
+  up to a minute and a half. Make a full backup before you use those.
 - **Firmware:** it was tried with 3.80.

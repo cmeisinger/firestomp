@@ -13,11 +13,11 @@ dated folder in `backups/`:
   and the favorite blocks. That is what HX Edit's own backup holds, except for your own
   defaults for new blocks, which the app cannot read. The files are not HX Edit's kind,
   so each program can only restore its own.
-- **Automatic** ones are the same as full ones. The server makes one each day, once nobody has
-  touched the pedal for a minute in the first 10 minutes after it is switched on, or for half an hour later on. It
-  takes about 20 seconds, and stops at once if somebody uses the pedal. It keeps it only if something is
-  different from the last full one. After about a month it goes again, but the newest one from before that stays, and so
-  does any whose folder you gave a name of your own.
+- **Automatic** ones are the same as full ones. The server makes one each day, once nobody has touched the pedal for a
+  minute in the first 10 minutes after it is switched on, or for half an hour later on. Turning its volume knob does not
+  count. It takes about 20 seconds, and stops at once if somebody uses the pedal. It waits while a track plays or an
+  idea is recorded. It is kept only if something is different from the last full one. After about a month it goes again,
+  but the newest one from before that stays, and so does any whose folder you gave a name of your own.
 
 Each time you save from the app, the version being replaced is copied to
 `backups/before saving/` first. If that fails, nothing is saved. Saving on the
@@ -74,8 +74,9 @@ impulse responses and favorite blocks of the pedal, the starred presets, the not
 lists, the backing tracks, and how a Raspberry Pi is set up. The server makes a full backup of the pedal by itself once
 a day. It sends what is new every minute or so, by itself, and nothing waits for it. It deletes nothing there, except
 old backups if **Keep at most** has a number. The passcode and the ideas are not copied. While it is on, the server also
-reads the pedal's impulse responses after connecting and after each change to them. If they are not as in the newest
-copy, it makes a new one, which is in the list under Settings > Backups like any other. To set it up:
+reads the pedal's impulse responses after connecting and after each change to them, but not while a track plays or an
+idea is recorded. If they are not as in the newest copy, it makes a new one, which is in the list under Settings >
+Backups like any other. To set it up:
 
 1. Make a bucket, and leave its public access blocked.
 2. Make a key that may only do `s3:PutObject` in that bucket. To restore from there as well, it

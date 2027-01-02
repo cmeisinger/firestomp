@@ -2404,6 +2404,65 @@ fn an_automatic_backup_waits_longer_once_somebody_may_be_playing() {
     rig.until("it begins", |_| coming.exists());
 }
 
+/// Each read costs a Raspberry Pi 3 some of the sound that is recorded.
+#[test]
+fn while_it_should_be_calm_only_what_somebody_wants_is_read() {
+    let mut rig = Rig::new("calm-reads");
+    let kept = rig.keep_calm();
+    rig.pedal.pause = Duration::ZERO;
+    rig.until("connected", |s| s.problem.is_none());
+    let coming = rig.folder.join(".automatic");
+    let read = rig.xl().asked(op::FETCH_PRESET);
+    rig.pedal.keep_responses().unwrap();
+    look_everywhere(&mut rig);
+    let more = rig.xl().asked(op::FETCH_PRESET) - read;
+    assert!(
+        more <= 1,
+        "{more} slots were looked at, not only what plays"
+    );
+    assert_eq!(rig.xl().asked(op::IR_SAMPLES), 0, "no IR is copied");
+    assert!(!coming.exists(), "no backup begins by itself");
+
+    // All of it goes on afterwards, and waits again the next time.
+    drop(kept);
+    rig.until("a backup begins", |_| coming.exists());
+    let kept = rig.keep_calm();
+    let read = rig.xl().asked(op::FETCH_PRESET);
+    rig.settle();
+    assert_eq!(rig.xl().asked(op::FETCH_PRESET), read, "it waits");
+    assert!(coming.exists());
+    drop(kept);
+    rig.until("the backup is done", |_| !coming.exists());
+    assert_eq!(automatic(&rig), 1);
+
+    // Somebody waits for this one.
+    let _kept = rig.keep_calm();
+    rig.pedal.back_up(false).unwrap();
+    rig.until("it is made", |s| {
+        s.backups.as_ref().unwrap().running.is_none()
+    });
+    assert_eq!(library(&rig).list().len(), 2);
+}
+
+#[test]
+fn the_pedal_is_greeted_less_often_while_it_should_be_calm() {
+    let mut rig = Rig::new("calm-greetings");
+    let kept = rig.keep_calm();
+    rig.until("connected", |s| s.problem.is_none());
+    // Each time on all three channels.
+    let mut greeted = |seconds: f32| {
+        let before = rig.xl().greeted;
+        let end = Instant::now() + Duration::from_secs_f32(seconds);
+        rig.until("time passes", |_| Instant::now() > end);
+        (rig.xl().greeted - before) / 3
+    };
+    let calm = greeted(3.5);
+    assert!(calm <= 2, "{calm} times");
+    drop(kept);
+    let usual = greeted(2.0);
+    assert!(usual >= 2, "{usual} times");
+}
+
 #[test]
 fn a_backup_that_fails_at_once_is_over_for_whoever_waits() {
     let mut rig = Rig::new("asked-failed");

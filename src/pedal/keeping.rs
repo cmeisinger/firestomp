@@ -38,8 +38,11 @@ impl Pedal {
         Ok(())
     }
 
-    /// Read one of them, or store what was read. True if it got further.
+    /// Read one of them, or store what was read. True if it got further. It waits while it should be calm.
     pub(super) fn keep_next(&mut self, link: &mut Link) -> hx_usb::Result<bool> {
+        if self.calm.is_on() {
+            return Ok(false);
+        }
         let Some(mut keeping) = self.keeping.take() else {
             return Ok(false);
         };
