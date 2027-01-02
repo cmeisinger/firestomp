@@ -80,7 +80,7 @@ the **menu**, which has all the other pages:
 | **Live** | The preset that is playing: play it, change it, save it |
 | **Presets** | All presets: find, star, move and delete them |
 | **Tracks** | Songs to play along with |
-| **Ideas** | What you recorded with **Record** on the Live page |
+| **Ideas** | Record what you play, and listen to it again |
 | **Tuner** | A tuner for guitar and bass |
 | **Set lists** | Songs in the order you play them, each with its preset |
 | **Gear** | All amps, effects and microphones, what they are, and which of your presets have them |
@@ -411,8 +411,9 @@ pedal can also take up to a quarter of a second longer to show in the app while 
 
 Record what you play before you forget it. **This needs a Raspberry Pi**, as the server records.
 
-**Record:** tap **Record** near the top of the Live page, and play once it says **Stop** with the time. Tap it again to
-stop. Meanwhile you can change presets, snapshots and knobs, or lock the phone. Any phone can stop it.
+**Record:** tap **Record** near the top of the Live page or the Ideas page, and play once it says **Stop** with the
+time. Tap it again to stop, on either page and on any phone. Meanwhile you can change presets, snapshots and knobs, or
+lock the phone.
 
 Each idea is kept in two versions: **the sound** as it came out of the pedal, and **the guitar only**, before any amp or
 effect.
@@ -798,7 +799,7 @@ Pi](raspberry-pi.md#line-6s-files) has the two commands for that.
 | use an expression pedal as a volume or wah pedal | Open that block's card, **Footswitches and pedals**, and give the knob under **Controls** to EXP 1 |
 | practice a hard part | **Tracks:** loop it, and switch on the **Speed trainer** |
 | have the right preset for a song | **Tracks:** tap **…** beside the track, and choose one under **Preset** |
-| keep an idea before I forget it | **Record** on the Live page. It is then under **Ideas** |
+| keep an idea before I forget it | **Record** on the Live page or the Ideas page. It is then under **Ideas** |
 | play songs in a fixed order | **Set lists:** make one, add the songs, and tap the first |
 | give a sound to a friend | **Settings**, **Files**, **Export this preset** |
 | sort my presets | Drag them on the **Presets** page, and star the best |

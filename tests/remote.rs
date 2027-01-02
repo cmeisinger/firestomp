@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::Router;
 use axum::body::Bytes;
@@ -1505,7 +1505,7 @@ async fn nothing_is_sent_while_something_plays_or_is_recorded() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(*storage.is_stuck.lock().unwrap());
-    let begun = std::time::Instant::now();
+    let begun = Instant::now();
     let kept = calm.keep();
     let status = done(&remote).await;
     assert!(
@@ -1688,6 +1688,79 @@ async fn an_idea_comes_back_to_the_server() {
     assert_eq!(ask(phone, "POST /remote/ideas/restore", evil).await.0, 422);
     let foreign = "POST /remote/ideas/restore HTTP/1.0\r\nOrigin: http://evil.example\r\nX:";
     assert_eq!(ask(phone, foreign, &wanted).await.0, 403);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_idea_that_was_deleted_there_once_is_copied_again() {
+    let storage = Storage::default();
+    *storage.may_delete.lock().unwrap() = true;
+    let home = Home::new("ideas-again");
+    put_idea_there(&storage, IDEA, "Riff");
+    let calm = Calm::default();
+    let (remote, ideas) = start_with_ideas(&home, storage.open().await, &calm);
+    let phone = serve(&remote).await;
+    // With copying off, nothing looks what is left there.
+    let off = Choice {
+        enabled: false,
+        ..choice("bucket")
+    };
+    remote.choose(off).unwrap();
+    let wanted = format!(r#"{{"id":"{IDEA}"}}"#);
+    let deleted = ask(phone, "POST /remote/ideas/delete", &wanted).await;
+    assert_eq!(deleted.0, 204, "{}", deleted.1);
+    assert_eq!(ideas_there(&storage).len(), 0);
+    put_idea_there(&storage, IDEA, "Riff");
+    bring_back(phone, IDEA).await;
+    assert_eq!(ideas_of(&ideas).len(), 1);
+
+    remote.choose(choice("bucket")).unwrap();
+    assert_eq!(copied(&remote).await.problem, None);
+    let about = format!("ideas/{IDEA}.json");
+    let of_here = fs::read_to_string(home.0.join(&about)).unwrap();
+    fs::write(home.0.join(&about), of_here.replace("Riff", "New name")).unwrap();
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let files = storage.files.lock().unwrap().clone();
+        let has_it = |(name, text): (&String, &Vec<u8>)| {
+            name.ends_with(&about) && String::from_utf8_lossy(text).contains("New name")
+        };
+        if files.iter().any(has_it) {
+            break;
+        }
+        assert!(Instant::now() < end, "the new name does not go there");
+        copied(&remote).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn not_any_number_of_ideas_can_be_on_their_way() {
+    let storage = Storage::default();
+    let home = Home::new("ideas-many");
+    let calm = Calm::default();
+    let (remote, _ideas) = start_with_ideas(&home, storage.open().await, &calm);
+    let phone = serve(&remote).await;
+    remote.choose(choice("bucket")).unwrap();
+    done(&remote).await;
+    let playing = calm.keep();
+    let want = async |number: usize| {
+        let body = format!(r#"{{"id":"{number:016x}"}}"#);
+        ask(phone, "POST /remote/ideas/restore", &body).await
+    };
+    for number in 0..100 {
+        assert_eq!(want(number).await.0, 204);
+    }
+    let (status, problem) = want(100).await;
+    assert!(status == 422 && problem.contains("already"), "{problem}");
+    assert_eq!(want(99).await.0, 204, "that one is among them");
+    // If S3 cannot be reached, the others are not tried in vain.
+    *storage.refusal.lock().unwrap() = Some("SlowDown");
+    drop(playing);
+    let end = Instant::now() + Duration::from_secs(20);
+    while told(phone, "/remote/ideas/known").await["coming"] != serde_json::json!([]) {
+        assert!(Instant::now() < end);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(*storage.asked.lock().unwrap() < 20);
 }
 
 /// The ideas that the phones see.

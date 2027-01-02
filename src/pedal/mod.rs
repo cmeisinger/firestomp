@@ -338,6 +338,7 @@ impl Pedal {
             Err(error) => {
                 link.show_unreadable(&error);
                 log::warn(format_args!("Lost the pedal: {error}"));
+                link.show_last_words();
                 self.retry_wait = LOOK_AGAIN;
                 self.lost(explain(&error))
             }
@@ -388,6 +389,7 @@ impl Pedal {
                 log::warn(format_args!(
                     "Lost the pedal while changing something: {error}"
                 ));
+                link.show_last_words();
                 self.retry_wait = LOOK_AGAIN;
                 self.lost(explain(&error));
                 Err("The connection to the pedal was lost.".into())

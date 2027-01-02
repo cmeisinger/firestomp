@@ -104,7 +104,7 @@ async function lookWhatComes() {
   const problem = copies.problem ?? (isBack ? null : "Try again.");
   if (problem) write("s3-ideas-status", `An idea did not come back. ${problem}`);
   else if (!wanted.length) write("s3-ideas-status", "");
-  else write("s3-ideas-status", `Done. Play or download ${wanted.length > 1 ? "them" : "it"} under Ideas.`);
+  else write("s3-ideas-status", "Done. Under Ideas, you can play or download what came back.");
 }
 
 /** Have an idea come back to the server. There it can be played and downloaded like any other. */

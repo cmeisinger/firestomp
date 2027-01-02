@@ -4658,6 +4658,33 @@ test("one tap records, the next one stops, and the idea can be played", async ()
   await page.until("the start", () => player.at === 0);
 });
 
+test("the Ideas page records too", async () => {
+  await enter();
+  await visit("ideas");
+  assert.equal(await page.text("#record-here"), "Record");
+  const place = () => page.run(() => $("record-here").getBoundingClientRect().top);
+  const before = await place();
+  await page.tap("#record-here");
+  await page.until("a second of it", () => recorder.seconds >= 1);
+  assert.equal(await place(), before, "Stop is where Record was");
+  await page.tap("#record-here");
+  await page.until("it is kept", () => ideas.length === 1 && !recorder.is_on);
+  assert.equal(await place(), before);
+  await page.until("it says so", () => $("message").textContent === "Kept.");
+  assert.equal((await ideaRows()).length, 1, "it is in the list right away");
+  assert.match((await ideaRows())[0], / · 01A Glass Morning$/);
+  // What was begun on one page can be stopped on the other.
+  await visit("sound");
+  await page.tap("#record");
+  await page.until("it runs", () => recorder.seconds !== null);
+  await visit("ideas");
+  assert.match(await page.text("#record-here"), /^Stop 0:0\d$/);
+  await page.tap("#record-here");
+  await page.until("two of them", () => ideas.length === 2 && !recorder.is_on);
+  await page.run(() => { state = null; drawIdeas(); });
+  assert.equal(await page.shown("#record-here"), false, "without a pedal there is nothing to record");
+});
+
 test("an idea is renamed, downloaded and deleted", async () => {
   await enter();
   await record();
@@ -4729,6 +4756,7 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
   assert.equal((await ideaRows()).length, 2, "it is kept");
   assert.match((await ideaRows())[0], /01A Glass Morning, edited$/, "it would not sound like that preset later");
 
+  await visit("sound");
   // One tap too many leaves nothing. A phone that was locked from the start to the end hears that there is an idea.
   // A server that started again, as after a power cut, cannot say which of the two it is.
   for (const [is_kept, words] of [
@@ -4743,7 +4771,6 @@ test("whatever ends a recording is said, and nothing else plays meanwhile", asyn
     assert.equal(await page.run(() => $("message").textContent), words);
   }
   await page.run(() => show({ type: "recorder", is_on: true, seconds: null, problem: null }));
-  await visit("sound");
   assert.equal(await page.text("#record"), "Starting…");
 });
 
@@ -4757,6 +4784,7 @@ test("ideas need the server", async () => {
   await page.tap("#go-offline");
   assert.equal(await page.shown("#record"), false);
   await visit("ideas");
+  assert.equal(await page.shown("#record-here"), false);
   assert.match(await page.text("#ideas-note"), /do not work offline\.$/);
   assert.equal(await page.shown("#idea-list"), false);
   assert.equal(await page.shown("#open-s3-ideas"), false);
@@ -4950,7 +4978,7 @@ test("the ideas on S3 are looked through, brought back and deleted", async () =>
   await status("Copying 1 idea");
   await page.run(() => { ideas = [{ ...window.there[0].about }]; });
   await comes(null);
-  await status("Done. Play or download it under Ideas.");
+  await status("Done. Under Ideas, you can play or download what came back.");
   await page.until("the new list", () => $("s3-idea-list").textContent.includes("also on the server"));
   await page.run(() => {
     window.s3Problem = "That idea is no longer on S3.";

@@ -23,7 +23,7 @@ use crate::s3::{Bucket, Found, is_forbidden};
 use crate::web::{OWN_MARK, in_the_back, is_own_page};
 
 /// How many of the small files to read at once.
-const AT_ONCE: usize = 100;
+const AT_ONCE: usize = 10;
 /// More than one of the small files can have, in bytes.
 const LARGEST_ABOUT: u64 = 4096;
 /// Where the files of an idea go until all have arrived.
@@ -31,11 +31,14 @@ pub(super) const ARRIVING: &str = "ideas.partial";
 /// How often to look whether nothing plays or is recorded any more.
 const LOOK: Duration = Duration::from_millis(500);
 
+/// How many can be on their way back. More than anybody asks for one by one.
+const MOST_WANTED: usize = 100;
 const PRETEND: &str = "This server has a pretend pedal, so it keeps nothing.";
 const NO_BUCKET: &str = "Save a bucket under Remote storage first.";
 const NO_SOUND: &str = "The sound of that idea is not on S3, so it cannot come back.";
 const TOO_LARGE: &str = "The copy of that idea on S3 is damaged.";
 const BUSY: &str = "The server is asking S3 for others. Try again in a moment.";
+const ENOUGH: &str = "Many ideas are on their way back already. Wait for some of them first.";
 const GONE: &str = "That idea is no longer on S3.";
 
 /// An idea that is there.
@@ -313,10 +316,13 @@ impl Remote {
             return Ok(());
         }
         let mut now = self.inner.now();
-        now.not_back = None;
         if !now.wanted.contains(&id) {
+            if now.wanted.len() >= MOST_WANTED {
+                return Err(ENOUGH.into());
+            }
             now.wanted.push(id);
         }
+        now.not_back = None;
         self.inner.wake.notify_all();
         Ok(())
     }
@@ -328,26 +334,45 @@ impl Remote {
             return Err(GONE.into());
         }
         let _turn = self.inner.askers.try_acquire().map_err(|_| BUSY)?;
+        self.inner.now().deleting.push(id.into());
+        let outcome = self.inner.delete_there(&bucket, &choice, turn, id);
+        let deleting = &mut self.inner.now().deleting;
+        if let Some(place) = deleting.iter().position(|one| one == id) {
+            deleting.swap_remove(place);
+        }
+        outcome
+    }
+}
+
+impl Inner {
+    /// Delete an idea there, and remember that it is not wanted there.
+    fn delete_there(
+        &self,
+        bucket: &Bucket,
+        choice: &Choice,
+        turn: u64,
+        id: &str,
+    ) -> Result<(), String> {
         // First, so that copying does not bring it back meanwhile.
         let (mut is_new, mut before) = (false, BTreeMap::new());
-        self.inner.change_if(turn, |kept| {
+        self.change_if(turn, |kept| {
             is_new = kept.unwanted.insert(id.into());
             before.clone_from(&kept.copied);
         })?;
-        let start = restoring::there(&choice, &format!("{FOLDER}/{id}"));
+        let start = restoring::there(choice, &format!("{FOLDER}/{id}"));
         let (gone, problem) = match bucket.list(&start) {
             Err(problem) => (vec![], Some(problem)),
             Ok(found) => {
                 // The small one goes last. Until then, somebody can see it and try again.
                 let mut names = names_of(id).to_vec();
-                let there = |name: &String| restoring::there(&choice, name);
+                let there = |name: &String| restoring::there(choice, name);
                 names.retain(|name| found.iter().any(|file| file.name == there(name)));
                 let (count, problem) = bucket.remove(&names.iter().map(there).collect::<Vec<_>>());
                 names.truncate(count);
                 (names, problem)
             }
         };
-        self.inner.change_if(turn, |kept| {
+        self.change_if(turn, |kept| {
             for name in &gone {
                 // One that has arrived meanwhile is swept away later.
                 if kept.copied.get(name) == before.get(name) {
@@ -360,9 +385,7 @@ impl Remote {
         })?;
         problem.map_or(Ok(()), Err)
     }
-}
 
-impl Inner {
     /// Change what is kept, unless something else was chosen meanwhile.
     fn change_if(&self, turn: u64, change: impl FnOnce(&mut Kept)) -> Result<(), String> {
         let mut now = self.now();
@@ -418,11 +441,18 @@ impl Inner {
                 (id, now.turn)
             };
             let brought = self.fetch_wanted_one(home, &id);
+            let is_away = matches!(brought, Err(Some(_)))
+                && self.place().is_ok_and(|(_, bucket, choice, _)| {
+                    files_there(&bucket, &choice, &id).is_err()
+                });
             let mut now = self.now();
             if now.turn != turn {
                 continue; // it may be wanted from another bucket by now
             }
             now.wanted.retain(|wanted| *wanted != id);
+            if is_away {
+                now.wanted.clear(); // or backups would wait until each of them was tried in vain
+            }
             if let Err(Some(problem)) = brought {
                 log::warn(format_args!("An idea did not come back from S3: {problem}"));
                 now.not_back = Some(problem);
@@ -539,9 +569,10 @@ impl Inner {
         if let Err(problem) = ideas.take_in(id, &came) {
             return Ok(Err(problem));
         }
-        if now.kept.unwanted.contains(id) {
-            return Ok(Ok(files.len())); // somebody deletes it there just now
+        if now.deleting.iter().any(|one| one == id) {
+            return Ok(Ok(files.len()));
         }
+        now.kept.unwanted.remove(id); // it was deleted there once, and then put there again
         // They came from there, so they need not go there again.
         let names = [&guitar, &sound, &about].into_iter();
         for name in names.filter(|name| **name != about || came.about.is_some()) {
@@ -565,9 +596,11 @@ impl Inner {
         loop {
             self.wait_for_calm(origin.turn)?;
             let is_broken_off = Cell::new(false);
+            // Older versions of curl only look at the size that S3 announces.
+            let is_too_large = || fs::metadata(place).is_ok_and(|file| file.len() > largest);
             let has_to_stop = || {
                 is_broken_off.set(self.calm.is_on() || self.now().turn != origin.turn);
-                is_broken_off.get()
+                is_broken_off.get() || is_too_large()
             };
             let got = origin.bucket.get_until(&file, largest, has_to_stop);
             match got.1 {

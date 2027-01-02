@@ -6,11 +6,14 @@ use std::fmt::Write as _;
 use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often to ask for more of a list. There are up to a thousand files in each.
 const MOST_PAGES: usize = 200;
 /// How often to look whether it has to stop.
+/// How long small files may take, each and some of them together. Somebody waits for what is in them.
+const SMALL_ONE: &str = "10";
+const SMALL_ONES: Duration = Duration::from_secs(20);
 const LOOK: Duration = Duration::from_millis(20);
 
 /// What S3 asks for to let somebody in. The secret is never shown, logged or sent to a phone.
@@ -132,7 +135,7 @@ impl Bucket {
             self.step(&encoded(name, "/"), &[("upload-file", path)])
         };
         let steps = together(files.iter().map(step));
-        let said = self.run_until(&steps, has_to_stop);
+        let said = self.run_until(&steps, true, has_to_stop);
         arrived(files.len(), said, "put files in", |_| String::new())
     }
 
@@ -155,7 +158,7 @@ impl Bucket {
             ];
             self.step(&encoded(name, "/"), &options)
         };
-        let said = self.run_until(&together(files.iter().map(step)), has_to_stop);
+        let said = self.run_until(&together(files.iter().map(step)), true, has_to_stop);
         // The answer went to the file, also when it says what is wrong.
         let answer = |place: usize| {
             let read = std::fs::read(&files[place].0).unwrap_or_default();
@@ -164,13 +167,22 @@ impl Bucket {
         arrived(files.len(), said, "read files in", answer)
     }
 
-    /// What is in these small files there, none larger than `largest`. Nothing for one that cannot be read.
+    /// What is in these small files there, none larger than `largest`. Nothing for one that cannot be read. They are
+    /// few enough for what the system holds of them, see `run_until`.
     pub fn read(&self, names: &[String], largest: u64) -> Result<Vec<Option<String>>, String> {
         let step = |name: &String| {
-            let options = [("max-filesize", largest.to_string())];
+            let options = [
+                ("max-filesize", largest.to_string()),
+                ("max-time", SMALL_ONE.into()),
+            ];
             self.step(&encoded(name, "/"), &options)
         };
-        let said = self.end(Self::begin(&together(names.iter().map(step)), false)?)?;
+        let start = Instant::now();
+        let is_late = || start.elapsed() > SMALL_ONES;
+        let said = self.run_until(&together(names.iter().map(step)), false, is_late)?;
+        if !names.is_empty() && said.iter().all(|(status, _)| *status == 0) {
+            return Err(explain(0, "", "read files in"));
+        }
         let fine = |(status, answer)| (status == 200).then_some(answer);
         Ok(said.into_iter().map(fine).collect())
     }
@@ -248,9 +260,10 @@ impl Bucket {
     fn run_until(
         &self,
         steps: &str,
+        ends_early: bool,
         has_to_stop: impl Fn() -> bool,
     ) -> Result<Vec<(u16, String)>, String> {
-        let mut curl = Self::begin(steps, true)?;
+        let mut curl = Self::begin(steps, ends_early)?;
         while matches!(curl.try_wait(), Ok(None)) {
             if has_to_stop() {
                 let _ = curl.kill();

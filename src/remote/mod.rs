@@ -166,7 +166,9 @@ struct Now {
     refused: Option<tidying::Refused>,
     /// The ideas that somebody wants back from there, in the order in which they come.
     wanted: Vec<String>,
-    /// Why the last of those did not come.
+    /// The ideas that are being deleted there just now, once for everybody who does.
+    deleting: Vec<String>,
+    /// Why the last of those that are wanted did not come.
     not_back: Option<String>,
     /// Somebody asked to have everything back, and it is not all here yet.
     restoring: bool,

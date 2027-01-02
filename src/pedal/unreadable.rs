@@ -1,11 +1,13 @@
-//! What the pedal says that makes no sense. A real XL (firmware 3.80) was seen to send
-//! messages that end too early or have nothing in them. Why is not known, so the log
-//! shows what they were.
+//! What was said before something went wrong with the pedal, for the log.
+//!
+//! A real XL (firmware 3.80) was seen to send messages that end too early or have nothing in them. One also stopped
+//! answering in the middle of loading a preset, until its power was pulled. Why is not known for either, so the log
+//! shows what was said.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
-use hx_proto::frame::ChannelHeader;
+use hx_proto::frame::{ChannelHeader, MSG_DATA, MSG_KEEPALIVE};
 use hx_proto::msgpack::Decoder;
 use hx_proto::rpc::Message;
 use hx_proto::{ChannelId, Frame};
@@ -23,6 +25,9 @@ const HEADER: usize = 8;
 
 /// How much of a message the log shows.
 const SHOWN: usize = 128;
+
+/// How many of the last things that were said the log shows, without those that are only about the connection.
+const LAST: usize = 30;
 
 /// When there was one lately.
 #[derive(Default)]
@@ -80,11 +85,7 @@ pub(super) fn describe<'a>(said: impl Iterator<Item = &'a (Dir, Vec<u8>)>) -> St
     let Some((channel, message)) = all(said).into_iter().next() else {
         return "What it was is not known.".into();
     };
-    let channel = match channel {
-        c if c == ChannelId::EVENTS.device => "announcements",
-        c if c == ChannelId::DATA.device => "data",
-        _ => "control",
-    };
+    let channel = name_of(channel);
     let bytes: Vec<String> = message
         .iter()
         .take(SHOWN)
@@ -96,6 +97,59 @@ pub(super) fn describe<'a>(said: impl Iterator<Item = &'a (Dir, Vec<u8>)>) -> St
         message.len(),
         bytes.join(" ")
     )
+}
+
+/// What a channel is called in the log.
+fn name_of(channel: u16) -> &'static str {
+    match channel {
+        c if c == ChannelId::EVENTS.device => "announcements",
+        c if c == ChannelId::DATA.device => "data",
+        _ => "control",
+    }
+}
+
+/// The last things that were said, in order, each in a few words. What was in them stays out, as it can be somebody's
+/// preset.
+pub(super) fn last_words<'a>(said: impl Iterator<Item = &'a (Dir, Vec<u8>)>) -> String {
+    let mut words: VecDeque<String> = VecDeque::new();
+    let (mut greetings, mut receipts) = (0, 0);
+    for (from, transfer) in said {
+        for frame in Frame::decode_transfer(transfer).unwrap_or_default() {
+            let Some((header, data)) = ChannelHeader::decode(&frame.payload) else {
+                continue;
+            };
+            if header.msg_type & MSG_DATA == 0 {
+                match header.msg_type {
+                    MSG_KEEPALIVE => greetings += 1,
+                    _ => receipts += 1,
+                }
+                continue;
+            }
+            let (who, channel) = match from {
+                Dir::Out => ("server", frame.dst),
+                Dir::In => ("pedal", frame.src),
+            };
+            let what = what_is_in(data).map_or_else(String::new, |what| format!(" {what}"));
+            let (channel, size) = (name_of(channel), data.len());
+            words.push_back(format!("{who}, {channel}:{what} ({size} bytes)"));
+            if words.len() > LAST {
+                words.pop_front();
+            }
+        }
+    }
+    let words = Vec::from(words).join("; ");
+    format!("Last said: {words}. Besides, {greetings} greetings and {receipts} receipts.")
+}
+
+/// Which request, answer or announcement begins here, if one does and is whole.
+fn what_is_in(data: &[u8]) -> Option<String> {
+    let body = Decoder::new(data.get(HEADER..)?).value().ok()?;
+    match Message::try_from_value(body).ok()? {
+        Message::Request { txn, opcode, .. } => Some(format!("request {opcode}, number {txn}")),
+        Message::Response { txn, status, .. } => Some(format!("answer {status} to number {txn}")),
+        Message::Notification { event, .. } => Some(format!("news {event}")),
+        Message::Other(_) => None,
+    }
 }
 
 /// The messages in a stream that make no sense, each with the 8 bytes before it that
@@ -125,7 +179,7 @@ mod tests {
         let mut payload = vec![];
         let header = ChannelHeader {
             seq: 1,
-            msg_type: hx_proto::frame::MSG_DATA,
+            msg_type: MSG_DATA,
             ack: 0,
         };
         header.encode_into(&mut payload);
@@ -168,6 +222,43 @@ mod tests {
             shown.starts_with("208 bytes on the control") && shown.ends_with("c1 …"),
             "{shown}"
         );
+    }
+
+    #[test]
+    fn the_last_words_say_what_it_was_about_and_not_what_was_in_it() {
+        let request = Message::Request {
+            txn: 1657,
+            opcode: 27,
+            args: Value::Str("My preset".into()),
+        };
+        let (_, asked) = transfer(ChannelId::DATA, &[&Encoder::encode(&request.to_value())]);
+        let mut frame = Frame::decode_transfer(&asked).unwrap().remove(0);
+        std::mem::swap(&mut frame.src, &mut frame.dst);
+        let mut payload = vec![];
+        let greeting = ChannelHeader {
+            seq: 1,
+            msg_type: MSG_KEEPALIVE,
+            ack: 0,
+        };
+        greeting.encode_into(&mut payload);
+        let greeting = Frame::new(ChannelId::DATA.device, ChannelId::DATA.host, payload);
+        let mut said = vec![transfer(ChannelId::EVENTS, &[&announcement()]); LAST + 5];
+        said.push((Dir::Out, greeting.encode().unwrap()));
+        said.push((Dir::Out, frame.encode().unwrap()));
+        let words = last_words(said.iter());
+        assert!(
+            words.contains("server, data: request 27, number 1657 ("),
+            "{words}"
+        );
+        assert_eq!(
+            words.matches("pedal, announcements: news 30").count(),
+            LAST - 1
+        );
+        assert!(
+            words.ends_with("Besides, 1 greetings and 0 receipts."),
+            "{words}"
+        );
+        assert!(!words.contains("My preset"), "{words}");
     }
 
     #[test]
