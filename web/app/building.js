@@ -7,6 +7,7 @@ let isToldOfPower = false; // once is enough
 const COLUMNS = 8; // how many places a path has
 const MOST_BLOCKS = 8; // in one preset, with an amp and its cab as one
 const APART = 2; // what the positions of two places differ by in a backup
+const FIRST_NEW = 100; // the lowest id of a new block: those of the pedal's own are lower, or belong to a cab
 const ITS_CAB = 1000; // what the id of a cab is more than that of its amp
 
 /** Fetch what blocks are like, once. An older server does not know, and a copy may not have it. */
@@ -101,19 +102,26 @@ function stretchesOf(preset) {
   return [[0, 0, split], [0, split, join], [1, split, join], [0, join, end]];
 }
 
+/** The ids that a new block cannot have. With that of one that was removed, the server would take it for that one. */
+function usedIds({ blocks }) {
+  const edit = offline.bases[offline.preset];
+  const before = [edit.base, originalOf(edit), offline.stored[offline.preset]];
+  return new Set([blocks, ...before.map((preset) => preset?.blocks ?? [])].flat().map((b) => b.id));
+}
+
 /** Where a block can be added. Where a second path begins or ends, a gap is two, as its sides sound different. */
 function freePlaces(preset) {
   const { blocks } = preset;
   const whole = blocks.filter((b) => b.part_of === null);
   if (!canBuild() || whole.length >= MOST_BLOCKS) return [];
-  const ids = new Set(blocks.map((b) => b.id));
+  const ids = usedIds(preset);
   return stretchesOf(preset).flatMap(([lane, from, to]) => {
     const columns = Array.from({ length: (to - from) / APART }, (_, i) => from + i * APART);
     const isTaken = (position, inLane) => whole.some((b) => b.position === position && (b.lane === lane) === inLane);
     // A column has room for one block, on either path.
     const open = columns.filter((position) => !isTaken(position, false));
     return middles(open, (position) => !isTaken(position, true)).map((position) => {
-      let id = 1;
+      let id = FIRST_NEW;
       while (ids.has(id) || ids.has(id + ITS_CAB)) id++;
       ids.add(id);
       return { id, lane, position };

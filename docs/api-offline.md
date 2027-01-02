@@ -77,7 +77,7 @@ to 1 MB:
 | `what` | "change" or "delete" | Only "delete" can empty a slot, and it needs no `stored` |
 | `fingerprint` | Text, or `null` or left out | That of the slot when the edit began |
 | `stored` | Object | The whole preset as it should be, in the form of `stored` above |
-| `base` | Object, or left out | The preset as it was when the edit began, in the same form. Needed for a "change" if `fingerprint` is `null` or left out, unless there is a `copied_from`. The slot must still have it then. Otherwise it only helps to find a preset that was moved |
+| `base` | Object, or left out | The preset as it was when the edit began, in the same form. Needed for a "change" if `fingerprint` is `null` or left out, unless there is a `copied_from`. The slot must still have it then. Otherwise it helps to find a preset that was moved, and says [which ids your blocks have](#presets-with-other-blocks) |
 | `copied_from` | Text, or left out | Only for a copy of another preset: the fingerprint that the original had in the backup. `fingerprint` stays that of the slot where the copy goes |
 | `replace` | Text, or left out | The `fingerprint` in `now`, once somebody agreed to replace what is there. If the slot has changed again, the server asks again |
 | `even_playing` | True or false, or left out for false | Somebody agreed that the preset that is playing is loaded again |
@@ -185,8 +185,15 @@ the result to the slot of the edit, by the same rules as any other. Nobody has t
   and without the number, the server refuses to add one of those.
 - Blocks are found by their `id`. One with the same `id` and model as in the preset that the edit began from was only
   moved, and keeps all that an app cannot see. For a copy, that is the original. One with the same `id` and another
-  model keeps the footswitch that turns it on and off, if that is still in `assignments`. A new block needs an `id` that
-  the preset did not have.
+  model keeps the footswitch that turns it on and off, if that is still in `assignments`.
+- A new block needs an `id` that the preset did not have, and not that of a block that you removed. Otherwise the server
+  takes the new one for the old one. Take a number from 100 to 999: the pedal's own are lower, and those of cabs are
+  higher. For the cab of a new amp, take the `id` of the amp plus 1000.
+- The pedal numbers blocks by their places. So once there is a newer backup, `/own-presets` can have other ids for
+  blocks that you added or moved. To change the preset again before that, keep your own ids: send the `fingerprint`
+  from the answer `done`, and as `base` the `stored` that you sent last. If that has the same blocks in the same
+  places as the preset that the edit began from, the server goes by its ids. Otherwise it goes by the pedal's. With
+  `copied_from`, the ids are always those of the original.
 - `lane` and `position` say where a block is, as in the `state`. The `position` is an even number from 0 to 14, and no
   two blocks can have the same, not even on two paths. The cab of an amp has `part_of`, and the next number as its
   `position`. There can be 8 blocks, where an amp with its cab counts as one.
