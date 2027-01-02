@@ -261,11 +261,12 @@ function drawStored(backup, stored) {
 /** One preset in a backup. `there` is what its slot has on the pedal. */
 function storedRow(preset, there) {
   const now = there?.name;
+  const replaced = replacedInWords(there);
   const { index } = preset;
   const label = asOnPedal(preset.label);
   const name = preset.file ? preset.name : "Empty";
-  const consequences = preset.file ? `This puts “${name}” in ${label}, in place of “${now}”.`
-    : `This empties ${label}, which now has “${now}”.`;
+  const consequences = preset.file ? `This puts “${name}” in ${label}, in place of ${replaced}.`
+    : `This empties ${label}, which now has ${replaced}.`;
   const button = element("button", {
     type: "button", textContent: "Restore", ariaLabel: `Restore ${label} ${name}`, hidden: state.read_only,
     onclick: () => confirmRestore(`Restore ${label}?`, consequences, { index, there }),
@@ -309,7 +310,7 @@ function confirmRestore(question, consequences,
     scrollTo(0, 0);
     const now = there && presets[index];
     if (now && (now.name !== there.name || isNew(now) !== isNew(there))) {
-      say(`There is another preset in ${asOnPedal(now.label)} now: “${now.name}”. Look again before you replace it.`);
+      say(`${asOnPedal(now.label)} has ${replacedInWords(now)} now. Look again before you replace it.`);
       return;
     }
     const isSent = send({ type: "restore", backup: id, parts, index, discard: loses });

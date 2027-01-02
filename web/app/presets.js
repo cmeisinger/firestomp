@@ -3,6 +3,10 @@
 /** Whether nobody uses this slot. One called New Preset can still have a sound in it. */
 const isNew = (preset) => Boolean(preset?.unused);
 
+/** A preset in a sentence on what is replaced. One that nobody named can still be somebody's sound. */
+const replacedInWords = (preset) => `“${preset?.name}”${preset?.name.trim() === "New Preset" && !isNew(preset)
+  ? " with a sound in it" : ""}`;
+
 let showNew = recall("show-new-presets") === "yes";
 let listedFor = null; // the preset that was playing when the list was drawn
 
@@ -166,13 +170,15 @@ function askToMove(from, to) {
   const label = (index) => asOnPedal(presets[index].label);
   const isNext = Math.abs(from - to) === 1;
   const loses = (swap) => state.edited && nowIn({ from, to, swap }, state.preset) !== state.preset;
+  // What the question says is lost. If more would be by the time of the answer, the server refuses.
+  const lost = { room: loses(false), swap: loses(true) };
   const go = (swap) => {
     if (isHeld()) return;
     $("move").close();
     moveAsked = state.backups?.version ?? null;
     pickToMove(null);
     if (isMoving) drawPresetList();
-    send({ type: "move_preset", from, to, swap, name, discard: loses(swap) });
+    send({ type: "move_preset", from, to, swap, name, discard: swap ? lost.swap : lost.room });
   };
   const way = from < to ? ["up", from + 1, to] : ["down", to, from - 1];
   const words = [isNext ? `It changes places with “${presets[to].name}”.`
@@ -181,8 +187,8 @@ function askToMove(from, to) {
   if (!state.simulated) {
     words.push("What is replaced is copied to the server first, so you can put it back from Backups.");
   }
-  if (loses(true)) words.push(droppedInWords().trim());
-  else if (loses(false)) words.push(`If you make room:${droppedInWords()}`);
+  if (lost.swap) words.push(droppedInWords().trim());
+  else if (lost.room) words.push(`If you make room:${droppedInWords()}`);
   $("move-title").textContent = `Move ${label(from)} ${name} to ${label(to)}?`;
   $("move-text").textContent = words.join(" ");
   $("confirm-move").textContent = isNext ? "Move" : "Make room";
