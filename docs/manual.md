@@ -466,7 +466,8 @@ you practice each day. Set lists are kept on the server, not on the pedal, so ev
 - **Change or remove a song:** tap **…** beside it. There you can give it another name or preset, or tap **Remove…**. If
   that song is on, the set goes on with the next one.
 - **Play:** tap a song. The app loads its preset and goes to the Live page. There, a row above the snapshots says which
-  song is on and which comes next. Its arrows go to the song before and to the next one.
+  song is on and which comes next. Its arrows go to the song before and to the next one. If you step to another preset
+  meanwhile, such as with a foot, it says where the song is: "3 of 8 is on 01C: Velvet".
 - **Stop:** tap the name of the song on the Live page, and then **Stop playing this set list**.
 - **Rename or delete a list:** open it, and tap **Rename…** or **Delete…** at the end. Its presets stay as they are.
 

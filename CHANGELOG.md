@@ -66,6 +66,10 @@ before. Amazon charges for the room. If you do not want that, switch Remote stor
 - Tracks can be deleted on a full memory card. An idea that could not be finished because of the card is tried again
   before the next recording begins, and no longer only after a restart
   ([#95](https://github.com/cmeisinger/firewalker/pull/95))
+- If you step to another preset while a set list is on, the Live page says where its song is
+  ([#101](https://github.com/cmeisinger/firewalker/pull/101))
+- If an idea does not come back from S3, the app says whether it is gone there or damaged
+  ([#100](https://github.com/cmeisinger/firewalker/pull/100))
 - When the song that is on is removed from its set list, the set goes on with the next one. If it was the last one, the
   set goes on with the next song you add ([#96](https://github.com/cmeisinger/firewalker/pull/96))
 - Going back closes an open question first. **Add a block** closes if another phone loads another preset
